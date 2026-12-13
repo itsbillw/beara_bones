@@ -1,6 +1,13 @@
 """Smoke tests for home app: each view returns 200."""
 
-from django.test import TestCase
+from datetime import UTC, datetime
+from unittest import mock
+
+import requests
+from data.dashboard_service import league_season_defaults
+from data.models import Fixture
+from django.core.cache import cache
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from home.services import SELF_HOSTED_SERVICES
@@ -70,3 +77,120 @@ class MySQLDriverCompatibilityTests(TestCase):
         # Raises ImproperlyConfigured at import if the driver version is too old.
         base = importlib.import_module("django.db.backends.mysql.base")
         self.assertGreaterEqual(base.Database.version_info[:3], (2, 2, 1))
+
+
+def _kuma_response(payload: dict) -> mock.Mock:
+    response = mock.Mock()
+    response.json.return_value = payload
+    response.raise_for_status.return_value = None
+    return response
+
+
+KUMA_PAGE = {
+    "publicGroupList": [
+        {
+            "name": "Services",
+            "monitorList": [
+                {"id": 7, "name": "Opencloud"},
+                {"id": 4, "name": "Jellyfin"},
+                {"id": 10, "name": "AudioBookShelf "},
+                {"id": 6, "name": "Django"},
+            ],
+        }
+    ]
+}
+KUMA_BEATS = {
+    "heartbeatList": {
+        "7": [{"status": 1}],
+        "4": [{"status": 1}, {"status": 0}],
+        "10": [{"status": 1}],
+        "6": [{"status": 1}],
+    },
+    "uptimeList": {"7_24": 0.99, "4_24": 0.5, "10_24": 1, "6_24": 0.9731},
+}
+
+
+class LandingPageTests(TestCase):
+    """Landing page shell and its HTMX-loaded live fragments."""
+
+    def setUp(self) -> None:
+        cache.clear()
+
+    def test_index_wires_up_live_fragments(self) -> None:
+        response = self.client.get(reverse("home:index"))
+        self.assertContains(response, f'hx-get="{reverse("home:service_status")}"')
+        self.assertContains(response, f'hx-get="{reverse("home:football_teaser")}"')
+        self.assertContains(response, 'id="mascot"')
+        self.assertContains(response, "home/css/landing.css")
+        self.assertContains(response, "home/js/landing.js")
+        # Partials are only rendered by their own views, not inline on the page.
+        self.assertNotContains(response, 'hx-swap-oob="true"')
+
+    @mock.patch("home.status.requests.get")
+    def test_service_status_renders_oob_dots(self, get: mock.Mock) -> None:
+        get.side_effect = [_kuma_response(KUMA_PAGE), _kuma_response(KUMA_BEATS)]
+        response = self.client.get(reverse("home:service_status"))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertEqual(html.count('hx-swap-oob="true"'), len(SELF_HOSTED_SERVICES) + 1)
+        self.assertIn('aria-label="Opencloud is up"', html)
+        self.assertIn('aria-label="Jellyfin is down"', html)
+        # Monitor names match case-insensitively and ignore stray whitespace.
+        self.assertIn('aria-label="Audiobookshelf is up"', html)
+        # Services without a monitor stay hidden.
+        self.assertRegex(html, r'id="status-netdata"\s+hx-swap-oob="true"\s+hidden')
+        self.assertIn("Up right now", html)
+        self.assertIn("97.3% this 24h", html)
+
+    @mock.patch("home.status.requests.get")
+    def test_service_status_is_cached(self, get: mock.Mock) -> None:
+        get.side_effect = [_kuma_response(KUMA_PAGE), _kuma_response(KUMA_BEATS)]
+        self.client.get(reverse("home:service_status"))
+        self.client.get(reverse("home:service_status"))
+        self.assertEqual(get.call_count, 2)  # page + heartbeat, once
+
+    @mock.patch("home.status.requests.get", side_effect=requests.ConnectionError("down"))
+    def test_service_status_survives_kuma_outage(self, get: mock.Mock) -> None:
+        with self.assertLogs("home.status", level="WARNING"):
+            response = self.client.get(reverse("home:service_status"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "is-up")
+        self.assertNotContains(response, "Up right now")
+
+    @override_settings(UPTIME_KUMA_URL="")
+    @mock.patch("home.status.requests.get")
+    def test_service_status_disabled_without_url(self, get: mock.Mock) -> None:
+        response = self.client.get(reverse("home:service_status"))
+        self.assertEqual(response.status_code, 200)
+        get.assert_not_called()
+
+    def test_football_teaser_empty_state(self) -> None:
+        response = self.client.get(reverse("home:football_teaser"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "fresh from my data pipeline")
+
+    def test_football_teaser_shows_top_three(self) -> None:
+        league_id, season = league_season_defaults()
+        assert league_id is not None and season is not None
+        teams = ["Rovers", "Athletic", "United", "City"]
+        results = [(3, 0), (2, 1), (1, 1), (0, 2), (4, 1), (1, 0)]
+        fixture_id = 0
+        for round_no, (home_goals, away_goals) in enumerate(results):
+            for home, away in ((teams[0], teams[1]), (teams[2], teams[3])):
+                fixture_id += 1
+                Fixture.objects.create(
+                    fixture_id=fixture_id,
+                    date=datetime(season, 8, 10 + round_no, tzinfo=UTC),
+                    status_short="FT",
+                    league_id=league_id,
+                    league_season=season,
+                    home_team_name=home,
+                    away_team_name=away,
+                    goals_home=home_goals,
+                    goals_away=away_goals,
+                )
+            teams = teams[1:] + teams[:1]
+        response = self.client.get(reverse("home:football_teaser"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="leader"', count=3)
+        self.assertContains(response, "pts")
