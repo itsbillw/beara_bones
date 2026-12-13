@@ -3,6 +3,8 @@
 from django.test import TestCase
 from django.urls import reverse
 
+from home.services import SELF_HOSTED_SERVICES
+
 
 class HomeViewTests(TestCase):
     """Home, About, and If— poem pages load successfully."""
@@ -41,3 +43,19 @@ class HomeViewTests(TestCase):
         response = self.client.get(reverse("home:index"))
         self.assertContains(response, "itsbillw-theme=")
         self.assertContains(response, "document.documentElement.dataset.theme")
+
+
+class SelfHostedServicesTests(TestCase):
+    """Landing tiles and navbar dropdown both render from SELF_HOSTED_SERVICES."""
+
+    def test_each_service_in_tiles_and_nav(self) -> None:
+        response = self.client.get(reverse("home:index"))
+        for service in SELF_HOSTED_SERVICES:
+            # Once as a landing tile, once in the navbar dropdown.
+            self.assertContains(response, f'href="{service.url}"', count=2)
+            self.assertContains(response, f"bi-{service.icon}")
+
+    def test_nav_rendered_on_other_pages(self) -> None:
+        response = self.client.get(reverse("home:about"))
+        for service in SELF_HOSTED_SERVICES:
+            self.assertContains(response, f'href="{service.url}"', count=1)
