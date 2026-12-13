@@ -23,9 +23,8 @@ export function initPdfViewer(options) {
   }
 
   async function loadPdf() {
-    const mod = await import(
-      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.8.69/pdf.min.mjs"
-    );
+    const mod =
+      await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.8.69/pdf.min.mjs");
     mod.GlobalWorkerOptions.workerSrc =
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.8.69/pdf.worker.min.mjs";
     pdfDoc = await mod.getDocument(url).promise;

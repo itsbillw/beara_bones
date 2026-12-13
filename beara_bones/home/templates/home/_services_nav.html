@@ -1,18 +1,5 @@
-<li>
-  <a class="dropdown-item" href="https://cloud.itsbillw.eu/" target="_blank" rel="noopener">Nextcloud</a>
-</li>
-<li>
-  <a class="dropdown-item" href="https://jelly.itsbillw.eu/" target="_blank" rel="noopener">Jellyfin</a>
-</li>
-<li>
-  <a class="dropdown-item" href="https://books.itsbillw.eu/" target="_blank" rel="noopener">Audiobookshelf</a>
-</li>
-<li>
-  <a class="dropdown-item" href="https://minio-console.itsbillw.eu/" target="_blank" rel="noopener">MinIO</a>
-</li>
-<li>
-  <a class="dropdown-item" href="https://status.itsbillw.eu/" target="_blank" rel="noopener">Status</a>
-</li>
-<li>
-  <a class="dropdown-item" href="https://monitor.itsbillw.eu/" target="_blank" rel="noopener">Netdata</a>
-</li>
+{% for service in self_hosted_services %}
+  <li>
+    <a class="dropdown-item" href="{{ service.url }}" target="_blank" rel="noopener">{{ service.name }}</a>
+  </li>
+{% endfor %}
