@@ -59,3 +59,14 @@ class SelfHostedServicesTests(TestCase):
         response = self.client.get(reverse("home:about"))
         for service in SELF_HOSTED_SERVICES:
             self.assertContains(response, f'href="{service.url}"', count=1)
+
+
+class MySQLDriverCompatibilityTests(TestCase):
+    """Production uses PyMySQL as MySQLdb; Django's MySQL backend must accept it."""
+
+    def test_mysql_backend_imports_with_pymysql(self) -> None:
+        import importlib
+
+        # Raises ImproperlyConfigured at import if the driver version is too old.
+        base = importlib.import_module("django.db.backends.mysql.base")
+        self.assertGreaterEqual(base.Database.version_info[:3], (2, 2, 1))

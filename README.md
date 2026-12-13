@@ -144,6 +144,7 @@ Coverage omits migrations, settings entrypoints, and test modules. Run from repo
 ## Production deploy (Raspberry Pi / DietPi / MariaDB)
 
 - Settings module: `beara_bones.settings.prod` (WSGI/ASGI default; `make deploy` uses this).
+- Requires **Django 6.1**, **Python 3.12+** and **MariaDB 10.11+** (check with `mariadb --version`; DietPi on Debian Bookworm or newer ships a compatible version).
 - PyMySQL driver — no native MySQL client build required on the Pi.
 - SSL terminated at NGINX (Certbot installed via system packages); Django sets secure cookies and HSTS.
 
