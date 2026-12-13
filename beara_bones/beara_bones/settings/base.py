@@ -129,3 +129,10 @@ LOGIN_REDIRECT_URL = "/learning/"
 LOGOUT_REDIRECT_URL = "/learning/"
 LEARNING_MAX_UPLOAD_MB = int(os.getenv("LEARNING_MAX_UPLOAD_MB", "25"))
 LEARNING_INVITE_EXPIRY_DAYS = int(os.getenv("LEARNING_INVITE_EXPIRY_DAYS", "7"))
+
+# Public Uptime Kuma status page used for live status dots on the landing page.
+# Set UPTIME_KUMA_URL to an empty string to disable.
+UPTIME_KUMA_URL = os.getenv("UPTIME_KUMA_URL", "https://status.itsbillw.eu").strip()
+UPTIME_KUMA_STATUS_SLUG = os.getenv("UPTIME_KUMA_STATUS_SLUG", "status").strip()
+# The monitor that tracks this site, shown as the "site is up" stat on the landing page.
+UPTIME_KUMA_SITE_MONITOR = os.getenv("UPTIME_KUMA_SITE_MONITOR", "Django").strip()

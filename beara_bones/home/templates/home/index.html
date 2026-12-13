@@ -3,34 +3,217 @@
 
 {% block header %}
 <title>itsbillw - Home</title>
+<meta
+  name="description"
+  content="Bill's corner of the internet: a Django playground on a Raspberry Pi, with notes, football data and self-hosted services."
+/>
+<link href="{% static 'home/css/landing.css' %}" rel="stylesheet" />
 {% endblock %}
 
 {% block content %}
-<div class="container main-container">
-  <div class="services-hero">
-    <h1>itsbillw</h1>
-    <p>Projects, learning, and self-hosted services.</p>
+<div class="landing">
+  <div class="landing-blobs" aria-hidden="true">
+    <span class="blob blob--one"></span>
+    <span class="blob blob--two"></span>
+    <span class="blob blob--three"></span>
   </div>
 
-  <section class="services-section" aria-labelledby="internal-heading">
-    <h2 id="internal-heading" class="services-section-title">On this site</h2>
-    <div class="services-grid services-grid--internal">
-      <a href="{% url 'learning:vault' %}" class="service-tile">
-        <span class="icon-wrap"><i class="bi bi-journal-bookmark"></i></span>
-        <span class="name">Learning</span>
-        <span class="tagline">Notes & PDFs</span>
-      </a>
-      <a href="{% url 'data:data' %}" class="service-tile">
-        <span class="icon-wrap"><i class="bi bi-graph-up"></i></span>
-        <span class="name">Football data</span>
-        <span class="tagline">Charts & standings</span>
-      </a>
-    </div>
-  </section>
+  <div class="container landing-container">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="hero-eyebrow">
+          <span class="hero-wave" aria-hidden="true">👋</span> Hi, I'm Bill
+        </p>
+        <h1 class="hero-title" id="hero-title">
+          I tinker with
+          <span class="visually-hidden">data, Django and Raspberry Pis</span>
+          <span
+            class="hero-rotator"
+            aria-hidden="true"
+            data-words='["data", "Django", "Raspberry Pis", "self-hosting", "football stats"]'
+            >data</span
+          >
+          and share what I learn.
+        </h1>
+        <p class="hero-lede">
+          itsbillw is my little corner of the internet: a Django playground
+          humming away on a Raspberry Pi at home, with notes, football charts
+          and a handful of self-hosted services.
+        </p>
+        <div class="hero-actions">
+          <a class="pill-btn pill-btn--primary" href="{% url 'data:data' %}">
+            Explore the data <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          </a>
+          <a class="pill-btn" href="{% url 'home:about' %}">How it's built</a>
+        </div>
+      </div>
 
-  <section class="services-section" aria-labelledby="external-heading">
-    <h2 id="external-heading" class="services-section-title">Self-hosted</h2>
-    {% include "home/_services_list.html" %}
-  </section>
+      <div class="hero-art">
+        <button
+          type="button"
+          class="mascot"
+          id="mascot"
+          aria-label="Say hi to Bill"
+        >
+          <span class="mascot-ring" aria-hidden="true"></span>
+          <span class="mascot-portrait">
+            <img
+              src="{% static 'home/images/tukibill-icon.png' %}"
+              alt=""
+              width="604"
+              height="627"
+              class="mascot-img"
+            />
+          </span>
+          <span class="mascot-bubble" id="mascot-bubble" aria-live="polite"
+            >Hi there!</span
+          >
+        </button>
+      </div>
+    </section>
+
+    <ul class="stat-strip" aria-label="About this server">
+      <li class="stat-chip"><span aria-hidden="true">🍓</span> Raspberry Pi 4 · 8 GB</li>
+      <li class="stat-chip"><span aria-hidden="true">⚡</span> ~€0.75 a month in power</li>
+      <li class="stat-chip"><span aria-hidden="true">🐍</span> Django 6 + HTMX</li>
+      <li class="stat-chip stat-chip--live" id="site-uptime" hidden></li>
+    </ul>
+
+    <section class="landing-section" aria-labelledby="on-site-heading">
+      <h2 class="section-kicker" id="on-site-heading">On this site</h2>
+      <div class="bento">
+        <a href="{% url 'learning:vault' %}" class="bento-card bento-card--learning glow-card">
+          <span class="bento-icon" aria-hidden="true"><i class="bi bi-journal-bookmark"></i></span>
+          <span class="bento-title">Learning vault</span>
+          <span class="bento-text">Notes, PDFs and markdown I'm working through, all in one searchable library.</span>
+          <span class="doc-stack" aria-hidden="true">
+            <span class="doc-chip doc-chip--pdf"><i class="bi bi-file-earmark-pdf"></i> PDF</span>
+            <span class="doc-chip doc-chip--md"><i class="bi bi-markdown"></i> Markdown</span>
+            <span class="doc-chip doc-chip--search"><i class="bi bi-search"></i> Full-text search</span>
+          </span>
+          <span class="bento-cta">Open the vault <i class="bi bi-arrow-right" aria-hidden="true"></i></span>
+        </a>
+
+        <a href="{% url 'data:data' %}" class="bento-card bento-card--football glow-card">
+          <span class="bento-icon" aria-hidden="true"><i class="bi bi-trophy"></i></span>
+          <span class="bento-title">Football data</span>
+          <div
+            class="football-teaser"
+            hx-get="{% url 'home:football_teaser' %}"
+            hx-trigger="load"
+            hx-swap="innerHTML"
+          >
+            <ol class="leaders leaders--skeleton" aria-hidden="true">
+              <li></li>
+              <li></li>
+              <li></li>
+            </ol>
+          </div>
+          <span class="bento-cta">Full table &amp; charts <i class="bi bi-arrow-right" aria-hidden="true"></i></span>
+        </a>
+
+        <a href="{% url 'home:about' %}" class="bento-card bento-card--about glow-card">
+          <span class="bento-icon" aria-hidden="true"><i class="bi bi-cpu"></i></span>
+          <span class="bento-title">Under the hood</span>
+          <span class="bento-text">A whole home server for less than a coffee a month. Here's how.</span>
+        </a>
+
+        <div class="bento-card bento-card--secret">
+          <span class="bento-icon" aria-hidden="true"><i class="bi bi-stars"></i></span>
+          <span class="bento-title">Psst…</span>
+          <span class="bento-text">
+            There's a secret on this page. Try poking Bill, or typing
+            <kbd>↑</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd><kbd>←</kbd><kbd>→</kbd><kbd>B</kbd><kbd>A</kbd>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-section" aria-labelledby="self-hosted-heading">
+      <h2 class="section-kicker" id="self-hosted-heading">
+        Self-hosted on the Pi
+        <span class="live-badge" aria-hidden="true"><span class="live-badge-dot"></span>live</span>
+      </h2>
+      <div class="service-grid">
+        {% for service in self_hosted_services %}
+          <a href="{{ service.url }}" target="_blank" rel="noopener" class="service-card glow-card">
+            <span class="service-icon" aria-hidden="true"><i class="bi bi-{{ service.icon }}"></i></span>
+            <span class="service-text">
+              <span class="service-name">
+                {{ service.name }}
+                <span class="status-dot" id="status-{{ service.name|slugify }}" hidden></span>
+              </span>
+              <span class="service-tagline">{{ service.tagline }}</span>
+            </span>
+            <i class="bi bi-box-arrow-up-right service-external" aria-hidden="true"></i>
+          </a>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+
+  {# Fills the status dots and uptime chip via out-of-band swaps; refreshes every minute. #}
+  <div
+    hx-get="{% url 'home:service_status' %}"
+    hx-trigger="load, every 60s"
+    hx-swap="none"
+  ></div>
 </div>
 {% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'home/js/landing.js' %}"></script>
+{% endblock %}
+
+{% partialdef service-status %}
+  {% for service, status in service_statuses %}
+    <span
+      class="status-dot{% if status %} {% if status.up %}is-up{% else %}is-down{% endif %}{% endif %}"
+      id="status-{{ service.name|slugify }}"
+      hx-swap-oob="true"
+      {% if status %}
+        role="img"
+        aria-label="{{ service.name }} is {% if status.up %}up{% else %}down{% endif %}"
+        title="{% if status.up %}Up{% else %}Down{% endif %}{% if status.uptime_24h is not None %} · {% widthratio status.uptime_24h 1 100 %}% over 24h{% endif %}"
+      {% else %}
+        hidden
+      {% endif %}
+    ></span>
+  {% endfor %}
+  <li
+    class="stat-chip stat-chip--live{% if site_status and not site_status.up %} is-down{% endif %}"
+    id="site-uptime"
+    hx-swap-oob="true"
+    {% if not site_status %}hidden{% endif %}
+  >
+    {% if site_status %}
+      <span class="status-dot {% if site_status.up %}is-up{% else %}is-down{% endif %}" aria-hidden="true"></span>
+      {% if site_status.up %}Up right now{% else %}Having a moment{% endif %}{% if site_uptime_pct is not None %} · {{ site_uptime_pct }}% this 24h{% endif %}
+    {% endif %}
+  </li>
+{% endpartialdef %}
+
+{% partialdef football-teaser %}
+  {% if leaders %}
+    <p class="teaser-meta">{{ league.name }}{% if season %} · {{ season }}{% endif %}</p>
+    <ol class="leaders">
+      {% for row in leaders %}
+        <li class="leader">
+          <span class="leader-rank">{{ row.rank }}</span>
+          {% if row.crest_path %}
+            <img src="{{ row.crest_path }}" alt="" class="leader-crest" width="24" height="24" loading="lazy" />
+          {% else %}
+            <span class="leader-crest leader-crest--none" aria-hidden="true"><i class="bi bi-shield-fill"></i></span>
+          {% endif %}
+          <span class="leader-team">{{ row.team }}</span>
+          <span class="leader-form" aria-label="Recent form {{ row.form|slice:'-5:' }}">
+            {% for letter in row.form|slice:"-5:" %}<i class="form-dot form-dot--{{ letter|lower }}"></i>{% endfor %}
+          </span>
+          <span class="leader-pts">{{ row.Pts }}<small>pts</small></span>
+        </li>
+      {% endfor %}
+    </ol>
+  {% else %}
+    <p class="bento-text">League tables and points races, fresh from my data pipeline.</p>
+  {% endif %}
+{% endpartialdef %}
