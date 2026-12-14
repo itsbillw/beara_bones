@@ -500,22 +500,16 @@ class IngestFootballCommandTests(TestCase):
     """Management command ingest_football (data app)."""
 
     @patch("data.management.commands.ingest_football.run_ingest")
-    @patch("home.management.commands.ingest_football.run_ingest")
-    def test_handle_success_writes_key(
-        self,
-        mock_run_home: unittest.mock.Mock,
-        mock_run_data: unittest.mock.Mock,
-    ) -> None:
+    def test_handle_success_writes_key(self, mock_run_data: unittest.mock.Mock) -> None:
         from io import StringIO
 
         from django.core.management import call_command
 
         mock_run_data.return_value = "raw/league_39_season_2025.json"
-        mock_run_home.return_value = "raw/league_39_season_2025.json"
         out = StringIO()
         call_command("ingest_football", league=39, season=2025, stdout=out)
         self.assertIn("raw/league_39_season_2025.json", out.getvalue())
-        self.assertTrue(mock_run_data.called or mock_run_home.called)
+        mock_run_data.assert_called_once_with(league=39, season=2025)
 
     @patch("data.management.commands.ingest_football.run_ingest")
     def test_data_command_handle_success(self, mock_run: unittest.mock.Mock) -> None:
@@ -545,21 +539,16 @@ class IngestFootballCommandTests(TestCase):
         self.assertEqual(args.season, 2023)
         args_default = parser.parse_args([])
         self.assertEqual(args_default.league, 39)
-        self.assertEqual(args_default.season, 2025)
+        # No fixed default: run_ingest resolves None to the current season.
+        self.assertIsNone(args_default.season)
 
     @patch("data.management.commands.ingest_football.run_ingest")
-    @patch("home.management.commands.ingest_football.run_ingest")
-    def test_handle_exception_exits_with_error(
-        self,
-        mock_run_home: unittest.mock.Mock,
-        mock_run_data: unittest.mock.Mock,
-    ) -> None:
+    def test_handle_exception_exits_with_error(self, mock_run_data: unittest.mock.Mock) -> None:
         from io import StringIO
 
         from django.core.management import call_command
 
         mock_run_data.side_effect = ValueError("RAPIDAPI_KEY not set")
-        mock_run_home.side_effect = ValueError("RAPIDAPI_KEY not set")
         out = StringIO()
         with self.assertRaises(SystemExit):
             call_command("ingest_football", stdout=out)
@@ -1252,3 +1241,26 @@ class PipelineStatusApiTests(TestCase):
         response = self.client.get(reverse("data:pipeline_activity"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "pipeline-activity")
+
+
+class PipelineAdminWarningTests(TestCase):
+    """football.pipeline warns when it loads a league/season the dashboard can't show."""
+
+    def test_warns_for_league_and_season_missing_from_admin(self) -> None:
+        from football.pipeline import _warn_if_not_in_admin
+
+        with self.assertLogs("football.pipeline", level="WARNING") as logs:
+            _warn_if_not_in_admin(999, 2099)
+        output = "\n".join(logs.output)
+        self.assertIn("League 999 is not in Django Admin", output)
+        self.assertIn("Season 2099 is not in Django Admin", output)
+        self.assertIn("display=2099/00", output)
+
+    def test_silent_when_registered(self) -> None:
+        from football.pipeline import _warn_if_not_in_admin
+
+        league = League.objects.first()
+        season = Season.objects.first()
+        assert league is not None and season is not None
+        with self.assertNoLogs("football.pipeline", level="WARNING"):
+            _warn_if_not_in_admin(league.id, season.api_year)

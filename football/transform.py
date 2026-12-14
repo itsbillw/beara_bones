@@ -11,6 +11,7 @@ import pandas as pd
 from dotenv import load_dotenv
 
 from football.minio_utils import get_json_object, get_minio_client
+from football.seasons import DEFAULT_LEAGUE, league_season_parser, resolve_season
 
 load_dotenv()
 
@@ -97,8 +98,8 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
 def run_transform(
     bucket: str | None = None,
     object_key: str | None = None,
-    league: int = 39,
-    season: int = 2025,
+    league: int = DEFAULT_LEAGUE,
+    season: int | None = None,
     output_dir: Path | None = None,
     write_parquet: bool = True,
     write_files: bool = True,
@@ -107,6 +108,7 @@ def run_transform(
     Load raw from MinIO, flatten and clean, optionally write CSV/Parquet to disk.
     When write_files=False (e.g. when loading to MariaDB), only return the DataFrame.
     """
+    season = resolve_season(season)
     resolved_bucket = bucket or os.environ.get("MINIO_BUCKET", "football") or "football"
     resolved_key = object_key or f"raw/league_{league}_season_{season}.json"
     out_dir = output_dir or _data_dir()
@@ -134,5 +136,6 @@ def run_transform(
 
 
 if __name__ == "__main__":
+    args = league_season_parser("Flatten raw fixtures from MinIO into CSV/Parquet.").parse_args()
     logging.basicConfig(level=logging.INFO)
-    run_transform()
+    run_transform(league=args.league, season=args.season)

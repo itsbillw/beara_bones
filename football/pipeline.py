@@ -5,13 +5,13 @@ Uses a lock file to prevent overlapping runs. Clears dashboard cache on success.
 
 import logging
 import subprocess  # nosec B404
-import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 from football.locking import acquire_lock, get_pipeline_lock_file, pipeline_lock
 from football.logging_config import configure_logging
+from football.seasons import DEFAULT_LEAGUE, league_season_parser, resolve_season, season_label
 
 load_dotenv()
 configure_logging()
@@ -39,6 +39,7 @@ def _load_to_mariadb_and_minio(df, league: int, season: int) -> None:
 
     load_fixtures_dataframe(df, league, season)
     upload_processed_parquet(df, league, season)
+    _warn_if_not_in_admin(league, season)
     logger.info(
         "Loaded to MariaDB and uploaded processed Parquet for league=%s season=%s",
         league,
@@ -50,6 +51,26 @@ def _load_to_mariadb_and_minio(df, league: int, season: int) -> None:
         invalidate_football_dashboard_cache()
     except Exception:  # nosec B110
         pass
+
+
+def _warn_if_not_in_admin(league: int, season: int) -> None:
+    """The dashboard only offers leagues/seasons registered in Django Admin."""
+    from data.models import League, Season
+
+    if not League.objects.filter(id=league).exists():
+        logger.warning(
+            "League %s is not in Django Admin, so /data won't show it. Add it under Data → Leagues (id=%s).",
+            league,
+            league,
+        )
+    if not Season.objects.filter(api_year=season).exists():
+        logger.warning(
+            "Season %s is not in Django Admin, so /data won't show it. "
+            "Add it under Data → Seasons (api_year=%s, display=%s).",
+            season,
+            season,
+            season_label(season),
+        )
 
 
 def load_csv_to_duckdb() -> None:
@@ -77,10 +98,12 @@ def load_csv_to_duckdb() -> None:
 
 
 def run_pipeline(
-    league: int = 39,
-    season: int = 2025,
+    league: int = DEFAULT_LEAGUE,
+    season: int | None = None,
     skip_ingest: bool = False,
 ) -> int:
+    season = resolve_season(season)
+    logger.info("Pipeline for league=%s season=%s", league, season)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     if not acquire_lock(LOCK_FILE, fail_if_exists=True):
         logger.error(
@@ -135,9 +158,19 @@ def run_pipeline(
         return 0
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
+    parser = league_season_parser(
+        "Ingest → transform → DuckDB → Soda → dbt → MariaDB → processed Parquet for one league and season.",
+    )
+    parser.add_argument(
+        "--skip-ingest",
+        action="store_true",
+        help="Reuse the raw JSON already in MinIO instead of calling the API",
+    )
+    args = parser.parse_args(argv)
     configure_logging()
-    skip = "--skip-ingest" in sys.argv
-    if skip:
-        sys.argv.remove("--skip-ingest")
-    raise SystemExit(run_pipeline(skip_ingest=skip))
+    return run_pipeline(league=args.league, season=args.season, skip_ingest=args.skip_ingest)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

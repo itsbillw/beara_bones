@@ -713,3 +713,70 @@ class TestDjangoBridge:
         bridge.ensure_django()
         mock_setup.assert_called_once()
         bridge._DJANGO_READY = False
+
+
+class TestSeasons:
+    """football.seasons: current-season default and CLI options."""
+
+    @pytest.mark.parametrize(
+        ("today", "expected"),
+        [
+            ((2026, 12, 14), 2026),  # mid-season
+            ((2027, 3, 1), 2026),  # second half of 2026/27
+            ((2027, 6, 30), 2026),  # off-season, still last season
+            ((2027, 7, 1), 2027),  # new season's fixtures are out
+        ],
+    )
+    def test_current_season(self, today: tuple[int, int, int], expected: int) -> None:
+        from datetime import date
+
+        from football.seasons import current_season
+
+        assert current_season(date(*today)) == expected
+
+    def test_season_label(self) -> None:
+        from football.seasons import season_label
+
+        assert season_label(2026) == "2026/27"
+        assert season_label(1999) == "1999/00"
+
+    def test_resolve_season_defaults_to_current(self) -> None:
+        from football import seasons
+
+        with patch.object(seasons, "current_season", return_value=2031):
+            assert seasons.resolve_season(None) == 2031
+        assert seasons.resolve_season(2024) == 2024
+
+    @patch("football.pipeline.run_pipeline", return_value=0)
+    def test_pipeline_cli_passes_league_season_and_skip(self, mock_run: MagicMock) -> None:
+        from football.pipeline import main
+
+        assert main(["--league", "140", "--season", "2026", "--skip-ingest"]) == 0
+        mock_run.assert_called_once_with(league=140, season=2026, skip_ingest=True)
+
+    @patch("football.pipeline.run_pipeline", return_value=0)
+    def test_pipeline_cli_defaults(self, mock_run: MagicMock) -> None:
+        from football.pipeline import main
+
+        main([])
+        mock_run.assert_called_once_with(league=39, season=None, skip_ingest=False)
+
+    @patch("football.ingest_adapters.get_minio_client")
+    @patch("football.ingest_adapters.RapidAPIIngest.fetch_fixtures")
+    def test_run_ingest_defaults_to_current_season(
+        self,
+        mock_fetch: MagicMock,
+        mock_get_client: MagicMock,
+    ) -> None:
+        from football import seasons
+        from football.ingest_adapters import run_ingest
+
+        mock_fetch.return_value = {"response": []}
+        mock_get_client.return_value = MagicMock()
+        with (
+            patch.object(seasons, "current_season", return_value=2026),
+            patch.dict("os.environ", {"FOOTBALL_INGEST_SOURCE": "rapidapi"}, clear=False),
+        ):
+            key = run_ingest(bucket="football-test")
+        assert key == "raw/league_39_season_2026.json"
+        mock_fetch.assert_called_once_with(league=39, season=2026)

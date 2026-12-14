@@ -81,7 +81,6 @@ ignore = ["B008"]
 
 [tool.ruff.lint.per-file-ignores]
 "beara_bones/*/management/commands/*.py" = ["B023", "B904", "E501"]
-"beara_bones/home/management/commands/*.py" = ["B904"]
 
 [tool.ruff.format]
 quote-style = "double"
