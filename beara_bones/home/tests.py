@@ -123,6 +123,7 @@ class SiteChromeTests(TestCase):
         self.assertContains(response, "https://github.com/itsbillw/beara_bones")
 
 
+@override_settings(UPTIME_KUMA_URL="https://status.itsbillw.eu")
 class SitePulseTests(TestCase):
     """The footer's 'all systems go' pill, from Uptime Kuma."""
 
@@ -196,6 +197,7 @@ KUMA_BEATS: dict[str, Any] = {
 }
 
 
+@override_settings(UPTIME_KUMA_URL="https://status.itsbillw.eu")
 class LandingPageTests(TestCase):
     """Landing page shell and its HTMX-loaded live fragments."""
 

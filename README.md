@@ -3,6 +3,7 @@
 [![CI](https://github.com/itsbillw/beara_bones/actions/workflows/ci.yml/badge.svg)](https://github.com/itsbillw/beara_bones/actions/workflows/ci.yml)
 ![Python 3.13](https://img.shields.io/badge/python-3.13-3776ab)
 ![Django 6.1](https://img.shields.io/badge/django-6.1-0c4b33)
+[![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
 The source for [itsbillw.eu](https://itsbillw.eu): a personal site and Django playground, self-hosted on a Raspberry Pi. It has an interactive football data section fed by its own data pipeline, a private notes and PDF library, and a landing page with live status for the services running alongside it.
 
@@ -167,3 +168,7 @@ make deploy
 ```
 
 This installs dependencies, runs migrations, collects static files and restarts the services.
+
+## Licence
+
+[MIT](LICENSE). The team crests and football data come from API-Football and belong to their owners; they aren't covered by this licence.

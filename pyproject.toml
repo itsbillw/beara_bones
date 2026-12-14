@@ -1,6 +1,6 @@
 # beara_bones: Django site (itsbillw). Production: DietPi + MariaDB; dev: SQLite.
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,6 +8,8 @@ requires-python = ">= 3.13"
 name = "beara_bones"
 version = "0.1.0"
 description = "Django based playground"
+license = "MIT"
+license-files = ["LICENSE"]
 readme = "README.md"
 dependencies = [
     "dbt-duckdb>=1.9.0",

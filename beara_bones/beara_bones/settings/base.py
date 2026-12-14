@@ -157,8 +157,9 @@ CSP_REPORT_ONLY = os.getenv("CSP_REPORT_ONLY", "").strip().lower() in {"1", "tru
 SECURE_CSP = {} if CSP_REPORT_ONLY else CONTENT_SECURITY_POLICY
 SECURE_CSP_REPORT_ONLY = CONTENT_SECURITY_POLICY if CSP_REPORT_ONLY else {}
 
-# Set UPTIME_KUMA_URL to an empty string to disable.
-UPTIME_KUMA_URL = os.getenv("UPTIME_KUMA_URL", "https://status.itsbillw.eu").strip()
+# A public Uptime Kuma instance, e.g. https://status.example.com. Empty (the default) disables
+# the landing page's status dots and the footer pulse.
+UPTIME_KUMA_URL = os.getenv("UPTIME_KUMA_URL", "").strip()
 UPTIME_KUMA_STATUS_SLUG = os.getenv("UPTIME_KUMA_STATUS_SLUG", "status").strip()
 # The monitor that tracks this site, shown as the "site is up" stat on the landing page.
 UPTIME_KUMA_SITE_MONITOR = os.getenv("UPTIME_KUMA_SITE_MONITOR", "Django").strip()
