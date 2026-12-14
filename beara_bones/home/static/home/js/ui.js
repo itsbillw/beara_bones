@@ -1,0 +1,182 @@
+/*
+ * Native UI behaviours (replaces Bootstrap's JS).
+ *
+ * Markup uses platform features directly:
+ *   - Modals: <dialog class="modal" id="x"> opened/closed by
+ *     <button commandfor="x" command="show-modal|close"> (Invoker Commands).
+ *   - Menus: <button popovertarget="m"> + <ul class="dropdown-menu" id="m" popover>,
+ *     placed with CSS anchor positioning.
+ * This file adds small fallbacks for browsers without those features, plus a few
+ * behaviours the platform doesn't provide.
+ */
+(function () {
+  "use strict";
+
+  /* ---------- Invoker Commands fallback (commandfor / command) ---------- */
+  const supportsCommands =
+    typeof HTMLButtonElement !== "undefined" &&
+    "command" in HTMLButtonElement.prototype;
+
+  if (!supportsCommands) {
+    document.addEventListener("click", (event) => {
+      const button = event.target.closest("button[commandfor][command]");
+      if (!button) return;
+      const target = document.getElementById(button.getAttribute("commandfor"));
+      if (!target) return;
+      const command = button.getAttribute("command");
+      if (command === "show-modal" && target.showModal) target.showModal();
+      else if (command === "close" && target.close) target.close();
+      else if (command === "toggle-popover" && target.togglePopover) {
+        target.togglePopover();
+      }
+    });
+  }
+
+  /* ---------- Menus (popover) ---------- */
+  const supportsAnchoring =
+    window.CSS && CSS.supports && CSS.supports("position-area: bottom");
+
+  function invokerFor(popover) {
+    return document.querySelector(
+      `[popovertarget="${CSS.escape(popover.id)}"]`,
+    );
+  }
+
+  document.addEventListener(
+    "toggle",
+    (event) => {
+      const menu = event.target;
+      if (!(menu instanceof HTMLElement) || !menu.matches(".dropdown-menu")) {
+        return;
+      }
+      const invoker = invokerFor(menu);
+      if (invoker) {
+        invoker.setAttribute(
+          "aria-expanded",
+          String(event.newState === "open"),
+        );
+      }
+      if (event.newState !== "open" || supportsAnchoring || !invoker) return;
+      // Fallback placement under the invoking button.
+      const rect = invoker.getBoundingClientRect();
+      const alignEnd = menu.classList.contains("dropdown-menu-end");
+      menu.style.position = "fixed";
+      menu.style.margin = "0";
+      menu.style.top = `${rect.bottom + 4}px`;
+      if (alignEnd) {
+        menu.style.left = "auto";
+        menu.style.right = `${window.innerWidth - rect.right}px`;
+      } else {
+        menu.style.left = `${rect.left}px`;
+        menu.style.right = "auto";
+      }
+    },
+    true,
+  );
+
+  // Picking an item closes its menu (e.g. "Upload files" opens a file picker).
+  document.addEventListener("click", (event) => {
+    const item = event.target.closest(".dropdown-item");
+    const menu = item && item.closest("[popover]");
+    if (menu && menu.matches(":popover-open")) menu.hidePopover();
+  });
+
+  /* ---------- Dialogs ---------- */
+  // Focus the first field when a dialog opens (the browser would pick the × button).
+  function focusFirstField(dialog) {
+    if (dialog.querySelector("[autofocus]")) return;
+    const field = dialog.querySelector(
+      "input:not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled])",
+    );
+    if (field) field.focus();
+  }
+
+  document.addEventListener(
+    "toggle",
+    (event) => {
+      const dialog = event.target;
+      if (dialog instanceof HTMLDialogElement && event.newState === "open") {
+        focusFirstField(dialog);
+      }
+    },
+    true,
+  );
+
+  // Clicking the backdrop (the dialog element itself, outside its content) closes it.
+  document.addEventListener("click", (event) => {
+    const dialog = event.target;
+    if (dialog instanceof HTMLDialogElement && dialog.matches(".modal[open]")) {
+      dialog.close();
+    }
+  });
+
+  // <form data-close-dialog-on-success hx-post=...> closes its dialog after a successful request.
+  document.addEventListener("htmx:afterRequest", (event) => {
+    const form =
+      event.target.closest &&
+      event.target.closest("[data-close-dialog-on-success]");
+    if (!form || !event.detail.successful) return;
+    const dialog = form.closest("dialog");
+    if (dialog) dialog.close();
+  });
+
+  /* ---------- Navbar (mobile) ---------- */
+  document.addEventListener("click", (event) => {
+    const toggle = event.target.closest("[data-nav-toggle]");
+    if (!toggle) return;
+    const nav = document.getElementById(toggle.getAttribute("aria-controls"));
+    if (!nav) return;
+    const open = nav.classList.toggle("is-open");
+    toggle.setAttribute("aria-expanded", String(open));
+  });
+
+  /* ---------- Dismissable alerts ---------- */
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-dismiss='alert']");
+    if (button) button.closest(".alert")?.remove();
+  });
+
+  /* ---------- Wikilink previews ---------- */
+  let preview = null;
+
+  function showPreview(link) {
+    const text = link.dataset.preview;
+    if (!text) return;
+    if (!preview) {
+      preview = document.createElement("div");
+      preview.className = "wikilink-preview";
+      preview.setAttribute("role", "tooltip");
+      preview.id = "wikilink-preview";
+      document.body.appendChild(preview);
+    }
+    preview.textContent = text;
+    preview.hidden = false;
+    const rect = link.getBoundingClientRect();
+    const width = Math.min(320, window.innerWidth - 16);
+    preview.style.maxWidth = `${width}px`;
+    preview.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`;
+    preview.style.top = `${rect.bottom + window.scrollY + 6}px`;
+    link.setAttribute("aria-describedby", preview.id);
+  }
+
+  function hidePreview(link) {
+    if (preview) preview.hidden = true;
+    if (link) link.removeAttribute("aria-describedby");
+  }
+
+  for (const [show, hide] of [
+    ["mouseover", "mouseout"],
+    ["focusin", "focusout"],
+  ]) {
+    document.addEventListener(show, (event) => {
+      const link =
+        event.target.closest && event.target.closest(".wikilink[data-preview]");
+      if (link) showPreview(link);
+    });
+    document.addEventListener(hide, (event) => {
+      const link =
+        event.target.closest && event.target.closest(".wikilink[data-preview]");
+      if (link) hidePreview(link);
+    });
+  }
+})();

@@ -30,7 +30,7 @@
             <i class="bi {% if is_starred %}bi-star-fill{% else %}bi-star{% endif %}" aria-hidden="true"></i>
           </button>
           <a href="{% url 'learning:document_edit' doc_id=document.id %}" class="btn btn-sm btn-outline-light">Edit</a>
-          <button type="button" class="btn btn-sm btn-outline-light" data-bs-toggle="modal" data-bs-target="#metaModal">
+          <button type="button" class="btn btn-sm btn-outline-light" commandfor="metaModal" command="show-modal">
             Metadata
           </button>
           <form method="post" action="{% url 'learning:document_delete' doc_id=document.id %}" onsubmit="return confirm('Delete this document?');">
@@ -77,20 +77,19 @@
   </section>
 </div>
 
-<div class="modal fade" id="metaModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
+<dialog class="modal" id="metaModal">
     <div class="modal-content learning-modal">
       <form
         method="post"
         action="{% url 'learning:document_meta' doc_id=document.id %}"
         hx-post="{% url 'learning:document_meta' doc_id=document.id %}"
         hx-swap="none"
-        hx-on::after-request="if(event.detail.successful){ bootstrap.Modal.getInstance(document.getElementById('metaModal'))?.hide(); }"
+        data-close-dialog-on-success
       >
         {% csrf_token %}
         <div class="modal-header">
           <h5 class="modal-title">Document metadata</h5>
-          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          <button type="button" class="btn-close" commandfor="metaModal" command="close" aria-label="Close"></button>
         </div>
         <div class="modal-body">
           <div class="mb-3">
@@ -128,18 +127,12 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-outline-light" commandfor="metaModal" command="close">Cancel</button>
           <button type="submit" class="btn btn-light">Save</button>
         </div>
       </form>
     </div>
-  </div>
-</div>
+</dialog>
 
 <script src="{% static 'learning/js/learning.js' %}"></script>
-<script>
-  document.querySelectorAll('.wikilink[data-bs-toggle="popover"]').forEach((el) => {
-    new bootstrap.Popover(el, { html: false, sanitize: true });
-  });
-</script>
 {% endblock %}

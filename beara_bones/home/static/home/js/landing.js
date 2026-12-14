@@ -108,7 +108,7 @@
       if (body) {
         const link = document.createElement("a");
         link.href = "/if-";
-        link.className = "link-light fw-semibold ms-1";
+        link.className = "toast-link";
         link.textContent = "Here's a poem I like →";
         body.appendChild(link);
       }

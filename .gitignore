@@ -169,3 +169,6 @@ beara_bones/static
 
 # Django file cache (football dashboard)
 beara_bones/cache/
+
+# User uploads (Learning vault)
+beara_bones/media/

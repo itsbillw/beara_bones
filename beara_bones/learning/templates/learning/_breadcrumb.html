@@ -6,13 +6,12 @@
       </li>
       {% for level in breadcrumb_levels %}
         <li class="breadcrumb-item dropdown">
-          <a
-            href="{% url 'learning:directory' dir_id=level.current.id %}"
-            class="dropdown-toggle"
-            data-bs-toggle="dropdown"
-            aria-expanded="false"
-          >{{ level.current.name }}</a>
-          <ul class="dropdown-menu dropdown-menu-dark">
+          <button
+            type="button"
+            class="dropdown-toggle breadcrumb-toggle"
+            popovertarget="crumb-menu-{{ forloop.counter }}"
+          >{{ level.current.name }}</button>
+          <ul class="dropdown-menu" id="crumb-menu-{{ forloop.counter }}" popover>
             {% for sibling in level.siblings %}
               <li>
                 <a
