@@ -1,0 +1,16 @@
+{% if pulse %}
+  <a
+    class="site-pulse{% if pulse.down %} is-down{% endif %}"
+    href="{{ pulse.url }}"
+    target="_blank"
+    rel="noopener"
+  >
+    <span class="status-dot {% if pulse.down %}is-down{% else %}is-up{% endif %}" aria-hidden="true"></span>
+    {% if pulse.down %}
+      {{ pulse.down }} of {{ pulse.total }} services down
+    {% else %}
+      All systems go
+    {% endif %}
+    {% if pulse.uptime_pct is not None %}· {{ pulse.uptime_pct }}% uptime over 24h{% endif %}
+  </a>
+{% endif %}

@@ -12,7 +12,8 @@ main:has(> .learning-layout) {
   display: flex;
   flex: 1;
   width: 100%;
-  min-height: calc(100vh - 72px - 80px);
+  /* Fill the screen under the sticky site header; the footer sits below the fold. */
+  min-height: calc(100dvh - var(--header-h, 64px));
   align-items: stretch;
 }
 

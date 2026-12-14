@@ -36,7 +36,6 @@
     var(--color-accent) 55%,
     transparent
   );
-  --color-navbar-divider: rgba(255, 255, 255, 0.35);
 }
 
 [data-theme="light"] {
@@ -67,7 +66,6 @@
     var(--color-brand) 45%,
     transparent
   );
-  --color-navbar-divider: rgba(26, 36, 36, 0.25);
 }
 
 /* Smooth cross-fades between pages (cross-document View Transitions). */
@@ -123,172 +121,10 @@ body {
   font-family: var(--font-sans);
 }
 
-.navbar {
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.navbar-toggler {
-  border-color: var(--color-border);
-  color: var(--color-text);
-}
-
-.navbar .nav-link,
-.navbar .dropdown-item,
-.navbar-brand {
-  color: var(--color-text) !important;
-  font-weight: 600;
-  font-size: 1rem;
-  font-family: var(--font-sans);
-}
-
-.navbar .nav-link {
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius-sm);
-  text-decoration: none;
-}
-
-.navbar .nav-link:hover,
-.navbar .nav-link:focus-visible,
-.navbar .dropdown-item:hover,
-.navbar .dropdown-item:focus-visible {
-  color: var(--color-accent) !important;
-  background-color: var(--color-hover-bg);
-}
-
-.navbar .nav-link.active {
-  color: var(--color-brand) !important;
-  text-decoration: underline;
-  text-underline-offset: 0.25em;
-  text-decoration-color: var(--color-brand);
-}
-
-.navbar-icon-link,
-.navbar .btn-link {
-  color: var(--color-text) !important;
-}
-
-.navbar-icon-link:hover,
-.navbar-icon-link:focus-visible {
-  color: var(--color-accent) !important;
-}
-
-.theme-toggle {
-  display: inline-flex;
-  flex-shrink: 0;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-
-.theme-toggle-option {
-  border: none;
-  background: transparent;
-  color: var(--color-muted);
-  font-size: 0.82rem;
-  font-weight: 600;
-  font-family: var(--font-sans);
-  padding: 0.35rem 0.65rem;
-  line-height: 1;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    color 0.15s;
-}
-
-.theme-toggle-option + .theme-toggle-option {
-  border-left: 1px solid var(--color-border-strong);
-}
-
-.theme-toggle-option:hover {
-  color: var(--color-text);
-  background: var(--color-hover-bg);
-}
-
-.theme-toggle-option:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-  z-index: 1;
-}
-
-.theme-toggle-option[aria-pressed="true"] {
-  color: var(--color-accent);
-  background: var(--color-brand-subtle);
-}
-
-.navbar-divider {
-  color: var(--color-navbar-divider);
-  user-select: none;
-  line-height: 1;
-}
-
 .main-container {
   max-width: 80%;
   margin: var(--space-page) auto;
   padding: var(--space-page);
-}
-
-.page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: var(--space-page);
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.page-header-title {
-  font-size: 1.75rem;
-  font-weight: 600;
-  margin: 0;
-  letter-spacing: -0.02em;
-}
-
-.page-header-subtitle {
-  margin: 0.35rem 0 0;
-  color: var(--color-muted);
-  font-size: 1rem;
-}
-
-.page-header-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.data-panel {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-page);
-  overflow: hidden;
-}
-
-.data-page-content.main-container {
-  max-width: 90%;
-}
-
-.prose {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-page);
-  line-height: 1.65;
-}
-
-.prose p {
-  margin-bottom: 1rem;
-}
-
-.prose p:last-child {
-  margin-bottom: 0;
-}
-
-.prose strong {
-  color: var(--color-text);
 }
 
 .poem {
@@ -325,14 +161,6 @@ body {
     padding-left: 1rem;
     padding-right: 1rem;
   }
-}
-
-.footer {
-  border-top: 1px solid var(--color-border);
-  background: var(--color-surface);
-  padding: var(--space-page);
-  text-align: center;
-  color: var(--color-text-muted);
 }
 
 .feedback-toast-container {

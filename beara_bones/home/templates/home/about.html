@@ -3,31 +3,331 @@
 
 {% block header %}
 <title>itsbillw - About</title>
+<meta
+  name="description"
+  content="How itsbillw.eu is built: a Django site and a handful of self-hosted services on a Raspberry Pi 4, all free and open-source software."
+/>
+<link href="{% static 'home/css/about.css' %}" rel="stylesheet" />
 {% endblock %}
 
 {% block content %}
-<div class="container main-container">
-  {% include "home/_page_header.html" with page_title="About itsbillw" only %}
-  <div class="prose">
-    <p>
-      <strong>What is itsbillw.eu?</strong><br />
-      itsbillw.eu is my personal website, built and hosted on a Raspberry Pi
-      running DietPi OS. It serves as a hub for my projects, experiments with
-      FOSS (Free and Open Source Software), and a playground for learning and
-      sharing ideas.
-    </p>
-    <p>
-      <strong>What’s the project about?</strong><br />
-      This project brings together several interests: FOSS, Raspberry Pis (and
-      other SBCs), and a desire to demystify data. The site is a Django app with
-      a MariaDB database and HTMX with plain modern CSS on the frontend, behind NGINX. It runs on
-      a Raspberry Pi 4 (8GB RAM) with an Aegon One M.2 SSD case (500GB) and
-      DietPi OS. Alongside the website I run Opencloud, Jellyfin,
-      Audiobookshelf, Garage (S3 storage), and other self‑hosted tools. Monitoring is with Netdata and status checks on Uptime
-      Kuma. I gathered the equipment over the years and estimate a maximum spend
-      of around €250. From readings on a Tapo smart plug, the whole home server
-      uses under €10 of electricity per year (~€0.75/month).
-    </p>
+<div class="landing about">
+  <div class="landing-blobs" aria-hidden="true">
+    <span class="blob blob--one"></span>
+    <span class="blob blob--two"></span>
+    <span class="blob blob--three"></span>
   </div>
+
+  <div class="container about-container">
+    {# ---------- Hero ---------- #}
+    <section class="about-hero" aria-labelledby="about-title">
+      <div class="about-hero-copy">
+        <p class="about-eyebrow">{% icon "cpu" %} About this site</p>
+        <h1 class="about-title" id="about-title">
+          A whole website on a computer
+          <span class="about-title-pop">the size of a credit card.</span>
+        </h1>
+        <p class="about-lede">
+          itsbillw.eu is my personal website, built and hosted on a Raspberry
+          Pi running DietPi. It's a hub for my projects, a place to experiment
+          with free and open-source software, and a playground for learning and
+          sharing ideas.
+        </p>
+        <div class="hero-actions">
+          <a class="pill-btn pill-btn--primary" href="#stack">
+            See how it's built {% icon "arrow-right" %}
+          </a>
+          <a class="pill-btn" href="https://github.com/itsbillw/beara_bones" target="_blank" rel="noopener">
+            {% icon "github" %} Browse the code
+          </a>
+        </div>
+        <ul class="stat-strip about-strip" aria-label="Live status">
+          <li class="stat-chip stat-chip--live" id="site-uptime" hidden></li>
+        </ul>
+      </div>
+
+      <div class="about-hero-art" aria-hidden="true">
+        <div class="pi-scene">
+          <svg class="pi-board" viewBox="0 0 340 230" focusable="false">
+            <defs>
+              <linearGradient id="pi-pcb" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#1f9d55" />
+                <stop offset="1" stop-color="#14713c" />
+              </linearGradient>
+              <linearGradient id="pi-metal" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#e9eef0" />
+                <stop offset="1" stop-color="#a9b5ba" />
+              </linearGradient>
+            </defs>
+            <rect x="6" y="14" width="300" height="200" rx="14" fill="url(#pi-pcb)" />
+            <g fill="#0e5a2f" opacity="0.55">
+              <circle cx="24" cy="32" r="7" />
+              <circle cx="24" cy="196" r="7" />
+              <circle cx="228" cy="32" r="7" />
+              <circle cx="228" cy="196" r="7" />
+            </g>
+            {# GPIO header #}
+            <rect x="44" y="20" width="168" height="20" rx="3" fill="#1b1b1b" />
+            <g class="pi-pins" fill="#e2b33d">
+              <circle cx="52" cy="26" r="2" /><circle cx="60" cy="26" r="2" /><circle cx="68" cy="26" r="2" /><circle cx="76" cy="26" r="2" /><circle cx="84" cy="26" r="2" /><circle cx="92" cy="26" r="2" /><circle cx="100" cy="26" r="2" /><circle cx="108" cy="26" r="2" /><circle cx="116" cy="26" r="2" /><circle cx="124" cy="26" r="2" /><circle cx="132" cy="26" r="2" /><circle cx="140" cy="26" r="2" /><circle cx="148" cy="26" r="2" /><circle cx="156" cy="26" r="2" /><circle cx="164" cy="26" r="2" /><circle cx="172" cy="26" r="2" /><circle cx="180" cy="26" r="2" /><circle cx="188" cy="26" r="2" /><circle cx="196" cy="26" r="2" /><circle cx="204" cy="26" r="2" />
+              <circle cx="52" cy="34" r="2" /><circle cx="60" cy="34" r="2" /><circle cx="68" cy="34" r="2" /><circle cx="76" cy="34" r="2" /><circle cx="84" cy="34" r="2" /><circle cx="92" cy="34" r="2" /><circle cx="100" cy="34" r="2" /><circle cx="108" cy="34" r="2" /><circle cx="116" cy="34" r="2" /><circle cx="124" cy="34" r="2" /><circle cx="132" cy="34" r="2" /><circle cx="140" cy="34" r="2" /><circle cx="148" cy="34" r="2" /><circle cx="156" cy="34" r="2" /><circle cx="164" cy="34" r="2" /><circle cx="172" cy="34" r="2" /><circle cx="180" cy="34" r="2" /><circle cx="188" cy="34" r="2" /><circle cx="196" cy="34" r="2" /><circle cx="204" cy="34" r="2" />
+            </g>
+            {# CPU under its heat spreader, and the RAM chip #}
+            <rect x="92" y="80" width="64" height="64" rx="6" fill="url(#pi-metal)" />
+            <rect x="100" y="88" width="48" height="48" rx="4" fill="none" stroke="#8b979c" stroke-width="1.5" />
+            <text x="124" y="116" text-anchor="middle" class="pi-cpu-label">itsbillw</text>
+            <rect x="172" y="84" width="40" height="56" rx="3" fill="#1d1d1f" />
+            <rect x="178" y="92" width="28" height="3" rx="1" fill="#3a3a3d" />
+            {# USB and Ethernet ports on the right edge #}
+            <rect x="262" y="26" width="64" height="44" rx="4" fill="url(#pi-metal)" />
+            <rect x="262" y="82" width="64" height="44" rx="4" fill="url(#pi-metal)" />
+            <rect x="262" y="138" width="64" height="62" rx="4" fill="url(#pi-metal)" />
+            <rect x="272" y="36" width="44" height="8" rx="2" fill="#2563eb" />
+            <rect x="272" y="52" width="44" height="8" rx="2" fill="#2563eb" />
+            <rect x="272" y="92" width="44" height="8" rx="2" fill="#2b2b2b" />
+            <rect x="272" y="108" width="44" height="8" rx="2" fill="#2b2b2b" />
+            <rect x="274" y="150" width="40" height="38" rx="3" fill="#3c4348" />
+            {# Power and HDMI along the bottom #}
+            <rect x="30" y="200" width="30" height="20" rx="4" fill="url(#pi-metal)" />
+            <rect x="74" y="202" width="22" height="16" rx="3" fill="url(#pi-metal)" />
+            <rect x="106" y="202" width="22" height="16" rx="3" fill="url(#pi-metal)" />
+            <rect x="148" y="200" width="26" height="20" rx="8" fill="#1d1d1f" />
+            {# Status LEDs #}
+            <circle class="pi-led pi-led--power" cx="30" cy="150" r="5" />
+            <circle class="pi-led pi-led--activity" cx="30" cy="168" r="5" />
+          </svg>
+          <span class="pi-tag pi-tag--1">Django 6</span>
+          <span class="pi-tag pi-tag--2">HTMX</span>
+          <span class="pi-tag pi-tag--3">MariaDB</span>
+          <span class="pi-tag pi-tag--4">Garage</span>
+          <span class="pi-tag pi-tag--5">NGINX</span>
+        </div>
+      </div>
+    </section>
+
+    {# ---------- By the numbers ---------- #}
+    <section class="about-section reveal" aria-labelledby="numbers-heading">
+      <h2 class="section-kicker" id="numbers-heading">By the numbers</h2>
+      <div class="number-grid">
+        <div class="number-card glow-card">
+          <span class="number-value">8 GB</span>
+          <span class="number-label">of RAM on a Raspberry Pi 4</span>
+        </div>
+        <div class="number-card glow-card">
+          <span class="number-value">500 GB</span>
+          <span class="number-label">M.2 SSD in an Argon ONE case</span>
+        </div>
+        <div class="number-card glow-card">
+          <span class="number-value">~€250</span>
+          <span class="number-label">for all the hardware, gathered over the years</span>
+        </div>
+        <div class="number-card glow-card">
+          <span class="number-value">&lt;€10</span>
+          <span class="number-label">of electricity a year, about €0.75 a month, read off a Tapo smart plug</span>
+        </div>
+      </div>
+    </section>
+
+    {# ---------- What it's about ---------- #}
+    <section class="about-section reveal" aria-labelledby="themes-heading">
+      <h2 class="section-kicker" id="themes-heading">What it's about</h2>
+      <div class="theme-grid">
+        <article class="theme-card theme-card--foss glow-card">
+          <span class="theme-icon" aria-hidden="true">{% icon "stars" %}</span>
+          <h3 class="theme-title">Free and open source</h3>
+          <p class="theme-text">
+            Everything here runs on FOSS, from the operating system to the
+            object store. The site's own code is open too.
+          </p>
+          <a class="theme-link" href="https://github.com/itsbillw/beara_bones" target="_blank" rel="noopener">
+            Read the source {% icon "arrow-right" %}
+          </a>
+        </article>
+        <article class="theme-card theme-card--sbc glow-card">
+          <span class="theme-icon" aria-hidden="true">{% icon "cpu" %}</span>
+          <h3 class="theme-title">Raspberry Pis and SBCs</h3>
+          <p class="theme-text">
+            Single-board computers are cheap, quiet and sip power. This one
+            serves the site and runs a small home lab of services alongside it.
+          </p>
+          <a class="theme-link" href="#on-the-pi">
+            See what else runs here {% icon "arrow-right" %}
+          </a>
+        </article>
+        <article class="theme-card theme-card--data glow-card">
+          <span class="theme-icon" aria-hidden="true">{% icon "activity" %}</span>
+          <h3 class="theme-title">Demystifying data</h3>
+          <p class="theme-text">
+            The football page is fed by a real data pipeline, so it doubles as
+            a worked example of modern data tooling, end to end.
+          </p>
+          <a class="theme-link" href="{% url 'data:data' %}">
+            Explore the football data {% icon "arrow-right" %}
+          </a>
+        </article>
+      </div>
+    </section>
+
+    {# ---------- The stack (exclusive accordion) ---------- #}
+    <section class="about-section reveal" id="stack" aria-labelledby="stack-heading">
+      <h2 class="section-kicker" id="stack-heading">The stack, top to bottom</h2>
+      <div class="stack">
+        <details class="stack-layer stack-layer--browser" name="stack" open>
+          <summary>
+            <span class="stack-icon" aria-hidden="true">{% icon "layout-sidebar" %}</span>
+            <span class="stack-heading">
+              <span class="stack-name">In your browser</span>
+              <span class="stack-sub">HTMX and plain modern CSS</span>
+            </span>
+            {% icon "chevron-down" "stack-chevron" %}
+          </summary>
+          <div class="stack-body">
+            <p>
+              No front-end framework and no build step. Pages are Django
+              templates rendered on the server; HTMX swaps in the live bits,
+              like the status dots, and the football charts are hand-made SVG.
+              Icons and scripts are all self-hosted, behind a strict Content
+              Security Policy.
+            </p>
+            <ul class="stack-chips">
+              <li>HTMX</li><li>View Transitions</li><li>SVG</li><li>CSP</li>
+            </ul>
+          </div>
+        </details>
+        <details class="stack-layer stack-layer--edge" name="stack">
+          <summary>
+            <span class="stack-icon" aria-hidden="true">{% icon "shield-fill" %}</span>
+            <span class="stack-heading">
+              <span class="stack-name">At the front door</span>
+              <span class="stack-sub">NGINX with HTTPS</span>
+            </span>
+            {% icon "chevron-down" "stack-chevron" %}
+          </summary>
+          <div class="stack-body">
+            <p>
+              NGINX terminates HTTPS, with certificates from Let's Encrypt via
+              Certbot, and passes requests to the app server.
+            </p>
+            <ul class="stack-chips">
+              <li>NGINX</li><li>Let's Encrypt</li><li>Certbot</li>
+            </ul>
+          </div>
+        </details>
+        <details class="stack-layer stack-layer--app" name="stack">
+          <summary>
+            <span class="stack-icon" aria-hidden="true">{% icon "stars" %}</span>
+            <span class="stack-heading">
+              <span class="stack-name">The app</span>
+              <span class="stack-sub">Django 6.1 on Uvicorn</span>
+            </span>
+            {% icon "chevron-down" "stack-chevron" %}
+          </summary>
+          <div class="stack-body">
+            <p>
+              A Python 3.12 Django app served by Uvicorn, with static files
+              from WhiteNoise. Background jobs, like refreshing the football
+              data, use Django's built-in Tasks framework with the queue kept
+              in the database, so there's no Redis to run.
+            </p>
+            <ul class="stack-chips">
+              <li>Django 6.1</li><li>Python 3.12</li><li>Uvicorn</li><li>WhiteNoise</li><li>Django Tasks</li>
+            </ul>
+          </div>
+        </details>
+        <details class="stack-layer stack-layer--storage" name="stack">
+          <summary>
+            <span class="stack-icon" aria-hidden="true">{% icon "hdd-stack-fill" %}</span>
+            <span class="stack-heading">
+              <span class="stack-name">Storage</span>
+              <span class="stack-sub">MariaDB and Garage</span>
+            </span>
+            {% icon "chevron-down" "stack-chevron" %}
+          </summary>
+          <div class="stack-body">
+            <p>
+              MariaDB holds the app's data. Documents, raw football data and
+              team crests live in Garage, a lightweight S3-compatible object
+              store built for small self-hosted setups like this one.
+            </p>
+            <ul class="stack-chips">
+              <li>MariaDB 10.11</li><li>Garage</li><li>S3 API</li>
+            </ul>
+          </div>
+        </details>
+        <details class="stack-layer stack-layer--metal" name="stack">
+          <summary>
+            <span class="stack-icon" aria-hidden="true">{% icon "cpu" %}</span>
+            <span class="stack-heading">
+              <span class="stack-name">The hardware</span>
+              <span class="stack-sub">Raspberry Pi 4 running DietPi</span>
+            </span>
+            {% icon "chevron-down" "stack-chevron" %}
+          </summary>
+          <div class="stack-body">
+            <p>
+              An 8 GB Raspberry Pi 4 in an Argon ONE M.2 case with a 500 GB
+              SSD, running DietPi, a lean Debian-based OS. Netdata keeps an eye
+              on the machine and Uptime Kuma checks every service.
+            </p>
+            <ul class="stack-chips">
+              <li>Raspberry Pi 4</li><li>DietPi</li><li>Netdata</li><li>Uptime Kuma</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    {# ---------- The data pipeline ---------- #}
+    <section class="about-section reveal" aria-labelledby="pipeline-heading">
+      <h2 class="section-kicker" id="pipeline-heading">How the football data gets here</h2>
+      <div class="pipeline-card">
+        <ol class="flow">
+          <li class="flow-step"><span class="flow-name">API-Football</span><span class="flow-what">fixtures and results</span></li>
+          <li class="flow-step"><span class="flow-name">Garage</span><span class="flow-what">raw JSON, kept as-is</span></li>
+          <li class="flow-step"><span class="flow-name">DuckDB</span><span class="flow-what">transform and query</span></li>
+          <li class="flow-step"><span class="flow-name">Soda</span><span class="flow-what">data contracts checked</span></li>
+          <li class="flow-step"><span class="flow-name">dbt</span><span class="flow-what">models and marts</span></li>
+          <li class="flow-step"><span class="flow-name">MariaDB</span><span class="flow-what">ready to serve</span></li>
+        </ol>
+        <p class="pipeline-caption">
+          Each run pulls fixtures from API-Football, stores the raw responses,
+          checks them against data contracts and models them with dbt before
+          loading the results into MariaDB for the football page.
+          <a href="{% url 'data:data' %}">See the result {% icon "arrow-right" %}</a>
+        </p>
+      </div>
+    </section>
+
+    {# ---------- Services ---------- #}
+    <section class="about-section reveal" id="on-the-pi" aria-labelledby="services-heading">
+      <h2 class="section-kicker" id="services-heading">
+        Also running on the Pi
+        <span class="live-badge" aria-hidden="true"><span class="live-badge-dot"></span>live</span>
+      </h2>
+      {% include "home/_service_grid.html" %}
+    </section>
+
+    {# ---------- Call to action ---------- #}
+    <section class="about-cta reveal" aria-labelledby="cta-heading">
+      <h2 class="about-cta-title" id="cta-heading">Curious how it all fits together?</h2>
+      <p class="about-cta-text">
+        The whole site is open source. Have a poke around the code, or drop me
+        a line.
+      </p>
+      <div class="hero-actions">
+        <a class="pill-btn pill-btn--primary" href="https://github.com/itsbillw/beara_bones" target="_blank" rel="noopener">
+          {% icon "github" %} Browse the code
+        </a>
+        <a class="pill-btn" href="mailto:admin@itsbillw.eu">{% icon "envelope" %} Say hi</a>
+      </div>
+    </section>
+  </div>
+
+  {# Fills the status dots and uptime chip via out-of-band swaps; refreshes every minute. #}
+  <div
+    hx-get="{% url 'home:service_status' %}"
+    hx-trigger="load, every 60s"
+    hx-swap="none"
+  ></div>
 </div>
 {% endblock %}

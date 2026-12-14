@@ -1,94 +1,10 @@
 /*
- * Landing page — playful layer on top of base_style.css tokens.
+ * Landing page — playful layer on top of the tokens and shared components in site.css.
  * Motion is decorative only and is switched off by prefers-reduced-motion in base_style.css.
  */
 
-.landing {
-  --fun-coral: #ff7a59;
-  --fun-sun: #ffc94d;
-  --fun-lilac: #a78bfa;
-  --fun-mint: #5ee0b5;
-  --font-display:
-    ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", var(--font-sans);
-  --radius-xl: 22px;
-
-  position: relative;
-  isolation: isolate;
-  overflow: clip;
-  flex-grow: 1;
-  padding-bottom: 3rem;
-}
-
-[data-theme="light"] .landing {
-  --blob-opacity: 0.45;
-  --card-bg: color-mix(in srgb, var(--color-surface) 82%, transparent);
-}
-
-[data-theme="dark"] .landing {
-  --blob-opacity: 0.28;
-  --card-bg: color-mix(in srgb, var(--color-surface) 78%, transparent);
-}
-
 .landing-container {
   max-width: 1080px;
-}
-
-/* ---------- Background blobs ---------- */
-
-.landing-blobs {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  filter: blur(60px);
-}
-
-.blob {
-  position: absolute;
-  border-radius: 50%;
-  opacity: var(--blob-opacity);
-  animation: blob-drift 22s ease-in-out infinite alternate;
-}
-
-.blob--one {
-  width: 460px;
-  height: 460px;
-  top: -140px;
-  left: -120px;
-  background: var(--color-accent);
-}
-
-.blob--two {
-  width: 380px;
-  height: 380px;
-  top: 40px;
-  right: -100px;
-  background: var(--fun-lilac);
-  animation-duration: 26s;
-  animation-delay: -6s;
-}
-
-.blob--three {
-  width: 320px;
-  height: 320px;
-  top: 420px;
-  left: 35%;
-  background: var(--fun-coral);
-  opacity: calc(var(--blob-opacity) * 0.6);
-  animation-duration: 30s;
-  animation-delay: -12s;
-}
-
-@keyframes blob-drift {
-  0% {
-    transform: translate(0, 0) scale(1);
-  }
-  50% {
-    transform: translate(40px, 30px) scale(1.08);
-  }
-  100% {
-    transform: translate(-30px, 50px) scale(0.95);
-  }
 }
 
 /* ---------- Hero ---------- */
@@ -202,55 +118,6 @@
   color: var(--color-text-muted);
   max-width: 34rem;
   margin: 0 0 1.75rem;
-}
-
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.pill-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.7rem 1.3rem;
-  border-radius: 999px;
-  border: 1px solid var(--color-border-strong);
-  background: var(--card-bg);
-  color: var(--color-text);
-  font-weight: 600;
-  text-decoration: none;
-  backdrop-filter: blur(8px);
-  transition:
-    transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
-    box-shadow 0.2s ease,
-    background 0.2s ease;
-}
-
-.pill-btn:hover {
-  color: var(--color-text);
-  transform: translateY(-2px);
-  box-shadow: 0 10px 24px var(--color-shadow);
-}
-
-.pill-btn--primary {
-  background: var(--color-brand);
-  border-color: transparent;
-  color: var(--color-on-brand);
-}
-
-.pill-btn--primary:hover {
-  background: var(--color-brand-hover);
-  color: var(--color-on-brand);
-}
-
-.pill-btn .bi-arrow-right {
-  transition: transform 0.2s ease;
-}
-
-.pill-btn:hover .bi-arrow-right {
-  transform: translateX(3px);
 }
 
 /* ---------- Mascot ---------- */
@@ -376,102 +243,10 @@
   }
 }
 
-/* ---------- Stat strip ---------- */
-
-.stat-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  list-style: none;
-  padding: 0;
-  margin: 0 0 3rem;
-}
-
-.stat-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.45rem 0.9rem;
-  border-radius: 999px;
-  background: var(--card-bg);
-  border: 1px solid var(--color-border);
-  font-size: 0.88rem;
-  font-weight: 600;
-  backdrop-filter: blur(8px);
-}
-
-.stat-chip--live {
-  border-color: color-mix(in srgb, var(--fun-mint) 55%, transparent);
-}
-
-.stat-chip--live.is-down {
-  border-color: color-mix(in srgb, var(--fun-coral) 60%, transparent);
-}
-
 /* ---------- Sections ---------- */
 
 .landing-section {
   margin-bottom: 3rem;
-}
-
-.section-kicker {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 0.8rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
-  margin-bottom: 1rem;
-}
-
-.live-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.15rem 0.5rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--fun-mint) 18%, transparent);
-  color: var(--color-text);
-  font-size: 0.7rem;
-  letter-spacing: 0.06em;
-}
-
-.live-badge-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--fun-mint);
-  animation: pulse 2s ease-out infinite;
-}
-
-/* ---------- Glow cards (cursor spotlight, set by landing.js) ---------- */
-
-.glow-card {
-  --mx: 50%;
-  --my: 50%;
-  position: relative;
-  isolation: isolate;
-}
-
-.glow-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: radial-gradient(
-    420px circle at var(--mx) var(--my),
-    color-mix(in srgb, var(--color-accent) 22%, transparent),
-    transparent 45%
-  );
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
-.glow-card:hover::before {
-  opacity: 1;
 }
 
 /* ---------- Bento ---------- */
@@ -816,124 +591,7 @@ a.bento-card:hover .bento-cta .bi {
   }
 }
 
-/* ---------- Self-hosted services ---------- */
-
-.service-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 0.85rem;
-}
-
-.service-card {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  padding: 1rem 1.1rem;
-  border-radius: 16px;
-  background: var(--card-bg);
-  border: 1px solid var(--color-border);
-  color: var(--color-text);
-  text-decoration: none;
-  backdrop-filter: blur(10px);
-  transition:
-    transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
-    box-shadow 0.25s ease,
-    border-color 0.25s ease;
-}
-
-.service-card:hover {
-  color: var(--color-text);
-  transform: translateY(-3px);
-  border-color: var(--color-border-strong);
-  box-shadow: 0 12px 28px var(--color-shadow);
-}
-
-.service-icon {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: var(--color-brand-subtle);
-  color: var(--color-accent);
-  font-size: 1.25rem;
-  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.service-card:hover .service-icon {
-  transform: scale(1.12) rotate(6deg);
-}
-
-.service-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.service-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-weight: 700;
-}
-
-.service-tagline {
-  font-size: 0.82rem;
-  color: var(--color-text-muted);
-}
-
-.service-external {
-  margin-left: auto;
-  font-size: 0.85rem;
-  color: var(--color-text-muted);
-  opacity: 0;
-  transform: translate(-4px, 4px);
-  transition:
-    opacity 0.2s ease,
-    transform 0.2s ease;
-}
-
-.service-card:hover .service-external {
-  opacity: 1;
-  transform: none;
-}
-
-/* ---------- Status dots ---------- */
-
-.status-dot {
-  display: inline-block;
-  flex-shrink: 0;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--color-border-strong);
-}
-
-.status-dot[hidden] {
-  display: none;
-}
-
-.status-dot.is-up {
-  background: var(--fun-mint);
-  animation: pulse 2.4s ease-out infinite;
-}
-
-.status-dot.is-down {
-  background: var(--fun-coral);
-}
-
-@keyframes pulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--fun-mint) 70%, transparent);
-  }
-  70%,
-  100% {
-    box-shadow: 0 0 0 7px transparent;
-  }
-}
-
-/* ---------- Scroll reveal (progressive enhancement) ---------- */
+/* ---------- Scroll reveal (keyframes in site.css) ---------- */
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
@@ -942,13 +600,6 @@ a.bento-card:hover .bento-cta .bi {
       animation-timeline: view();
       animation-range: entry 0% entry 40%;
     }
-  }
-}
-
-@keyframes reveal {
-  from {
-    opacity: 0;
-    transform: translateY(32px);
   }
 }
 
