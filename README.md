@@ -1,6 +1,6 @@
 # beara_bones
 
-Django-based personal site and playground. Production runs on a **Raspberry Pi 4** with **DietPi OS**, behind NGINX, using **MariaDB**. The site includes a **football data** section (HTMX + Plotly.js dashboard + ingest pipeline), and a **learning vault** (invite-only document library with PDF/markdown viewing).
+Django-based personal site and playground. Production runs on a **Raspberry Pi 4** with **DietPi OS**, behind NGINX, using **MariaDB**. The site includes a **football data** section (animated season race, live table, team spotlight + ingest pipeline), and a **learning vault** (invite-only document library with PDF/markdown viewing).
 
 ## Quick start (local dev)
 
@@ -91,9 +91,9 @@ data_modelling/       dbt-duckdb project
 tests/                Pytest for football/
 ```
 
-**Request flow (production):** NGINX → Uvicorn/Gunicorn → Django. Static files via WhiteNoise. The football dashboard at `/data` uses Django templates, HTMX, and Plotly.js (no iframe). Learning documents live in the S3 object store (Garage in production) or `MEDIA_ROOT/learning/` (local dev without `S3_*` settings).
+**Request flow (production):** NGINX → Uvicorn/Gunicorn → Django. Static files via WhiteNoise. The football page at `/data` is a Django template plus one dependency-free script (`data/static/data/js/season.js`) that renders SVG charts in the browser. Learning documents live in the S3 object store (Garage in production) or `MEDIA_ROOT/learning/` (local dev without `S3_*` settings).
 
-**Frontend assets and CSP:** every script, style and icon is served from the site itself; there are no CDN requests. Vendored files: Plotly.js basic bundle (`data/static/data/js/plotly-basic.min.js`) and pdf.js (`learning/static/learning/vendor/pdfjs/`). Icons are an SVG sprite of the Bootstrap Icons the site uses; write `{% icon "name" %}` in templates or `UI.icon("name")` in JS, then run `uv run python scripts/build_icon_sprite.py <bootstrap-icons>/icons` to rebuild the sprite (a test fails if one is missing). Django's built-in Content Security Policy is enforced: no inline event handlers or `eval`; an inline `<script>` needs `nonce="{{ csp_nonce }}"`. Set `CSP_REPORT_ONLY=true` to log violations without blocking.
+**Frontend assets and CSP:** every script, style and icon is served from the site itself; there are no CDN requests. Vendored files: pdf.js (`learning/static/learning/vendor/pdfjs/`). Icons are an SVG sprite of the Bootstrap Icons the site uses; write `{% icon "name" %}` in templates or `UI.icon("name")` in JS, then run `uv run python scripts/build_icon_sprite.py <bootstrap-icons>/icons` to rebuild the sprite (a test fails if one is missing). Django's built-in Content Security Policy is enforced: no inline event handlers or `eval`; an inline `<script>` needs `nonce="{{ csp_nonce }}"`. Set `CSP_REPORT_ONLY=true` to log violations without blocking.
 
 ## Apps
 
@@ -103,12 +103,13 @@ Landing page, about, and static content. Provides the shared **base template** (
 
 ### Data (`/data`)
 
-- **Dashboard:** league/season dropdowns (HTMX), cumulative points chart (Plotly.js), HTML standings table with team crests.
+- **Football page:** league/season pickers; an animated points/position race you can play or scrub matchweek by matchweek; a table that travels in time with it (overall, home, away, last six), with zones, movement and form; a team spotlight (form, results, upcoming fixtures with difficulty, position over the season, home/away split, head-to-head across every stored season); a results grid, an attack-vs-defence scatter and season records. The server sends one compact season payload (`data/season.py`, also at `/data/api/season`) and the browser does the season maths in `season.js`, so scrubbing needs no requests. Head-to-head comes from `/data/api/h2h?a=&b=`.
+- **Demo data:** `uv run python beara_bones/manage.py seed_demo_football` seeds a fictional 20-team league (this season part-played, last season complete) for local development.
 - **Refresh:** staff can POST to `/data/refresh` to start the pipeline in the background. A lock file prevents overlapping runs.
-- **Crests:** `/data/crest/<team_id>/` proxies PNG crests from the object store.
+- **Crests:** `/data/crest/<team_id>/` proxies PNG crests from the object store, falling back to a generated monogram badge, cached for a day.
 - **Admin:** pipeline control views for staff (`/data/admin/pipeline/`).
 
-Dashboard figures are cached in Django’s file cache (`FOOTBALL_DASHBOARD_CACHE_TIMEOUT`, default 600s). The pipeline bumps a cache version on success so stale charts are not served after refresh.
+Season payloads are cached in Django’s cache (`FOOTBALL_DASHBOARD_CACHE_TIMEOUT`, default 600s). The pipeline bumps a cache version on success so stale data is not served after a refresh.
 
 ### Learning (`/learning`)
 
@@ -116,12 +117,12 @@ Invite-only vault: per-user directory trees, markdown notes with wikilinks/backl
 
 ## Theme system
 
-Light/dark theme is shared across Django pages and the football dashboard.
+Light/dark theme is shared across all pages.
 
 1. **Inline script** in `home/base.html` runs before paint: reads `localStorage` key `itsbillw-theme`, falls back to `prefers-color-scheme`, sets `document.documentElement.dataset.theme`, and writes cookie `itsbillw-theme`.
 2. **`home/js/theme.js`** wires the navbar toggle: updates `localStorage`, cookie, and `data-theme` on `<html>`.
 3. **CSS** in `home/css/base_style.css` (and app-specific styles) use `[data-theme="light"]` / `[data-theme="dark"]` selectors.
-4. **Dashboard** reads the same cookie server-side to pick Plotly template (`plotly_white` / `plotly_dark`) and re-fetches chart data on theme change via HTMX.
+4. **Charts** on the football page are SVG styled with the same CSS variables, so they follow the theme without re-rendering.
 
 Theme preference persists across visits via cookie + localStorage.
 
