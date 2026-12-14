@@ -22,6 +22,10 @@ test:  ## Run Django tests (home + data + learning apps)
 test-football:  ## Run football package unit tests (from repo root)
 	uv run pytest tests/test_football.py -v
 
+.PHONY: test-e2e
+test-e2e:  ## Run browser smoke tests (Playwright; once: uv run playwright install chromium)
+	cd beara_bones && E2E=1 DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run python manage.py test e2e
+
 .PHONY: test-all
 test-all: test test-football  ## Run Django and football tests
 
