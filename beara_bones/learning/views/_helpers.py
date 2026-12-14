@@ -1,0 +1,264 @@
+"""Shared helpers for the learning views (lookups, filtering, sorting, uploads)."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import uuid
+from pathlib import Path
+from typing import Any, cast
+
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+
+from ..forms import (
+    CreateDirectoryForm,
+)
+from ..models import (
+    LearningActivity,
+    LearningDirectory,
+    LearningDocument,
+    LearningStarred,
+    LearningTag,
+)
+from ..storage import (
+    save_file,
+    save_thumbnail,
+)
+from ..thumbnail_utils import generate_pdf_thumbnail
+from ..tree_utils import active_directory_path, build_directory_tree
+
+
+def _get_directory_for_user(user, dir_id: uuid.UUID) -> LearningDirectory:
+    return cast(
+        LearningDirectory,
+        get_object_or_404(LearningDirectory, id=dir_id, owner=user),
+    )
+
+
+def _get_document_for_user(user, doc_id: uuid.UUID) -> LearningDocument:
+    return cast(
+        LearningDocument,
+        get_object_or_404(LearningDocument, id=doc_id, owner=user),
+    )
+
+
+def _all_user_documents(user) -> list[LearningDocument]:
+    return list(
+        LearningDocument.objects.filter(owner=user).prefetch_related("tags"),
+    )
+
+
+def _user_directories(user) -> list[LearningDirectory]:
+    return list(LearningDirectory.objects.filter(owner=user).select_related("parent"))
+
+
+def _content_type_from_filename(filename: str) -> LearningDocument.ContentType:
+    ext = Path(filename).suffix.lower()
+    if ext == ".pdf":
+        return cast(LearningDocument.ContentType, LearningDocument.ContentType.PDF)
+    return cast(LearningDocument.ContentType, LearningDocument.ContentType.MARKDOWN)
+
+
+def _title_from_filename(filename: str) -> str:
+    return Path(filename).stem.replace("-", " ").replace("_", " ").title()
+
+
+def _compute_content_hash(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _record_activity(
+    user,
+    document: LearningDocument,
+    last_page: int | None = None,
+) -> None:
+    defaults: dict[str, Any] = {"last_viewed_at": timezone.now()}
+    if last_page is not None:
+        defaults["last_page"] = last_page
+    LearningActivity.objects.update_or_create(
+        user=user,
+        document=document,
+        defaults=defaults,
+    )
+
+
+def _starred_ids(user) -> set[uuid.UUID]:
+    return set(
+        LearningStarred.objects.filter(user=user).values_list("document_id", flat=True),
+    )
+
+
+def _build_sibling_map(
+    all_dirs: list[LearningDirectory],
+) -> dict[int | None, list[LearningDirectory]]:
+    from collections import defaultdict
+
+    by_parent: dict[int | None, list[LearningDirectory]] = defaultdict(list)
+    for directory in all_dirs:
+        by_parent[directory.parent_id].append(directory)
+    for siblings in by_parent.values():
+        siblings.sort(key=lambda d: d.name.lower())
+    return by_parent
+
+
+def _breadcrumb_siblings(
+    breadcrumbs: list[LearningDirectory],
+    sibling_map: dict[int | None, list[LearningDirectory]],
+) -> list[dict[str, Any]]:
+    """Sibling folders at each breadcrumb level for dropdown navigation."""
+    levels: list[dict[str, Any]] = []
+    for crumb in breadcrumbs:
+        siblings = sibling_map.get(crumb.parent_id, [])
+        levels.append({"current": crumb, "siblings": siblings})
+    return levels
+
+
+def _is_directory_descendant(
+    candidate_id: uuid.UUID,
+    ancestor_id: uuid.UUID,
+    parent_map: dict[uuid.UUID, uuid.UUID | None],
+) -> bool:
+    current: uuid.UUID | None = candidate_id
+    while current is not None:
+        if current == ancestor_id:
+            return True
+        current = parent_map.get(current)
+    return False
+
+
+def _apply_filters(
+    documents: list[LearningDocument],
+    content_filter: str | None,
+    tag_slug: str | None,
+) -> list[LearningDocument]:
+    result = documents
+    if content_filter == "pdf":
+        result = [d for d in result if d.content_type == LearningDocument.ContentType.PDF]
+    elif content_filter == "markdown":
+        result = [d for d in result if d.content_type == LearningDocument.ContentType.MARKDOWN]
+    if tag_slug:
+        result = [d for d in result if any(t.slug == tag_slug for t in d.tags.all())]
+    return result
+
+
+def _sort_items(
+    directories: list[LearningDirectory],
+    documents: list[LearningDocument],
+    sort_by: str,
+) -> tuple[list[LearningDirectory], list[LearningDocument]]:
+    if sort_by == "date":
+        directories = sorted(directories, key=lambda d: d.updated_at, reverse=True)
+        documents = sorted(documents, key=lambda d: d.updated_at, reverse=True)
+    elif sort_by == "size":
+        documents = sorted(documents, key=lambda d: d.size_bytes, reverse=True)
+    elif sort_by == "type":
+        documents = sorted(documents, key=lambda d: d.content_type)
+    else:
+        directories = sorted(directories, key=lambda d: d.name.lower())
+        documents = sorted(documents, key=lambda d: d.title.lower())
+    return directories, documents
+
+
+def _vault_context(
+    request,
+    current_directory: LearningDirectory | None = None,
+    **extra: Any,
+) -> dict[str, Any]:
+    """Shared context for vault and document pages."""
+    user = request.user
+    all_dirs = _user_directories(user)
+    tree_nodes = build_directory_tree(all_dirs)
+    active_path = active_directory_path(current_directory)
+    sibling_map = _build_sibling_map(all_dirs)
+    all_tags = list(LearningTag.objects.filter(owner=user).order_by("name"))
+    starred = _starred_ids(user)
+
+    content_filter = request.GET.get("type") or ""
+    tag_slug = request.GET.get("tag") or ""
+    sort_by = request.GET.get("sort") or "name"
+
+    ctx: dict[str, Any] = {
+        "current_directory": current_directory,
+        "tree_nodes": tree_nodes,
+        "active_path": active_path,
+        "sibling_map": sibling_map,
+        "all_tags": all_tags,
+        "starred_ids": starred,
+        "content_filter": content_filter,
+        "tag_slug": tag_slug,
+        "sort_by": sort_by,
+        "mkdir_form": CreateDirectoryForm(),
+        "search_query": request.GET.get("q", ""),
+    }
+    ctx.update(extra)
+    return ctx
+
+
+def _vault_context_with_breadcrumbs(
+    request,
+    breadcrumbs: list[LearningDirectory],
+    **extra: Any,
+) -> dict[str, Any]:
+    ctx = _vault_context(request, **extra)
+    ctx["breadcrumbs"] = breadcrumbs
+    ctx["breadcrumb_levels"] = _breadcrumb_siblings(breadcrumbs, ctx["sibling_map"])
+    return ctx
+
+
+def _maybe_generate_thumbnail(document: LearningDocument, data: bytes) -> None:
+    if document.content_type != LearningDocument.ContentType.PDF:
+        return
+    png = generate_pdf_thumbnail(data)
+    if png:
+        thumb_key = save_thumbnail(str(document.id), png)
+        document.thumbnail_key = thumb_key
+        document.save(update_fields=["thumbnail_key"])
+
+
+def _save_uploaded_document(
+    user,
+    directory: LearningDirectory,
+    uploaded,
+    *,
+    warn_duplicates: bool = True,
+) -> tuple[LearningDocument, str | None]:
+    data = uploaded.read()
+    uploaded.seek(0)
+    content_hash = _compute_content_hash(data)
+
+    duplicate_msg: str | None = None
+    if warn_duplicates:
+        duplicate = (
+            LearningDocument.objects.filter(
+                owner=user,
+                content_hash=content_hash,
+            )
+            .exclude(content_hash="")
+            .first()
+        )
+        if duplicate:
+            duplicate_msg = f'"{uploaded.name}" looks like a duplicate of "{duplicate.title}".'
+
+    doc_id = uuid.uuid4()
+    content_type = _content_type_from_filename(uploaded.name)
+    storage_key = save_file(
+        user.id,
+        str(directory.id),
+        str(doc_id),
+        uploaded.name,
+        io.BytesIO(data),
+    )
+    document = LearningDocument.objects.create(
+        id=doc_id,
+        owner=user,
+        directory=directory,
+        title=_title_from_filename(uploaded.name),
+        original_filename=Path(uploaded.name).name,
+        content_type=content_type,
+        storage_key=storage_key,
+        size_bytes=len(data),
+        content_hash=content_hash,
+    )
+    _maybe_generate_thumbnail(document, data)
+    return document, duplicate_msg

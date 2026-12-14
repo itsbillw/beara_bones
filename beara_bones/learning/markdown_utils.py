@@ -7,9 +7,9 @@ import html
 import re
 from typing import TYPE_CHECKING, Any
 
-import bleach  # type: ignore[import-untyped]
+import bleach
 import frontmatter
-import markdown as md_lib  # type: ignore[import-untyped]
+import markdown as md_lib
 from django.core.cache import cache
 
 if TYPE_CHECKING:
