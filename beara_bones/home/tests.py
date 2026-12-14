@@ -194,3 +194,27 @@ class LandingPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'class="leader"', count=3)
         self.assertContains(response, "pts")
+
+
+class LegacySettingsModuleTests(TestCase):
+    """The old single-file settings path must fail with a clear message."""
+
+    def test_bare_settings_package_raises_clear_error(self) -> None:
+        import os
+        import subprocess  # nosec B404
+        import sys
+        from pathlib import Path
+
+        project_dir = Path(__file__).resolve().parents[1]
+        env = {**os.environ, "DJANGO_SETTINGS_MODULE": "beara_bones.settings"}
+        result = subprocess.run(  # nosec B603
+            [sys.executable, "-c", "import django; django.setup()"],
+            cwd=project_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ImproperlyConfigured", result.stderr)
+        self.assertIn("beara_bones.settings.prod", result.stderr)
