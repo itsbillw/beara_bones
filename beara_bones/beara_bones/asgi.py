@@ -1,5 +1,5 @@
 """
-ASGI entry point for async servers (e.g. uvicorn).
+ASGI entry point, kept for async servers. Production uses WSGI (see wsgi.py): the app has no async views.
 
 Exposes `application` for the ASGI server. Required for async views.
 """

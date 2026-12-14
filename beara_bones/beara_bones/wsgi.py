@@ -1,5 +1,5 @@
 """
-WSGI entry point for production (e.g. gunicorn).
+WSGI entry point for production (Granian: `granian --interface wsgi beara_bones.wsgi:application`).
 
 Exposes `application` for the WSGI server. Uses production settings by default.
 """
