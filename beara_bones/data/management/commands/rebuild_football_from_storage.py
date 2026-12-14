@@ -22,7 +22,7 @@ class Command(BaseCommand):
     help = "Rebuild MariaDB from the object store (processed Parquet or raw JSON) for all League×Season"
 
     def handle(self, *args, **options):
-        from data.loading import load_fixtures_dataframe
+        from data.loading import load_fixtures
         from data.models import League, Season
         from football.object_store import football_bucket
         from football.processed import (
@@ -54,18 +54,18 @@ class Command(BaseCommand):
                 for season in seasons:
                     lid, say = league.id, season.api_year
                     # Prefer processed Parquet (faster)
-                    df = load_processed_parquet(
+                    rows = load_processed_parquet(
                         lid,
                         say,
                         bucket=raw_bucket,
                     )
-                    if df is not None and not df.empty:
+                    if rows:
                         self.stdout.write(
                             f"Loading from processed: league={lid} season={say}",
                         )
 
                         def _execute_processed() -> None:
-                            load_fixtures_dataframe(df, lid, say)
+                            load_fixtures(rows, lid, say)
 
                         try:
                             run_with_pipeline_run(
@@ -91,7 +91,7 @@ class Command(BaseCommand):
                         )
                         continue
                     self.stdout.write(f"Rebuilding from raw: league={lid} season={say}")
-                    df = run_transform(
+                    rows = run_transform(
                         bucket=raw_bucket,
                         object_key=key,
                         league=lid,
@@ -100,8 +100,8 @@ class Command(BaseCommand):
                     )
 
                     def _execute_raw() -> None:
-                        load_fixtures_dataframe(df, lid, say)
-                        upload_processed_parquet(df, lid, say, bucket=raw_bucket)
+                        load_fixtures(rows, lid, say)
+                        upload_processed_parquet(rows, lid, say, bucket=raw_bucket)
 
                     try:
                         run_with_pipeline_run(

@@ -1,14 +1,17 @@
 """
-Phase 2: Load raw JSON from the object store, flatten to DataFrame, clean, write CSV/Parquet.
+Phase 2: Load raw JSON from the object store, flatten to rows, clean, write CSV/Parquet.
 Output: data/football/fixtures.csv (and optionally fixtures.parquet).
 """
 
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
-import pandas as pd
 from dotenv import load_dotenv
 
+from football import fixtures_table
+from football.fixtures_table import Rows
 from football.object_store import football_bucket, get_json_object, get_s3_client
 from football.seasons import DEFAULT_LEAGUE, league_season_parser, resolve_season
 
@@ -30,68 +33,78 @@ def load_raw_json(bucket: str, object_key: str) -> dict:
     return get_json_object(client, bucket, object_key)
 
 
-def flatten_fixtures(raw: dict) -> pd.DataFrame:
+def _to_int(value: Any) -> int | None:
+    """Integer from an API value; None when missing or not a number."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _to_utc_datetime(value: Any) -> datetime | None:
+    """Aware UTC datetime from an ISO 8601 string; None when missing or unparsable."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
+
+
+def flatten_fixtures(raw: dict) -> Rows:
     """Turn API response array into a flat table (one row per fixture)."""
     rows = raw.get("response") or []
-    if not rows:
-        return pd.DataFrame()
-
-    records = []
+    records: Rows = []
     for item in rows:
         fixture = item.get("fixture") or {}
         league = item.get("league") or {}
         teams = item.get("teams") or {}
         goals = item.get("goals") or {}
-        record = {
-            "fixture_id": fixture.get("id"),
-            "date": fixture.get("date"),
-            "timestamp": fixture.get("timestamp"),
-            "venue_id": (fixture.get("venue") or {}).get("id"),
-            "venue_name": (fixture.get("venue") or {}).get("name"),
-            "status_short": (fixture.get("status") or {}).get("short"),
-            "status_long": (fixture.get("status") or {}).get("long"),
-            "league_id": league.get("id"),
-            "league_name": league.get("name"),
-            "league_season": league.get("season"),
-            "league_round": league.get("round"),
-            "home_team_id": (teams.get("home") or {}).get("id"),
-            "home_team_name": (teams.get("home") or {}).get("name"),
-            "away_team_id": (teams.get("away") or {}).get("id"),
-            "away_team_name": (teams.get("away") or {}).get("name"),
-            "goals_home": goals.get("home"),
-            "goals_away": goals.get("away"),
-        }
-        records.append(record)
-
-    df = pd.DataFrame(records)
-    # Coerce types
-    if not df.empty:
-        for col in (
-            "fixture_id",
-            "timestamp",
-            "venue_id",
-            "league_id",
-            "league_season",
-            "home_team_id",
-            "away_team_id",
-        ):
-            if col in df.columns:
-                df[col] = pd.to_numeric(df[col], errors="coerce")
-        for col in ("goals_home", "goals_away"):
-            if col in df.columns:
-                df[col] = pd.to_numeric(df[col], errors="coerce")
-        if "date" in df.columns:
-            df["date"] = pd.to_datetime(df["date"], errors="coerce")
-    return df
+        venue = fixture.get("venue") or {}
+        status = fixture.get("status") or {}
+        home = teams.get("home") or {}
+        away = teams.get("away") or {}
+        records.append(
+            {
+                "fixture_id": _to_int(fixture.get("id")),
+                "date": _to_utc_datetime(fixture.get("date")),
+                "timestamp": _to_int(fixture.get("timestamp")),
+                "venue_id": _to_int(venue.get("id")),
+                "venue_name": venue.get("name"),
+                "status_short": status.get("short"),
+                "status_long": status.get("long"),
+                "league_id": _to_int(league.get("id")),
+                "league_name": league.get("name"),
+                "league_season": _to_int(league.get("season")),
+                "league_round": league.get("round"),
+                "home_team_id": _to_int(home.get("id")),
+                "home_team_name": home.get("name"),
+                "away_team_id": _to_int(away.get("id")),
+                "away_team_name": away.get("name"),
+                "goals_home": _to_int(goals.get("home")),
+                "goals_away": _to_int(goals.get("away")),
+            },
+        )
+    return records
 
 
-def clean(df: pd.DataFrame) -> pd.DataFrame:
-    """Drop full duplicates; optional: drop rows with null fixture_id."""
-    if df.empty:
-        return df
-    out = df.drop_duplicates()
-    out = out[out["fixture_id"].notna()]
-    return out.reset_index(drop=True)
+def clean(rows: Rows) -> Rows:
+    """Drop full duplicates (keeping the first) and rows with a null fixture_id."""
+    seen: set[tuple] = set()
+    out: Rows = []
+    for row in rows:
+        key = tuple(sorted(row.items()))
+        if key in seen:
+            continue
+        seen.add(key)
+        if row.get("fixture_id") is not None:
+            out.append(row)
+    return out
 
 
 def run_transform(
@@ -102,10 +115,10 @@ def run_transform(
     output_dir: Path | None = None,
     write_parquet: bool = True,
     write_files: bool = True,
-) -> pd.DataFrame:
+) -> Rows:
     """
     Load raw JSON from the object store, flatten and clean, optionally write CSV/Parquet to disk.
-    When write_files=False (e.g. when loading to MariaDB), only return the DataFrame.
+    When write_files=False (e.g. when loading to MariaDB), only return the rows.
     """
     season = resolve_season(season)
     resolved_bucket = bucket or football_bucket()
@@ -119,19 +132,18 @@ def run_transform(
     from football.crests import sync_crests_from_response
 
     sync_crests_from_response(raw, bucket=resolved_bucket)
-    df = flatten_fixtures(raw)
-    df = clean(df)
+    rows = clean(flatten_fixtures(raw))
 
     if write_files:
         csv_path = out_dir / "fixtures.csv"
-        df.to_csv(csv_path, index=False)
-        logger.info("Wrote %s (%d rows)", csv_path, len(df))
+        fixtures_table.write_csv(rows, csv_path)
+        logger.info("Wrote %s (%d rows)", csv_path, len(rows))
         if write_parquet:
             pq_path = out_dir / "fixtures.parquet"
-            df.to_parquet(pq_path, index=False)
+            fixtures_table.write_parquet(rows, pq_path)
             logger.info("Wrote %s", pq_path)
 
-    return df
+    return rows
 
 
 if __name__ == "__main__":

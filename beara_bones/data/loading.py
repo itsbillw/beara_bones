@@ -1,60 +1,62 @@
 """
-Load fixtures DataFrame to MariaDB (Fixture model) and optional upload of processed Parquet to the object store.
+Load fixture rows to MariaDB (Fixture model).
 Called from management commands; requires Django to be set up.
 """
 
 import logging
-from typing import TYPE_CHECKING
-
-import pandas as pd
-
-if TYPE_CHECKING:
-    pass
+import math
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
 
-def load_fixtures_dataframe(df: pd.DataFrame, league_id: int, season: int) -> int:
+def _is_missing(value: Any) -> bool:
+    return value is None or (isinstance(value, float) and math.isnan(value))
+
+
+def _int(value: Any, default: int | None = None) -> int | None:
+    return default if _is_missing(value) else int(value)
+
+
+def _str(value: Any) -> str:
+    return "" if _is_missing(value) else str(value)
+
+
+def load_fixtures(rows: Sequence[Mapping[str, Any]], league_id: int, season: int) -> int:
     """
-    Replace fixtures for (league_id, season) with rows from the DataFrame.
+    Replace fixtures for (league_id, season) with the given rows (dicts keyed by column name).
     Returns the number of rows inserted.
     """
     from .models import Fixture
 
     Fixture.objects.filter(league_id=league_id, league_season=season).delete()
-    if df.empty:
+    if not rows:
         logger.info("No rows to load for league_id=%s season=%s", league_id, season)
         return 0
 
-    # Map DataFrame columns to Fixture fields; handle date
-    records = []
-    for _, row in df.iterrows():
-        date_val = row.get("date")
-        if pd.isna(date_val):
-            date_val = None
-        elif hasattr(date_val, "to_pydatetime"):
-            date_val = date_val.to_pydatetime()
-        records.append(
-            Fixture(
-                fixture_id=int(row["fixture_id"]) if pd.notna(row.get("fixture_id")) else None,
-                date=date_val,
-                timestamp=int(row["timestamp"]) if pd.notna(row.get("timestamp")) else None,
-                venue_id=int(row["venue_id"]) if pd.notna(row.get("venue_id")) else None,
-                venue_name=str(row.get("venue_name", "")) if pd.notna(row.get("venue_name")) else "",
-                status_short=str(row.get("status_short", "")) if pd.notna(row.get("status_short")) else "",
-                status_long=str(row.get("status_long", "")) if pd.notna(row.get("status_long")) else "",
-                league_id=int(row["league_id"]) if pd.notna(row.get("league_id")) else league_id,
-                league_name=str(row.get("league_name", "")) if pd.notna(row.get("league_name")) else "",
-                league_season=int(row["league_season"]) if pd.notna(row.get("league_season")) else season,
-                league_round=str(row.get("league_round", "")) if pd.notna(row.get("league_round")) else "",
-                home_team_id=int(row["home_team_id"]) if pd.notna(row.get("home_team_id")) else None,
-                home_team_name=str(row.get("home_team_name", "")) if pd.notna(row.get("home_team_name")) else "",
-                away_team_id=int(row["away_team_id"]) if pd.notna(row.get("away_team_id")) else None,
-                away_team_name=str(row.get("away_team_name", "")) if pd.notna(row.get("away_team_name")) else "",
-                goals_home=int(row["goals_home"]) if pd.notna(row.get("goals_home")) else None,
-                goals_away=int(row["goals_away"]) if pd.notna(row.get("goals_away")) else None,
-            ),
+    records = [
+        Fixture(
+            fixture_id=_int(row.get("fixture_id")),
+            date=None if _is_missing(row.get("date")) else row.get("date"),
+            timestamp=_int(row.get("timestamp")),
+            venue_id=_int(row.get("venue_id")),
+            venue_name=_str(row.get("venue_name")),
+            status_short=_str(row.get("status_short")),
+            status_long=_str(row.get("status_long")),
+            league_id=_int(row.get("league_id"), league_id),
+            league_name=_str(row.get("league_name")),
+            league_season=_int(row.get("league_season"), season),
+            league_round=_str(row.get("league_round")),
+            home_team_id=_int(row.get("home_team_id")),
+            home_team_name=_str(row.get("home_team_name")),
+            away_team_id=_int(row.get("away_team_id")),
+            away_team_name=_str(row.get("away_team_name")),
+            goals_home=_int(row.get("goals_home")),
+            goals_away=_int(row.get("goals_away")),
         )
+        for row in rows
+    ]
     Fixture.objects.bulk_create(records)
     logger.info(
         "Loaded %d fixtures for league_id=%s season=%s",

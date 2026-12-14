@@ -4,17 +4,18 @@ Unit tests for the football package (ingest, transform, processed, build logic).
 Run from repo root: uv run pytest tests/test_football.py -v
 """
 
-import io
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import pandas as pd
+import duckdb
 import pytest
 
 from football.crests import (
     CREST_KEY_TEMPLATE,
     sync_crests_from_response,
 )
+from football.fixtures_table import COLUMNS, to_parquet_bytes
 from football.ingest import fetch_fixtures, get_client
 from football.ingest_adapters import upload_raw
 from football.object_store import ensure_bucket
@@ -102,16 +103,13 @@ class TestCrests:
 
 
 class TestFlattenFixtures:
-    """flatten_fixtures turns API response into a DataFrame."""
+    """flatten_fixtures turns API response into fixture rows."""
 
     def test_empty_response(self) -> None:
-        out = flatten_fixtures({})
-        assert out.empty
-        assert isinstance(out, pd.DataFrame)
+        assert flatten_fixtures({}) == []
 
     def test_response_without_response_key(self) -> None:
-        out = flatten_fixtures({"get": "fixtures"})
-        assert out.empty
+        assert flatten_fixtures({"get": "fixtures"}) == []
 
     def test_single_fixture(self) -> None:
         raw = {
@@ -131,13 +129,13 @@ class TestFlattenFixtures:
                 },
             ],
         }
-        df = flatten_fixtures(raw)
-        assert len(df) == 1
-        assert df["fixture_id"].iloc[0] == 1
-        assert df["home_team_name"].iloc[0] == "TeamA"
-        assert df["away_team_name"].iloc[0] == "TeamB"
-        assert df["goals_home"].iloc[0] == 2
-        assert df["goals_away"].iloc[0] == 1
+        rows = flatten_fixtures(raw)
+        assert len(rows) == 1
+        assert rows[0]["fixture_id"] == 1
+        assert rows[0]["home_team_name"] == "TeamA"
+        assert rows[0]["away_team_name"] == "TeamB"
+        assert rows[0]["goals_home"] == 2
+        assert rows[0]["goals_away"] == 1
 
     def test_missing_optional_fields(self) -> None:
         raw = {
@@ -145,30 +143,27 @@ class TestFlattenFixtures:
                 {"fixture": {"id": 2}, "league": {}, "teams": {}, "goals": {}},
             ],
         }
-        df = flatten_fixtures(raw)
-        assert len(df) == 1
-        assert df["fixture_id"].iloc[0] == 2
-        assert pd.isna(df["home_team_name"].iloc[0]) or df["home_team_name"].iloc[0] is None
+        rows = flatten_fixtures(raw)
+        assert len(rows) == 1
+        assert rows[0]["fixture_id"] == 2
+        assert rows[0]["home_team_name"] is None
+        assert rows[0]["date"] is None
+        assert rows[0]["goals_home"] is None
 
 
 class TestClean:
     """clean() drops duplicates and null fixture_id."""
 
-    def test_empty_dataframe(self) -> None:
-        out = clean(pd.DataFrame())
-        assert out.empty
+    def test_no_rows(self) -> None:
+        assert clean([]) == []
 
     def test_drops_null_fixture_id(self) -> None:
-        df = pd.DataFrame([{"fixture_id": 1}, {"fixture_id": None}, {"fixture_id": 2}])
-        out = clean(df)
-        assert len(out) == 2
-        assert out["fixture_id"].tolist() == [1, 2]
+        out = clean([{"fixture_id": 1}, {"fixture_id": None}, {"fixture_id": 2}])
+        assert [row["fixture_id"] for row in out] == [1, 2]
 
     def test_drops_duplicates(self) -> None:
-        df = pd.DataFrame([{"fixture_id": 1}, {"fixture_id": 1}, {"fixture_id": 2}])
-        out = clean(df)
-        assert len(out) == 2
-        assert out["fixture_id"].tolist() == [1, 2]
+        out = clean([{"fixture_id": 1}, {"fixture_id": 1}, {"fixture_id": 2}])
+        assert [row["fixture_id"] for row in out] == [1, 2]
 
 
 class TestIngest:
@@ -339,7 +334,7 @@ class TestRunTransform:
     """run_transform loads raw JSON, flattens, cleans. Uses a mocked object store."""
 
     @patch("football.transform.load_raw_json")
-    def test_run_transform_returns_dataframe(
+    def test_run_transform_returns_rows(
         self,
         mock_load: MagicMock,
         tmp_path: Path,
@@ -355,28 +350,103 @@ class TestRunTransform:
             ],
         }
         mock_load.return_value = raw
-        df = run_transform(
+        rows = run_transform(
             league=39,
             season=2025,
             output_dir=tmp_path,
             write_files=True,
         )
-        assert len(df) == 1
-        assert df["fixture_id"].iloc[0] == 10
-        assert (tmp_path / "fixtures.csv").exists()
+        assert len(rows) == 1
+        assert rows[0]["fixture_id"] == 10
+        assert rows[0]["date"] == datetime(2025, 1, 15, 15, 0, tzinfo=UTC)
+        # The CSV loads into DuckDB (for Soda/dbt) with the same values and types.
+        csv = duckdb.sql(f"SELECT fixture_id, date, goals_home FROM read_csv_auto('{tmp_path / 'fixtures.csv'}')")
+        assert csv.types[1] == "TIMESTAMP WITH TIME ZONE"
+        assert csv.fetchall()[0][0] == 10
+        parquet = duckdb.sql(f"SELECT count(*) FROM read_parquet('{tmp_path / 'fixtures.parquet'}')")
+        assert parquet.fetchone() == (1,)
+
+
+def _mock_client_returning(data: bytes) -> MagicMock:
+    mock_resp = MagicMock()
+    mock_resp.read.return_value = data
+    mock_client = MagicMock()
+    mock_client.get_object.return_value = mock_resp
+    return mock_client
+
+
+def _parquet_schema(data: bytes, tmp_path: Path) -> dict[str, str]:
+    path = tmp_path / "check.parquet"
+    path.write_bytes(data)
+    rows = duckdb.sql(f"DESCRIBE SELECT * FROM read_parquet('{path}')").fetchall()
+    return {name: sql_type for name, sql_type, *_ in rows}
+
+
+SAMPLE_RAW = {
+    "response": [
+        {
+            "fixture": {
+                "id": 1,
+                "date": "2025-01-15T15:00:00+00:00",
+                "timestamp": 1736953200,
+                "venue": {"id": 550, "name": "Anfield"},
+                "status": {"short": "FT", "long": "Match Finished"},
+            },
+            "league": {"id": 39, "name": "Premier League", "season": 2025, "round": "Regular Season - 1"},
+            "teams": {"home": {"id": 40, "name": "Liverpool"}, "away": {"id": 35, "name": "Bournemouth"}},
+            "goals": {"home": 4, "away": 2},
+        },
+        {
+            "fixture": {
+                "id": 2,
+                "date": "2025-05-24T16:00:00+01:00",
+                "timestamp": 1748098800,
+                "venue": {"id": 551, "name": "Elsewhere"},
+                "status": {"short": "NS", "long": "Not Started"},
+            },
+            "league": {"id": 39, "name": "Premier League", "season": 2025, "round": "Regular Season - 38"},
+            "teams": {"home": {"id": 35, "name": "Bournemouth"}, "away": {"id": 40, "name": "Liverpool"}},
+            "goals": {"home": None, "away": None},
+        },
+    ],
+}
 
 
 class TestProcessed:
     """upload_processed_parquet and load_processed_parquet with a mocked object store."""
 
     @patch("football.processed.get_s3_client")
-    def test_upload_processed_parquet(self, mock_get_client: MagicMock) -> None:
+    def test_upload_processed_parquet(self, mock_get_client: MagicMock, tmp_path: Path) -> None:
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
-        df = pd.DataFrame([{"fixture_id": 1, "date": "2025-01-15"}])
-        key = upload_processed_parquet(df, league=39, season=2025, bucket="test-bucket")
+        rows = clean(flatten_fixtures(SAMPLE_RAW))
+        key = upload_processed_parquet(rows, league=39, season=2025, bucket="test-bucket")
         assert key == "processed/league_39_season_2025.parquet"
         mock_client.put_object.assert_called_once()
+        bucket, put_key, stream, length = mock_client.put_object.call_args.args
+        assert (bucket, put_key) == ("test-bucket", key)
+        data = stream.read()
+        assert len(data) == length
+        # Same column types pandas wrote: ints with a null are DOUBLE, date is a UTC timestamp.
+        assert _parquet_schema(data, tmp_path) == {
+            "fixture_id": "BIGINT",
+            "date": "TIMESTAMP WITH TIME ZONE",
+            "timestamp": "BIGINT",
+            "venue_id": "BIGINT",
+            "venue_name": "VARCHAR",
+            "status_short": "VARCHAR",
+            "status_long": "VARCHAR",
+            "league_id": "BIGINT",
+            "league_name": "VARCHAR",
+            "league_season": "BIGINT",
+            "league_round": "VARCHAR",
+            "home_team_id": "BIGINT",
+            "home_team_name": "VARCHAR",
+            "away_team_id": "BIGINT",
+            "away_team_name": "VARCHAR",
+            "goals_home": "DOUBLE",
+            "goals_away": "DOUBLE",
+        }
 
     @patch("football.processed.get_s3_client")
     def test_load_processed_parquet_not_found(
@@ -390,25 +460,35 @@ class TestProcessed:
         assert result is None
 
     @patch("football.processed.get_s3_client")
-    def test_load_processed_parquet_success(
+    def test_round_trip(self, mock_get_client: MagicMock) -> None:
+        rows = clean(flatten_fixtures(SAMPLE_RAW))
+        mock_get_client.return_value = _mock_client_returning(to_parquet_bytes(rows))
+        result = load_processed_parquet(39, 2025, bucket="test-bucket")
+        assert result == rows
+        assert result[1]["date"] == datetime(2025, 5, 24, 15, 0, tzinfo=UTC)
+        assert result[1]["goals_home"] is None
+
+    @patch("football.processed.get_s3_client")
+    def test_load_older_file_with_double_ids_and_missing_columns(
         self,
         mock_get_client: MagicMock,
+        tmp_path: Path,
     ) -> None:
-        df_expected = pd.DataFrame([{"fixture_id": 1}])
-        buf = io.BytesIO()
-        df_expected.to_parquet(buf, index=False)
-        buf.seek(0)
-        mock_resp = MagicMock()
-        mock_resp.read.return_value = buf.getvalue()
-        mock_resp.__enter__ = lambda s: s
-        mock_resp.__exit__ = lambda s, *a: None
-        mock_client = MagicMock()
-        mock_client.get_object.return_value = mock_resp
-        mock_get_client.return_value = mock_client
+        path = tmp_path / "old.parquet"
+        duckdb.sql(
+            "COPY (SELECT 1.0::DOUBLE AS fixture_id, 'TeamA' AS home_team_name, NULL::DOUBLE AS goals_home) "
+            f"TO '{path}' (FORMAT parquet)",
+        )
+        mock_get_client.return_value = _mock_client_returning(path.read_bytes())
         result = load_processed_parquet(39, 2025, bucket="test-bucket")
         assert result is not None
         assert len(result) == 1
-        assert result["fixture_id"].iloc[0] == 1
+        assert result[0]["fixture_id"] == 1
+        assert isinstance(result[0]["fixture_id"], int)
+        assert result[0]["home_team_name"] == "TeamA"
+        assert result[0]["goals_home"] is None
+        assert result[0]["venue_name"] is None
+        assert list(result[0]) == list(COLUMNS)
 
 
 class TestPipeline:
@@ -446,7 +526,7 @@ class TestPipeline:
         (tmp_path / "football" / "soda" / "ds_config.yml").write_text("x")
         (tmp_path / "football" / "soda" / "contracts").mkdir(parents=True)
         (tmp_path / "football" / "soda" / "contracts" / "fixtures.yaml").write_text("y")
-        mock_transform.return_value = pd.DataFrame([{"fixture_id": 1}])
+        mock_transform.return_value = [{"fixture_id": 1}]
         mock_run.return_value = 0
         with patch.object(pl, "LOCK_FILE", tmp_path / "lock"):
             with patch.object(pl, "DATA_DIR", tmp_path):
@@ -473,7 +553,7 @@ class TestPipeline:
     ) -> None:
         from football import pipeline as pl
 
-        mock_transform.return_value = pd.DataFrame([{"fixture_id": 1}])
+        mock_transform.return_value = [{"fixture_id": 1}]
         with patch.object(pl, "LOCK_FILE", tmp_path / "lock"):
             with patch.object(pl, "DATA_DIR", tmp_path):
                 with patch.object(pl, "_run", return_value=0):
@@ -524,7 +604,7 @@ class TestPipeline:
     @patch("football.pipeline.load_csv_to_duckdb")
     @patch("football.transform.run_transform")
     @patch("football.ingest.run_ingest")
-    def test_run_pipeline_skips_load_when_df_empty(
+    def test_run_pipeline_skips_load_when_no_rows(
         self,
         mock_ingest: MagicMock,
         mock_transform: MagicMock,
@@ -535,7 +615,7 @@ class TestPipeline:
     ) -> None:
         from football import pipeline as pl
 
-        mock_transform.return_value = pd.DataFrame()
+        mock_transform.return_value = []
         with patch.object(pl, "LOCK_FILE", tmp_path / "lock"):
             with patch.object(pl, "DATA_DIR", tmp_path):
                 with patch.object(pl, "_run", return_value=0):
