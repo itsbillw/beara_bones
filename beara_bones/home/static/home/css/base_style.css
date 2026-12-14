@@ -133,11 +133,6 @@ body {
   color: var(--color-text);
 }
 
-/* Bootstrap's default toggler icon is dark; make it visible on the dark theme. */
-[data-theme="dark"] .navbar-toggler-icon {
-  filter: invert(1);
-}
-
 .navbar .nav-link,
 .navbar .dropdown-item,
 .navbar-brand {
@@ -225,42 +220,6 @@ body {
   color: var(--color-navbar-divider);
   user-select: none;
   line-height: 1;
-}
-
-.dropdown-menu-dark {
-  background-color: var(--color-surface-raised);
-  border: 1px solid var(--color-border);
-}
-
-.dropdown-menu-dark .dropdown-item {
-  color: var(--color-text) !important;
-}
-
-.dropdown-menu-dark .dropdown-item:hover,
-.dropdown-menu-dark .dropdown-item:focus-visible {
-  color: var(--color-accent) !important;
-  background-color: var(--color-hover-bg);
-}
-
-.form-control,
-.form-select {
-  background-color: var(--color-surface);
-  border-color: var(--color-border-strong);
-  color: var(--color-text);
-}
-
-.form-control:focus,
-.form-select:focus {
-  background-color: var(--color-surface);
-  border-color: var(--color-brand);
-  color: var(--color-text);
-  box-shadow: 0 0 0 0.2rem
-    color-mix(in srgb, var(--color-brand) 25%, transparent);
-}
-
-.form-label,
-.form-check-label {
-  color: var(--color-text);
 }
 
 .main-container {
@@ -374,24 +333,6 @@ body {
   padding: var(--space-page);
   text-align: center;
   color: var(--color-text-muted);
-}
-
-.btn-outline-light {
-  --bs-btn-color: var(--color-text);
-  --bs-btn-border-color: var(--color-border-strong);
-  --bs-btn-hover-color: var(--color-on-brand);
-  --bs-btn-hover-bg: var(--color-brand);
-  --bs-btn-hover-border-color: var(--color-brand);
-  --bs-btn-active-bg: var(--color-brand-hover);
-  --bs-btn-active-border-color: var(--color-brand-hover);
-}
-
-.btn-light {
-  --bs-btn-bg: var(--color-brand);
-  --bs-btn-border-color: var(--color-brand);
-  --bs-btn-color: var(--color-on-brand);
-  --bs-btn-hover-bg: var(--color-brand-hover);
-  --bs-btn-hover-border-color: var(--color-brand-hover);
 }
 
 .feedback-toast-container {

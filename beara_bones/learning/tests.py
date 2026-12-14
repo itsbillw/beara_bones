@@ -991,7 +991,7 @@ class LearningMarkdownUtilsTests(TestCase):
         )
         self.assertIn(f'href="{url}"', html)
         self.assertIn("wikilink-missing", html)
-        self.assertIn('data-bs-content="Preview text"', html)
+        self.assertIn('data-preview="Preview text"', html)
 
     def test_preview_snippet_truncates_long_text(self) -> None:
         from learning.markdown_utils import _preview_snippet

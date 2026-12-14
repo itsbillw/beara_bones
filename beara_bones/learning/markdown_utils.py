@@ -46,7 +46,7 @@ ALLOWED_TAGS = [
     "span",
 ]
 ALLOWED_ATTRIBUTES = {
-    "a": ["href", "title", "class", "data-bs-toggle", "data-bs-content"],
+    "a": ["href", "title", "class", "data-preview"],
     "span": ["class"],
     "code": ["class"],
     "pre": ["class"],
@@ -102,13 +102,9 @@ def resolve_wikilinks(
         if url:
             preview = previews.get(target.lower(), "")
             safe_preview = html.escape(preview, quote=True) if preview else ""
-            title_attr = f' title="{safe_preview}"' if safe_preview else ""
-            popover = (
-                f' data-bs-toggle="popover" data-bs-trigger="hover" data-bs-content="{safe_preview}"'
-                if safe_preview
-                else ""
-            )
-            return f'<a href="{url}" class="wikilink"{title_attr}{popover}>{alias}</a>'
+            # Shown as a hover/focus card by home/js/ui.js.
+            preview_attr = f' data-preview="{safe_preview}"' if safe_preview else ""
+            return f'<a href="{url}" class="wikilink"{preview_attr}>{alias}</a>'
         return f'<span class="wikilink-missing" title="Note not found">{alias}</span>'
 
     return WIKILINK_PATTERN.sub(replacer, text)

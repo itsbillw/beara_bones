@@ -552,9 +552,7 @@
       if (errorEl) errorEl.hidden = true;
       uploadQueue.importZip(input.files[0]);
       uploadQueue.pump();
-      if (importZipModal) {
-        bootstrap.Modal.getOrCreateInstance(importZipModal).hide();
-      }
+      if (importZipModal) importZipModal.close();
       input.value = "";
     });
   }
@@ -641,12 +639,6 @@
     });
   });
 
-  document
-    .querySelectorAll(".wikilink[data-bs-toggle='popover']")
-    .forEach((el) => {
-      new bootstrap.Popover(el, { container: "body", html: false });
-    });
-
   const searchInput = document.getElementById("learning-search-input");
   let gPending = false;
   document.addEventListener("keydown", (e) => {
@@ -659,10 +651,7 @@
       searchInput.focus();
     }
     if (e.key === "?") {
-      document.getElementById("shortcutsModal") &&
-        bootstrap.Modal.getOrCreateInstance(
-          document.getElementById("shortcutsModal"),
-        ).show();
+      document.getElementById("shortcutsModal")?.showModal();
     }
     if (e.key === "g") {
       gPending = true;

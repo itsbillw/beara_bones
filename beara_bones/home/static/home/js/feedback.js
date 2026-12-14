@@ -15,11 +15,19 @@
     return container;
   }
 
-  function toastClass(variant) {
-    if (variant === "success") return "text-bg-success";
-    if (variant === "error" || variant === "danger") return "text-bg-danger";
-    if (variant === "warning") return "text-bg-warning";
-    return "text-bg-primary";
+  function variantClass(variant) {
+    if (variant === "success") return "toast--success";
+    if (variant === "error" || variant === "danger") return "toast--danger";
+    if (variant === "warning") return "toast--warning";
+    return "toast--info";
+  }
+
+  function dismissToast(el) {
+    if (!el.isConnected || el.classList.contains("is-leaving")) return;
+    el.classList.add("is-leaving");
+    // Remove after the exit transition (or straight away if motion is reduced).
+    el.addEventListener("transitionend", () => el.remove(), { once: true });
+    setTimeout(() => el.remove(), 400);
   }
 
   function showToast(message, options) {
@@ -28,29 +36,24 @@
     var duration = options.duration !== undefined ? options.duration : 5000;
     var container = ensureToastContainer();
     var el = document.createElement("div");
-    el.className = "toast align-items-center border-0 " + toastClass(variant);
-    el.setAttribute("role", "alert");
+    el.className = "toast " + variantClass(variant);
+    el.setAttribute(
+      "role",
+      variant === "error" || variant === "danger" ? "alert" : "status",
+    );
     el.innerHTML =
-      '<div class="d-flex">' +
       '<div class="toast-body">' +
       escapeHtml(message) +
       "</div>" +
-      '<button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>' +
-      "</div>";
+      '<button type="button" class="btn-close" aria-label="Close"></button>';
+    el.querySelector(".btn-close").addEventListener("click", function () {
+      dismissToast(el);
+    });
     container.appendChild(el);
-    if (typeof bootstrap !== "undefined" && bootstrap.Toast) {
-      var toast = bootstrap.Toast.getOrCreateInstance(el, {
-        autohide: duration > 0,
-        delay: duration,
-      });
-      el.addEventListener("hidden.bs.toast", function () {
-        el.remove();
-      });
-      toast.show();
-    } else {
+    if (duration > 0) {
       setTimeout(function () {
-        el.remove();
-      }, duration || 5000);
+        dismissToast(el);
+      }, duration);
     }
     return el;
   }
@@ -65,11 +68,11 @@
     if (!container) return null;
     variant = variant || "info";
     var alert = document.createElement("div");
-    alert.className = "alert alert-" + variant + " alert-dismissible fade show";
+    alert.className = "alert alert-" + variant + " alert-dismissible";
     alert.setAttribute("role", "alert");
     alert.innerHTML =
       escapeHtml(message) +
-      '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>';
+      '<button type="button" class="btn-close" data-dismiss="alert" aria-label="Close"></button>';
     container.appendChild(alert);
     return alert;
   }

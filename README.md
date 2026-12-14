@@ -96,7 +96,7 @@ tests/                Pytest for football/
 
 ### Home (`/`)
 
-Landing page, about, and static content. Provides the shared **base template** (Bootstrap navbar, footer, theme toggle).
+Landing page, about, and static content. Provides the shared **base template** (navbar, footer, theme toggle) plus the shared stylesheets and `ui.js`; the frontend uses native HTML (`<dialog>`, popovers) and plain CSS rather than a framework.
 
 ### Data (`/data`)
 
