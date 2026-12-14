@@ -7,7 +7,6 @@ Writes, under beara_bones/home/static/home/:
     icons/apple-touch-icon.png     180x180, opaque (iOS rounds the corners itself)
     icons/icon-192.png, icon-512.png
     icons/icon-maskable-512.png    full-bleed background, artwork inside the safe zone
-    icons/favicon-32.png
 
 Needs the dev dependencies and a browser: ``uv run playwright install chromium``.
 Re-run after changing the mascot image or the brand colours.
@@ -81,16 +80,11 @@ def og_card_html(mascot: str, logo: str) -> str:
 </body></html>"""
 
 
-def icon_html(mascot: str, size: int, *, radius: str, inset: float, face_only: bool = False) -> str:
+def icon_html(mascot: str, size: int, *, radius: str, inset: float) -> str:
     """Mascot on a brand gradient. `inset` is the share of the canvas the artwork may use."""
     art = round(size * inset)
-    # Zoom in on the head for tiny sizes, where the whole figure would be a smudge.
     # The figure spans ~46% of the image's width; the top of the hair is ~13.5% down.
-    img = (
-        f"width: {round(art * 2.2)}px; margin-top: {round(art * -0.28)}px;"
-        if face_only
-        else f"width: {round(art * 1.55)}px; margin-top: {round(art * -0.08)}px;"
-    )
+    img = f"width: {round(art * 1.55)}px; margin-top: {round(art * -0.08)}px;"
     return f"""<!doctype html><html><head><style>
   * {{ margin: 0; box-sizing: border-box; }}
   html, body {{ width: {size}px; height: {size}px; background: transparent; overflow: hidden; }}
@@ -128,8 +122,6 @@ def main() -> None:
         # Maskable: the launcher may crop to any shape inside the central 80% circle.
         maskable = icon_html(mascot, 512, radius="0", inset=0.62)
         render(page, maskable, (512, 512), icons / "icon-maskable-512.png", transparent=False)
-        favicon = icon_html(mascot, 32, radius="50%", inset=0.86, face_only=True)
-        render(page, favicon, (32, 32), icons / "favicon-32.png", transparent=True)
         browser.close()
 
 
