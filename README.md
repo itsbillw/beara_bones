@@ -91,7 +91,7 @@ data_modelling/       dbt-duckdb project
 tests/                Pytest for football/
 ```
 
-**Request flow (production):** NGINX → Granian (WSGI) → Django. Static files via WhiteNoise. The football page at `/data` is a Django template plus one dependency-free script (`data/static/data/js/season.js`) that renders SVG charts in the browser. Learning documents live in the S3 object store (Garage in production) or `MEDIA_ROOT/learning/` (local dev without `S3_*` settings).
+**Request flow (production):** NGINX → Granian (WSGI) → Django. NGINX serves `/static/` straight from disk (WhiteNoise covers development). The football page at `/data` is a Django template plus one dependency-free script (`data/static/data/js/season.js`) that renders SVG charts in the browser. Learning documents live in the S3 object store (Garage in production) or `MEDIA_ROOT/learning/` (local dev without `S3_*` settings).
 
 **Frontend assets and CSP:** every script, style and icon is served from the site itself; there are no CDN requests. Vendored files: pdf.js (`learning/static/learning/vendor/pdfjs/`). Icons are an SVG sprite of the Bootstrap Icons the site uses; write `{% icon "name" %}` in templates or `UI.icon("name")` in JS, then run `uv run python scripts/build_icon_sprite.py <bootstrap-icons>/icons` to rebuild the sprite (a test fails if one is missing). Django's built-in Content Security Policy is enforced: no inline event handlers or `eval`; an inline `<script>` needs `nonce="{{ csp_nonce }}"`. Set `CSP_REPORT_ONLY=true` to log violations without blocking.
 
@@ -217,6 +217,50 @@ WantedBy=multi-user.target
 To listen on a Unix socket instead of a port, replace `--host`/`--port` with `--uds /run/beara-web/web.sock --uds-permissions 660`, add `RuntimeDirectory=beara-web` and `Group=www-data` under `[Service]`, and point NGINX's `proxy_pass` at `http://unix:/run/beara-web/web.sock`.
 
 Then `sudo systemctl daemon-reload && sudo systemctl enable --now beara-web`. `.env` is read by the settings, so the unit needs no `EnvironmentFile`.
+
+### Static files: served by NGINX
+
+`collectstatic` writes every CSS, JS and image file to `beara_bones/static/`, each under a name that includes a hash of its content (`site.3f2a9c1b7d4e.css`) plus a gzipped copy. NGINX serves that folder straight from disk, so those requests never reach Python. A hashed name changes whenever the file does, so browsers can cache those for a year. WhiteNoise stays installed: it serves static files in development, and in production if this block is missing.
+
+Add this inside the site's `server { ... }` block (the one with `listen 443`), next to the existing `location /`, adjusting the path to the repo:
+
+```nginx
+    # Static files straight from disk (collectstatic output); no trip through Python.
+    location /static/ {
+        root /home/bill/website/beara_bones/beara_bones;
+        access_log off;
+        gzip_static on;
+        gzip_vary on;
+        add_header X-Content-Type-Options nosniff;
+        add_header Cache-Control "public, max-age=3600";
+
+        # Names with a content hash never change: cache for a year.
+        location ~* "\.[0-9a-f]{12}\.\w+$" {
+            add_header X-Content-Type-Options nosniff;
+            add_header Cache-Control "public, max-age=31536000, immutable";
+        }
+    }
+```
+
+- **`root`, not `alias`:** `/static/home/css/site.css` maps to `<root>/static/home/css/site.css`, which is where `STATIC_ROOT` puts it.
+- **`add_header`:** NGINX drops `add_header` lines inherited from the `server` block in any location that sets its own. If the `server` block has some (an HSTS header, say), repeat them in both locations above.
+- **Don't add `/media/`:** learning vault documents are private and go through Django's permission checks.
+
+NGINX runs as `www-data` and has to be able to reach the files. Check that it can:
+
+```bash
+sudo -u www-data test -r /home/bill/website/beara_bones/beara_bones/static/home/css/site.css && echo readable
+```
+
+If that prints nothing, `namei -l` on the same path shows which folder blocks it, usually the home folder. `chmod o+x /home/bill` lets other users pass through it without listing what's inside.
+
+Then `sudo nginx -t && sudo systemctl reload nginx`. To confirm NGINX is answering, fetch a hashed file:
+
+```bash
+css=$(curl -s https://itsbillw.eu/ | grep -o '/static/home/css/site\.[0-9a-f]\{12\}\.css' | head -1); curl -sI -H 'Accept-Encoding: gzip' "https://itsbillw.eu$css" | grep -iE '^(HTTP|cache-control|content-encoding|cross-origin-opener-policy)'
+```
+
+You want `200`, `max-age=31536000, immutable` and `content-encoding: gzip`, and no `cross-origin-opener-policy` line: Django adds that header, so its absence shows the file never reached Python.
 
 Background pipeline jobs use Django's built-in **Tasks** framework with the database backend ([django-tasks-db](https://pypi.org/project/django-tasks-db/)). Queued tasks are rows in MariaDB (visible in the admin), so there's no Redis or separate broker. A worker process runs them:
 
