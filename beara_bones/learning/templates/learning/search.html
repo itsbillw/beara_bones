@@ -1,6 +1,8 @@
 {% extends "home/base.html" %}
 {% load static learning_tags %}
 
+{% block title %}itsbillw - Search{% if query %}: {{ query }}{% endif %}{% endblock %}
+
 {% block header %}
 <link href="{% static 'learning/css/learning.css' %}" rel="stylesheet" />
 {% endblock %}

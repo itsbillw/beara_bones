@@ -1,0 +1,38 @@
+{% extends "home/base.html" %}
+{% load static %}
+
+{% block title %}itsbillw - Page not found{% endblock %}
+{% block description %}This page wandered off.{% endblock %}
+
+{% block content %}
+<div class="landing error-page">
+  <div class="landing-blobs" aria-hidden="true">
+    <span class="blob blob--one"></span>
+    <span class="blob blob--two"></span>
+    <span class="blob blob--three"></span>
+  </div>
+
+  <section class="error-wrap" aria-labelledby="error-title">
+    <p class="error-code" aria-hidden="true">
+      <span>4</span>
+      <span class="error-face">
+        <img src="{% static 'home/images/tukibill-icon.png' %}" alt="" width="604" height="627" />
+      </span>
+      <span>4</span>
+      <span class="error-q error-q--1">?</span>
+      <span class="error-q error-q--2">?</span>
+      <span class="error-q error-q--3">?</span>
+    </p>
+    <h1 class="error-title" id="error-title">This page wandered off.</h1>
+    <p class="error-lede">
+      There's nothing at <code>{{ request_path|default:request.path }}</code>.
+      It may have moved, or it never existed. Bill has looked everywhere.
+    </p>
+    <div class="hero-actions error-actions">
+      <a class="pill-btn pill-btn--primary" href="{% url 'home:index' %}">Take me home {% icon "arrow-right" %}</a>
+      <a class="pill-btn" href="{% url 'data:data' %}">Football data</a>
+      <a class="pill-btn" href="{% url 'home:about' %}">About this site</a>
+    </div>
+  </section>
+</div>
+{% endblock %}
