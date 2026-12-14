@@ -96,14 +96,9 @@
       .catch(function () {});
   }
 
-  function refreshDashboardPanel(panelUrl) {
-    var form = document.getElementById("football-dashboard-controls");
-    if (!form || !panelUrl || !window.htmx) return;
-    var params = new URLSearchParams(new FormData(form));
-    htmx.ajax("GET", panelUrl + "?" + params.toString(), {
-      target: "#football-dashboard-panel",
-      swap: "innerHTML",
-    });
+  function refreshDashboardPanel() {
+    // The football page re-fetches its season data when it hears this.
+    document.dispatchEvent(new CustomEvent("football:refresh"));
   }
 
   function handleStatusTransition(status, btn) {
@@ -114,7 +109,7 @@
             variant: "success",
           });
         }
-        refreshDashboardPanel(btn.dataset.panelUrl);
+        refreshDashboardPanel();
       } else if (
         status.batch_outcome === "failed" ||
         status.batch_outcome === "partial"

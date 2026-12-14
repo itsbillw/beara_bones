@@ -22,7 +22,6 @@ dependencies = [
     "pypdfium2>=4.30.0",
     "minio>=7.2.0",
     "pandas>=2.2.0",
-    "plotly>=5.24.0",
     "PyMySQL>=1.1.0",
     "python-dotenv>=1.0.1",
     "pyarrow>=18.0.0",

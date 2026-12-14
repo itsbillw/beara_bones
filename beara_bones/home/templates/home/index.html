@@ -195,21 +195,21 @@
 
 {% partialdef football-teaser %}
   {% if leaders %}
-    <p class="teaser-meta">{{ league.name }}{% if season %} · {{ season }}{% endif %}</p>
+    <p class="teaser-meta">{{ league_name }}{% if season_label %} · {{ season_label }}{% endif %}</p>
     <ol class="leaders">
       {% for row in leaders %}
         <li class="leader">
-          <span class="leader-rank">{{ row.rank }}</span>
-          {% if row.crest_path %}
-            <img src="{{ row.crest_path }}" alt="" class="leader-crest" width="24" height="24" loading="lazy" />
+          <span class="leader-rank">{{ forloop.counter }}</span>
+          {% if row.crest %}
+            <img src="{{ row.crest }}" alt="" class="leader-crest" width="24" height="24" loading="lazy" />
           {% else %}
             <span class="leader-crest leader-crest--none" aria-hidden="true">{% icon "shield-fill" %}</span>
           {% endif %}
           <span class="leader-team">{{ row.team }}</span>
-          <span class="leader-form" aria-label="Recent form {{ row.form|slice:'-5:' }}">
-            {% for letter in row.form|slice:"-5:" %}<i class="form-dot form-dot--{{ letter|lower }}"></i>{% endfor %}
+          <span class="leader-form" aria-label="Recent form {{ row.form }}">
+            {% for letter in row.form %}<i class="form-dot form-dot--{{ letter|lower }}"></i>{% endfor %}
           </span>
-          <span class="leader-pts">{{ row.Pts }}<small>pts</small></span>
+          <span class="leader-pts">{{ row.points }}<small>pts</small></span>
         </li>
       {% endfor %}
     </ol>
