@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pandas as pd
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
 from data.loading import load_fixtures_dataframe
@@ -620,8 +620,8 @@ class PipelineRunnerTests(TestCase):
         self.assertEqual(latest.status, PipelineRun.Status.SUCCESS)
 
 
-class PipelineServiceTests(TestCase):
-    """Unit tests for enqueue_pipeline_refresh and background task."""
+class _PipelineLockMixin:
+    """Remove the pipeline lock file around each test."""
 
     def setUp(self) -> None:
         from django.conf import settings
@@ -633,6 +633,10 @@ class PipelineServiceTests(TestCase):
     def tearDown(self) -> None:
         if self.lock.exists():
             self.lock.unlink(missing_ok=True)
+
+
+class PipelineServiceTests(_PipelineLockMixin, TestCase):
+    """Unit tests for enqueue_pipeline_refresh and background task."""
 
     @override_settings(TASK_WORKER=False)
     @patch("data.pipeline_service.subprocess.Popen")
@@ -702,6 +706,14 @@ class PipelineServiceTests(TestCase):
 
         run_football_pipeline_task.call("test")
         mock_cmd.assert_called_once_with("run_football_pipeline", source="test")
+
+
+class PipelineWorkerTests(_PipelineLockMixin, TransactionTestCase):
+    """The real db_worker, which needs committed rows and its own connection handling.
+
+    A TestCase transaction breaks it on MariaDB (close_old_connections() closes a
+    non-autocommit connection), so this runs as a TransactionTestCase.
+    """
 
     @override_settings(TASK_WORKER=True)
     def test_db_worker_runs_queued_pipeline_task(self) -> None:

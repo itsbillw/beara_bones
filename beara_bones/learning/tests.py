@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, patch
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -181,6 +181,33 @@ class LearningTreeUtilsTests(TestCase):
     def test_active_directory_path_includes_ancestors(self) -> None:
         path = active_directory_path(self.child)
         self.assertEqual(path, {self.root.id, self.child.id})
+
+
+class LearningSearchTests(TransactionTestCase):
+    """Search on committed rows: MariaDB's FULLTEXT index only sees committed data."""
+
+    def setUp(self) -> None:
+        self.user = User.objects.create_user("vaultuser", "v@example.com", "pass")
+        self.client.force_login(self.user)
+        cache.clear()
+
+    def test_search_finds_document(self) -> None:
+        directory = LearningDirectory.objects.create(
+            owner=self.user,
+            name="Docs",
+            slug="docs",
+        )
+        LearningDocument.objects.create(
+            owner=self.user,
+            directory=directory,
+            title="Unique Title XYZ",
+            original_filename="unique.md",
+            content_type=LearningDocument.ContentType.MARKDOWN,
+            storage_key="key",
+            size_bytes=10,
+        )
+        response = self.client.get(reverse("learning:search"), {"q": "Unique"})
+        self.assertContains(response, "Unique Title XYZ")
 
 
 class LearningVaultTests(TestCase):
@@ -535,24 +562,6 @@ class LearningVaultTests(TestCase):
         self.assertEqual(response.status_code, 200)
         activity = LearningActivity.objects.get(user=self.user, document=doc)
         self.assertEqual(activity.last_page, 7)
-
-    def test_search_finds_document(self) -> None:
-        directory = LearningDirectory.objects.create(
-            owner=self.user,
-            name="Docs",
-            slug="docs",
-        )
-        LearningDocument.objects.create(
-            owner=self.user,
-            directory=directory,
-            title="Unique Title XYZ",
-            original_filename="unique.md",
-            content_type=LearningDocument.ContentType.MARKDOWN,
-            storage_key="key",
-            size_bytes=10,
-        )
-        response = self.client.get(reverse("learning:search"), {"q": "Unique"})
-        self.assertContains(response, "Unique Title XYZ")
 
     def test_type_filter_pdf_only(self) -> None:
         directory = LearningDirectory.objects.create(
