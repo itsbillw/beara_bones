@@ -23,7 +23,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         source = options.get("source", "mgmt_cmd_run_football_pipeline")
-        from data.loading import load_fixtures_dataframe
+        from data.loading import load_fixtures
         from data.models import League, Season
         from football.ingest import run_ingest
         from football.processed import upload_processed_parquet
@@ -55,13 +55,13 @@ class Command(BaseCommand):
                     )
 
                     def _execute() -> None:
-                        df = run_transform(
+                        rows = run_transform(
                             league=lid,
                             season=sy,
                             write_files=False,
                         )
-                        load_fixtures_dataframe(df, lid, sy)
-                        upload_processed_parquet(df, lid, sy)
+                        load_fixtures(rows, lid, sy)
+                        upload_processed_parquet(rows, lid, sy)
 
                     # Ingest outside the tracked run so raw data is always present.
                     run_ingest(league=lid, season=sy)

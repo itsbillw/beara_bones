@@ -6,11 +6,10 @@ from datetime import UTC
 from pathlib import Path
 from unittest.mock import patch
 
-import pandas as pd
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
-from data.loading import load_fixtures_dataframe
+from data.loading import load_fixtures
 from data.models import Fixture, League, Season
 
 
@@ -129,7 +128,7 @@ class RunFootballPipelineCommandTests(TestCase):
                 LOCK_FILE.unlink(missing_ok=True)
 
     @patch("football.processed.upload_processed_parquet")
-    @patch("data.loading.load_fixtures_dataframe")
+    @patch("data.loading.load_fixtures")
     @patch("football.transform.run_transform")
     @patch("football.ingest.run_ingest")
     def test_handle_runs_ingest_transform_load_for_each_league_season(
@@ -141,7 +140,7 @@ class RunFootballPipelineCommandTests(TestCase):
     ) -> None:
         from data.management.commands.run_football_pipeline import Command
 
-        mock_transform.return_value = pd.DataFrame([{"fixture_id": 1}])
+        mock_transform.return_value = [{"fixture_id": 1}]
         cmd = Command()
         from data.management.commands.run_football_pipeline import LOCK_FILE
 
@@ -190,7 +189,7 @@ class RebuildFootballFromStorageCommandTests(TestCase):
                 LOCK_FILE.unlink(missing_ok=True)
 
     @patch("football.processed.upload_processed_parquet")
-    @patch("data.loading.load_fixtures_dataframe")
+    @patch("data.loading.load_fixtures")
     @patch("football.transform.run_transform")
     @patch("football.processed.load_processed_parquet")
     def test_handle_loads_from_processed_or_raw(
@@ -202,7 +201,7 @@ class RebuildFootballFromStorageCommandTests(TestCase):
     ) -> None:
         from data.management.commands.rebuild_football_from_storage import Command
 
-        mock_load_parquet.return_value = pd.DataFrame([{"fixture_id": 1}])
+        mock_load_parquet.return_value = [{"fixture_id": 1}]
         cmd = Command()
         from data.management.commands.rebuild_football_from_storage import LOCK_FILE
 
@@ -237,7 +236,7 @@ class RebuildFootballFromStorageCommandTests(TestCase):
         self.assertIn("League", out.getvalue())
 
     @patch("football.processed.upload_processed_parquet")
-    @patch("data.loading.load_fixtures_dataframe")
+    @patch("data.loading.load_fixtures")
     @patch("football.transform.run_transform")
     @patch("football.processed.load_processed_parquet")
     def test_handle_rebuilds_from_raw_when_no_processed(
@@ -253,7 +252,7 @@ class RebuildFootballFromStorageCommandTests(TestCase):
         )
 
         mock_load_parquet.return_value = None
-        mock_transform.return_value = pd.DataFrame([{"fixture_id": 1}])
+        mock_transform.return_value = [{"fixture_id": 1}]
         with patch(
             "data.management.commands.rebuild_football_from_storage._object_exists",
             return_value=True,
@@ -331,7 +330,7 @@ class IngestFootballCommandTests(TestCase):
 class PipelineLoadTests(TestCase):
     """football.pipeline._load_to_mariadb_and_storage (needs Django app context)."""
 
-    @patch("data.loading.load_fixtures_dataframe")
+    @patch("data.loading.load_fixtures")
     @patch("football.processed.upload_processed_parquet")
     def test_load_to_mariadb_and_storage_calls_load_and_upload(
         self,
@@ -340,14 +339,14 @@ class PipelineLoadTests(TestCase):
     ) -> None:
         from football.pipeline import _load_to_mariadb_and_storage
 
-        df = pd.DataFrame([{"fixture_id": 1}])
-        _load_to_mariadb_and_storage(df, league=39, season=2025)
-        mock_load_df.assert_called_once_with(df, 39, 2025)
-        mock_upload.assert_called_once_with(df, 39, 2025)
+        rows = [{"fixture_id": 1}]
+        _load_to_mariadb_and_storage(rows, league=39, season=2025)
+        mock_load_df.assert_called_once_with(rows, 39, 2025)
+        mock_upload.assert_called_once_with(rows, 39, 2025)
 
 
 class LoadingTests(TestCase):
-    """load_fixtures_dataframe loads DataFrame into Fixture model."""
+    """load_fixtures loads fixture rows into the Fixture model."""
 
     def setUp(self) -> None:
         League.objects.get_or_create(
@@ -359,39 +358,35 @@ class LoadingTests(TestCase):
             defaults={"display": "2025/26", "order": 0},
         )
 
-    def test_load_empty_dataframe_returns_zero(self) -> None:
-        count = load_fixtures_dataframe(pd.DataFrame(), league_id=39, season=2025)
+    def test_load_no_rows_returns_zero(self) -> None:
+        count = load_fixtures([], league_id=39, season=2025)
         self.assertEqual(count, 0)
 
     def test_load_fixtures_replaces_existing(self) -> None:
         from django.utils import timezone
 
-        df = pd.DataFrame(
-            [
-                {
-                    "fixture_id": 1,
-                    "date": timezone.now(),
-                    "timestamp": 1736953200,
-                    "league_id": 39,
-                    "league_season": 2025,
-                    "home_team_name": "TeamA",
-                    "away_team_name": "TeamB",
-                    "goals_home": 2,
-                    "goals_away": 1,
-                },
-            ],
-        )
-        count = load_fixtures_dataframe(df, league_id=39, season=2025)
+        rows = [
+            {
+                "fixture_id": 1,
+                "date": timezone.now(),
+                "timestamp": 1736953200,
+                "league_id": 39,
+                "league_season": 2025,
+                "home_team_name": "TeamA",
+                "away_team_name": "TeamB",
+                "goals_home": 2,
+                "goals_away": 1,
+            },
+        ]
+        count = load_fixtures(rows, league_id=39, season=2025)
         self.assertEqual(count, 1)
         fixture = Fixture.objects.get(fixture_id=1, league_id=39, league_season=2025)
         self.assertEqual(fixture.home_team_name, "TeamA")
         self.assertEqual(fixture.goals_home, 2)
 
     def test_load_replaces_same_league_season(self) -> None:
-        df1 = pd.DataFrame([{"fixture_id": 1, "league_id": 39, "league_season": 2025}])
-        load_fixtures_dataframe(df1, league_id=39, season=2025)
-        df2 = pd.DataFrame([{"fixture_id": 2, "league_id": 39, "league_season": 2025}])
-        load_fixtures_dataframe(df2, league_id=39, season=2025)
+        load_fixtures([{"fixture_id": 1, "league_id": 39, "league_season": 2025}], league_id=39, season=2025)
+        load_fixtures([{"fixture_id": 2, "league_id": 39, "league_season": 2025}], league_id=39, season=2025)
         self.assertEqual(
             Fixture.objects.filter(league_id=39, league_season=2025).count(),
             1,

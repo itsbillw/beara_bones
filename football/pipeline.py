@@ -9,6 +9,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from football.fixtures_table import Rows
 from football.locking import acquire_lock, get_pipeline_lock_file, pipeline_lock
 from football.logging_config import configure_logging
 from football.seasons import DEFAULT_LEAGUE, league_season_parser, resolve_season, season_label
@@ -28,17 +29,17 @@ def _run(cmd: list[str], cwd: Path | None = None) -> int:
     return subprocess.call(cmd, cwd=cwd)  # nosec B603
 
 
-def _load_to_mariadb_and_storage(df, league: int, season: int) -> None:
+def _load_to_mariadb_and_storage(rows: Rows, league: int, season: int) -> None:
     """Load transformed data to MariaDB and upload processed Parquet to the object store."""
     from football.django_bridge import ensure_django
 
     ensure_django()
-    from data.loading import load_fixtures_dataframe
+    from data.loading import load_fixtures
 
     from football.processed import upload_processed_parquet
 
-    load_fixtures_dataframe(df, league, season)
-    upload_processed_parquet(df, league, season)
+    load_fixtures(rows, league, season)
+    upload_processed_parquet(rows, league, season)
     _warn_if_not_in_admin(league, season)
     logger.info(
         "Loaded to MariaDB and uploaded processed Parquet for league=%s season=%s",
@@ -118,7 +119,7 @@ def run_pipeline(
             run_ingest(league=league, season=season)
         from football.transform import run_transform
 
-        df = run_transform(league=league, season=season)
+        rows = run_transform(league=league, season=season)
         load_csv_to_duckdb()
         # Build dbt-equivalent views (avoids dbt-duckdb segfault on Python 3.13)
         from football.build_views import run as build_views
@@ -153,8 +154,8 @@ def run_pipeline(
                     rc,
                 )
         # Load to MariaDB and upload processed Parquet (after Soda/dbt pass)
-        if not df.empty:
-            _load_to_mariadb_and_storage(df, league, season)
+        if rows:
+            _load_to_mariadb_and_storage(rows, league, season)
         return 0
 
 
