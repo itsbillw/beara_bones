@@ -45,6 +45,28 @@
     <link href="{% static 'home/css/base_style.css' %}" rel="stylesheet" />
     <link href="{% static 'home/css/site.css' %}" rel="stylesheet" />
     <script src="{% static 'home/js/ui.js' %}"></script>
+    {% comment %}
+      Instant navigation: browsers that support Speculation Rules (Chromium) prerender a
+      public page while the pointer rests on a link to it, so the click shows it at once.
+      An allowlist, so signed-in, admin and API URLs are never fetched speculatively.
+    {% endcomment %}
+    <script type="speculationrules" nonce="{{ csp_nonce }}">
+      {
+        "prerender": [
+          {
+            "where": {
+              "href_matches": [
+                { "pathname": "/" },
+                { "pathname": "/about" },
+                { "pathname": "/data" },
+                { "pathname": "/if-" }
+              ]
+            },
+            "eagerness": "moderate"
+          }
+        ]
+      }
+    </script>
     {% block header %}{% endblock %}
   </head>
   <body id="top">
