@@ -204,7 +204,8 @@
           <div class="stack-body">
             <p>
               NGINX terminates HTTPS, with certificates from Let's Encrypt via
-              Certbot, and passes requests to the app server.
+              Certbot. It serves the CSS, scripts and images straight from disk
+              and passes everything else to the app server.
             </p>
             <ul class="stack-chips">
               <li>NGINX</li><li>Let's Encrypt</li><li>Certbot</li>
@@ -223,13 +224,12 @@
           <div class="stack-body">
             <p>
               A Python 3.13 Django app served by Granian, a fast Rust-based
-              server, with static files
-              from WhiteNoise. Background jobs, like refreshing the football
+              server. Background jobs, like refreshing the football
               data, use Django's built-in Tasks framework with the queue kept
               in the database, so there's no Redis to run.
             </p>
             <ul class="stack-chips">
-              <li>Django 6.1</li><li>Python 3.13</li><li>Granian</li><li>WhiteNoise</li><li>Django Tasks</li>
+              <li>Django 6.1</li><li>Python 3.13</li><li>Granian</li><li>Django Tasks</li>
             </ul>
           </div>
         </details>
