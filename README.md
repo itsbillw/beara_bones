@@ -48,6 +48,7 @@ Run `make help` for the full list. Common targets:
 | `make test`          | Django tests (home, data, learning)            |
 | `make test-football` | Pytest for the `football` package              |
 | `make test-all`      | Django + football tests                        |
+| `make test-e2e`      | Browser smoke tests (Playwright + Chromium)    |
 | `make coverage`      | Combined coverage report                       |
 | `make lint`          | Pre-commit checks (ruff, mypy, bandit, etc.)   |
 | `make check`         | Lint + all tests (run before push)             |
@@ -146,12 +147,14 @@ See `.env.example` for the full list. Summary:
 
 ```bash
 make test-all      # Django + football
+make test-e2e      # browser smoke tests (once first: uv run playwright install chromium)
 make coverage      # Combined coverage report
 make check         # lint + tests
 ```
 
 - **Django tests:** `beara_bones/*/tests.py` (home, data, learning)
 - **Football tests:** `tests/test_football.py` (pytest)
+- **Browser smoke tests:** `beara_bones/e2e/` drives headless Chromium against Django's live test server. They cover page loads, theme toggle, menus, dialogs and their focus, the mobile navbar, wikilink previews, the HTMX metadata save and the delete confirmation. Any browser console error fails a test, which catches broken scripts and CSP violations. They're skipped unless `E2E=1` and run in their own CI job.
 
 Coverage omits migrations, settings entrypoints, and test modules. Run from repo root; Django tests use `beara_bones.settings_dev` and an in-memory/SQLite test database.
 
