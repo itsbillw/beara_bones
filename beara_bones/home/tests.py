@@ -1,8 +1,14 @@
 """Smoke tests for home app: each view returns 200."""
 
+import os
+import subprocess  # nosec B404
+import sys
+import tempfile
 from datetime import UTC, datetime
+from pathlib import Path
 from unittest import mock
 
+import manage
 import requests
 from data.dashboard_service import league_season_defaults
 from data.models import Fixture
@@ -200,11 +206,6 @@ class LegacySettingsModuleTests(TestCase):
     """The old single-file settings path must fail with a clear message."""
 
     def test_bare_settings_package_raises_clear_error(self) -> None:
-        import os
-        import subprocess  # nosec B404
-        import sys
-        from pathlib import Path
-
         project_dir = Path(__file__).resolve().parents[1]
         env = {**os.environ, "DJANGO_SETTINGS_MODULE": "beara_bones.settings"}
         result = subprocess.run(  # nosec B603
@@ -218,3 +219,26 @@ class LegacySettingsModuleTests(TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("ImproperlyConfigured", result.stderr)
         self.assertIn("beara_bones.settings.prod", result.stderr)
+
+
+class ManagePySettingsSelectionTests(TestCase):
+    """manage.py picks DJANGO_SETTINGS_MODULE from .env unless the environment sets it."""
+
+    def _write_env(self, directory: str) -> Path:
+        env_file = Path(directory) / ".env"
+        env_file.write_text("DJANGO_SETTINGS_MODULE=beara_bones.settings.prod\n")
+        return env_file
+
+    def test_env_file_sets_settings_module_when_unset(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, clear=False):
+            os.environ.pop("DJANGO_SETTINGS_MODULE", None)
+            manage.load_env_file(self._write_env(tmp))
+            self.assertEqual(os.environ["DJANGO_SETTINGS_MODULE"], "beara_bones.settings.prod")
+
+    def test_explicit_environment_wins_over_env_file(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.dict(os.environ, {"DJANGO_SETTINGS_MODULE": "beara_bones.settings.dev"}),
+        ):
+            manage.load_env_file(self._write_env(tmp))
+            self.assertEqual(os.environ["DJANGO_SETTINGS_MODULE"], "beara_bones.settings.dev")
