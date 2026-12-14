@@ -5,6 +5,10 @@ of every chart. Each vital is picked by chart *context* (``system.cpu``, ``syste
 and so on), so it doesn't depend on chart ids that vary between machines. A vital that
 isn't found is left out rather than failing the rest.
 
+Netdata in a container can't see the host's root filesystem, and often has no temperature
+sensor. Since the site runs on the machine itself, those two fall back to reading the
+host directly: ``shutil.disk_usage("/")`` and ``/sys/class/thermal``.
+
 Only summary numbers leave this module: no hostnames, addresses or process names.
 Results are cached briefly, so visitors never reach Netdata directly and a page full
 of polling tabs costs Netdata one request every few seconds at most.
@@ -13,7 +17,9 @@ of polling tabs costs Netdata one request every few seconds at most.
 from __future__ import annotations
 
 import logging
-from dataclasses import asdict, dataclass
+import shutil
+from dataclasses import asdict, dataclass, replace
+from pathlib import Path
 from typing import Any
 
 import requests
@@ -25,6 +31,7 @@ logger = logging.getLogger(__name__)
 CACHE_KEY = "home:netdata:vitals"
 CACHE_SECONDS = 15
 REQUEST_TIMEOUT = 2
+THERMAL_ROOT = Path("/sys/class/thermal")
 
 Charts = dict[str, dict[str, Any]]
 
@@ -118,7 +125,9 @@ def _uptime(charts: Charts) -> int | None:
 
 def _disk(charts: Charts) -> tuple[float | None, float | None]:
     """(% used, total GB) of the root filesystem; Netdata reports GiB."""
-    found = [chart for chart_id, chart in _by_context(charts, "disk.space") if chart_id == "disk_space./"]
+    # Netdata names the root mount "disk_space./" or, in newer versions, "disk_space._".
+    roots = ("disk_space./", "disk_space._")
+    found = [chart for chart_id, chart in _by_context(charts, "disk.space") if chart_id in roots]
     values = _values(found[0]) if found else {}
     total = sum(values.values())
     if not total or "used" not in values:
@@ -136,6 +145,41 @@ def _network(charts: Charts) -> tuple[float | None, float | None]:
         abs(received) / 1000 if received is not None else None,
         abs(sent) / 1000 if sent is not None else None,
     )
+
+
+def _host_temperature() -> float | None:
+    """The CPU temperature from the kernel's thermal zones (millidegrees), preferring the CPU/SoC zone."""
+    zones: list[tuple[bool, float]] = []
+    for zone in sorted(THERMAL_ROOT.glob("thermal_zone*")):
+        try:
+            kind = (zone / "type").read_text().strip().casefold()
+            celsius = int((zone / "temp").read_text().strip()) / 1000
+        except (OSError, ValueError):
+            continue
+        if 0 < celsius < 150:
+            zones.append((not any(word in kind for word in ("cpu", "soc")), celsius))
+    return min(zones)[1] if zones else None
+
+
+def _host_disk() -> tuple[float | None, float | None]:
+    """(% used, total GB) of this machine's root filesystem."""
+    try:
+        usage = shutil.disk_usage("/")
+    except OSError:
+        return None, None
+    if not usage.total:
+        return None, None
+    return 100 * usage.used / usage.total, usage.total / 1000**3
+
+
+def with_host_fallbacks(vitals: Vitals) -> Vitals:
+    """Fill in temperature and disk from this machine when Netdata didn't have them."""
+    if vitals.temp_c is None:
+        vitals = replace(vitals, temp_c=_host_temperature())
+    if vitals.disk_used_pct is None:
+        disk_pct, disk_total = _host_disk()
+        vitals = replace(vitals, disk_used_pct=disk_pct, disk_total_gb=disk_total)
+    return vitals
 
 
 def parse(charts: Charts) -> Vitals:
@@ -168,6 +212,8 @@ def get_vitals() -> Vitals | None:
         response = requests.get(f"{base}/api/v1/allmetrics", params={"format": "json"}, timeout=REQUEST_TIMEOUT)
         response.raise_for_status()
         vitals = parse(response.json())
+        if not vitals.empty:
+            vitals = with_host_fallbacks(vitals)
     except (requests.RequestException, ValueError, AttributeError, TypeError):
         logger.warning("Netdata vitals unavailable", exc_info=True)
     if vitals is not None and vitals.empty:

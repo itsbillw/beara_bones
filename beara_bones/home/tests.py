@@ -19,7 +19,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from home.services import SELF_HOSTED_SERVICES
-from home.vitals import Vitals, get_vitals, parse
+from home.vitals import Vitals, get_vitals, parse, with_host_fallbacks
 
 
 class HomeViewTests(TestCase):
@@ -493,6 +493,50 @@ class PiVitalsParseTests(TestCase):
         assert vitals.cpu_pct is None and vitals.temp_c is None and vitals.disk_used_pct is None
         assert parse({}).empty
 
+    def test_parse_reads_root_disk_by_newer_name(self) -> None:
+        charts = _netdata_charts()
+        charts["disk_space._"] = charts.pop("disk_space./")
+        vitals = parse(charts)
+        assert vitals.disk_used_pct is not None and round(vitals.disk_used_pct) == 7
+
+    def test_host_fallbacks_fill_temperature_and_disk(self) -> None:
+        """Netdata in Docker sees neither the host's / nor a sensor; read them from the host."""
+        with tempfile.TemporaryDirectory() as root:
+            for name, kind, milli in (
+                ("thermal_zone0", "gpu-thermal", "39000"),
+                ("thermal_zone1", "cpu-thermal", "51234"),
+            ):
+                zone = Path(root) / name
+                zone.mkdir()
+                (zone / "type").write_text(kind + "\n")
+                (zone / "temp").write_text(milli + "\n")
+            (Path(root) / "thermal_zone2").mkdir()  # unreadable zones are skipped
+            usage = mock.Mock(total=500_000_000_000, used=90_000_000_000, free=410_000_000_000)
+            with (
+                mock.patch("home.vitals.THERMAL_ROOT", Path(root)),
+                mock.patch("home.vitals.shutil.disk_usage", return_value=usage),
+            ):
+                vitals = with_host_fallbacks(Vitals(cpu_pct=9.0))
+        assert vitals.temp_c == 51.234  # the CPU zone, not the GPU one
+        assert vitals.disk_used_pct == 18.0
+        assert vitals.disk_total_gb == 500.0
+        assert vitals.cpu_pct == 9.0
+
+    def test_host_fallbacks_keep_netdata_values(self) -> None:
+        with mock.patch("home.vitals.shutil.disk_usage") as disk_usage:
+            vitals = with_host_fallbacks(parse(_netdata_charts()))
+        disk_usage.assert_not_called()
+        assert vitals.temp_c == 46.738
+
+    def test_host_fallbacks_without_sensors(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as root,
+            mock.patch("home.vitals.THERMAL_ROOT", Path(root)),
+            mock.patch("home.vitals.shutil.disk_usage", side_effect=OSError),
+        ):
+            vitals = with_host_fallbacks(Vitals(cpu_pct=9.0))
+        assert vitals.temp_c is None and vitals.disk_used_pct is None
+
     def test_uptime_label_units(self) -> None:
         assert Vitals(uptime_s=86400).uptime_label == "1 day"
         assert Vitals(uptime_s=3 * 3600 + 5).uptime_label == "3 hours"
@@ -520,6 +564,19 @@ class PiVitalsTests(TestCase):
         assert first == second and first is not None
         get.assert_called_once()
         assert get.call_args.args[0] == "http://netdata.test:19999/api/v1/allmetrics"
+
+    def test_get_vitals_uses_host_fallbacks(self) -> None:
+        charts = {k: v for k, v in _netdata_charts().items() if k.startswith("system.")}
+        response = mock.MagicMock()
+        response.json.return_value = charts
+        with (
+            mock.patch("home.vitals.requests.get", return_value=response),
+            mock.patch("home.vitals._host_temperature", return_value=50.0),
+            mock.patch("home.vitals._host_disk", return_value=(18.0, 500.0)),
+        ):
+            vitals = get_vitals()
+        assert vitals is not None
+        assert (vitals.temp_c, vitals.disk_used_pct, vitals.disk_total_gb) == (50.0, 18.0, 500.0)
 
     def test_get_vitals_caches_failure(self) -> None:
         with mock.patch("home.vitals.requests.get", side_effect=requests.ConnectionError) as get:
