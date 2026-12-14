@@ -6,6 +6,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Soda pins duckdb<2 and requests<2.34; newer ones can only resolve by downgrading
+    # Soda. Remove these when a Soda release allows them.
+    ignore:
+      - dependency-name: duckdb
+        versions: [">=2"]
+      - dependency-name: requests
+        versions: [">=2.34"]
     groups:
       python:
         update-types: [minor, patch]

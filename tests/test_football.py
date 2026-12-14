@@ -419,7 +419,7 @@ class TestRunTransform:
         assert csv.types[1] == "TIMESTAMP WITH TIME ZONE"
         assert csv.fetchall()[0][0] == 10
         parquet = duckdb.sql(f"SELECT count(*) FROM read_parquet('{tmp_path / 'fixtures.parquet'}')")
-        assert parquet.fetchone() == (1,)
+        assert parquet.fetchall() == [(1,)]
 
 
 def _mock_client_returning(data: bytes) -> MagicMock:
