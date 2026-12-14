@@ -1,0 +1,92 @@
+{
+  "system.cpu": {
+    "name": "system.cpu",
+    "family": "cpu",
+    "context": "system.cpu",
+    "units": "percentage",
+    "last_updated": 1765700000,
+    "dimensions": {
+      "guest_nice": { "name": "guest_nice", "value": 0.0 },
+      "guest": { "name": "guest", "value": 0.0 },
+      "steal": { "name": "steal", "value": 0.0 },
+      "softirq": { "name": "softirq", "value": 0.2512563 },
+      "irq": { "name": "irq", "value": 0.0 },
+      "user": { "name": "user", "value": 7.5376884 },
+      "system": { "name": "system", "value": 3.7688442 },
+      "nice": { "name": "nice", "value": 0.0 },
+      "iowait": { "name": "iowait", "value": 0.5025126 },
+      "idle": { "name": "idle", "value": 87.9396985 }
+    }
+  },
+  "system.ram": {
+    "name": "system.ram",
+    "family": "ram",
+    "context": "system.ram",
+    "units": "MiB",
+    "last_updated": 1765700000,
+    "dimensions": {
+      "free": { "name": "free", "value": 812.4 },
+      "used": { "name": "used", "value": 2311.7 },
+      "cached": { "name": "cached", "value": 4412.9 },
+      "buffers": { "name": "buffers", "value": 268.6 }
+    }
+  },
+  "system.uptime": {
+    "name": "system.uptime",
+    "family": "uptime",
+    "context": "system.uptime",
+    "units": "seconds",
+    "last_updated": 1765700000,
+    "dimensions": { "uptime": { "name": "uptime", "value": 1987654 } }
+  },
+  "system.net": {
+    "name": "system.net",
+    "family": "network",
+    "context": "system.net",
+    "units": "kilobits/s",
+    "last_updated": 1765700000,
+    "dimensions": {
+      "InOctets": { "name": "received", "value": 412.8 },
+      "OutOctets": { "name": "sent", "value": -1385.2 }
+    }
+  },
+  "disk_space./": {
+    "name": "disk_space./",
+    "family": "/",
+    "context": "disk.space",
+    "units": "GiB",
+    "last_updated": 1765700000,
+    "dimensions": {
+      "avail": { "name": "avail", "value": 398.1 },
+      "used": { "name": "used", "value": 32.6 },
+      "reserved_for_root": { "name": "reserved for root", "value": 22.9 }
+    }
+  },
+  "disk_space./boot/firmware": {
+    "name": "disk_space./boot/firmware",
+    "family": "/boot/firmware",
+    "context": "disk.space",
+    "units": "GiB",
+    "last_updated": 1765700000,
+    "dimensions": {
+      "avail": { "name": "avail", "value": 0.4 },
+      "used": { "name": "used", "value": 0.1 }
+    }
+  },
+  "sensors.chip_rp1_adc-isa-0000_temperature": {
+    "name": "sensors.chip_rp1_adc_temperature",
+    "family": "temperature",
+    "context": "sensors.chip_temperature",
+    "units": "Celsius",
+    "last_updated": 1765700000,
+    "dimensions": { "temp1": { "name": "temp1", "value": 33.1 } }
+  },
+  "sensors.chip_cpu_thermal-virtual-0_temperature": {
+    "name": "sensors.chip_cpu_thermal_temperature",
+    "family": "temperature",
+    "context": "sensors.chip_temperature",
+    "units": "Celsius",
+    "last_updated": 1765700000,
+    "dimensions": { "temp1": { "name": "temp1", "value": 46.738 } }
+  }
+}

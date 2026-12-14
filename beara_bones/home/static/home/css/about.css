@@ -247,6 +247,33 @@
   line-height: 1.45;
 }
 
+/* ---------- Right now on the Pi (live vitals) ---------- */
+
+.vitals-grid {
+  /* Six tiles: three across on wide screens rather than 4 + 2. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+
+.vitals-grid .number-value {
+  /* Digits keep their width, so tiles don't jiggle when the numbers refresh. */
+  font-variant-numeric: tabular-nums;
+}
+
+.vitals-unavailable {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 1.25rem 1.3rem;
+  border-radius: 18px;
+  border: 1px dashed var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.vitals-source {
+  margin: 0.85rem 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
 /* ---------- What it's about ---------- */
 
 .theme-grid {

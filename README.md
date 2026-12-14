@@ -137,6 +137,7 @@ Settings come from environment variables, read from `.env` in the repo root. `.e
 | `S3_REGION`, `S3_SECURE`                                  | Signing region and HTTPS for the object store                |
 | `TASK_WORKER`                                             | `true` once a `db_worker` process runs background jobs       |
 | `UPTIME_KUMA_URL`, `UPTIME_KUMA_STATUS_SLUG`              | Status page for the landing page's service dots              |
+| `NETDATA_URL`                                             | Local Netdata agent for the About page's live vitals         |
 | `CSP_REPORT_ONLY`                                         | `true` to log CSP violations instead of blocking them        |
 
 ## Project structure

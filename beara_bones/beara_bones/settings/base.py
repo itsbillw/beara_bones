@@ -162,3 +162,7 @@ UPTIME_KUMA_URL = os.getenv("UPTIME_KUMA_URL", "https://status.itsbillw.eu").str
 UPTIME_KUMA_STATUS_SLUG = os.getenv("UPTIME_KUMA_STATUS_SLUG", "status").strip()
 # The monitor that tracks this site, shown as the "site is up" stat on the landing page.
 UPTIME_KUMA_SITE_MONITOR = os.getenv("UPTIME_KUMA_SITE_MONITOR", "Django").strip()
+
+# Live CPU, temperature, memory and so on for the About page, read from a Netdata agent
+# on the same machine (e.g. http://127.0.0.1:19999). Empty disables the section.
+NETDATA_URL = os.getenv("NETDATA_URL", "").strip()
