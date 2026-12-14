@@ -149,7 +149,7 @@ Raw API JSON, processed Parquet, team crests (bucket `football`) and learning up
 
 The old `MINIO_*` names (`MINIO_ENDPOINT`, `MINIO_BUCKET`, …) still work as deprecated fallbacks and log a warning; the `S3_*` name wins when both are set. `S3_SECURE` defaults to the endpoint's scheme (`http://` or `https://`), else `true`. Garage needs `S3_REGION` set to its `s3_region` (default `garage`); without it every request fails with `AuthorizationHeaderMalformed`.
 
-Garage has no web console. Create keys and buckets with its CLI:
+Garage 2.6 has a small web admin at `/ui/` on its admin port (3903); keep that port on localhost and reach it over an SSH tunnel. Keys and buckets are easiest from the CLI:
 
 ```bash
 garage key create beara-bones
