@@ -103,26 +103,18 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
 
+# One file-based cache, shared by every Granian worker and the task worker. It holds
+# rendered football data, crests and Uptime Kuma statuses: a few hundred small files at
+# most, so there's no need for Redis. Past MAX_ENTRIES, Django culls a third of them.
+FOOTBALL_DASHBOARD_CACHE_TIMEOUT = 600
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
         "LOCATION": BASE_DIR / "cache",
-        "OPTIONS": {"MAX_ENTRIES": 100},
-        "TIMEOUT": 600,
+        "OPTIONS": {"MAX_ENTRIES": 1000},
+        "TIMEOUT": FOOTBALL_DASHBOARD_CACHE_TIMEOUT,
     },
 }
-FOOTBALL_DASHBOARD_CACHE_TIMEOUT = 600
-
-# Optional Redis cache (Django's built-in backend; needs the `redis` package).
-REDIS_URL = os.getenv("REDIS_URL", "").strip()
-if REDIS_URL:
-    CACHES = {
-        "default": {
-            "BACKEND": "django.core.cache.backends.redis.RedisCache",
-            "LOCATION": REDIS_URL,
-            "TIMEOUT": FOOTBALL_DASHBOARD_CACHE_TIMEOUT,
-        },
-    }
 
 # Background tasks: Django's built-in Tasks framework with the database backend
 # (django-tasks-db). Tasks are rows in the database; `manage.py db_worker` runs them.
