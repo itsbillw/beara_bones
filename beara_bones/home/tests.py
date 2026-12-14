@@ -145,6 +145,8 @@ class LandingPageTests(TestCase):
         self.assertIn('aria-label="Audiobookshelf is up"', html)
         # Services without a monitor stay hidden.
         self.assertRegex(html, r'id="status-netdata"\s+hx-swap-oob="true"\s+hidden')
+        # Uptime Kuma has no monitor of its own, but it answered, so it's up.
+        self.assertIn('aria-label="Status is up"', html)
         self.assertIn("Up right now", html)
         self.assertIn("97.3% this 24h", html)
 
@@ -162,6 +164,7 @@ class LandingPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "is-up")
         self.assertNotContains(response, "Up right now")
+        self.assertRegex(response.content.decode(), r'id="status-status"\s+hx-swap-oob="true"\s+hidden')
 
     @override_settings(UPTIME_KUMA_URL="")
     @mock.patch("home.status.requests.get")

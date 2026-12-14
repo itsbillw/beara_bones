@@ -12,7 +12,7 @@ from django.template.response import TemplateResponse
 from django.views.decorators.http import require_GET
 
 from .services import SELF_HOSTED_SERVICES
-from .status import get_monitor_statuses, status_for
+from .status import get_monitor_statuses, status_for, status_for_service
 
 FOOTBALL_TEASER_ROWS = 3
 
@@ -26,7 +26,7 @@ def index(request):
 def service_status(request):
     """Live status dots (HTMX out-of-band swaps) from Uptime Kuma."""
     statuses = get_monitor_statuses()
-    services = [(service, status_for(service.name, statuses)) for service in SELF_HOSTED_SERVICES]
+    services = [(service, status_for_service(service.name, service.url, statuses)) for service in SELF_HOSTED_SERVICES]
     site = status_for(settings.UPTIME_KUMA_SITE_MONITOR, statuses)
     site_uptime_pct = round(site.uptime_24h * 100, 1) if site and site.uptime_24h is not None else None
     return TemplateResponse(

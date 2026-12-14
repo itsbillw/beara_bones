@@ -1,6 +1,8 @@
 """Live service status from the public Uptime Kuma status page.
 
 Monitors are matched to services by name (case and surrounding whitespace ignored).
+Uptime Kuma doesn't monitor itself, so the service hosted at UPTIME_KUMA_URL counts as
+up whenever its status page answers.
 Results are cached briefly so the landing page never waits on Uptime Kuma for long.
 """
 
@@ -8,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any, NamedTuple
+from urllib.parse import urlsplit
 
 import requests
 from django.conf import settings
@@ -18,6 +21,8 @@ logger = logging.getLogger(__name__)
 CACHE_KEY = "home:uptime-kuma:status"
 CACHE_SECONDS = 60
 REQUEST_TIMEOUT = 3
+# Stored alongside the monitors when the fetch succeeds; no monitor name can match it.
+KUMA_SELF = "\x00uptime-kuma"
 
 
 class MonitorStatus(NamedTuple):
@@ -53,6 +58,7 @@ def _fetch() -> dict[str, MonitorStatus]:
                 up=history[-1].get("status") == 1,
                 uptime_24h=uptimes.get(f"{monitor_id}_24"),
             )
+    statuses[KUMA_SELF] = MonitorStatus(up=True, uptime_24h=None)
     return statuses
 
 
@@ -75,3 +81,15 @@ def get_monitor_statuses() -> dict[str, MonitorStatus]:
 
 def status_for(name: str, statuses: dict[str, MonitorStatus]) -> MonitorStatus | None:
     return statuses.get(_normalise(name))
+
+
+def _host(url: str) -> str:
+    return (urlsplit(url).hostname or "").casefold()
+
+
+def status_for_service(name: str, url: str, statuses: dict[str, MonitorStatus]) -> MonitorStatus | None:
+    """A service's monitor status; the Uptime Kuma service itself is up if it answered."""
+    found = status_for(name, statuses)
+    if found is None and _host(url) and _host(url) == _host(settings.UPTIME_KUMA_URL):
+        found = statuses.get(KUMA_SELF)
+    return found
