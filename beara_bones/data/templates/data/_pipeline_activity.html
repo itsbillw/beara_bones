@@ -6,18 +6,18 @@
     aria-expanded="false"
     aria-controls="pipeline-activity-body"
   >
-    <i class="bi bi-activity" aria-hidden="true"></i>
+    {% icon "activity" %}
     Pipeline activity
     {% if status.running %}
       <span class="pipeline-activity-badge">Running</span>
     {% endif %}
-    <i class="bi bi-chevron-down pipeline-activity-chevron" aria-hidden="true"></i>
+    {% icon "chevron-down" "pipeline-activity-chevron" %}
   </button>
 
   <div class="pipeline-activity-body" id="pipeline-activity-body" hidden>
     {% if status.stale_lock %}
       <div class="pipeline-activity-alert" role="alert">
-        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+        {% icon "exclamation-triangle" %}
         The pipeline lock has been held for over 2 hours. The run may be stuck.
       </div>
     {% endif %}
@@ -49,13 +49,13 @@
           <li class="pipeline-activity-step pipeline-activity-step-{{ item.status|lower }}">
             <span class="pipeline-activity-step-icon" aria-hidden="true">
               {% if item.status == "SUCCESS" %}
-                <i class="bi bi-check-circle-fill"></i>
+                {% icon "check-circle-fill" %}
               {% elif item.status == "FAILED" %}
-                <i class="bi bi-x-circle-fill"></i>
+                {% icon "x-circle-fill" %}
               {% elif item.status == "RUNNING" %}
                 <span class="pipeline-chip-spinner"></span>
               {% else %}
-                <i class="bi bi-circle"></i>
+                {% icon "circle" %}
               {% endif %}
             </span>
             <span class="pipeline-activity-step-label">

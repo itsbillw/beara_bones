@@ -92,6 +92,8 @@ tests/                Pytest for football/
 
 **Request flow (production):** NGINX → Uvicorn/Gunicorn → Django. Static files via WhiteNoise. The football dashboard at `/data` uses Django templates, HTMX, and Plotly.js (no iframe). Learning documents live in MinIO (production) or `MEDIA_ROOT/learning/` (local dev without MinIO).
 
+**Frontend assets and CSP:** every script, style and icon is served from the site itself; there are no CDN requests. Vendored files: Plotly.js basic bundle (`data/static/data/js/plotly-basic.min.js`) and pdf.js (`learning/static/learning/vendor/pdfjs/`). Icons are an SVG sprite of the Bootstrap Icons the site uses; write `{% icon "name" %}` in templates or `UI.icon("name")` in JS, then run `uv run python scripts/build_icon_sprite.py <bootstrap-icons>/icons` to rebuild the sprite (a test fails if one is missing). Django's built-in Content Security Policy is enforced: no inline event handlers or `eval`; an inline `<script>` needs `nonce="{{ csp_nonce }}"`. Set `CSP_REPORT_ONLY=true` to log violations without blocking.
+
 ## Apps
 
 ### Home (`/`)

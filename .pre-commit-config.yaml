@@ -6,13 +6,13 @@ repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
-        exclude: ^beara_bones/data/static/data/js/plotly\.min\.js$
+        exclude: ^beara_bones/(data/static/data/js/plotly-basic\.min\.js$|learning/static/learning/vendor/)
       - id: end-of-file-fixer
-        exclude: ^beara_bones/data/static/data/js/plotly\.min\.js$
+        exclude: ^beara_bones/(data/static/data/js/plotly-basic\.min\.js$|learning/static/learning/vendor/)
       - id: check-yaml
       - id: check-added-large-files
         args: [--maxkb=500]
-        exclude: ^beara_bones/data/static/data/js/plotly\.min\.js$
+        exclude: ^beara_bones/(data/static/data/js/plotly-basic\.min\.js$|learning/static/learning/vendor/)
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.7
@@ -20,21 +20,21 @@ repos:
       - id: ruff
         args: [--fix]
       - id: ruff-format
-        exclude: ^beara_bones/data/static/data/js/plotly\.min\.js$
+        exclude: ^beara_bones/(data/static/data/js/plotly-basic\.min\.js$|learning/static/learning/vendor/)
 
   - repo: https://github.com/Yelp/detect-secrets
     rev: v1.5.0
     hooks:
       - id: detect-secrets
         args: [--baseline .secrets.baseline]
-        exclude: ^beara_bones/data/static/data/js/plotly\.min\.js$
+        exclude: ^beara_bones/(data/static/data/js/plotly-basic\.min\.js$|learning/static/learning/vendor/)
 
   - repo: https://github.com/rbubley/mirrors-prettier
     rev: v3.10.2
     hooks:
       - id: prettier
         files: "\\.(json|yaml|yml|md|html|css|js|jsx|tsx?)$"
-        exclude: ^beara_bones/data/static/data/js/plotly\.min\.js$
+        exclude: ^beara_bones/(data/static/data/js/plotly-basic\.min\.js$|learning/static/learning/vendor/)
 
   - repo: https://github.com/pre-commit/pygrep-hooks
     rev: v1.10.0

@@ -242,3 +242,45 @@ class ManagePySettingsSelectionTests(TestCase):
         ):
             manage.load_env_file(self._write_env(tmp))
             self.assertEqual(os.environ["DJANGO_SETTINGS_MODULE"], "beara_bones.settings.dev")
+
+
+def _load_sprite_builder():
+    """Import scripts/build_icon_sprite.py (it lives outside the Django apps)."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[2] / "scripts" / "build_icon_sprite.py"
+    spec = importlib.util.spec_from_file_location("build_icon_sprite", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class IconTests(TestCase):
+    """The {% icon %} tag and the SVG sprite it points at."""
+
+    def test_icon_tag_renders_decorative_svg_use(self) -> None:
+        from django.template import Context, Template
+
+        html = Template('{% icon "star-fill" "me-2" %}').render(Context())
+        self.assertIn('class="bi bi-star-fill me-2"', html)
+        self.assertIn('aria-hidden="true"', html)
+        self.assertIn('home/icons/sprite.svg#star-fill"', html)
+
+    def test_icon_tag_with_label_is_announced(self) -> None:
+        from django.template import Context, Template
+
+        html = Template('{% icon "github" label="GitHub" %}').render(Context())
+        self.assertIn('role="img" aria-label="GitHub"', html)
+        self.assertNotIn("aria-hidden", html)
+
+    def test_sprite_has_every_icon_the_site_uses(self) -> None:
+        builder = _load_sprite_builder()
+        used = builder.used_icon_names()
+        self.assertIn("layout-sidebar", used, "icons set from JS should be found too")
+        self.assertIn(SELF_HOSTED_SERVICES[0].icon, used)
+        missing = used - builder.sprite_symbol_ids()
+        self.assertFalse(
+            missing,
+            f"Icons missing from the sprite: {sorted(missing)}. Run scripts/build_icon_sprite.py.",
+        )

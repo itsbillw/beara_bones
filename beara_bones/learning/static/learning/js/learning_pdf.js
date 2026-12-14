@@ -3,7 +3,15 @@
  */
 
 export function initPdfViewer(options) {
-  const { url, containerId, initialPage = 1, progressUrl, csrfToken } = options;
+  const {
+    url,
+    containerId,
+    initialPage = 1,
+    progressUrl,
+    csrfToken,
+    pdfjsUrl,
+    workerUrl,
+  } = options;
 
   const container = document.getElementById(containerId);
   const pageInput = document.getElementById("pdf-page-input");
@@ -16,18 +24,12 @@ export function initPdfViewer(options) {
   let fitMode = null;
   let saveTimer = null;
 
-  const pdfjsLib = window["pdfjs-dist/build/pdf"];
-  if (pdfjsLib) {
-    pdfjsLib.GlobalWorkerOptions.workerSrc =
-      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.8.69/pdf.worker.min.mjs";
-  }
-
   async function loadPdf() {
-    const mod =
-      await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.8.69/pdf.min.mjs");
-    mod.GlobalWorkerOptions.workerSrc =
-      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.8.69/pdf.worker.min.mjs";
-    pdfDoc = await mod.getDocument(url).promise;
+    // pdf.js is self-hosted (learning/vendor/pdfjs); URLs come from {% static %}.
+    const mod = await import(pdfjsUrl);
+    mod.GlobalWorkerOptions.workerSrc = workerUrl;
+    // isEvalSupported: false keeps pdf.js off new Function(), which the CSP forbids.
+    pdfDoc = await mod.getDocument({ url, isEvalSupported: false }).promise;
     if (pageCountEl) pageCountEl.textContent = `/ ${pdfDoc.numPages}`;
     if (pageInput) {
       pageInput.max = pdfDoc.numPages;

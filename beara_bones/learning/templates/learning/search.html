@@ -13,7 +13,7 @@
     <div class="learning-toolbar">
       <div class="learning-toolbar-start">
         <button type="button" class="btn btn-link learning-sidebar-toggle" id="learning-sidebar-toggle" aria-controls="learning-sidebar" aria-expanded="true" aria-label="Hide sidebar">
-          <i class="bi bi-list"></i>
+          {% icon "list" %}
         </button>
         <nav aria-label="breadcrumb" class="learning-breadcrumb">
           <ol class="breadcrumb mb-0">
@@ -24,7 +24,7 @@
       </div>
       <div class="learning-toolbar-center">
         <form method="get" action="{% url 'learning:search' %}" class="learning-search-form" id="learning-search-form">
-          <i class="bi bi-search"></i>
+          {% icon "search" %}
           <input type="search" name="q" id="learning-search-input" class="learning-search-input" placeholder="Search documents…" value="{{ query }}" autofocus />
         </form>
       </div>
@@ -39,9 +39,9 @@
               <a href="{% url 'learning:document' doc_id=doc.id %}" class="learning-search-item">
                 <span class="learning-search-icon">
                   {% if doc.content_type == "pdf" %}
-                    <i class="bi bi-file-earmark-pdf"></i>
+                    {% icon "file-earmark-pdf" %}
                   {% else %}
-                    <i class="bi bi-file-earmark-text"></i>
+                    {% icon "file-earmark-text" %}
                   {% endif %}
                 </span>
                 <span class="learning-search-info">

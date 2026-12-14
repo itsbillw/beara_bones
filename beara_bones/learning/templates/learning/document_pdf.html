@@ -12,14 +12,14 @@
   <section class="learning-main">
     <div class="learning-main-header">
       <button type="button" class="btn btn-link learning-sidebar-toggle" id="learning-sidebar-toggle" aria-controls="learning-sidebar" aria-expanded="true" aria-label="Hide sidebar">
-        <i class="bi bi-list"></i>
+        {% icon "list" %}
       </button>
       {% include "learning/_breadcrumb.html" %}
     </div>
 
     <div class="learning-content learning-pdf-content">
       <div class="learning-doc-header">
-        <h1><i class="bi bi-file-earmark-pdf"></i> {{ document.title }}</h1>
+        <h1>{% icon "file-earmark-pdf" %} {{ document.title }}</h1>
         <div class="learning-doc-actions">
           <button
             type="button"
@@ -27,7 +27,7 @@
             data-star-url="{% url 'learning:document_star' doc_id=document.id %}"
             aria-label="{% if is_starred %}Unstar{% else %}Star{% endif %} {{ document.title }}"
           >
-            <i class="bi {% if is_starred %}bi-star-fill{% else %}bi-star{% endif %}" aria-hidden="true"></i>
+            {% if is_starred %}{% icon "star-fill" %}{% else %}{% icon "star" %}{% endif %}
           </button>
           <button type="button" class="btn btn-sm btn-outline-light" commandfor="metaModal" command="show-modal">
             Edit metadata
@@ -46,7 +46,7 @@
               </ul>
             </div>
           {% endif %}
-          <form method="post" action="{% url 'learning:document_delete' doc_id=document.id %}" onsubmit="return confirm('Delete this document?');">
+          <form method="post" action="{% url 'learning:document_delete' doc_id=document.id %}" data-confirm="Delete this document?">
             {% csrf_token %}
             <button type="submit" class="btn btn-sm btn-outline-light">Delete</button>
           </form>
@@ -56,18 +56,18 @@
       <div class="learning-pdf-container">
         <div class="learning-pdf-main">
           <div class="learning-pdf-toolbar" id="pdf-toolbar">
-            <button type="button" id="pdf-prev" aria-label="Previous page"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+            <button type="button" id="pdf-prev" aria-label="Previous page">{% icon "chevron-left" %}</button>
             <span class="learning-pdf-page-controls">
               <input type="number" id="pdf-page-input" min="1" value="{{ initial_page }}" aria-label="Page number" />
               <span id="pdf-page-count">/ 1</span>
             </span>
-            <button type="button" id="pdf-next" aria-label="Next page"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+            <button type="button" id="pdf-next" aria-label="Next page">{% icon "chevron-right" %}</button>
             <span class="learning-pdf-toolbar-divider"></span>
-            <button type="button" id="pdf-zoom-out" aria-label="Zoom out"><i class="bi bi-dash-lg" aria-hidden="true"></i></button>
-            <button type="button" id="pdf-zoom-in" aria-label="Zoom in"><i class="bi bi-plus-lg" aria-hidden="true"></i></button>
+            <button type="button" id="pdf-zoom-out" aria-label="Zoom out">{% icon "dash-lg" %}</button>
+            <button type="button" id="pdf-zoom-in" aria-label="Zoom in">{% icon "plus-lg" %}</button>
             <button type="button" id="pdf-fit-width" aria-label="Fit width">Fit width</button>
             <button type="button" id="pdf-fit-page" aria-label="Fit page">Fit page</button>
-            <button type="button" id="pdf-fullscreen" aria-label="Fullscreen"><i class="bi bi-arrows-fullscreen" aria-hidden="true"></i></button>
+            <button type="button" id="pdf-fullscreen" aria-label="Fullscreen">{% icon "arrows-fullscreen" %}</button>
           </div>
           <div id="pdf-viewer" class="learning-pdf-viewer" tabindex="0"></div>
         </div>
@@ -141,9 +141,11 @@
 </dialog>
 
 <script src="{% static 'learning/js/learning.js' %}"></script>
-<script type="module">
+<script type="module" nonce="{{ csp_nonce }}">
   import { initPdfViewer } from "{% static 'learning/js/learning_pdf.js' %}";
   initPdfViewer({
+    pdfjsUrl: "{% static 'learning/vendor/pdfjs/pdf.min.js' %}",
+    workerUrl: "{% static 'learning/vendor/pdfjs/pdf.worker.min.js' %}",
     url: "{{ raw_url|escapejs }}",
     containerId: "pdf-viewer",
     initialPage: {{ initial_page }},

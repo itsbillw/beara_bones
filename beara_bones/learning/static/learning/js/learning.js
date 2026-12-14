@@ -25,10 +25,10 @@
         "aria-label",
         collapsed ? "Show sidebar" : "Hide sidebar",
       );
-      const icon = toggle.querySelector("i");
-      if (icon) {
-        icon.className = collapsed ? "bi bi-layout-sidebar" : "bi bi-list";
-      }
+      UI.setIcon(
+        toggle.querySelector(".bi"),
+        collapsed ? "layout-sidebar" : "list",
+      );
     };
 
     const closeSidebar = () => {
@@ -107,20 +107,16 @@
     if (!children) return;
     if (expandedSet.has(dirId)) {
       children.classList.remove("d-none");
-      btn
-        .querySelector("i")
-        ?.classList.replace("bi-chevron-right", "bi-chevron-down");
+      UI.setIcon(btn.querySelector(".bi"), "chevron-down");
     }
     btn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
       const isHidden = children.classList.toggle("d-none");
-      const icon = btn.querySelector("i");
-      if (icon) {
-        icon.className = isHidden
-          ? "bi bi-chevron-right"
-          : "bi bi-chevron-down";
-      }
+      UI.setIcon(
+        btn.querySelector(".bi"),
+        isHidden ? "chevron-right" : "chevron-down",
+      );
       if (isHidden) expandedSet.delete(dirId);
       else expandedSet.add(dirId);
       localStorage.setItem(treeExpandedKey, JSON.stringify([...expandedSet]));
@@ -301,22 +297,22 @@
         this.pump();
       };
       if (item.state === "queued") {
-        icon.innerHTML = '<i class="bi bi-circle"></i>';
+        icon.innerHTML = UI.icon("circle");
         status.textContent = "Queued";
       } else if (item.state === "uploading") {
-        icon.innerHTML = '<i class="bi bi-cloud-upload"></i>';
+        icon.innerHTML = UI.icon("cloud-upload");
         status.textContent = item.progress ? item.progress + "%" : "Uploading…";
       } else if (item.state === "processing") {
         icon.innerHTML = '<span class="learning-upload-spinner"></span>';
         status.textContent = "Processing…";
       } else if (item.state === "complete") {
-        icon.innerHTML = '<i class="bi bi-check-circle-fill"></i>';
+        icon.innerHTML = UI.icon("check-circle-fill");
         status.textContent = "Done";
       } else if (item.state === "duplicate") {
-        icon.innerHTML = '<i class="bi bi-exclamation-triangle-fill"></i>';
+        icon.innerHTML = UI.icon("exclamation-triangle-fill");
         status.textContent = "Duplicate";
       } else if (item.state === "error") {
-        icon.innerHTML = '<i class="bi bi-x-circle-fill"></i>';
+        icon.innerHTML = UI.icon("x-circle-fill");
         status.textContent = item.errorMessage || "Failed";
       }
       this.updateTitle();
@@ -625,10 +621,10 @@
         .then((r) => r.json())
         .then((data) => {
           btn.classList.toggle("starred", data.starred);
-          const icon = btn.querySelector("i");
-          if (icon) {
-            icon.className = data.starred ? "bi bi-star-fill" : "bi bi-star";
-          }
+          UI.setIcon(
+            btn.querySelector(".bi"),
+            data.starred ? "star-fill" : "star",
+          );
           btn.setAttribute(
             "aria-label",
             data.starred

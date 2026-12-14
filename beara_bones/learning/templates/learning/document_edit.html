@@ -12,14 +12,14 @@
   <section class="learning-main">
     <div class="learning-main-header">
       <button type="button" class="btn btn-link learning-sidebar-toggle" id="learning-sidebar-toggle" aria-controls="learning-sidebar" aria-expanded="true" aria-label="Hide sidebar">
-        <i class="bi bi-list"></i>
+        {% icon "list" %}
       </button>
       {% include "learning/_breadcrumb.html" %}
     </div>
 
     <div class="learning-content">
       <div class="learning-doc-header">
-        <h1><i class="bi bi-pencil"></i> Edit: {{ document.title }}</h1>
+        <h1>{% icon "pencil" %} Edit: {{ document.title }}</h1>
         <a href="{% url 'learning:document' doc_id=document.id %}" class="btn btn-sm btn-outline-light">Cancel</a>
       </div>
 
@@ -36,7 +36,7 @@
 </div>
 
 <script src="{% static 'learning/js/learning.js' %}"></script>
-<script>
+<script nonce="{{ csp_nonce }}">
   (function () {
     const titles = {{ note_titles_json|safe }};
     const editor = document.getElementById("note-editor");
