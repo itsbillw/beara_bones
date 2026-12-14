@@ -117,14 +117,19 @@ def main() -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(device_scale_factor=1)
-        render(page, og_card_html(mascot, logo), (1200, 630), STATIC / "images" / "og-card.png", transparent=False)
+        card = og_card_html(mascot, logo)
+        render(page, card, (1200, 630), STATIC / "images" / "og-card.png", transparent=False)
         # iOS draws its own rounded corners and turns transparency black, so this one is square and opaque.
-        render(page, icon_html(mascot, 180, radius="0", inset=0.78), (180, 180), icons / "apple-touch-icon.png", transparent=False)
+        apple = icon_html(mascot, 180, radius="0", inset=0.78)
+        render(page, apple, (180, 180), icons / "apple-touch-icon.png", transparent=False)
         for size in (192, 512):
-            render(page, icon_html(mascot, size, radius="22%", inset=0.78), (size, size), icons / f"icon-{size}.png", transparent=True)
+            icon = icon_html(mascot, size, radius="22%", inset=0.78)
+            render(page, icon, (size, size), icons / f"icon-{size}.png", transparent=True)
         # Maskable: the launcher may crop to any shape inside the central 80% circle.
-        render(page, icon_html(mascot, 512, radius="0", inset=0.62), (512, 512), icons / "icon-maskable-512.png", transparent=False)
-        render(page, icon_html(mascot, 32, radius="50%", inset=0.86, face_only=True), (32, 32), icons / "favicon-32.png", transparent=True)
+        maskable = icon_html(mascot, 512, radius="0", inset=0.62)
+        render(page, maskable, (512, 512), icons / "icon-maskable-512.png", transparent=False)
+        favicon = icon_html(mascot, 32, radius="50%", inset=0.86, face_only=True)
+        render(page, favicon, (32, 32), icons / "favicon-32.png", transparent=True)
         browser.close()
 
 
