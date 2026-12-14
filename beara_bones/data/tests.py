@@ -2,215 +2,37 @@
 
 import json
 import unittest
+from datetime import UTC
 from pathlib import Path
-from typing import Any, cast
 from unittest.mock import patch
 
 import pandas as pd
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from data.dashboard_service import build_dashboard_payload, league_season_defaults
-from data.dashboard_utils import build_standings_and_figure
 from data.loading import load_fixtures_dataframe
 from data.models import Fixture, League, Season
-from data.theme_utils import current_theme, plotly_template
 
 
-class DashboardServiceTests(TestCase):
-    """Test dashboard_service with mocked dependencies."""
+class DataViewTests(TestCase):
+    """Data page, crests and refresh endpoint behave correctly."""
 
     def setUp(self) -> None:
         from django.core.cache import cache
 
         cache.clear()
-        League.objects.get_or_create(
-            id=39,
-            defaults={"name": "Premier League", "order": 0},
-        )
-        Season.objects.get_or_create(
-            api_year=2025,
-            defaults={"display": "2025/26", "order": 0},
-        )
-
-    def test_league_season_defaults(self) -> None:
-        league_id, season = league_season_defaults()
-        self.assertEqual(league_id, 39)
-        self.assertEqual(season, 2025)
-
-    def test_build_dashboard_payload_none_league_returns_empty(self) -> None:
-        payload = build_dashboard_payload(league_id=None, season=2025)
-        self.assertEqual(payload["standings"], [])
-        self.assertEqual(payload["error"], "")
-        figure = json.loads(payload["figure_json"])
-        self.assertIn("Select league", figure["layout"]["annotations"][0]["text"])
-
-    @patch("data.dashboard_service.load_fixtures_from_db")
-    def test_build_dashboard_payload_with_data(
-        self,
-        mock_load: unittest.mock.Mock,
-    ) -> None:
-        mock_load.return_value = (_minimal_fixtures_df(), None)
-        payload = build_dashboard_payload(league_id=39, season=2025)
-        self.assertEqual(payload["error"], "")
-        self.assertEqual(len(payload["standings"]), 2)
-        self.assertEqual(payload["standings"][0]["rank"], 1)
-        mock_load.assert_called_once_with(39, 2025)
-
-    @patch("data.dashboard_service.load_fixtures_from_db")
-    def test_build_dashboard_payload_load_error(
-        self,
-        mock_load: unittest.mock.Mock,
-    ) -> None:
-        mock_load.return_value = (None, "No fixtures for this league/season.")
-        payload = build_dashboard_payload(league_id=39, season=2025)
-        self.assertIn("No fixtures", payload["error"])
-
-    @patch("data.dashboard_service.load_fixtures_from_db")
-    @patch("data.dashboard_service.load_team_games_from_view")
-    def test_build_dashboard_prefers_team_games_view(
-        self,
-        mock_view: unittest.mock.Mock,
-        mock_db: unittest.mock.Mock,
-    ) -> None:
-        mock_view.return_value = (_team_games_df(), None)
-        build_dashboard_payload(league_id=39, season=2025)
-        mock_view.assert_called_once_with(39, 2025)
-        mock_db.assert_not_called()
-
-
-class ThemeUtilsTests(TestCase):
-    def test_current_theme_defaults_to_dark(self) -> None:
-        self.assertEqual(current_theme(None), "dark")
-
-    def test_current_theme_reads_cookie(self) -> None:
-        request = RequestFactory().get("/")
-        request.COOKIES["itsbillw-theme"] = "light"
-        self.assertEqual(current_theme(request), "light")
-        self.assertEqual(plotly_template("light"), "plotly_white")
-
-    def test_current_theme_invalid_cookie_falls_back(self) -> None:
-        request = RequestFactory().get("/")
-        request.COOKIES["itsbillw-theme"] = "neon"
-        self.assertEqual(current_theme(request), "dark")
-
-
-def _minimal_fixtures_df():
-    """One fixture: TeamA 2-1 TeamB (home win)."""
-    return pd.DataFrame(
-        [
-            {
-                "fixture_date": pd.Timestamp("2025-01-15"),
-                "home_team_name": "TeamA",
-                "away_team_name": "TeamB",
-                "goals_home": 2,
-                "goals_away": 1,
-                "result": "H",
-            },
-        ],
-    )
-
-
-def _multi_team_fixtures_df() -> pd.DataFrame:
-    """Round-robin style fixtures across six teams for chart contract tests."""
-    teams = [f"Team{i}" for i in range(1, 7)]
-    rows = []
-    day = 0
-    for i in range(len(teams)):
-        for j in range(i + 1, len(teams)):
-            rows.append(
-                {
-                    "fixture_date": pd.Timestamp("2025-01-01") + pd.Timedelta(days=day),
-                    "home_team_name": teams[i],
-                    "away_team_name": teams[j],
-                    "goals_home": 1,
-                    "goals_away": 0,
-                    "result": "H",
-                },
-            )
-            day += 1
-    return pd.DataFrame(rows)
-
-
-class ChartFigureContractTests(TestCase):
-    """Plotly figure JSON invariants for layout, legend, and hover payloads."""
-
-    def _figure_json(self, df: pd.DataFrame) -> dict:
-        import plotly.io as pio
-
-        from data.dashboard_utils import build_standings_and_figure
-
-        _, fig, err = build_standings_and_figure(df)
-        self.assertIsNone(err)
-        assert fig is not None
-        return cast(dict[str, Any], json.loads(pio.to_json(fig)))
-
-    def test_layout_margins_and_vertical_legend(self) -> None:
-        fig = self._figure_json(_multi_team_fixtures_df())
-        margin = fig["layout"]["margin"]
-        self.assertGreaterEqual(margin["b"], 60)
-        self.assertGreaterEqual(margin["r"], 150)
-        legend = fig["layout"]["legend"]
-        self.assertEqual(legend["orientation"], "v")
-        self.assertGreater(legend["x"], 1)
-        self.assertEqual(fig["layout"]["hovermode"], "closest")
-        self.assertFalse(fig["layout"].get("autosize", True))
-
-    def test_traces_have_matching_hovertext(self) -> None:
-        from data.dashboard_utils import SEASON_START_HOVER
-
-        fig = self._figure_json(_multi_team_fixtures_df())
-        self.assertGreaterEqual(len(fig["data"]), 6)
-        for trace in fig["data"]:
-            self.assertEqual(len(trace["x"]), len(trace["y"]))
-            self.assertEqual(len(trace["x"]), len(trace["text"]))
-            self.assertEqual(trace.get("hovertemplate"), "%{text}<extra></extra>")
-            self.assertIn(SEASON_START_HOVER, trace["text"][0])
-
-    @patch("data.dashboard_service.load_fixtures_from_db")
-    def test_dashboard_payload_figure_json_round_trip(
-        self,
-        mock_load: unittest.mock.Mock,
-    ) -> None:
-        from django.core.cache import cache
-
-        cache.clear()
-        League.objects.get_or_create(
-            id=39,
-            defaults={"name": "Premier League", "order": 0},
-        )
-        Season.objects.get_or_create(
-            api_year=2025,
-            defaults={"display": "2025/26", "order": 0},
-        )
-        mock_load.return_value = (_multi_team_fixtures_df(), None)
-        payload = build_dashboard_payload(league_id=39, season=2025)
-        fig = json.loads(payload["figure_json"])
-        self.assertGreaterEqual(len(fig["data"]), 6)
-        self.assertGreaterEqual(fig["layout"]["margin"]["b"], 60)
-
-
-class DataViewTests(TestCase):
-    """Data page, fragment, and refresh endpoint behave correctly."""
 
     def test_data_page_returns_200(self) -> None:
         response = self.client.get(reverse("data:data"))
         self.assertEqual(response.status_code, 200)
 
-    def test_data_page_renders_football_dashboard(self) -> None:
+    def test_data_page_renders_season_app(self) -> None:
         response = self.client.get(reverse("data:data"))
         self.assertEqual(response.status_code, 200)
-        html = response.content.decode()
-        self.assertIn("football-dashboard", html)
-        self.assertIn("football-chart", html)
-
-    def test_dashboard_panel_returns_partial(self) -> None:
-        response = self.client.get(reverse("data:dashboard_panel"))
-        self.assertEqual(response.status_code, 200)
-        html = response.content.decode()
-        self.assertIn("football-standings-table", html)
-        self.assertIn('id="football-chart-plot"', html)
-        self.assertIn("football-chart-data", html)
+        self.assertContains(response, 'id="fd-season-data"')
+        self.assertContains(response, 'id="fd-race-chart"')
+        self.assertContains(response, "data/js/season.js")
+        self.assertNotContains(response, "plotly")
 
     def test_data_refresh_post_returns_403_when_not_staff(self) -> None:
         """POST to refresh when not staff returns 403."""
@@ -236,16 +58,27 @@ class DataViewTests(TestCase):
         response = self.client.get(reverse("data:data_refresh"))
         self.assertEqual(response.status_code, 405)
 
-    def test_crest_serve_returns_404_when_object_missing(
-        self,
-    ) -> None:
-        """Crest view returns 404 when MinIO object is missing."""
+    def test_crest_serve_falls_back_to_monogram(self) -> None:
+        """A missing crest becomes a generated SVG badge, never a 404."""
+        Fixture.objects.create(
+            fixture_id=1,
+            league_id=39,
+            league_season=2025,
+            status_short="NS",
+            home_team_id=999,
+            home_team_name="Queens <Park>",
+            away_team_id=998,
+            away_team_name="Other",
+        )
         with patch("data.views.get_client") as mock_get_client:
-            mock_client = unittest.mock.MagicMock()
-            mock_client.get_object.side_effect = Exception("Not found")
-            mock_get_client.return_value = mock_client
+            mock_get_client.return_value.get_object.side_effect = Exception("Not found")
             response = self.client.get(reverse("data:crest", kwargs={"team_id": 999}))
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/svg+xml")
+        self.assertIn("max-age", response["Cache-Control"])
+        body = response.content.decode()
+        self.assertIn(">QPA<", body)
+        self.assertNotIn("<Park>", body)
 
     def test_crest_serve_returns_image_when_found(
         self,
@@ -263,66 +96,6 @@ class DataViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "image/png")
         self.assertEqual(response.content, fake_png)
-
-
-class DashboardUtilsTests(TestCase):
-    """Unit tests for build_standings_and_figure (shared dashboard logic)."""
-
-    def test_build_standings_no_data_returns_error(self) -> None:
-        standings, fig, err = build_standings_and_figure(None)
-        self.assertEqual(err, "No data")
-        self.assertEqual(standings, [])
-        self.assertIsNone(fig)
-
-    def test_build_standings_empty_dataframe_returns_error(self) -> None:
-        standings, fig, err = build_standings_and_figure(pd.DataFrame())
-        self.assertEqual(err, "No data")
-        self.assertEqual(standings, [])
-        self.assertIsNone(fig)
-
-    def test_build_standings_with_minimal_data_returns_standings_and_figure(
-        self,
-    ) -> None:
-        standings, fig, err = build_standings_and_figure(_minimal_fixtures_df())
-        self.assertIsNone(err)
-        self.assertEqual(len(standings), 2)
-        teams = {r["team"] for r in standings}
-        self.assertEqual(teams, {"TeamA", "TeamB"})
-        team_a = next(r for r in standings if r["team"] == "TeamA")
-        self.assertEqual(team_a["Pts"], 3)
-        self.assertEqual(team_a["W"], 1)
-        team_b = next(r for r in standings if r["team"] == "TeamB")
-        self.assertEqual(team_b["Pts"], 0)
-        self.assertEqual(team_b["L"], 1)
-        self.assertIsNotNone(fig)
-
-    def test_build_standings_x_axis_fixture_date(self) -> None:
-        """Chart can use fixture (date) as x-axis and starts at zero."""
-        standings, fig, err = build_standings_and_figure(
-            _minimal_fixtures_df(),
-            x_axis="fixture_date",
-        )
-        self.assertIsNone(err)
-        self.assertIsNotNone(fig)
-        self.assertEqual(fig.layout.xaxis.title.text, "Fixture (date)")
-        self.assertEqual(fig.layout.yaxis.title.text, "Points")
-
-    def test_build_standings_x_axis_games_played_default(self) -> None:
-        """Default x-axis is games played."""
-        standings, fig, err = build_standings_and_figure(_minimal_fixtures_df())
-        self.assertIsNone(err)
-        self.assertEqual(fig.layout.xaxis.title.text, "Games played")
-
-    def test_build_standings_with_team_ids_adds_crest_path(self) -> None:
-        """When home_team_id/away_team_id present, standings get crest_path and team_display_md."""
-        df = _minimal_fixtures_df()
-        df["home_team_id"] = 1
-        df["away_team_id"] = 2
-        standings, fig, err = build_standings_and_figure(df)
-        self.assertIsNone(err)
-        team_a = next(r for r in standings if r["team"] == "TeamA")
-        self.assertEqual(team_a.get("crest_path"), "/data/crest/1/")
-        self.assertIn("TeamA", team_a.get("team_display_md", ""))
 
 
 class RunFootballPipelineCommandTests(TestCase):
@@ -738,161 +511,8 @@ class AdminViewsTests(TestCase):
         self.assertIn(b"rebuild failed", next_page.content.lower())
 
 
-class DashboardServiceCacheTests(TestCase):
-    """Dashboard payload caching."""
-
-    def setUp(self) -> None:
-        from django.core.cache import cache
-
-        cache.clear()
-        League.objects.get_or_create(
-            id=39,
-            defaults={"name": "Premier League", "order": 0},
-        )
-        Season.objects.get_or_create(
-            api_year=2025,
-            defaults={"display": "2025/26", "order": 0},
-        )
-
-    @patch("data.dashboard_service.load_fixtures_from_db")
-    def test_build_dashboard_uses_cache_on_second_call(
-        self,
-        mock_load: unittest.mock.Mock,
-    ) -> None:
-        from django.core.cache import cache
-
-        cache.clear()
-        mock_load.return_value = (_minimal_fixtures_df(), None)
-        first = build_dashboard_payload(league_id=39, season=2025)
-        second = build_dashboard_payload(league_id=39, season=2025)
-        self.assertEqual(first["standings"], second["standings"])
-        mock_load.assert_called_once()
-
-    @patch("data.dashboard_service.load_fixtures_from_db")
-    def test_build_dashboard_build_error(
-        self,
-        mock_load: unittest.mock.Mock,
-    ) -> None:
-        from django.core.cache import cache
-
-        cache.clear()
-        mock_load.return_value = (_minimal_fixtures_df(), None)
-        with patch(
-            "data.dashboard_service.build_standings_and_figure",
-            return_value=([], None, "Chart failed"),
-        ):
-            payload = build_dashboard_payload(league_id=39, season=2025)
-        self.assertEqual(payload["error"], "Chart failed")
-
-
-def _team_games_df():
-    """Minimal team_games DataFrame matching data_team_game view shape."""
-    return pd.DataFrame(
-        [
-            {
-                "team": "TeamA",
-                "team_id": 1,
-                "date": pd.Timestamp("2025-01-15"),
-                "opponent": "TeamB",
-                "venue": "Home",
-                "gf": 2,
-                "ga": 1,
-                "pts": 3,
-                "result_letter": "W",
-                "game_number": 1,
-                "cumulative_pts": 3,
-                "score_display": "2-1",
-                "hover": "TeamA hover",
-            },
-            {
-                "team": "TeamB",
-                "team_id": 2,
-                "date": pd.Timestamp("2025-01-15"),
-                "opponent": "TeamA",
-                "venue": "Away",
-                "gf": 1,
-                "ga": 2,
-                "pts": 0,
-                "result_letter": "L",
-                "game_number": 1,
-                "cumulative_pts": 0,
-                "score_display": "1-2",
-                "hover": "TeamB hover",
-            },
-        ],
-    )
-
-
-class DashboardUtilsExtendedTests(TestCase):
-    """build_standings_and_figure edge cases and team_games input."""
-
-    def test_team_games_df_builds_standings(self) -> None:
-        standings, fig, err = build_standings_and_figure(
-            team_games_df=_team_games_df(),
-            plotly_template="plotly_white",
-        )
-        self.assertIsNone(err)
-        self.assertEqual(len(standings), 2)
-        self.assertIsNotNone(fig.layout.template)
-
-    def test_team_games_missing_columns_returns_error(self) -> None:
-        bad = pd.DataFrame([{"team": "A"}])
-        standings, fig, err = build_standings_and_figure(team_games_df=bad)
-        self.assertEqual(err, "Team-games DataFrame missing required columns")
-        self.assertEqual(standings, [])
-        self.assertIsNone(fig)
-
-    def test_fixtures_missing_date_column_returns_error(self) -> None:
-        df = pd.DataFrame([{"home_team_name": "A", "away_team_name": "B"}])
-        standings, fig, err = build_standings_and_figure(df)
-        self.assertEqual(err, "Missing date column")
-
-    def test_fixtures_derives_result_from_goals(self) -> None:
-        df = _minimal_fixtures_df().drop(columns=["result"])
-        standings, fig, err = build_standings_and_figure(df)
-        self.assertIsNone(err)
-        team_a = next(r for r in standings if r["team"] == "TeamA")
-        self.assertEqual(team_a["Pts"], 3)
-
-    def test_fixtures_missing_required_columns_returns_error(self) -> None:
-        df = pd.DataFrame(
-            [
-                {
-                    "fixture_date": pd.Timestamp("2025-01-15"),
-                    "home_team_name": "A",
-                    "away_team_name": "B",
-                },
-            ],
-        )
-        standings, fig, err = build_standings_and_figure(df)
-        self.assertEqual(err, "Missing required columns")
-
-    def test_standings_without_team_id_uses_plain_team_display(self) -> None:
-        standings, _, err = build_standings_and_figure(_minimal_fixtures_df())
-        self.assertIsNone(err)
-        team_a = next(r for r in standings if r["team"] == "TeamA")
-        self.assertEqual(team_a["team_display_md"], "TeamA")
-        self.assertIsNone(team_a["crest_path"])
-
-    def test_plotly_import_error_returns_message(self) -> None:
-        real_import = __import__
-
-        def fake_import(name, *args, **kwargs):
-            if name == "plotly.graph_objects":
-                raise ImportError("no plotly")
-            return real_import(name, *args, **kwargs)
-
-        with patch("builtins.__import__", side_effect=fake_import):
-            standings, fig, err = build_standings_and_figure(
-                team_games_df=_team_games_df(),
-            )
-        self.assertEqual(len(standings), 2)
-        self.assertIsNone(fig)
-        self.assertEqual(err, "Plotly not installed")
-
-
 class DataViewsExtendedTests(TestCase):
-    """load_fixtures_from_db, team_games view, refresh lock behaviour."""
+    """Theme support and refresh lock behaviour."""
 
     def setUp(self) -> None:
         from django.utils import timezone
@@ -921,38 +541,6 @@ class DataViewsExtendedTests(TestCase):
             goals_home=2,
             goals_away=1,
         )
-
-    def test_load_fixtures_from_db_returns_dataframe(self) -> None:
-        from data.loaders import load_fixtures_from_db
-
-        df, err = load_fixtures_from_db(39, 2025)
-        self.assertIsNone(err)
-        assert df is not None
-        self.assertEqual(len(df), 1)
-        self.assertEqual(df.iloc[0]["home_team_name"], "TeamA")
-
-    def test_load_fixtures_from_db_empty_returns_error(self) -> None:
-        from data.loaders import load_fixtures_from_db
-
-        df, err = load_fixtures_from_db(99, 2099)
-        self.assertIsNone(df)
-        self.assertIn("No fixtures", err or "")
-
-    def test_load_team_games_from_view_returns_dataframe(self) -> None:
-        from data.loaders import load_team_games_from_view
-
-        df, err = load_team_games_from_view(39, 2025)
-        self.assertIsNone(err)
-        assert df is not None
-        self.assertIn("team", df.columns)
-        self.assertEqual(len(df), 2)
-
-    def test_load_team_games_from_view_empty_league_returns_none(self) -> None:
-        from data.loaders import load_team_games_from_view
-
-        df, err = load_team_games_from_view(99, 2099)
-        self.assertIsNone(df)
-        self.assertIsNone(err)
 
     def test_data_page_has_theme_support(self) -> None:
         response = self.client.get(reverse("data:data"))
@@ -1133,7 +721,7 @@ class PipelineServiceTests(TestCase):
 
 
 class DataViewParamTests(TestCase):
-    """Dashboard query param parsing and HTMX panel."""
+    """Query param parsing for the season API."""
 
     def setUp(self) -> None:
         from django.core.cache import cache
@@ -1148,26 +736,12 @@ class DataViewParamTests(TestCase):
             defaults={"display": "2025/26", "order": 0},
         )
 
-    @patch("data.views.build_dashboard_payload")
-    def test_dashboard_panel_invalid_params_use_defaults(
-        self,
-        mock_build: unittest.mock.Mock,
-    ) -> None:
-        mock_build.return_value = {
-            "standings": [],
-            "error": "",
-            "figure_json": "{}",
-        }
-        response = self.client.get(
-            reverse("data:dashboard_panel"),
-            {"league": "bad", "season": "nope", "x_axis": "invalid"},
-        )
+    def test_season_api_invalid_params_use_defaults(self) -> None:
+        response = self.client.get(reverse("data:season_api"), {"league": "bad", "season": "nope"})
         self.assertEqual(response.status_code, 200)
-        mock_build.assert_called_once()
-        _args, kwargs = mock_build.call_args
-        self.assertEqual(kwargs["league_id"], 39)
-        self.assertEqual(kwargs["season"], 2025)
-        self.assertEqual(kwargs["x_axis"], "games_played")
+        data = response.json()
+        self.assertEqual(data["league"]["id"], 39)
+        self.assertEqual(data["season"]["year"], 2025)
 
     @patch("data.views.enqueue_pipeline_refresh")
     def test_data_refresh_returns_409_when_already_running(
@@ -1280,3 +854,160 @@ class PipelineAdminWarningTests(TestCase):
         assert league is not None and season is not None
         with self.assertNoLogs("football.pipeline", level="WARNING"):
             _warn_if_not_in_admin(league.id, season.api_year)
+
+
+def _fixture(fixture_id, round_no, home, away, hg=None, ag=None, *, days=0, status=None, season=2025, league=39):
+    from datetime import datetime, timedelta
+
+    names = {1: "Arsenal", 2: "Brighton", 3: "Chelsea", 4: "Fulham"}
+    return Fixture.objects.create(
+        fixture_id=fixture_id,
+        date=datetime(2025, 8, 16, 15, tzinfo=UTC) + timedelta(days=days),
+        status_short=status or ("FT" if hg is not None else "NS"),
+        league_id=league,
+        league_name="Premier League",
+        league_season=season,
+        league_round=f"Regular Season - {round_no}",
+        venue_name="Ground",
+        home_team_id=home,
+        home_team_name=names[home],
+        away_team_id=away,
+        away_team_name=names[away],
+        goals_home=hg,
+        goals_away=ag,
+    )
+
+
+class SeasonPayloadTests(TestCase):
+    """The season payload the football page is built from."""
+
+    def setUp(self) -> None:
+        from django.core.cache import cache
+
+        cache.clear()
+        League.objects.update_or_create(id=39, defaults={"name": "Premier League", "order": 0})
+        Season.objects.get_or_create(api_year=2025, defaults={"display": "2025/26"})
+        _fixture(1, 1, 1, 2, 2, 0)
+        _fixture(2, 1, 3, 4, 1, 1)
+        _fixture(3, 2, 2, 3, 0, 3, days=7)
+        _fixture(4, 2, 4, 1, 2, 2, days=7)
+        _fixture(5, 3, 1, 3, days=14)
+        _fixture(6, 3, 2, 4, 1, 0, days=14, status="2H")
+
+    def test_payload_shape(self) -> None:
+        from data.season import season_payload
+
+        payload = season_payload(39, 2025)
+        self.assertEqual(payload["league"], {"id": 39, "name": "Premier League"})
+        self.assertEqual(payload["season"], {"year": 2025, "label": "2025/26"})
+        self.assertEqual([t["name"] for t in payload["teams"]], ["Arsenal", "Brighton", "Chelsea", "Fulham"])
+        self.assertEqual(payload["teams"][0]["crest"], reverse("data:crest", args=[1]))
+        self.assertEqual(payload["total_rounds"], 3)
+        self.assertEqual(payload["zones"][0]["kind"], "ucl")
+        states = {m["id"]: m["state"] for m in payload["matches"]}
+        self.assertEqual(states, {1: "played", 2: "played", 3: "played", 4: "played", 5: "upcoming", 6: "live"})
+        first = payload["matches"][0]
+        self.assertEqual((first["home"], first["away"], first["hg"], first["ag"], first["round"]), (1, 2, 2, 0, 1))
+        json.dumps(payload)  # JSON-safe for json_script
+
+    def test_payload_is_cached_until_pipeline_invalidates(self) -> None:
+        from data.cache_utils import invalidate_football_dashboard_cache
+        from data.season import season_payload
+
+        season_payload(39, 2025)
+        _fixture(7, 3, 4, 2, 0, 0, days=15)
+        self.assertEqual(len(season_payload(39, 2025)["matches"]), 6)
+        invalidate_football_dashboard_cache()
+        self.assertEqual(len(season_payload(39, 2025)["matches"]), 7)
+
+    def test_empty_and_missing(self) -> None:
+        from data.season import season_payload
+
+        self.assertEqual(season_payload(39, 1999)["matches"], [])
+        self.assertEqual(season_payload(None, None)["teams"], [])
+
+    def test_standings_order_and_form(self) -> None:
+        from data.season import season_payload, standings
+
+        table = standings(season_payload(39, 2025))
+        self.assertEqual([r.team for r in table], ["Chelsea", "Arsenal", "Fulham", "Brighton"])
+        arsenal = table[1]
+        self.assertEqual(
+            (arsenal.played, arsenal.won, arsenal.drawn, arsenal.points, arsenal.goal_difference), (2, 1, 1, 4, 2)
+        )
+        self.assertEqual(arsenal.form, "WD")
+        # The live game (Brighton 1-0 Fulham, 2nd half) doesn't count yet.
+        self.assertEqual(table[3].points, 0)
+
+    def test_defaults_pick_latest_season_with_fixtures(self) -> None:
+        from data.season import league_season_defaults
+
+        Season.objects.get_or_create(api_year=2026, defaults={"display": "2026/27"})
+        self.assertEqual(league_season_defaults(), (39, 2025))
+
+    def test_helpers(self) -> None:
+        from data.season import default_zones, match_state, round_number, short_name
+
+        self.assertEqual(round_number("Regular Season - 12"), 12)
+        self.assertIsNone(round_number("Final"))
+        self.assertEqual(short_name("Manchester City"), "MCI")
+        self.assertEqual(short_name("Arsenal"), "ARS")
+        self.assertEqual(short_name("AC Milan"), "AMI")
+        self.assertEqual(match_state("FT", 1, 0), "played")
+        self.assertEqual(match_state("HT", 1, 0), "live")
+        self.assertEqual(match_state("PST", None, None), "upcoming")
+        self.assertEqual(match_state("CANC", None, None), "cancelled")
+        self.assertEqual(default_zones(18)[-1][:2], (16, 18))
+        self.assertEqual(default_zones(4), [])
+
+
+class HeadToHeadTests(TestCase):
+    def setUp(self) -> None:
+        from django.core.cache import cache
+
+        cache.clear()
+        _fixture(1, 1, 1, 2, 2, 0, season=2024)
+        _fixture(2, 20, 2, 1, 1, 1, season=2024, days=150)
+        _fixture(3, 1, 2, 1, 3, 1, season=2025, days=365)
+        _fixture(4, 20, 1, 2, season=2025, days=500)  # not played yet
+        _fixture(5, 1, 1, 3, 5, 0)
+
+    def test_record_from_both_sides(self) -> None:
+        from data.season import head_to_head
+
+        a = head_to_head(1, 2)
+        self.assertEqual((a["played"], a["a_wins"], a["draws"], a["b_wins"]), (3, 1, 1, 1))
+        self.assertEqual((a["a_goals"], a["b_goals"]), (4, 4))
+        self.assertEqual(a["meetings"][0]["season"], "2025/26")  # newest first
+        self.assertEqual(a["meetings"][0]["winner"], "b")
+        b = head_to_head(2, 1)  # served from the cache, flipped
+        self.assertEqual((b["team_a"], b["a_wins"], b["b_wins"]), (2, 1, 1))
+        self.assertEqual(b["meetings"][0]["winner"], "a")
+
+    def test_api(self) -> None:
+        response = self.client.get(reverse("data:h2h_api"), {"a": 1, "b": 2})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["played"], 3)
+        for bad in ({"a": 1}, {"a": 1, "b": 1}, {"a": "x", "b": 2}):
+            self.assertEqual(self.client.get(reverse("data:h2h_api"), bad).status_code, 400)
+
+
+class SeedDemoFootballTests(TestCase):
+    def test_seeds_two_seasons(self) -> None:
+        from django.core.management import call_command
+
+        from data.management.commands.seed_demo_football import DEMO_LEAGUE_ID
+        from data.season import season_payload, standings
+        from football.seasons import current_season
+
+        call_command("seed_demo_football", played=10, stdout=open("/dev/null", "w"))
+        this = season_payload(DEMO_LEAGUE_ID, current_season())
+        self.assertEqual(len(this["teams"]), 20)
+        self.assertEqual(len(this["matches"]), 380)
+        played = [m for m in this["matches"] if m["state"] == "played"]
+        self.assertTrue(90 <= len(played) <= 100)
+        last = season_payload(DEMO_LEAGUE_ID, current_season() - 1)
+        self.assertTrue(all(m["state"] == "played" for m in last["matches"]))
+        self.assertEqual(sum(r.played for r in standings(last)), 760)
+        call_command("seed_demo_football", played=10, stdout=open("/dev/null", "w"))  # idempotent
+        self.assertEqual(Fixture.objects.filter(league_id=DEMO_LEAGUE_ID).count(), 760)

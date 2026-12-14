@@ -6,8 +6,7 @@ The landing page loads its live bits (service status, football leaders) with HTM
 first paint; those views render named partials of home/index.html.
 """
 
-from data.dashboard_service import build_dashboard_payload, league_season_defaults
-from data.models import League, Season
+from data.season import league_season_defaults, season_payload, standings
 from django.conf import settings
 from django.template.response import TemplateResponse
 from django.views.decorators.http import require_GET
@@ -41,16 +40,14 @@ def service_status(request):
 def football_teaser(request):
     """Top of the table for the default league, for the landing page card."""
     league_id, season = league_season_defaults()
-    payload = build_dashboard_payload(league_id=league_id, season=season, request=request)
-    league = League.objects.filter(id=league_id).first() if league_id else None
-    season_obj = Season.objects.filter(api_year=season).first() if season else None
+    payload = season_payload(league_id, season)
     return TemplateResponse(
         request,
         "home/index.html#football-teaser",
         {
-            "leaders": payload["standings"][:FOOTBALL_TEASER_ROWS],
-            "league": league,
-            "season": season_obj,
+            "leaders": standings(payload)[:FOOTBALL_TEASER_ROWS],
+            "league_name": payload["league"]["name"],
+            "season_label": payload["season"]["label"],
         },
     )
 

@@ -10,8 +10,8 @@ from unittest import mock
 
 import manage
 import requests
-from data.dashboard_service import league_season_defaults
 from data.models import Fixture
+from data.season import league_season_defaults
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse

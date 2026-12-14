@@ -5,17 +5,19 @@ from django.urls import path
 from . import admin_views
 from .views import (
     crest_serve,
-    dashboard_panel,
     data_page,
     data_refresh,
+    h2h_api,
     pipeline_activity,
     pipeline_status,
+    season_api,
 )
 
 app_name = "data"
 urlpatterns = [
     path("data", data_page, name="data"),
-    path("data/panel", dashboard_panel, name="dashboard_panel"),
+    path("data/api/season", season_api, name="season_api"),
+    path("data/api/h2h", h2h_api, name="h2h_api"),
     path("data/crest/<int:team_id>/", crest_serve, name="crest"),
     path("data/refresh", data_refresh, name="data_refresh"),
     path("data/pipeline/status", pipeline_status, name="pipeline_status"),
