@@ -147,7 +147,7 @@ See `.env.example` for the full list. Summary:
 
 Raw API JSON, processed Parquet, team crests (bucket `football`) and learning uploads (bucket `learning`) live in an S3-compatible store. Production runs [Garage](https://garagehq.deuxfleurs.fr) on the Pi, listening on `127.0.0.1:3900` only; any S3 server works. The code uses the `minio` Python SDK as a plain S3 client (`football/object_store.py`).
 
-The old `MINIO_*` names (`MINIO_ENDPOINT`, `MINIO_BUCKET`, …) still work as deprecated fallbacks and log a warning; the `S3_*` name wins when both are set. `S3_SECURE` defaults to the endpoint's scheme (`http://` or `https://`), else `true`. Leave `S3_REGION` unset to let the client ask the server.
+The old `MINIO_*` names (`MINIO_ENDPOINT`, `MINIO_BUCKET`, …) still work as deprecated fallbacks and log a warning; the `S3_*` name wins when both are set. `S3_SECURE` defaults to the endpoint's scheme (`http://` or `https://`), else `true`. Garage needs `S3_REGION` set to its `s3_region` (default `garage`); without it every request fails with `AuthorizationHeaderMalformed`.
 
 Garage has no web console. Create keys and buckets with its CLI:
 

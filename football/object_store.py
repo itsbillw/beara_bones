@@ -10,7 +10,9 @@ Settings (environment variables):
     S3_ENDPOINT         host:port, or a URL (e.g. 127.0.0.1:3900, http://127.0.0.1:3900)
     S3_ACCESS_KEY       access key id (Garage: ``garage key create``)
     S3_SECRET_KEY       secret key
-    S3_REGION           signing region; Garage's default is ``garage``. Unset = ask the server.
+    S3_REGION           signing region. Required for Garage: its ``s3_region`` (default ``garage``);
+                        Garage rejects requests signed for any other region. Unset = the SDK's
+                        us-east-1 discovery, which suits MinIO and AWS only.
     S3_SECURE           true/false for HTTPS. Unset = from the endpoint's scheme, else true.
     S3_FOOTBALL_BUCKET  raw API JSON, processed Parquet, crests (default ``football``)
     S3_LEARNING_BUCKET  learning vault uploads and thumbnails (default ``learning``)
