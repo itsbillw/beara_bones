@@ -1,0 +1,41 @@
+{% load static %}<!doctype html>
+{# Rendered with no request context when the server errors, so it doesn't extend base.html. #}
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>itsbillw - Something went wrong</title>
+    <link rel="icon" href="{% static 'home/icons/favicon-32.png' %}" sizes="32x32" type="image/png" />
+    <link href="{% static 'home/css/components.css' %}" rel="stylesheet" />
+    <link href="{% static 'home/css/base_style.css' %}" rel="stylesheet" />
+    <link href="{% static 'home/css/site.css' %}" rel="stylesheet" />
+    <script src="{% static 'home/js/theme.js' %}" defer></script>
+  </head>
+  <body>
+    <main id="main" class="landing error-page">
+      <div class="landing-blobs" aria-hidden="true">
+        <span class="blob blob--one"></span>
+        <span class="blob blob--two"></span>
+        <span class="blob blob--three"></span>
+      </div>
+      <section class="error-wrap" aria-labelledby="error-title">
+        <p class="error-code" aria-hidden="true">
+          <span>5</span>
+          <span class="error-face error-face--dizzy">
+            <img src="{% static 'home/images/tukibill-icon.png' %}" alt="" width="604" height="627" />
+          </span>
+          <span>0</span>
+        </p>
+        <h1 class="error-title" id="error-title">Something broke on the Pi.</h1>
+        <p class="error-lede">
+          The server tripped over its own cables. The error has been logged;
+          try again in a minute.
+        </p>
+        <div class="hero-actions error-actions">
+          <a class="pill-btn pill-btn--primary" href="/">Back to the homepage</a>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

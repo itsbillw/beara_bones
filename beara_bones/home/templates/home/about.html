@@ -1,12 +1,10 @@
 {% extends "home/base.html" %}
 {% load static %}
 
+{% block title %}itsbillw - About{% endblock %}
+{% block description %}How itsbillw.eu is built: a Django site and a handful of self-hosted services on a Raspberry Pi 4, all free and open-source software.{% endblock %}
+
 {% block header %}
-<title>itsbillw - About</title>
-<meta
-  name="description"
-  content="How itsbillw.eu is built: a Django site and a handful of self-hosted services on a Raspberry Pi 4, all free and open-source software."
-/>
 <link href="{% static 'home/css/about.css' %}" rel="stylesheet" />
 {% endblock %}
 

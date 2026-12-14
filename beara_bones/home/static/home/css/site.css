@@ -1090,3 +1090,148 @@
     transform: translateY(32px);
   }
 }
+
+/* ================================================================== */
+/* Error pages (404, 500)                                              */
+/* ================================================================== */
+
+.error-page {
+  display: grid;
+  place-items: center;
+  min-height: calc(100dvh - var(--header-h));
+  padding: 3rem var(--chrome-pad);
+}
+
+.error-wrap {
+  max-width: 40rem;
+  text-align: center;
+}
+
+.error-code {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15em;
+  margin: 0 0 1.25rem;
+  font-family: var(--font-display);
+  font-size: clamp(5rem, 18vw, 9rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.error-code > span:not(.error-q):not(.error-face) {
+  background: var(--fun-gradient);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+/* The mascot stands in for the zero. */
+.error-face {
+  display: grid;
+  place-items: center;
+  width: 0.78em;
+  height: 0.78em;
+  border-radius: 50%;
+  background: #fff;
+  border: 0.06em solid var(--color-accent);
+  overflow: hidden;
+  animation: face-look 4s ease-in-out infinite;
+}
+
+.error-face img {
+  width: 165%;
+  height: auto;
+  margin-top: 30%;
+}
+
+.error-face--dizzy {
+  animation: face-dizzy 3s linear infinite;
+}
+
+@keyframes face-look {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-14deg);
+  }
+  60% {
+    transform: rotate(12deg);
+  }
+}
+
+@keyframes face-dizzy {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.error-q {
+  position: absolute;
+  font-size: 0.32em;
+  color: var(--fun-lilac);
+  animation: q-float 3.2s ease-in-out infinite;
+}
+
+.error-q--1 {
+  top: -0.2em;
+  left: 42%;
+}
+
+.error-q--2 {
+  top: 0.1em;
+  right: -0.45em;
+  color: var(--fun-coral);
+  animation-delay: -1.1s;
+}
+
+.error-q--3 {
+  bottom: 0.05em;
+  left: -0.45em;
+  color: var(--fun-mint);
+  animation-delay: -2.2s;
+}
+
+@keyframes q-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-8deg);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateY(-0.35em) rotate(10deg);
+    opacity: 1;
+  }
+}
+
+.error-title {
+  margin: 0 0 0.75rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 4.5vw, 2.6rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.error-lede {
+  margin: 0 auto 1.75rem;
+  max-width: 32rem;
+  color: var(--color-text-muted);
+  font-size: 1.05rem;
+  line-height: 1.65;
+}
+
+.error-lede code {
+  padding: 0.1em 0.4em;
+  border-radius: 6px;
+  background: var(--color-hover-bg-strong);
+  color: var(--color-text);
+  font-size: 0.92em;
+  word-break: break-all;
+}
+
+.error-actions {
+  justify-content: center;
+}

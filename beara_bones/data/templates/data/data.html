@@ -1,9 +1,10 @@
 {% extends "home/base.html" %}
 {% load static %}
 
+{% block title %}itsbillw - Football data{% endblock %}
+{% block description %}An animated season race, live league table, team form, head-to-heads and season records, from my football data pipeline.{% endblock %}
+
 {% block header %}
-<title>itsbillw - Football data</title>
-<meta name="description" content="An animated season race, live league table, team form, head-to-heads and season records, from my football data pipeline." />
 <link rel="stylesheet" href="{% static 'data/css/season.css' %}">
 {% if user.is_staff %}<link rel="stylesheet" href="{% static 'data/css/pipeline.css' %}">{% endif %}
 {% endblock %}

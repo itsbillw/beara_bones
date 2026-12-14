@@ -5,8 +5,10 @@ Included from project urls.py at '' so these paths are at the site root.
 Use {% url 'home:index' %}, etc., in templates.
 """
 
+from django.contrib.sitemaps.views import sitemap
 from django.urls import path
 
+from . import site_files
 from .views import about_me, football_teaser, index, poetry, service_status, site_pulse
 
 app_name = "home"
@@ -17,4 +19,10 @@ urlpatterns = [
     path("_site/pulse", site_pulse, name="site_pulse"),
     path("_landing/football", football_teaser, name="football_teaser"),
     path("if-", poetry, name="if-"),  # Poem page; name has hyphen to match title.
+    # Well-known files (see site_files.py).
+    path("sitemap.xml", sitemap, {"sitemaps": site_files.SITEMAPS}, name="sitemap"),
+    path("robots.txt", site_files.robots_txt, name="robots_txt"),
+    path(".well-known/security.txt", site_files.security_txt, name="security_txt"),
+    path("site.webmanifest", site_files.webmanifest, name="webmanifest"),
+    path("favicon.ico", site_files.favicon_ico, name="favicon"),
 ]
