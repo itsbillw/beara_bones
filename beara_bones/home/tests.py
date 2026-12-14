@@ -16,7 +16,7 @@ from data.models import Fixture
 from data.season import league_season_defaults
 from django.core.cache import cache
 from django.test import TestCase, override_settings
-from django.urls import reverse
+from django.urls import resolve, reverse
 
 from home.services import SELF_HOSTED_SERVICES
 from home.vitals import Vitals, get_vitals, parse
@@ -153,6 +153,20 @@ class SitePulseTests(TestCase):
             response = self.client.get(reverse("home:site_pulse"))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.content.decode().strip(), "")
+
+    def test_speculation_rules_prerender_only_public_pages(self) -> None:
+        """Hovered links to public pages prerender; signed-in and admin pages never do."""
+        response = self.client.get(reverse("home:index"))
+        html = response.content.decode()
+        start = html.index('<script type="speculationrules" nonce="')
+        nonce = html[start:].split('nonce="', 1)[1].split('"', 1)[0]
+        assert nonce and nonce in response["Content-Security-Policy"]
+        body = html[html.index(">", start) + 1 : html.index("</script>", start)]
+        rules = json.loads(body)
+        patterns = [m["pathname"] for rule in rules["prerender"] for m in rule["where"]["href_matches"]]
+        assert patterns == ["/", "/about", "/data", "/if-"]
+        for pathname in patterns:
+            resolve(pathname)  # every allowed page exists
 
 
 class MySQLDriverCompatibilityTests(TestCase):
