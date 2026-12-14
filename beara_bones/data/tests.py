@@ -79,18 +79,29 @@ class DataViewTests(TestCase):
         self.assertIn(">QPA<", body)
         self.assertNotIn("<Park>", body)
 
-    def test_crest_serve_returns_image_when_found(
-        self,
-    ) -> None:
-        """Crest view returns 200 and image/png when the crest object exists."""
+    @patch("data.views.get_sized_crest", return_value=b"RIFF-small-webp")
+    def test_crest_serve_returns_small_webp_by_default(self, mock_sized: unittest.mock.MagicMock) -> None:
+        """Crests are shown at 20-36 px, so the default is the 64 px WebP copy."""
+        with patch("data.views.get_client"):
+            response = self.client.get(reverse("data:crest", kwargs={"team_id": 42}))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/webp")
+        self.assertEqual(response.content, b"RIFF-small-webp")
+        self.assertEqual(mock_sized.call_args.args[2:], (42, 64))
+
+    @patch("data.views.get_sized_crest", return_value=b"RIFF-large-webp")
+    def test_crest_serve_large_size_for_spotlight(self, mock_sized: unittest.mock.MagicMock) -> None:
+        with patch("data.views.get_client"):
+            response = self.client.get(reverse("data:crest", kwargs={"team_id": 42}), {"s": "lg"})
+        self.assertEqual(response["Content-Type"], "image/webp")
+        self.assertEqual(mock_sized.call_args.args[2:], (42, 160))
+
+    @patch("data.views.get_sized_crest", side_effect=OSError("cannot identify image file"))
+    def test_crest_serve_falls_back_to_original_png(self, _mock_sized: unittest.mock.MagicMock) -> None:
+        """If the stored crest can't be resized, serve the original as it is."""
         fake_png = b"\x89PNG\r\n\x1a\n"
-        mock_resp = unittest.mock.MagicMock()
-        mock_resp.read.return_value = fake_png
-        mock_resp.close = unittest.mock.Mock()
         with patch("data.views.get_client") as mock_get_client:
-            mock_client = unittest.mock.MagicMock()
-            mock_client.get_object.return_value = mock_resp
-            mock_get_client.return_value = mock_client
+            mock_get_client.return_value.get_object.return_value.read.return_value = fake_png
             response = self.client.get(reverse("data:crest", kwargs={"team_id": 42}))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "image/png")
