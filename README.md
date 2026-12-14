@@ -167,18 +167,34 @@ make deploy
 
 This runs `uv sync`, `migrate`, `collectstatic --noinput --clear`, and `sudo systemctl restart uvicorn`. Override the service name with `make deploy SYSTEMCTL_SERVICE=gunicorn` if needed.
 
-Optional background pipeline jobs (when `REDIS_URL` is set in repo-root `.env`):
+Background pipeline jobs use Django's built-in **Tasks** framework with the database backend ([django-tasks-db](https://pypi.org/project/django-tasks-db/)). Queued tasks are rows in MariaDB (visible in the admin), so there's no Redis or separate broker. A worker process runs them:
 
 ```bash
-# Install and enable Redis on the Pi, then add to .env:
-# REDIS_URL=redis://127.0.0.1:6379/0
-
-make rqworker
-# or: cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run python manage.py rqworker default
+make worker
+# or: cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run python manage.py db_worker
 ```
 
-Run the worker under systemd (example unit `rqworker.service`) so queued refreshes execute after deploy.
-Without `REDIS_URL`, pipeline refresh uses a background subprocess instead of the queue.
+On the Pi, run it under systemd and tell the site a worker exists with `TASK_WORKER=true` in `.env`. Without that, the "Refresh pipeline" buttons start a detached subprocess instead of queueing. Example unit, `/etc/systemd/system/beara-worker.service` (adjust `User` and paths to match your `uvicorn` unit):
+
+```ini
+[Unit]
+Description=beara_bones background task worker
+After=network.target mariadb.service
+
+[Service]
+User=dietpi
+WorkingDirectory=/path/to/beara_bones/beara_bones
+Environment=DJANGO_SETTINGS_MODULE=beara_bones.settings.prod
+ExecStart=/path/to/uv run python manage.py db_worker
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then `sudo systemctl daemon-reload && sudo systemctl enable --now beara-worker`. `make deploy` restarts it when it's running (override the name with `WORKER_SERVICE=`). Old task results can be cleared with `manage.py prune_db_task_results`.
+
+`REDIS_URL` is now optional and only used for the cache (Django's built-in Redis cache backend).
 
 ## Project layout (detail)
 

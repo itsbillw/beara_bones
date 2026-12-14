@@ -12,8 +12,6 @@ readme = "README.md"
 dependencies = [
     "dbt-duckdb>=1.9.0",
     "django-htmx>=1.27.0",
-    "django-rq>=2.10.2",
-    "django-redis>=5.4.0",
     "django-storages>=1.14.0",
     "django>=6.1",
     "duckdb>=1.0.0",
@@ -36,6 +34,7 @@ dependencies = [
     "uvicorn-worker>=0.2.0",
     "uvicorn>=0.32.0",
     "whitenoise>=6.8.2",
+    "django-tasks-db>=0.13.0",
 ]
 
 [tool.uv]

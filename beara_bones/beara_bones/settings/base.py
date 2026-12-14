@@ -19,6 +19,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django_htmx",
+    "django_tasks_db",
     "home",
     "data",
     "learning",
@@ -106,23 +107,28 @@ CACHES = {
 }
 FOOTBALL_DASHBOARD_CACHE_TIMEOUT = 600
 
+# Optional Redis cache (Django's built-in backend; needs the `redis` package).
 REDIS_URL = os.getenv("REDIS_URL", "").strip()
 if REDIS_URL:
-    INSTALLED_APPS.append("django_rq")
     CACHES = {
         "default": {
-            "BACKEND": "django_redis.cache.RedisCache",
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
             "LOCATION": REDIS_URL,
-            "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
             "TIMEOUT": FOOTBALL_DASHBOARD_CACHE_TIMEOUT,
         },
     }
-    RQ_QUEUES = {
-        "default": {
-            "URL": REDIS_URL,
-            "DEFAULT_TIMEOUT": 3600,
-        },
-    }
+
+# Background tasks: Django's built-in Tasks framework with the database backend
+# (django-tasks-db). Tasks are rows in the database; `manage.py db_worker` runs them.
+TASKS = {
+    "default": {
+        "BACKEND": "django_tasks_db.DatabaseBackend",
+        "QUEUES": ["default"],
+    },
+}
+# Set TASK_WORKER=true once a db_worker is running (see README). Without one, a
+# queued task would never run, so pipeline refreshes start a subprocess instead.
+TASK_WORKER = os.getenv("TASK_WORKER", "").strip().lower() in {"1", "true", "yes"}
 
 LOGIN_URL = "/learning/login/"
 LOGIN_REDIRECT_URL = "/learning/"
