@@ -44,14 +44,20 @@ lint:  ## Run all pre-commit checks (ruff, mypy, bandit, etc.)
 .PHONY: check
 check: lint test-all  ## Run lint + all tests (use before push)
 
-# Football pipeline (run from repo root; requires uv and optional deps: uv pip install -e ".[data]")
+# Football pipeline (run from repo root).
+# Choose league/season with e.g. `make pipeline LEAGUE=140 SEASON=2026` (season = start year).
+# Defaults: league 39 (Premier League), current season.
+LEAGUE ?=
+SEASON ?=
+FOOTBALL_ARGS = $(if $(LEAGUE),--league $(LEAGUE)) $(if $(SEASON),--season $(SEASON))
+
 .PHONY: ingest
 ingest:  ## Phase 1: Fetch fixtures from RapidAPI → MinIO
-	uv run python -m football.ingest
+	uv run python -m football.ingest $(FOOTBALL_ARGS)
 
 .PHONY: transform
 transform:  ## Phase 2: Raw JSON → CSV/Parquet
-	uv run python -m football.transform
+	uv run python -m football.transform $(FOOTBALL_ARGS)
 
 .PHONY: soda-check
 soda-check:  ## Phase 3: Soda 4 contract verification (local, no cloud)
@@ -70,8 +76,8 @@ dbt-full:  ## Run dbt with full data (requires data_modelling/)
 	cd data_modelling && uv run dbt build --vars '{"is_dev_run": false}'
 
 .PHONY: pipeline
-pipeline:  ## Ingest → transform → DuckDB → Soda → dbt → MariaDB → processed Parquet
-	uv run python -m football.pipeline
+pipeline:  ## Full pipeline for one league/season (LEAGUE=39 SEASON=<current> by default)
+	uv run python -m football.pipeline $(FOOTBALL_ARGS)
 
 .PHONY: pipeline-all
 pipeline-all:  ## Same as pipeline but for all League×Season from Admin (uses run_football_pipeline)

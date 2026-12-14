@@ -67,6 +67,17 @@ Run `make help` for the full list. Common targets:
 
 Pipeline output under repo root `/data/football/` is gitignored.
 
+**Choosing the league and season.** `make ingest`, `make transform` and `make pipeline` take `LEAGUE` and `SEASON` (API-Football ids; the season is its start year, so `2026` is 2026/27). By default they use the Premier League (39) and the current season, which switches over every July.
+
+```bash
+make pipeline                          # Premier League, current season
+make pipeline SEASON=2025              # Premier League 2025/26
+make pipeline LEAGUE=140 SEASON=2026   # La Liga 2026/27
+uv run python -m football.pipeline --help
+```
+
+The `/data` dashboard only offers leagues and seasons that exist in Django Admin (**Data → Leagues / Seasons**). The pipeline logs a warning when it loads one that isn't there yet. `make pipeline-all` (and the dashboard's Refresh button) runs every League × Season in Admin, with one API call each.
+
 ## Architecture
 
 ```

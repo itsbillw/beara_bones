@@ -13,12 +13,11 @@ from minio import Minio
 
 from football.crests import sync_crests_from_response
 from football.minio_utils import ensure_bucket, get_minio_client
+from football.seasons import DEFAULT_LEAGUE, resolve_season
 
 logger = logging.getLogger(__name__)
 
 RAPIDAPI_BASE = "https://api-football-v1.p.rapidapi.com/v3"
-DEFAULT_LEAGUE = 39
-DEFAULT_SEASON = 2025
 
 
 class IngestAdapter(ABC):
@@ -109,10 +108,11 @@ def upload_raw(client: Minio, bucket: str, data: dict, league: int, season: int)
 
 def run_ingest(
     league: int = DEFAULT_LEAGUE,
-    season: int = DEFAULT_SEASON,
+    season: int | None = None,
     bucket: str | None = None,
     source: str | None = None,
 ) -> str:
+    season = resolve_season(season)
     resolved_bucket = bucket or os.environ.get("MINIO_BUCKET", "football") or "football"
     adapter = get_ingest_adapter(source)
     logger.info(
