@@ -75,9 +75,11 @@
         </div>
 
         {% if split_note %}
-          <aside class="learning-split-note">
+          <aside class="learning-split-note" aria-label="Note: {{ split_note.title }}">
             <h3><a href="{% url 'learning:document' doc_id=split_note.id %}">{{ split_note.title }}</a></h3>
-            <iframe src="{% url 'learning:document' doc_id=split_note.id %}" title="{{ split_note.title }}"></iframe>
+            <article class="learning-markdown learning-split-note-body">
+              {{ split_note_html|safe }}
+            </article>
           </aside>
         {% endif %}
       </div>

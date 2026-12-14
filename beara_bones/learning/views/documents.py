@@ -49,6 +49,33 @@ from ._helpers import (
 )
 
 
+def _split_note(user, note_id: str | None) -> tuple[LearningDocument | None, str]:
+    """The markdown note shown beside a PDF (``?note=<id>``), rendered to HTML.
+
+    The note goes straight into the page rather than an iframe: the site's CSP forbids
+    framing (frame-ancestors 'none'), and a frame would hold the whole site layout.
+    An invalid, unknown, non-markdown or unreadable note id shows no note.
+    """
+    if not note_id:
+        return None, ""
+    try:
+        note = LearningDocument.objects.get(
+            id=uuid.UUID(note_id),
+            owner=user,
+            content_type=LearningDocument.ContentType.MARKDOWN,
+        )
+        raw = open_file(note.storage_key).decode("utf-8")
+    except (ValueError, LearningDocument.DoesNotExist, FileNotFoundError, UnicodeDecodeError):
+        return None, ""
+
+    all_docs = _all_user_documents(user)
+    raw_contents = get_user_markdown_raw_contents(user.id, all_docs)
+    raw_contents[str(note.id)] = raw
+    _frontmatter, body = parse_frontmatter(raw)
+    previews = build_preview_index(all_docs, raw_contents)
+    return note, cached_render_markdown(note, body, all_docs, previews)
+
+
 @login_required
 @require_http_methods(["GET"])
 def document_view(request, doc_id: uuid.UUID):
@@ -62,10 +89,7 @@ def document_view(request, doc_id: uuid.UUID):
             user=request.user,
             document=document,
         ).first()
-        split_note = None
-        note_id = request.GET.get("note")
-        if note_id:
-            split_note = _get_document_for_user(request.user, uuid.UUID(note_id))
+        split_note, split_note_html = _split_note(request.user, request.GET.get("note"))
         folder_notes = list(
             LearningDocument.objects.filter(
                 owner=request.user,
@@ -85,6 +109,7 @@ def document_view(request, doc_id: uuid.UUID):
                 kwargs={"doc_id": document.id},
             ),
             split_note=split_note,
+            split_note_html=split_note_html,
             folder_notes=folder_notes,
             is_starred=LearningStarred.objects.filter(
                 user=request.user,
