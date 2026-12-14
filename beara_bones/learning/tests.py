@@ -508,6 +508,34 @@ class LearningVaultTests(TestCase):
         activity = LearningActivity.objects.get(user=self.user, document=doc)
         self.assertEqual(activity.last_page, 5)
 
+    def test_pdf_progress_saved_from_viewer_form_post(self) -> None:
+        """The viewer sends FormData with an X-CSRFToken header, under real CSRF checks."""
+        from django.middleware.csrf import _get_new_csrf_string
+        from django.test import Client
+
+        directory = LearningDirectory.objects.create(owner=self.user, name="Papers", slug="papers")
+        doc = LearningDocument.objects.create(
+            owner=self.user,
+            directory=directory,
+            title="Paper",
+            original_filename="paper.pdf",
+            content_type=LearningDocument.ContentType.PDF,
+            storage_key="pdf-key",
+            size_bytes=100,
+        )
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
+        token = _get_new_csrf_string()
+        client.cookies["csrftoken"] = token
+        response = client.post(
+            reverse("learning:document_progress", kwargs={"doc_id": doc.id}),
+            data={"page": "7"},
+            headers={"X-CSRFToken": token},
+        )
+        self.assertEqual(response.status_code, 200)
+        activity = LearningActivity.objects.get(user=self.user, document=doc)
+        self.assertEqual(activity.last_page, 7)
+
     def test_search_finds_document(self) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,

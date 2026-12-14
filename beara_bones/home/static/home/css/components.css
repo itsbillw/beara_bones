@@ -150,6 +150,17 @@
 
 /* ---------- Components ---------- */
 @layer components {
+  /* Icons: {% icon %} / UI.icon() render <svg class="bi"> from the sprite. */
+  .bi {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    flex-shrink: 0;
+    vertical-align: -0.125em;
+    fill: currentColor;
+    overflow: visible;
+  }
+
   /* Layout */
   .container {
     width: 100%;

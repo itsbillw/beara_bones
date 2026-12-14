@@ -20,7 +20,7 @@
           aria-expanded="true"
           aria-label="Hide sidebar"
         >
-          <i class="bi bi-list"></i>
+          {% icon "list" %}
         </button>
 
         {% include "learning/_breadcrumb.html" %}
@@ -28,7 +28,7 @@
 
       <div class="learning-toolbar-center">
         <form method="get" action="{% url 'learning:search' %}" class="learning-search-form" id="learning-search-form">
-          <i class="bi bi-search"></i>
+          {% icon "search" %}
           <input
             type="search"
             name="q"
@@ -79,43 +79,43 @@
 
         <div class="learning-view-toggle" role="group" aria-label="View mode">
           <button type="button" class="learning-view-btn active" data-view="grid" aria-pressed="true" aria-label="Grid view" title="Grid view (g g)">
-            <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>
+            {% icon "grid-3x3-gap" %}
           </button>
           <button type="button" class="learning-view-btn" data-view="list" aria-pressed="false" aria-label="List view" title="List view (g l)">
-            <i class="bi bi-list-ul" aria-hidden="true"></i>
+            {% icon "list-ul" %}
           </button>
         </div>
 
         <div class="dropdown learning-add-dropdown">
           <button class="btn btn-light learning-add-btn dropdown-toggle" type="button" popovertarget="add-menu">
-            <i class="bi bi-plus-lg"></i> New
+            {% icon "plus-lg" %} New
           </button>
           <ul class="dropdown-menu dropdown-menu-end" id="add-menu" popover>
             <li>
               <button class="dropdown-item" type="button" commandfor="newFolderModal" command="show-modal">
-                <i class="bi bi-folder-plus me-2"></i> New folder
+                {% icon "folder-plus" "me-2" %} New folder
               </button>
             </li>
             {% if current_directory %}
               <li>
                 <button class="dropdown-item" type="button" id="trigger-upload">
-                  <i class="bi bi-upload me-2"></i> Upload files
+                  {% icon "upload" "me-2" %} Upload files
                 </button>
               </li>
               <li><hr class="dropdown-divider" /></li>
               <li>
                 <button class="dropdown-item" type="button" commandfor="newNoteModal" command="show-modal">
-                  <i class="bi bi-file-earmark-text me-2"></i> New note
+                  {% icon "file-earmark-text" "me-2" %} New note
                 </button>
               </li>
               <li>
                 <button class="dropdown-item" type="button" commandfor="importZipModal" command="show-modal">
-                  <i class="bi bi-file-zip me-2"></i> Import zip
+                  {% icon "file-zip" "me-2" %} Import zip
                 </button>
               </li>
               <li>
                 <a class="dropdown-item" href="{% url 'learning:directory_export_zip' dir_id=current_directory.id %}">
-                  <i class="bi bi-download me-2"></i> Export zip
+                  {% icon "download" "me-2" %} Export zip
                 </a>
               </li>
             {% else %}
@@ -137,14 +137,14 @@
 
       <div class="learning-drop-overlay" id="learning-drop-overlay" hidden>
         <div class="learning-drop-message">
-          <i class="bi bi-cloud-upload"></i>
+          {% icon "cloud-upload" %}
           <span>Drop files to upload</span>
         </div>
       </div>
 
       {% if not current_directory and recent_documents %}
         <section class="learning-section">
-          <h2 class="learning-section-title"><i class="bi bi-clock-history"></i> Recent</h2>
+          <h2 class="learning-section-title">{% icon "clock-history" %} Recent</h2>
           <div class="learning-files learning-section-files" data-view="grid">
             {% for doc in recent_documents %}
               {% include "learning/_file_item.html" with doc=doc show_star=True %}
@@ -155,7 +155,7 @@
 
       {% if not current_directory and starred_documents %}
         <section class="learning-section">
-          <h2 class="learning-section-title"><i class="bi bi-star-fill"></i> Starred</h2>
+          <h2 class="learning-section-title">{% icon "star-fill" %} Starred</h2>
           <div class="learning-files learning-section-files" data-view="grid">
             {% for doc in starred_documents %}
               {% include "learning/_file_item.html" with doc=doc show_star=True %}
@@ -166,7 +166,7 @@
 
       {% if child_directories or documents %}
         {% if not current_directory %}
-          <h2 class="learning-section-title"><i class="bi bi-folder2"></i> Folders</h2>
+          <h2 class="learning-section-title">{% icon "folder2" %} Folders</h2>
         {% endif %}
 
         <div class="learning-files" id="learning-files" data-view="grid" data-sort="{{ sort_by }}">
@@ -188,7 +188,7 @@
           {% for dir in child_directories %}
             <a href="{% url 'learning:directory' dir_id=dir.id %}" class="learning-file-item">
               <span class="learning-file-name-wrap">
-                <span class="learning-file-icon"><i class="bi bi-folder2"></i></span>
+                <span class="learning-file-icon">{% icon "folder2" %}</span>
                 <span class="learning-file-name">{{ dir.name }}</span>
               </span>
               <span class="learning-file-type">Folder</span>
@@ -314,7 +314,7 @@
       aria-controls="learning-upload-queue"
     >
       <span id="learning-upload-tray-title">Uploads</span>
-      <i class="bi bi-chevron-down learning-upload-tray-chevron" aria-hidden="true"></i>
+      {% icon "chevron-down" "learning-upload-tray-chevron" %}
     </button>
     <button
       type="button"

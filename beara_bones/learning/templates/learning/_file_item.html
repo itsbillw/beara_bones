@@ -11,9 +11,9 @@
             loading="lazy"
           />
         {% elif doc.content_type == "pdf" %}
-          <i class="bi bi-file-earmark-pdf"></i>
+          {% icon "file-earmark-pdf" %}
         {% else %}
-          <i class="bi bi-file-earmark-text"></i>
+          {% icon "file-earmark-text" %}
         {% endif %}
       </span>
       <span class="learning-file-name">{{ doc.title }}</span>
@@ -34,7 +34,7 @@
       hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
       aria-label="Star {{ doc.title }}"
     >
-      <i class="bi {% if doc.id in starred_ids %}bi-star-fill{% else %}bi-star{% endif %}" aria-hidden="true"></i>
+      {% if doc.id in starred_ids %}{% icon "star-fill" %}{% else %}{% icon "star" %}{% endif %}
     </button>
   {% endif %}
 </div>

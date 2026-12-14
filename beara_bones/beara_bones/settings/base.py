@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 
+from django.utils.csp import CSP
 from dotenv import load_dotenv
 
 # Project root (directory containing manage.py).
@@ -26,6 +27,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -49,8 +51,10 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "django.template.context_processors.csp",
                 "home.context_processors.self_hosted_services",
             ],
+            "builtins": ["home.templatetags.icons"],
         },
     },
 ]
@@ -131,6 +135,28 @@ LEARNING_MAX_UPLOAD_MB = int(os.getenv("LEARNING_MAX_UPLOAD_MB", "25"))
 LEARNING_INVITE_EXPIRY_DAYS = int(os.getenv("LEARNING_INVITE_EXPIRY_DAYS", "7"))
 
 # Public Uptime Kuma status page used for live status dots on the landing page.
+# Content Security Policy (Django's built-in CSP middleware).
+# Scripts: same-origin files only, plus inline <script nonce="{{ csp_nonce }}"> blocks;
+# no inline event handlers or eval. Styles allow inline because Plotly and htmx set
+# style attributes. Every asset is self-hosted, so nothing else needs allowing.
+# Set CSP_REPORT_ONLY=true to send the policy as report-only (logs, doesn't block).
+CONTENT_SECURITY_POLICY = {
+    "default-src": [CSP.SELF],
+    "script-src": [CSP.SELF, CSP.NONCE],
+    "style-src": [CSP.SELF, CSP.UNSAFE_INLINE],
+    "img-src": [CSP.SELF, "data:", "blob:"],
+    "font-src": [CSP.SELF],
+    "connect-src": [CSP.SELF],
+    "worker-src": [CSP.SELF],
+    "object-src": [CSP.NONE],
+    "base-uri": [CSP.SELF],
+    "form-action": [CSP.SELF],
+    "frame-ancestors": [CSP.NONE],
+}
+CSP_REPORT_ONLY = os.getenv("CSP_REPORT_ONLY", "").strip().lower() in {"1", "true", "yes"}
+SECURE_CSP = {} if CSP_REPORT_ONLY else CONTENT_SECURITY_POLICY
+SECURE_CSP_REPORT_ONLY = CONTENT_SECURITY_POLICY if CSP_REPORT_ONLY else {}
+
 # Set UPTIME_KUMA_URL to an empty string to disable.
 UPTIME_KUMA_URL = os.getenv("UPTIME_KUMA_URL", "https://status.itsbillw.eu").strip()
 UPTIME_KUMA_STATUS_SLUG = os.getenv("UPTIME_KUMA_STATUS_SLUG", "status").strip()

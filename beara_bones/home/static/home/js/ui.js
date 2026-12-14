@@ -12,6 +12,30 @@
 (function () {
   "use strict";
 
+  /* ---------- Icons (SVG sprite; see home/templatetags/icons.py) ---------- */
+  const spriteUrl = document.documentElement.dataset.iconSprite || "";
+
+  /** Markup for a decorative icon, e.g. UI.icon("star-fill"). */
+  function icon(name, className) {
+    const classes = `bi bi-${name}${className ? " " + className : ""}`;
+    return (
+      `<svg class="${classes}" width="1em" height="1em" aria-hidden="true" focusable="false">` +
+      `<use href="${spriteUrl}#${name}"></use></svg>`
+    );
+  }
+
+  /** Swap the glyph of an icon rendered by {% icon %} or UI.icon(). */
+  function setIcon(svg, name) {
+    if (!svg) return;
+    for (const cls of [...svg.classList]) {
+      if (cls.startsWith("bi-")) svg.classList.remove(cls);
+    }
+    svg.classList.add(`bi-${name}`);
+    svg.querySelector("use")?.setAttribute("href", `${spriteUrl}#${name}`);
+  }
+
+  window.UI = { icon, setIcon };
+
   /* ---------- Invoker Commands fallback (commandfor / command) ---------- */
   const supportsCommands =
     typeof HTMLButtonElement !== "undefined" &&
@@ -119,6 +143,21 @@
     const dialog = form.closest("dialog");
     if (dialog) dialog.close();
   });
+
+  /* ---------- Confirmations ---------- */
+  // <form data-confirm="Delete this?"> asks before submitting (no inline onsubmit, for the CSP).
+  document.addEventListener(
+    "submit",
+    (event) => {
+      const form =
+        event.target.closest && event.target.closest("form[data-confirm]");
+      if (form && !window.confirm(form.dataset.confirm)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    },
+    true,
+  );
 
   /* ---------- Navbar (mobile) ---------- */
   document.addEventListener("click", (event) => {

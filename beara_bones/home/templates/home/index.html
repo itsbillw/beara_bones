@@ -42,7 +42,7 @@
         </p>
         <div class="hero-actions">
           <a class="pill-btn pill-btn--primary" href="{% url 'data:data' %}">
-            Explore the data <i class="bi bi-arrow-right" aria-hidden="true"></i>
+            Explore the data {% icon "arrow-right" %}
           </a>
           <a class="pill-btn" href="{% url 'home:about' %}">How it's built</a>
         </div>
@@ -83,19 +83,19 @@
       <h2 class="section-kicker" id="on-site-heading">On this site</h2>
       <div class="bento">
         <a href="{% url 'learning:vault' %}" class="bento-card bento-card--learning glow-card">
-          <span class="bento-icon" aria-hidden="true"><i class="bi bi-journal-bookmark"></i></span>
+          <span class="bento-icon" aria-hidden="true">{% icon "journal-bookmark" %}</span>
           <span class="bento-title">Learning vault</span>
           <span class="bento-text">Notes, PDFs and markdown I'm working through, all in one searchable library.</span>
           <span class="doc-stack" aria-hidden="true">
-            <span class="doc-chip doc-chip--pdf"><i class="bi bi-file-earmark-pdf"></i> PDF</span>
-            <span class="doc-chip doc-chip--md"><i class="bi bi-markdown"></i> Markdown</span>
-            <span class="doc-chip doc-chip--search"><i class="bi bi-search"></i> Full-text search</span>
+            <span class="doc-chip doc-chip--pdf">{% icon "file-earmark-pdf" %} PDF</span>
+            <span class="doc-chip doc-chip--md">{% icon "markdown" %} Markdown</span>
+            <span class="doc-chip doc-chip--search">{% icon "search" %} Full-text search</span>
           </span>
-          <span class="bento-cta">Open the vault <i class="bi bi-arrow-right" aria-hidden="true"></i></span>
+          <span class="bento-cta">Open the vault {% icon "arrow-right" %}</span>
         </a>
 
         <a href="{% url 'data:data' %}" class="bento-card bento-card--football glow-card">
-          <span class="bento-icon" aria-hidden="true"><i class="bi bi-trophy"></i></span>
+          <span class="bento-icon" aria-hidden="true">{% icon "trophy" %}</span>
           <span class="bento-title">Football data</span>
           <div
             class="football-teaser"
@@ -109,17 +109,17 @@
               <li></li>
             </ol>
           </div>
-          <span class="bento-cta">Full table &amp; charts <i class="bi bi-arrow-right" aria-hidden="true"></i></span>
+          <span class="bento-cta">Full table &amp; charts {% icon "arrow-right" %}</span>
         </a>
 
         <a href="{% url 'home:about' %}" class="bento-card bento-card--about glow-card">
-          <span class="bento-icon" aria-hidden="true"><i class="bi bi-cpu"></i></span>
+          <span class="bento-icon" aria-hidden="true">{% icon "cpu" %}</span>
           <span class="bento-title">Under the hood</span>
           <span class="bento-text">A whole home server for less than a coffee a month. Here's how.</span>
         </a>
 
         <div class="bento-card bento-card--secret">
-          <span class="bento-icon" aria-hidden="true"><i class="bi bi-stars"></i></span>
+          <span class="bento-icon" aria-hidden="true">{% icon "stars" %}</span>
           <span class="bento-title">Psst…</span>
           <span class="bento-text">
             There's a secret on this page. Try poking Bill, or typing
@@ -137,7 +137,7 @@
       <div class="service-grid">
         {% for service in self_hosted_services %}
           <a href="{{ service.url }}" target="_blank" rel="noopener" class="service-card glow-card">
-            <span class="service-icon" aria-hidden="true"><i class="bi bi-{{ service.icon }}"></i></span>
+            <span class="service-icon" aria-hidden="true">{% icon service.icon %}</span>
             <span class="service-text">
               <span class="service-name">
                 {{ service.name }}
@@ -145,7 +145,7 @@
               </span>
               <span class="service-tagline">{{ service.tagline }}</span>
             </span>
-            <i class="bi bi-box-arrow-up-right service-external" aria-hidden="true"></i>
+            {% icon "box-arrow-up-right" "service-external" %}
           </a>
         {% endfor %}
       </div>
@@ -203,7 +203,7 @@
           {% if row.crest_path %}
             <img src="{{ row.crest_path }}" alt="" class="leader-crest" width="24" height="24" loading="lazy" />
           {% else %}
-            <span class="leader-crest leader-crest--none" aria-hidden="true"><i class="bi bi-shield-fill"></i></span>
+            <span class="leader-crest leader-crest--none" aria-hidden="true">{% icon "shield-fill" %}</span>
           {% endif %}
           <span class="leader-team">{{ row.team }}</span>
           <span class="leader-form" aria-label="Recent form {{ row.form|slice:'-5:' }}">
