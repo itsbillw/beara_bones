@@ -1,4 +1,4 @@
-"""Render the link-preview card and app icons from HTML with Playwright's Chromium.
+"""Render the link-preview card, app icons and page-sized images with Playwright's Chromium.
 
     uv run python scripts/build_site_images.py
 
@@ -7,6 +7,13 @@ Writes, under beara_bones/home/static/home/:
     icons/apple-touch-icon.png     180x180, opaque (iOS rounds the corners itself)
     icons/icon-192.png, icon-512.png
     icons/icon-maskable-512.png    full-bleed background, artwork inside the safe zone
+    images/tukibill-604.webp       hero mascot at 2x (it shows at ~406 CSS px; 604 is the source)
+    images/tukibill-420.webp       hero mascot at 1x, and the error pages' face
+    images/tukibill-104.webp       footer avatar (52 CSS px at 2x)
+    images/tukibill-64.png         favicon
+    images/itsbillw-logo-106.webp  header logo (53x44 CSS px at 2x)
+
+The PNG originals stay in the repo as sources; pages use the sized copies.
 
 Needs the dev dependencies and a browser: ``uv run playwright install chromium``.
 Re-run after changing the mascot image or the brand colours.
@@ -97,6 +104,44 @@ def icon_html(mascot: str, size: int, *, radius: str, inset: float) -> str:
 </style></head><body><div class="bg"><div class="disc"><img src="{mascot}" alt=""></div></div></body></html>"""
 
 
+# Each resized copy: (source, width, output name, MIME type, quality).
+RESIZED = [
+    (MASCOT, 604, "tukibill-604.webp", "image/webp", 0.86),
+    (MASCOT, 420, "tukibill-420.webp", "image/webp", 0.86),
+    (MASCOT, 104, "tukibill-104.webp", "image/webp", 0.9),
+    (MASCOT, 64, "tukibill-64.png", "image/png", 1.0),
+    (LOGO, 106, "itsbillw-logo-106.webp", "image/webp", 0.9),
+]
+
+# Halve until within 2x of the target, then draw at size: one big jump looks soft and jagged.
+RESIZE_JS = """async ({src, width, type, quality}) => {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const height = Math.round(width * img.naturalHeight / img.naturalWidth);
+  let source = img, w = img.naturalWidth, h = img.naturalHeight;
+  const draw = (cw, ch) => {
+    const c = document.createElement('canvas');
+    c.width = cw; c.height = ch;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, 0, 0, cw, ch);
+    return c;
+  };
+  while (w / 2 >= width * 2) {
+    w = Math.round(w / 2); h = Math.round(h / 2);
+    source = draw(w, h);
+  }
+  return draw(width, height).toDataURL(type, quality);
+}"""
+
+
+def resize(page, src: Path, width: int, out: Path, mime: str, quality: float) -> None:
+    url = page.evaluate(RESIZE_JS, {"src": data_uri(src), "width": width, "type": mime, "quality": quality})
+    out.write_bytes(base64.b64decode(url.split(",", 1)[1]))
+    print(f"Wrote {out.relative_to(REPO)} ({width}px wide, {out.stat().st_size // 1024} KB)")
+
+
 def render(page, html: str, size: tuple[int, int], out: Path, *, transparent: bool) -> None:
     page.set_viewport_size({"width": size[0], "height": size[1]})
     page.set_content(html, wait_until="load")
@@ -122,6 +167,9 @@ def main() -> None:
         # Maskable: the launcher may crop to any shape inside the central 80% circle.
         maskable = icon_html(mascot, 512, radius="0", inset=0.62)
         render(page, maskable, (512, 512), icons / "icon-maskable-512.png", transparent=False)
+        page.set_content("<!doctype html><title>resize</title>")
+        for src, width, name, mime, quality in RESIZED:
+            resize(page, src, width, STATIC / "images" / name, mime, quality)
         browser.close()
 
 
