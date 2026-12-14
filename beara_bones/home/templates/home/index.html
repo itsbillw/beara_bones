@@ -55,11 +55,13 @@
           <span class="mascot-ring" aria-hidden="true"></span>
           <span class="mascot-portrait">
             <img
-              src="{% static 'home/images/tukibill-icon.png' %}"
+              src="{% static 'home/images/tukibill-420.webp' %}"
+              srcset="{% static 'home/images/tukibill-420.webp' %} 1x, {% static 'home/images/tukibill-604.webp' %} 2x"
               alt=""
               width="604"
               height="627"
               class="mascot-img"
+              fetchpriority="high"
             />
           </span>
           <span class="mascot-bubble" id="mascot-bubble" aria-live="polite"

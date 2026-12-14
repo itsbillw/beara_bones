@@ -439,7 +439,7 @@ class SiteFilesTests(TestCase):
 
     def test_favicon_ico_redirects_to_png(self) -> None:
         response = self.client.get("/favicon.ico")
-        self.assertRedirects(response, "/static/home/images/tukibill-icon.png", fetch_redirect_response=False)
+        self.assertRedirects(response, "/static/home/images/tukibill-64.png", fetch_redirect_response=False)
 
     def test_icon_and_preview_files_exist(self) -> None:
         static_dir = Path(__file__).resolve().parent / "static" / "home"
@@ -449,6 +449,11 @@ class SiteFilesTests(TestCase):
             "icons/icon-192.png",
             "icons/icon-512.png",
             "icons/icon-maskable-512.png",
+            "images/tukibill-604.webp",
+            "images/tukibill-420.webp",
+            "images/tukibill-104.webp",
+            "images/tukibill-64.png",
+            "images/itsbillw-logo-106.webp",
         ):
             with self.subTest(name=name):
                 self.assertTrue((static_dir / name).is_file())

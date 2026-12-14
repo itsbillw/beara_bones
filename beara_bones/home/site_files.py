@@ -106,4 +106,4 @@ def webmanifest(request: HttpRequest) -> JsonResponse:
 @cache_control(public=True, max_age=DAY)
 def favicon_ico(request: HttpRequest) -> HttpResponseRedirect:
     """Browsers and crawlers ask for /favicon.ico regardless of <link rel=icon>."""
-    return HttpResponseRedirect(static("home/images/tukibill-icon.png"))
+    return HttpResponseRedirect(static("home/images/tukibill-64.png"))
