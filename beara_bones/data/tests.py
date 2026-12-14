@@ -7,7 +7,7 @@ from typing import Any, cast
 from unittest.mock import patch
 
 import pandas as pd
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
 from data.dashboard_service import build_dashboard_payload, league_season_defaults
@@ -1046,64 +1046,64 @@ class PipelineServiceTests(TestCase):
         if self.lock.exists():
             self.lock.unlink(missing_ok=True)
 
+    @override_settings(TASK_WORKER=False)
     @patch("data.pipeline_service.subprocess.Popen")
-    def test_enqueue_starts_subprocess_without_redis(
+    def test_enqueue_starts_subprocess_without_task_worker(
         self,
         mock_popen: unittest.mock.Mock,
     ) -> None:
-        import os
-
         from data.pipeline_service import enqueue_pipeline_refresh
 
-        env = os.environ.copy()
-        env.pop("REDIS_URL", None)
-        with patch.dict(os.environ, env, clear=True):
-            result = enqueue_pipeline_refresh(source="test")
+        result = enqueue_pipeline_refresh(source="test")
         self.assertEqual(result["status"], "started")
         mock_popen.assert_called_once()
 
+    @override_settings(TASK_WORKER=False)
     def test_enqueue_returns_already_running_when_lock_exists(self) -> None:
-        import os
-
         from data.pipeline_service import enqueue_pipeline_refresh
 
         self.lock.parent.mkdir(parents=True, exist_ok=True)
         self.lock.touch()
-        env = os.environ.copy()
-        env.pop("REDIS_URL", None)
-        with patch.dict(os.environ, env, clear=True):
-            result = enqueue_pipeline_refresh()
+        result = enqueue_pipeline_refresh()
         self.assertEqual(result["status"], "already_running")
 
-    @patch.dict("os.environ", {"REDIS_URL": "redis://127.0.0.1:6379/0"})
-    @patch("django_rq.get_queue")
-    def test_enqueue_uses_rq_when_redis_configured(
+    @override_settings(
+        TASK_WORKER=True,
+        TASKS={"default": {"BACKEND": "django.tasks.backends.dummy.DummyBackend"}},
+    )
+    @patch("data.pipeline_service.subprocess.Popen")
+    def test_enqueue_queues_task_when_worker_enabled(
         self,
-        mock_get_queue: unittest.mock.Mock,
+        mock_popen: unittest.mock.Mock,
     ) -> None:
+        from django.tasks import default_task_backend
+
         from data.pipeline_service import enqueue_pipeline_refresh
 
-        mock_queue = unittest.mock.MagicMock()
-        mock_get_queue.return_value = mock_queue
+        default_task_backend.clear()
         result = enqueue_pipeline_refresh(source="test")
         self.assertEqual(result["status"], "started")
         self.assertEqual(result["message"], "Refresh queued")
-        mock_queue.enqueue.assert_called_once_with(
-            "data.tasks.run_football_pipeline_task",
-            "test",
-        )
+        mock_popen.assert_not_called()
+        (queued,) = default_task_backend.results
+        self.assertEqual(queued.id, result["task_id"])
+        self.assertEqual(queued.task.name, "run_football_pipeline_task")
+        self.assertEqual(queued.args, ["test"])
 
-    @patch.dict("os.environ", {"REDIS_URL": "redis://127.0.0.1:6379/0"})
+    @override_settings(
+        TASK_WORKER=True,
+        TASKS={"default": {"BACKEND": "django.tasks.backends.dummy.DummyBackend"}},
+    )
     @patch("data.pipeline_service.subprocess.Popen")
-    @patch("django_rq.get_queue")
-    def test_enqueue_falls_back_to_subprocess_when_rq_fails(
+    @patch("django.tasks.backends.dummy.DummyBackend.enqueue")
+    def test_enqueue_falls_back_to_subprocess_when_enqueue_fails(
         self,
-        mock_get_queue: unittest.mock.Mock,
+        mock_enqueue: unittest.mock.Mock,
         mock_popen: unittest.mock.Mock,
     ) -> None:
         from data.pipeline_service import enqueue_pipeline_refresh
 
-        mock_get_queue.side_effect = ConnectionError("redis unavailable")
+        mock_enqueue.side_effect = RuntimeError("database unavailable")
         result = enqueue_pipeline_refresh(source="test")
         self.assertEqual(result["status"], "started")
         mock_popen.assert_called_once()
@@ -1112,8 +1112,24 @@ class PipelineServiceTests(TestCase):
     def test_run_football_pipeline_task(self, mock_cmd: unittest.mock.Mock) -> None:
         from data.tasks import run_football_pipeline_task
 
-        run_football_pipeline_task("rq")
-        mock_cmd.assert_called_once_with("run_football_pipeline", source="rq")
+        run_football_pipeline_task.call("test")
+        mock_cmd.assert_called_once_with("run_football_pipeline", source="test")
+
+    @override_settings(TASK_WORKER=True)
+    def test_db_worker_runs_queued_pipeline_task(self) -> None:
+        """End to end: enqueue on the database backend, then a db_worker batch runs it."""
+        from django.core.management import call_command
+        from django.tasks import TaskResultStatus
+
+        from data.pipeline_service import enqueue_pipeline_refresh
+        from data.tasks import run_football_pipeline_task
+
+        result = enqueue_pipeline_refresh(source="test")
+        with patch("django.core.management.call_command") as mock_cmd:
+            call_command("db_worker", batch=True, verbosity=0)
+        mock_cmd.assert_called_once_with("run_football_pipeline", source="test")
+        finished = run_football_pipeline_task.get_result(result["task_id"])
+        self.assertEqual(finished.status, TaskResultStatus.SUCCESSFUL)
 
 
 class DataViewParamTests(TestCase):

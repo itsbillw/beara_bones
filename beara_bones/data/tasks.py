@@ -1,13 +1,16 @@
-"""Background tasks for django-rq."""
+"""Background tasks (Django's built-in Tasks framework; run by `manage.py db_worker`)."""
 
 from __future__ import annotations
 
 import logging
 
+from django.tasks import task
+
 logger = logging.getLogger(__name__)
 
 
-def run_football_pipeline_task(source: str = "rq") -> None:
+@task
+def run_football_pipeline_task(source: str = "task") -> None:
     """Run the full football pipeline management command."""
     from django.core.management import call_command
 

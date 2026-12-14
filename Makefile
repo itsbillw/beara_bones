@@ -89,13 +89,15 @@ rebuild-football:  ## Rebuild MariaDB from MinIO (no API; raw or processed)
 
 # --- Production deploy (run after git pull on server) ---
 SYSTEMCTL_SERVICE ?= uvicorn
+WORKER_SERVICE ?= beara-worker
 .PHONY: deploy
-deploy:  ## After git pull: uv sync, migrate, collectstatic, restart service (SYSTEMCTL_SERVICE=uvicorn)
+deploy:  ## After git pull: uv sync, migrate, collectstatic, restart services (SYSTEMCTL_SERVICE=uvicorn, WORKER_SERVICE=beara-worker)
 	uv sync
 	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run python manage.py migrate
 	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run python manage.py collectstatic --noinput --clear
 	sudo systemctl restart $(SYSTEMCTL_SERVICE)
+	@if systemctl is-active --quiet $(WORKER_SERVICE); then sudo systemctl restart $(WORKER_SERVICE); fi
 
-.PHONY: rqworker
-rqworker:  ## Run django-rq worker (requires REDIS_URL in repo-root .env)
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run python manage.py rqworker default
+.PHONY: worker
+worker:  ## Run the background task worker (Django Tasks, database backend); set TASK_WORKER=true in .env
+	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run python manage.py db_worker
