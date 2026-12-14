@@ -8,7 +8,7 @@
 <div class="module">
   <h2>Refresh pipeline</h2>
   <p>
-    Fetch from API → MinIO → transform → load to MariaDB → upload processed
+    Fetch from API → object store → transform → load to MariaDB → upload processed
     Parquet (for all League×Season).
   </p>
   <form
@@ -22,7 +22,7 @@
 </div>
 
 <div class="module">
-  <h2>Rebuild from MinIO</h2>
+  <h2>Rebuild from storage</h2>
   <p>
     No API calls. For each League×Season: load from processed Parquet if
     present, else transform from raw JSON and load.
@@ -33,7 +33,7 @@
     style="display: inline"
   >
     {% csrf_token %}
-    <button type="submit" class="button">Rebuild from MinIO</button>
+    <button type="submit" class="button">Rebuild from storage</button>
   </form>
 </div>
 {% endblock %}

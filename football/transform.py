@@ -1,16 +1,15 @@
 """
-Phase 2: Load raw JSON from MinIO, flatten to DataFrame, clean, write CSV/Parquet.
+Phase 2: Load raw JSON from the object store, flatten to DataFrame, clean, write CSV/Parquet.
 Output: data/football/fixtures.csv (and optionally fixtures.parquet).
 """
 
 import logging
-import os
 from pathlib import Path
 
 import pandas as pd
 from dotenv import load_dotenv
 
-from football.minio_utils import get_json_object, get_minio_client
+from football.object_store import football_bucket, get_json_object, get_s3_client
 from football.seasons import DEFAULT_LEAGUE, league_season_parser, resolve_season
 
 load_dotenv()
@@ -26,8 +25,8 @@ def _data_dir() -> Path:
     return REPO_DATA_DIR
 
 
-def load_raw_from_minio(bucket: str, object_key: str) -> dict:
-    client = get_minio_client()
+def load_raw_json(bucket: str, object_key: str) -> dict:
+    client = get_s3_client()
     return get_json_object(client, bucket, object_key)
 
 
@@ -105,18 +104,18 @@ def run_transform(
     write_files: bool = True,
 ) -> pd.DataFrame:
     """
-    Load raw from MinIO, flatten and clean, optionally write CSV/Parquet to disk.
+    Load raw JSON from the object store, flatten and clean, optionally write CSV/Parquet to disk.
     When write_files=False (e.g. when loading to MariaDB), only return the DataFrame.
     """
     season = resolve_season(season)
-    resolved_bucket = bucket or os.environ.get("MINIO_BUCKET", "football") or "football"
+    resolved_bucket = bucket or football_bucket()
     resolved_key = object_key or f"raw/league_{league}_season_{season}.json"
     out_dir = output_dir or _data_dir()
     out_dir = Path(out_dir)
     if write_files:
         out_dir.mkdir(parents=True, exist_ok=True)
 
-    raw = load_raw_from_minio(resolved_bucket, resolved_key)
+    raw = load_raw_json(resolved_bucket, resolved_key)
     from football.crests import sync_crests_from_response
 
     sync_crests_from_response(raw, bucket=resolved_bucket)
@@ -136,6 +135,6 @@ def run_transform(
 
 
 if __name__ == "__main__":
-    args = league_season_parser("Flatten raw fixtures from MinIO into CSV/Parquet.").parse_args()
+    args = league_season_parser("Flatten raw fixtures from the object store into CSV/Parquet.").parse_args()
     logging.basicConfig(level=logging.INFO)
     run_transform(league=args.league, season=args.season)

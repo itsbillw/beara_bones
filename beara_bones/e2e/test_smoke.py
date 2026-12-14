@@ -25,7 +25,17 @@ from playwright.sync_api import expect
 E2E_ENABLED = os.environ.get("E2E", "").strip().lower() in {"1", "true", "yes"}
 
 # Keep the app off the network and off real object storage while the browser drives it.
-_NO_MINIO = {key: "" for key in ("MINIO_ENDPOINT", "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY")}
+_NO_OBJECT_STORE = {
+    key: ""
+    for key in (
+        "S3_ENDPOINT",
+        "S3_ACCESS_KEY",
+        "S3_SECRET_KEY",
+        "MINIO_ENDPOINT",
+        "MINIO_ACCESS_KEY",
+        "MINIO_SECRET_KEY",
+    )
+}
 
 
 @tag("e2e")
@@ -45,7 +55,7 @@ class BrowserSmokeTests(StaticLiveServerTestCase):
         cls._media = tempfile.TemporaryDirectory()
         cls._media_override = override_settings(MEDIA_ROOT=cls._media.name)
         cls._media_override.enable()
-        cls._env = mock.patch.dict(os.environ, _NO_MINIO)
+        cls._env = mock.patch.dict(os.environ, _NO_OBJECT_STORE)
         cls._env.start()
         cls._playwright = sync_playwright().start()
         cls.browser = cls._playwright.chromium.launch()

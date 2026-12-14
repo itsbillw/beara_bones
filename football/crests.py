@@ -1,17 +1,16 @@
 """
-Download team crests from API-Football logo URLs and store in MinIO.
+Download team crests from API-Football logo URLs and store in the object store.
 Only downloads and stores if the crest is not already present (by team id).
 """
 
 import io
 import logging
-import os
 from typing import Any
 
 import requests
 from minio import Minio
 
-from football.minio_utils import ensure_bucket, get_minio_client
+from football.object_store import ensure_bucket, football_bucket, get_s3_client, object_exists
 
 logger = logging.getLogger(__name__)
 
@@ -19,19 +18,11 @@ CRESTS_PREFIX = "crests"
 CREST_KEY_TEMPLATE = f"{CRESTS_PREFIX}/team_{{team_id}}.png"
 
 
-def _object_exists(client: Minio, bucket: str, key: str) -> bool:
-    try:
-        client.stat_object(bucket, key)
-        return True
-    except Exception:
-        return False
-
-
 def get_client() -> Minio:
     """
     Backwards-compatible alias for tests that import football.crests.get_client.
     """
-    return get_minio_client()
+    return get_s3_client()
 
 
 def _ensure_crest(
@@ -40,9 +31,9 @@ def _ensure_crest(
     team_id: int,
     logo_url: str,
 ) -> None:
-    """Download logo from logo_url and upload to MinIO if not already present."""
+    """Download logo from logo_url and upload to the object store if not already present."""
     key = CREST_KEY_TEMPLATE.format(team_id=team_id)
-    if _object_exists(client, bucket, key):
+    if object_exists(client, bucket, key):
         logger.debug("Crest already exists: %s/%s", bucket, key)
         return
     if not logo_url or not str(logo_url).strip().startswith("http"):
@@ -72,7 +63,7 @@ def sync_crests_from_response(
 ) -> None:
     """
     Extract unique teams (id, logo URL) from API response and ensure each crest
-    is stored in MinIO. Skips if object already exists.
+    is stored in the object store. Skips if object already exists.
     """
     rows = raw.get("response") or []
     if not rows:
@@ -91,8 +82,8 @@ def sync_crests_from_response(
 
     if not teams_to_fetch:
         return
-    resolved_bucket = bucket or os.environ.get("MINIO_BUCKET", "football") or "football"
-    c = client or get_minio_client()
+    resolved_bucket = bucket or football_bucket()
+    c = client or get_s3_client()
     ensure_bucket(c, resolved_bucket)
     for team_id, logo_url in teams_to_fetch:
         _ensure_crest(c, resolved_bucket, team_id, logo_url)

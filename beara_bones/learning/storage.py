@@ -1,9 +1,8 @@
-"""Storage abstraction for learning documents: MinIO in production, local media fallback in dev."""
+"""Storage abstraction for learning documents: S3 object store (Garage) in production, local media in dev."""
 
 from __future__ import annotations
 
 import logging
-import os
 from io import BytesIO
 from pathlib import Path
 from typing import BinaryIO
@@ -13,13 +12,16 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 
 
-def _minio_available() -> bool:
-    required = ("MINIO_ENDPOINT", "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY")
-    return all(os.environ.get(k) for k in required)
+def _object_store_available() -> bool:
+    from football.object_store import is_configured
+
+    return is_configured()
 
 
 def learning_bucket() -> str:
-    return os.environ.get("MINIO_LEARNING_BUCKET", "learning") or "learning"
+    from football.object_store import learning_bucket as _learning_bucket
+
+    return _learning_bucket()
 
 
 def build_storage_key(
@@ -41,14 +43,14 @@ def _local_path(storage_key: str) -> Path:
 
 
 def _put_bytes(storage_key: str, data: bytes) -> None:
-    if _minio_available():
-        from football.minio_utils import ensure_bucket, get_minio_client
+    if _object_store_available():
+        from football.object_store import ensure_bucket, get_s3_client
 
-        client = get_minio_client()
+        client = get_s3_client()
         bucket = learning_bucket()
         ensure_bucket(client, bucket)
         client.put_object(bucket, storage_key, BytesIO(data), len(data))
-        logger.debug("Saved learning file to MinIO: %s/%s", bucket, storage_key)
+        logger.debug("Saved learning file to object store: %s/%s", bucket, storage_key)
     else:
         path = _local_path(storage_key)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -85,11 +87,11 @@ def save_thumbnail(document_uuid: str, png_bytes: bytes) -> str:
 
 
 def open_file(storage_key: str) -> bytes:
-    """Load file bytes from MinIO or local media."""
-    if _minio_available():
-        from football.minio_utils import get_bytes_object, get_minio_client
+    """Load file bytes from the object store or local media."""
+    if _object_store_available():
+        from football.object_store import get_bytes_object, get_s3_client
 
-        return get_bytes_object(get_minio_client(), learning_bucket(), storage_key)
+        return get_bytes_object(get_s3_client(), learning_bucket(), storage_key)
 
     path = _local_path(storage_key)
     if not path.is_file():
@@ -98,16 +100,16 @@ def open_file(storage_key: str) -> bytes:
 
 
 def delete_file(storage_key: str) -> None:
-    """Remove file from MinIO or local media."""
-    if _minio_available():
-        from football.minio_utils import get_minio_client
+    """Remove file from the object store or local media."""
+    if _object_store_available():
+        from football.object_store import get_s3_client
 
-        client = get_minio_client()
+        client = get_s3_client()
         bucket = learning_bucket()
         try:
             client.remove_object(bucket, storage_key)
         except Exception:
-            logger.exception("Failed to delete MinIO object %s/%s", bucket, storage_key)
+            logger.exception("Failed to delete object %s/%s", bucket, storage_key)
         return
 
     path = _local_path(storage_key)

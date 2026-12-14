@@ -56,7 +56,7 @@ SEASON ?=
 FOOTBALL_ARGS = $(if $(LEAGUE),--league $(LEAGUE)) $(if $(SEASON),--season $(SEASON))
 
 .PHONY: ingest
-ingest:  ## Phase 1: Fetch fixtures from RapidAPI → MinIO
+ingest:  ## Phase 1: Fetch fixtures from RapidAPI → object store (S3)
 	uv run python -m football.ingest $(FOOTBALL_ARGS)
 
 .PHONY: transform
@@ -88,8 +88,8 @@ pipeline-all:  ## Same as pipeline but for all League×Season from Admin (uses r
 	cd beara_bones && uv run python manage.py run_football_pipeline
 
 .PHONY: rebuild-football
-rebuild-football:  ## Rebuild MariaDB from MinIO (no API; raw or processed)
-	cd beara_bones && uv run python manage.py rebuild_football_from_minio
+rebuild-football:  ## Rebuild MariaDB from the object store (no API; raw or processed)
+	cd beara_bones && uv run python manage.py rebuild_football_from_storage
 
 # --- Production deploy (run after git pull on server) ---
 SYSTEMCTL_SERVICE ?= uvicorn

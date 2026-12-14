@@ -1,5 +1,5 @@
 """
-Admin-only views to trigger football pipeline refresh and rebuild from MinIO.
+Admin-only views to trigger football pipeline refresh and rebuild from the object store.
 """
 
 from django.contrib import messages
@@ -36,7 +36,7 @@ def pipeline_refresh(request):
 
 @staff_member_required
 def pipeline_rebuild(request):
-    """POST only: run rebuild_football_from_minio (blocking)."""
+    """POST only: run rebuild_football_from_storage (blocking)."""
     if request.method != "POST":
         return HttpResponseRedirect(reverse("data:admin_pipeline"))
     from pathlib import Path
@@ -52,8 +52,8 @@ def pipeline_rebuild(request):
         )
         return HttpResponseRedirect(reverse("data:admin_pipeline"))
     try:
-        call_command("rebuild_football_from_minio")
-        messages.success(request, "Rebuild from MinIO completed.")
+        call_command("rebuild_football_from_storage")
+        messages.success(request, "Rebuild from storage completed.")
     except Exception as e:
         messages.error(request, str(e))
     return HttpResponseRedirect(reverse("data:admin_pipeline"))

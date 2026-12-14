@@ -1,5 +1,5 @@
 """
-Load fixtures DataFrame to MariaDB (Fixture model) and optional upload to MinIO processed bucket.
+Load fixtures DataFrame to MariaDB (Fixture model) and optional upload of processed Parquet to the object store.
 Called from management commands; requires Django to be set up.
 """
 

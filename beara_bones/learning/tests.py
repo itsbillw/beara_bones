@@ -959,7 +959,7 @@ class LearningStorageTests(TestCase):
     def test_local_save_and_open(self) -> None:
         from learning.storage import open_file, save_file
 
-        with patch("learning.storage._minio_available", return_value=False):
+        with patch("learning.storage._object_store_available", return_value=False):
             key = save_file(
                 1,
                 str(uuid.uuid4()),
@@ -974,7 +974,7 @@ class LearningStorageTests(TestCase):
     def test_thumbnail_save(self) -> None:
         from learning.storage import open_file, save_thumbnail
 
-        with patch("learning.storage._minio_available", return_value=False):
+        with patch("learning.storage._object_store_available", return_value=False):
             key = save_thumbnail(str(uuid.uuid4()), b"\x89PNG")
             data = open_file(key)
         self.assertEqual(data, b"\x89PNG")
@@ -1239,7 +1239,7 @@ class LearningStorageExtendedTests(TestCase):
     def test_overwrite_file_updates_bytes(self) -> None:
         from learning.storage import open_file, overwrite_file, save_file
 
-        with patch("learning.storage._minio_available", return_value=False):
+        with patch("learning.storage._object_store_available", return_value=False):
             key = save_file(
                 1,
                 str(uuid.uuid4()),
@@ -1255,7 +1255,7 @@ class LearningStorageExtendedTests(TestCase):
     def test_delete_file_removes_local_copy(self) -> None:
         from learning.storage import delete_file, open_file, save_file
 
-        with patch("learning.storage._minio_available", return_value=False):
+        with patch("learning.storage._object_store_available", return_value=False):
             key = save_file(
                 1,
                 str(uuid.uuid4()),
@@ -1267,10 +1267,10 @@ class LearningStorageExtendedTests(TestCase):
             with self.assertRaises(FileNotFoundError):
                 open_file(key)
 
-    @patch("football.minio_utils.get_bytes_object", return_value=b"remote")
-    @patch("football.minio_utils.get_minio_client")
-    @patch("learning.storage._minio_available", return_value=True)
-    def test_open_file_reads_from_minio(
+    @patch("football.object_store.get_bytes_object", return_value=b"remote")
+    @patch("football.object_store.get_s3_client")
+    @patch("learning.storage._object_store_available", return_value=True)
+    def test_open_file_reads_from_object_store(
         self,
         _mock_avail: MagicMock,
         mock_client_fn: MagicMock,
@@ -1282,9 +1282,9 @@ class LearningStorageExtendedTests(TestCase):
         data = open_file("users/1/x/y.md")
         self.assertEqual(data, b"remote")
 
-    @patch("football.minio_utils.get_minio_client")
-    @patch("learning.storage._minio_available", return_value=True)
-    def test_delete_file_removes_minio_object(
+    @patch("football.object_store.get_s3_client")
+    @patch("learning.storage._object_store_available", return_value=True)
+    def test_delete_file_removes_remote_object(
         self,
         _mock_avail: MagicMock,
         mock_client_fn: MagicMock,

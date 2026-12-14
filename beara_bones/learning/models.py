@@ -140,7 +140,7 @@ class LearningTag(models.Model):
 
 
 class LearningDocument(models.Model):
-    """User-owned file stored in MinIO (or local media fallback)."""
+    """User-owned file stored in the S3 object store (or local media fallback)."""
 
     class ContentType(models.TextChoices):
         PDF = "pdf", "PDF"

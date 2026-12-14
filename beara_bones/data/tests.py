@@ -239,7 +239,7 @@ class DataViewTests(TestCase):
     def test_crest_serve_returns_404_when_object_missing(
         self,
     ) -> None:
-        """Crest view returns 404 when MinIO object is missing."""
+        """Crest view returns 404 when the crest object is missing."""
         with patch("data.views.get_client") as mock_get_client:
             mock_client = unittest.mock.MagicMock()
             mock_client.get_object.side_effect = Exception("Not found")
@@ -250,7 +250,7 @@ class DataViewTests(TestCase):
     def test_crest_serve_returns_image_when_found(
         self,
     ) -> None:
-        """Crest view returns 200 and image/png when object exists in MinIO."""
+        """Crest view returns 200 and image/png when the crest object exists."""
         fake_png = b"\x89PNG\r\n\x1a\n"
         mock_resp = unittest.mock.MagicMock()
         mock_resp.read.return_value = fake_png
@@ -383,8 +383,8 @@ class RunFootballPipelineCommandTests(TestCase):
         mock_upload.assert_called_once()
 
 
-class RebuildFootballFromMinioCommandTests(TestCase):
-    """Management command rebuild_football_from_minio."""
+class RebuildFootballFromStorageCommandTests(TestCase):
+    """Management command rebuild_football_from_storage."""
 
     def setUp(self) -> None:
         League.objects.get_or_create(
@@ -399,7 +399,7 @@ class RebuildFootballFromMinioCommandTests(TestCase):
     def test_handle_exits_when_lock_exists(self) -> None:
         from io import StringIO
 
-        from data.management.commands.rebuild_football_from_minio import (
+        from data.management.commands.rebuild_football_from_storage import (
             LOCK_FILE,
             Command,
         )
@@ -419,7 +419,7 @@ class RebuildFootballFromMinioCommandTests(TestCase):
     @patch("football.processed.upload_processed_parquet")
     @patch("data.loading.load_fixtures_dataframe")
     @patch("football.transform.run_transform")
-    @patch("football.processed.load_processed_parquet_from_minio")
+    @patch("football.processed.load_processed_parquet")
     def test_handle_loads_from_processed_or_raw(
         self,
         mock_load_parquet: unittest.mock.Mock,
@@ -427,11 +427,11 @@ class RebuildFootballFromMinioCommandTests(TestCase):
         mock_load_df: unittest.mock.Mock,
         mock_upload: unittest.mock.Mock,
     ) -> None:
-        from data.management.commands.rebuild_football_from_minio import Command
+        from data.management.commands.rebuild_football_from_storage import Command
 
         mock_load_parquet.return_value = pd.DataFrame([{"fixture_id": 1}])
         cmd = Command()
-        from data.management.commands.rebuild_football_from_minio import LOCK_FILE
+        from data.management.commands.rebuild_football_from_storage import LOCK_FILE
 
         try:
             cmd.handle()
@@ -446,7 +446,7 @@ class RebuildFootballFromMinioCommandTests(TestCase):
     def test_handle_no_leagues_or_seasons_returns_early(self) -> None:
         from io import StringIO
 
-        from data.management.commands.rebuild_football_from_minio import (
+        from data.management.commands.rebuild_football_from_storage import (
             LOCK_FILE,
             Command,
         )
@@ -466,7 +466,7 @@ class RebuildFootballFromMinioCommandTests(TestCase):
     @patch("football.processed.upload_processed_parquet")
     @patch("data.loading.load_fixtures_dataframe")
     @patch("football.transform.run_transform")
-    @patch("football.processed.load_processed_parquet_from_minio")
+    @patch("football.processed.load_processed_parquet")
     def test_handle_rebuilds_from_raw_when_no_processed(
         self,
         mock_load_parquet: unittest.mock.Mock,
@@ -474,7 +474,7 @@ class RebuildFootballFromMinioCommandTests(TestCase):
         mock_load_df: unittest.mock.Mock,
         mock_upload: unittest.mock.Mock,
     ) -> None:
-        from data.management.commands.rebuild_football_from_minio import (
+        from data.management.commands.rebuild_football_from_storage import (
             LOCK_FILE,
             Command,
         )
@@ -482,7 +482,7 @@ class RebuildFootballFromMinioCommandTests(TestCase):
         mock_load_parquet.return_value = None
         mock_transform.return_value = pd.DataFrame([{"fixture_id": 1}])
         with patch(
-            "data.management.commands.rebuild_football_from_minio._object_exists",
+            "data.management.commands.rebuild_football_from_storage._object_exists",
             return_value=True,
         ):
             cmd = Command()
@@ -556,19 +556,19 @@ class IngestFootballCommandTests(TestCase):
 
 
 class PipelineLoadTests(TestCase):
-    """football.pipeline._load_to_mariadb_and_minio (needs Django app context)."""
+    """football.pipeline._load_to_mariadb_and_storage (needs Django app context)."""
 
     @patch("data.loading.load_fixtures_dataframe")
     @patch("football.processed.upload_processed_parquet")
-    def test_load_to_mariadb_and_minio_calls_load_and_upload(
+    def test_load_to_mariadb_and_storage_calls_load_and_upload(
         self,
         mock_upload: unittest.mock.Mock,
         mock_load_df: unittest.mock.Mock,
     ) -> None:
-        from football.pipeline import _load_to_mariadb_and_minio
+        from football.pipeline import _load_to_mariadb_and_storage
 
         df = pd.DataFrame([{"fixture_id": 1}])
-        _load_to_mariadb_and_minio(df, league=39, season=2025)
+        _load_to_mariadb_and_storage(df, league=39, season=2025)
         mock_load_df.assert_called_once_with(df, 39, 2025)
         mock_upload.assert_called_once_with(df, 39, 2025)
 
@@ -719,7 +719,7 @@ class AdminViewsTests(TestCase):
         self.client.force_login(User.objects.get(username="admin4"))
         response = self.client.post(reverse("data:admin_pipeline_rebuild"))
         self.assertEqual(response.status_code, 302)
-        mock_call.assert_called_once_with("rebuild_football_from_minio")
+        mock_call.assert_called_once_with("rebuild_football_from_storage")
 
     @patch("data.admin_views.call_command")
     def test_pipeline_rebuild_post_on_error_shows_message(
