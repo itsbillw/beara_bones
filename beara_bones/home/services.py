@@ -17,6 +17,8 @@ SELF_HOSTED_SERVICES: tuple[Service, ...] = (
     Service("Opencloud", "https://cloud.itsbillw.eu/", "cloud-arrow-up-fill", "Files & sync"),
     Service("Jellyfin", "https://jelly.itsbillw.eu/", "cast", "Streaming"),
     Service("Audiobookshelf", "https://books.itsbillw.eu/", "book-half", "Audiobooks"),
+    # Garage's admin UI is local-only (SSH tunnel), so the card links to the project instead.
+    Service("Garage", "https://garagehq.deuxfleurs.fr/", "hdd-stack-fill", "Object storage"),
     Service("Status", "https://status.itsbillw.eu/", "clipboard2-pulse-fill", "Uptime Kuma"),
     Service("Netdata", "https://monitor.itsbillw.eu/", "speedometer2", "Monitoring"),
 )
