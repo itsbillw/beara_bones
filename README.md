@@ -177,7 +177,7 @@ Coverage omits migrations, settings entrypoints, and test modules. Run from repo
 ## Production deploy (Raspberry Pi / DietPi / MariaDB)
 
 - Settings module: `beara_bones.settings.prod` (WSGI/ASGI default; `make deploy` uses this).
-- Requires **Django 6.1**, **Python 3.12+** and **MariaDB 10.11+** (check with `mariadb --version`; DietPi on Debian Bookworm or newer ships a compatible version).
+- Requires **Django 6.1**, **Python 3.13+** and **MariaDB 10.11+** (check with `mariadb --version`; DietPi on Debian Bookworm or newer ships a compatible version).
 - PyMySQL driver — no native MySQL client build required on the Pi.
 - SSL terminated at NGINX (Certbot installed via system packages); Django sets secure cookies and HSTS.
 
@@ -245,7 +245,9 @@ WantedBy=multi-user.target
 
 Then `sudo systemctl daemon-reload && sudo systemctl enable --now beara-worker`. `make deploy` restarts it when it's running (override the name with `WORKER_SERVICE=`). Old task results can be cleared with `manage.py prune_db_task_results`.
 
-`REDIS_URL` is now optional and only used for the cache (Django's built-in Redis cache backend).
+The cache is Django's file-based cache in `beara_bones/cache/` (up to 1,000 entries, 10-minute expiry), so there's no Redis to run. It holds the rendered football data, crests and the Uptime Kuma statuses; deleting the folder is a safe way to clear it.
+
+If you're upgrading a Pi that used Redis: remove `REDIS_URL` from `.env` before deploying (it's ignored now), then `sudo systemctl disable --now redis-server` once the site is up.
 
 ## Project layout (detail)
 
