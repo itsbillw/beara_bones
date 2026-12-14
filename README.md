@@ -56,15 +56,15 @@ Run `make help` for the full list. Common targets:
 
 ### Football pipeline
 
-| Command                 | Description                                                               |
-| ----------------------- | ------------------------------------------------------------------------- |
-| `make ingest`           | Phase 1: RapidAPI → MinIO (raw JSON)                                      |
-| `make transform`        | Phase 2: MinIO → CSV/Parquet                                              |
-| `make soda-check`       | Phase 3: Soda 4 contract verification                                     |
-| `make dbt-build`        | Phase 4: dbt-duckdb build (`data_modelling/`)                             |
-| `make pipeline`         | Full pipeline: ingest → transform → DuckDB → Soda → dbt → MariaDB + MinIO |
-| `make pipeline-all`     | Pipeline for every League×Season in Django Admin                          |
-| `make rebuild-football` | Rebuild MariaDB from MinIO (no API calls)                                 |
+| Command                 | Description                                                            |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `make ingest`           | Phase 1: RapidAPI → object store (raw JSON)                            |
+| `make transform`        | Phase 2: object store → CSV/Parquet                                    |
+| `make soda-check`       | Phase 3: Soda 4 contract verification                                  |
+| `make dbt-build`        | Phase 4: dbt-duckdb build (`data_modelling/`)                          |
+| `make pipeline`         | Full pipeline: ingest → transform → DuckDB → Soda → dbt → MariaDB + S3 |
+| `make pipeline-all`     | Pipeline for every League×Season in Django Admin                       |
+| `make rebuild-football` | Rebuild MariaDB from the object store (no API calls)                   |
 
 Pipeline output under repo root `/data/football/` is gitignored.
 
@@ -91,7 +91,7 @@ data_modelling/       dbt-duckdb project
 tests/                Pytest for football/
 ```
 
-**Request flow (production):** NGINX → Uvicorn/Gunicorn → Django. Static files via WhiteNoise. The football page at `/data` is a Django template plus one dependency-free script (`data/static/data/js/season.js`) that renders SVG charts in the browser. Learning documents live in MinIO (production) or `MEDIA_ROOT/learning/` (local dev without MinIO).
+**Request flow (production):** NGINX → Uvicorn/Gunicorn → Django. Static files via WhiteNoise. The football page at `/data` is a Django template plus one dependency-free script (`data/static/data/js/season.js`) that renders SVG charts in the browser. Learning documents live in the S3 object store (Garage in production) or `MEDIA_ROOT/learning/` (local dev without `S3_*` settings).
 
 **Frontend assets and CSP:** every script, style and icon is served from the site itself; there are no CDN requests. Vendored files: pdf.js (`learning/static/learning/vendor/pdfjs/`). Icons are an SVG sprite of the Bootstrap Icons the site uses; write `{% icon "name" %}` in templates or `UI.icon("name")` in JS, then run `uv run python scripts/build_icon_sprite.py <bootstrap-icons>/icons` to rebuild the sprite (a test fails if one is missing). Django's built-in Content Security Policy is enforced: no inline event handlers or `eval`; an inline `<script>` needs `nonce="{{ csp_nonce }}"`. Set `CSP_REPORT_ONLY=true` to log violations without blocking.
 
@@ -106,7 +106,7 @@ Landing page, about, and static content. Provides the shared **base template** (
 - **Football page:** league/season pickers; an animated points/position race you can play or scrub matchweek by matchweek; a table that travels in time with it (overall, home, away, last six), with zones, movement and form; a team spotlight (form, results, upcoming fixtures with difficulty, position over the season, home/away split, head-to-head across every stored season); a results grid, an attack-vs-defence scatter and season records. The server sends one compact season payload (`data/season.py`, also at `/data/api/season`) and the browser does the season maths in `season.js`, so scrubbing needs no requests. Head-to-head comes from `/data/api/h2h?a=&b=`.
 - **Demo data:** `uv run python beara_bones/manage.py seed_demo_football` seeds a fictional 20-team league (this season part-played, last season complete) for local development.
 - **Refresh:** staff can POST to `/data/refresh` to start the pipeline in the background. A lock file prevents overlapping runs.
-- **Crests:** `/data/crest/<team_id>/` proxies PNG crests from MinIO, falling back to a generated monogram badge, cached for a day.
+- **Crests:** `/data/crest/<team_id>/` proxies PNG crests from the object store, falling back to a generated monogram badge, cached for a day.
 - **Admin:** pipeline control views for staff (`/data/admin/pipeline/`).
 
 Season payloads are cached in Django’s cache (`FOOTBALL_DASHBOARD_CACHE_TIMEOUT`, default 600s). The pipeline bumps a cache version on success so stale data is not served after a refresh.
@@ -136,12 +136,28 @@ See `.env.example` for the full list. Summary:
 | `ALLOWED_HOSTS`                                           | Comma-separated hosts (production)         |
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | MariaDB (production; dev uses SQLite)      |
 | `RAPIDAPI_KEY`                                            | Football ingest (RapidAPI)                 |
-| `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`  | MinIO for pipeline + learning storage      |
-| `MINIO_BUCKET`                                            | Football bucket (default `football`)       |
-| `MINIO_LEARNING_BUCKET`                                   | Learning vault bucket (default `learning`) |
-| `MINIO_SECURE`                                            | `true`/`false` for HTTPS to MinIO          |
+| `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`           | S3 object store for pipeline + learning    |
+| `S3_REGION`                                               | Signing region (Garage: `garage`)          |
+| `S3_SECURE`                                               | `true`/`false` for HTTPS to the store      |
+| `S3_FOOTBALL_BUCKET`                                      | Football bucket (default `football`)       |
+| `S3_LEARNING_BUCKET`                                      | Learning vault bucket (default `learning`) |
 | `LEARNING_MAX_UPLOAD_MB`                                  | Upload size limit (default 25)             |
 | `LEARNING_INVITE_EXPIRY_DAYS`                             | Invite TTL (default 7)                     |
+
+### Object storage
+
+Raw API JSON, processed Parquet, team crests (bucket `football`) and learning uploads (bucket `learning`) live in an S3-compatible store. Production runs [Garage](https://garagehq.deuxfleurs.fr) on the Pi, listening on `127.0.0.1:3900` only; any S3 server works. The code uses the `minio` Python SDK as a plain S3 client (`football/object_store.py`).
+
+The old `MINIO_*` names (`MINIO_ENDPOINT`, `MINIO_BUCKET`, …) still work as deprecated fallbacks and log a warning; the `S3_*` name wins when both are set. `S3_SECURE` defaults to the endpoint's scheme (`http://` or `https://`), else `true`. Garage needs `S3_REGION` set to its `s3_region` (default `garage`); without it every request fails with `AuthorizationHeaderMalformed`.
+
+Garage 2.6 has a small web admin at `/ui/` on its admin port (3903); keep that port on localhost and reach it over an SSH tunnel. Keys and buckets are easiest from the CLI:
+
+```bash
+garage key create beara-bones
+garage bucket create football && garage bucket create learning
+garage bucket allow --read --write --owner football --key beara-bones
+garage bucket allow --read --write --owner learning --key beara-bones
+```
 
 ## Testing
 

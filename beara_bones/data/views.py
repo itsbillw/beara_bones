@@ -5,7 +5,6 @@ Data app views: the football page, its JSON endpoints, crest images and the pipe
 from __future__ import annotations
 
 import colorsys
-import os
 import zlib
 
 from django.core.cache import cache
@@ -16,6 +15,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from football.crests import CREST_KEY_TEMPLATE
 from football.ingest import get_client
+from football.object_store import football_bucket
 
 from .models import Fixture, League, Season
 from .pipeline_service import enqueue_pipeline_refresh
@@ -106,7 +106,7 @@ def crest_serve(request, team_id: int):
     key = f"football:crest:{team_id}"
     cached = cache.get(key)
     if cached is None:
-        bucket = os.environ.get("MINIO_BUCKET", "football") or "football"
+        bucket = football_bucket()
         try:
             resp = get_client().get_object(bucket, CREST_KEY_TEMPLATE.format(team_id=team_id))
             cached = ("image/png", resp.read())

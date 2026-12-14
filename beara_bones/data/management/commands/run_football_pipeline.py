@@ -12,7 +12,7 @@ LOCK_FILE = get_pipeline_lock_file()
 
 
 class Command(BaseCommand):
-    help = "Ingest (API → MinIO) → transform → load to MariaDB → upload processed Parquet for all League×Season"
+    help = "Ingest (API → object store) → transform → load to MariaDB → upload processed Parquet for all League×Season"
 
     def add_arguments(self, parser):
         parser.add_argument(

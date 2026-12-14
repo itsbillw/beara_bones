@@ -28,8 +28,8 @@ def _run(cmd: list[str], cwd: Path | None = None) -> int:
     return subprocess.call(cmd, cwd=cwd)  # nosec B603
 
 
-def _load_to_mariadb_and_minio(df, league: int, season: int) -> None:
-    """Load transformed data to MariaDB and upload processed Parquet to MinIO."""
+def _load_to_mariadb_and_storage(df, league: int, season: int) -> None:
+    """Load transformed data to MariaDB and upload processed Parquet to the object store."""
     from football.django_bridge import ensure_django
 
     ensure_django()
@@ -154,7 +154,7 @@ def run_pipeline(
                 )
         # Load to MariaDB and upload processed Parquet (after Soda/dbt pass)
         if not df.empty:
-            _load_to_mariadb_and_minio(df, league, season)
+            _load_to_mariadb_and_storage(df, league, season)
         return 0
 
 
@@ -165,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--skip-ingest",
         action="store_true",
-        help="Reuse the raw JSON already in MinIO instead of calling the API",
+        help="Reuse the raw JSON already in the object store instead of calling the API",
     )
     args = parser.parse_args(argv)
     configure_logging()

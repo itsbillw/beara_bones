@@ -17,9 +17,9 @@ from football.crests import (
 )
 from football.ingest import fetch_fixtures, get_client
 from football.ingest_adapters import upload_raw
-from football.minio_utils import ensure_bucket
+from football.object_store import ensure_bucket
 from football.processed import (
-    load_processed_parquet_from_minio,
+    load_processed_parquet,
     upload_processed_parquet,
 )
 from football.transform import clean, flatten_fixtures, run_transform
@@ -58,11 +58,11 @@ class TestCrests:
         mock_client.put_object.assert_not_called()
 
     def test_object_exists_returns_false_when_stat_raises(self) -> None:
-        from football.crests import _object_exists
+        from football.object_store import object_exists
 
         mock_client = MagicMock()
         mock_client.stat_object.side_effect = Exception("Not found")
-        assert _object_exists(mock_client, "b", "k") is False
+        assert object_exists(mock_client, "b", "k") is False
 
     @patch("football.crests.requests.get")
     def test_ensure_crest_downloads_and_uploads_when_missing(
@@ -208,7 +208,7 @@ class TestIngest:
         assert "response" in result
         assert len(result["response"]) == 1
 
-    @patch("football.ingest_adapters.get_minio_client")
+    @patch("football.ingest_adapters.get_s3_client")
     @patch("football.ingest_adapters.RapidAPIIngest.fetch_fixtures")
     def test_run_ingest_calls_fetch_upload_and_crests(
         self,
@@ -221,7 +221,7 @@ class TestIngest:
         mock_get_client.return_value = mock_client
         with patch.dict(
             "os.environ",
-            {"MINIO_BUCKET": "football-test", "FOOTBALL_INGEST_SOURCE": "rapidapi"},
+            {"S3_FOOTBALL_BUCKET": "football-test", "FOOTBALL_INGEST_SOURCE": "rapidapi"},
             clear=False,
         ):
             from football.ingest import run_ingest
@@ -231,8 +231,8 @@ class TestIngest:
         mock_fetch.assert_called_once_with(league=39, season=2025)
         mock_client.put_object.assert_called_once()
 
-    @patch("football.ingest_adapters.get_minio_client")
-    def test_manual_ingest_reads_from_minio(self, mock_get_client: MagicMock) -> None:
+    @patch("football.ingest_adapters.get_s3_client")
+    def test_manual_ingest_reads_from_object_store(self, mock_get_client: MagicMock) -> None:
         from football.ingest_adapters import ManualUploadIngest
 
         payload = b'{"response": [{"fixture": {"id": 99}}]}'
@@ -247,7 +247,7 @@ class TestIngest:
         data = adapter.fetch_fixtures(39, 2025)
         assert data["response"][0]["fixture"]["id"] == 99
 
-    @patch("football.ingest_adapters.get_minio_client")
+    @patch("football.ingest_adapters.get_s3_client")
     def test_get_ingest_adapter_resolves_sources(self, mock_get_client: MagicMock) -> None:
         from football.ingest_adapters import (
             ManualUploadIngest,
@@ -265,7 +265,13 @@ class TestIngest:
             assert isinstance(get_ingest_adapter(), RapidAPIIngest)
         with patch.dict(
             "os.environ",
-            {"FOOTBALL_INGEST_SOURCE": "minio"},
+            {"FOOTBALL_INGEST_SOURCE": "storage"},
+            clear=False,
+        ):
+            assert isinstance(get_ingest_adapter(), ManualUploadIngest)
+        with patch.dict(
+            "os.environ",
+            {"FOOTBALL_INGEST_SOURCE": "minio"},  # deprecated alias
             clear=False,
         ):
             assert isinstance(get_ingest_adapter(), ManualUploadIngest)
@@ -319,20 +325,20 @@ class TestIngest:
     @patch.dict(
         "os.environ",
         {
-            "MINIO_ENDPOINT": "localhost",
-            "MINIO_ACCESS_KEY": "k",
-            "MINIO_SECRET_KEY": "s",
+            "S3_ENDPOINT": "localhost",
+            "S3_ACCESS_KEY": "k",
+            "S3_SECRET_KEY": "s",
         },
     )
-    def test_get_client_returns_minio(self) -> None:
+    def test_get_client_returns_s3_client(self) -> None:
         client = get_client()
         assert client is not None
 
 
 class TestRunTransform:
-    """run_transform loads from MinIO, flattens, cleans. Uses mocked MinIO."""
+    """run_transform loads raw JSON, flattens, cleans. Uses a mocked object store."""
 
-    @patch("football.transform.load_raw_from_minio")
+    @patch("football.transform.load_raw_json")
     def test_run_transform_returns_dataframe(
         self,
         mock_load: MagicMock,
@@ -361,9 +367,9 @@ class TestRunTransform:
 
 
 class TestProcessed:
-    """upload_processed_parquet and load_processed_parquet_from_minio with mocked MinIO."""
+    """upload_processed_parquet and load_processed_parquet with a mocked object store."""
 
-    @patch("football.processed.get_minio_client")
+    @patch("football.processed.get_s3_client")
     def test_upload_processed_parquet(self, mock_get_client: MagicMock) -> None:
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
@@ -372,19 +378,19 @@ class TestProcessed:
         assert key == "processed/league_39_season_2025.parquet"
         mock_client.put_object.assert_called_once()
 
-    @patch("football.processed.get_minio_client")
-    def test_load_processed_parquet_from_minio_not_found(
+    @patch("football.processed.get_s3_client")
+    def test_load_processed_parquet_not_found(
         self,
         mock_get_client: MagicMock,
     ) -> None:
         mock_client = MagicMock()
         mock_client.get_object.side_effect = Exception("Not found")
         mock_get_client.return_value = mock_client
-        result = load_processed_parquet_from_minio(39, 2025, bucket="test-bucket")
+        result = load_processed_parquet(39, 2025, bucket="test-bucket")
         assert result is None
 
-    @patch("football.processed.get_minio_client")
-    def test_load_processed_parquet_from_minio_success(
+    @patch("football.processed.get_s3_client")
+    def test_load_processed_parquet_success(
         self,
         mock_get_client: MagicMock,
     ) -> None:
@@ -399,7 +405,7 @@ class TestProcessed:
         mock_client = MagicMock()
         mock_client.get_object.return_value = mock_resp
         mock_get_client.return_value = mock_client
-        result = load_processed_parquet_from_minio(39, 2025, bucket="test-bucket")
+        result = load_processed_parquet(39, 2025, bucket="test-bucket")
         assert result is not None
         assert len(result) == 1
         assert result["fixture_id"].iloc[0] == 1
@@ -419,7 +425,7 @@ class TestPipeline:
         assert rc == 1
 
     @patch("football.pipeline._run")
-    @patch("football.pipeline._load_to_mariadb_and_minio")
+    @patch("football.pipeline._load_to_mariadb_and_storage")
     @patch("football.build_views.run")
     @patch("football.pipeline.load_csv_to_duckdb")
     @patch("football.transform.run_transform")
@@ -451,7 +457,7 @@ class TestPipeline:
         call_args = [c[0][0] for c in mock_run.call_args_list if c[0]]
         assert any("soda" in str(a) for a in call_args)
 
-    @patch("football.pipeline._load_to_mariadb_and_minio")
+    @patch("football.pipeline._load_to_mariadb_and_storage")
     @patch("football.build_views.run")
     @patch("football.pipeline.load_csv_to_duckdb")
     @patch("football.transform.run_transform")
@@ -513,7 +519,7 @@ class TestPipeline:
         rc = _run(["true"])
         assert rc == 0
 
-    @patch("football.pipeline._load_to_mariadb_and_minio")
+    @patch("football.pipeline._load_to_mariadb_and_storage")
     @patch("football.build_views.run")
     @patch("football.pipeline.load_csv_to_duckdb")
     @patch("football.transform.run_transform")
@@ -639,26 +645,140 @@ class TestLocking:
         assert get_pipeline_lock_file() == DEFAULT_LOCK_FILE
 
 
-class TestMinioUtils:
-    """football.minio_utils shared MinIO helpers."""
+_S3_ENV_NAMES = (
+    "S3_ENDPOINT",
+    "S3_ACCESS_KEY",
+    "S3_SECRET_KEY",
+    "S3_REGION",
+    "S3_SECURE",
+    "S3_FOOTBALL_BUCKET",
+    "S3_LEARNING_BUCKET",
+    "MINIO_ENDPOINT",
+    "MINIO_ACCESS_KEY",
+    "MINIO_SECRET_KEY",
+    "MINIO_REGION",
+    "MINIO_SECURE",
+    "MINIO_BUCKET",
+    "MINIO_LEARNING_BUCKET",
+)
 
-    @patch.dict(
-        "os.environ",
-        {
-            "MINIO_ENDPOINT": "https://localhost:9000",
-            "MINIO_ACCESS_KEY": "key",
-            "MINIO_SECRET_KEY": "secret",  # pragma: allowlist secret  # pragma: allowlist secret
-            "MINIO_SECURE": "false",
-        },
+
+@pytest.fixture
+def s3_env(monkeypatch: pytest.MonkeyPatch):
+    """Start every object-store test from an empty S3/MinIO environment."""
+    for name in _S3_ENV_NAMES:
+        monkeypatch.delenv(name, raising=False)
+
+    def set_env(**values: str) -> None:
+        for name, value in values.items():
+            monkeypatch.setenv(name, value)
+
+    return set_env
+
+
+class TestObjectStore:
+    """football.object_store: configuration and shared helpers."""
+
+    def test_garage_settings(self, s3_env) -> None:
+        from football.object_store import get_s3_client
+
+        s3_env(
+            S3_ENDPOINT="127.0.0.1:3900",
+            S3_ACCESS_KEY="GKtest",
+            S3_SECRET_KEY="secret",  # pragma: allowlist secret
+            S3_REGION="garage",
+            S3_SECURE="false",
+        )
+        with patch("football.object_store.Minio") as mock_minio:
+            get_s3_client()
+        mock_minio.assert_called_once_with(
+            "127.0.0.1:3900",
+            access_key="GKtest",
+            secret_key="secret",  # pragma: allowlist secret
+            secure=False,
+            region="garage",
+        )
+
+    def test_legacy_minio_names_still_work(self, s3_env, caplog: pytest.LogCaptureFixture) -> None:
+        import football.object_store as store
+
+        s3_env(
+            MINIO_ENDPOINT="minio.example.com",
+            MINIO_ACCESS_KEY="key",
+            MINIO_SECRET_KEY="secret",  # pragma: allowlist secret
+            MINIO_BUCKET="old-football",
+            MINIO_LEARNING_BUCKET="old-learning",
+        )
+        store._warned_legacy.clear()
+        with patch("football.object_store.Minio") as mock_minio, caplog.at_level("WARNING"):
+            store.get_s3_client()
+        assert store.is_configured()
+        assert store.football_bucket() == "old-football"
+        assert store.learning_bucket() == "old-learning"
+        mock_minio.assert_called_once_with(
+            "minio.example.com",
+            access_key="key",
+            secret_key="secret",  # pragma: allowlist secret
+            secure=True,
+            region=None,
+        )
+        assert "MINIO_ENDPOINT is deprecated" in caplog.text
+
+    def test_s3_names_win_over_legacy(self, s3_env) -> None:
+        from football.object_store import football_bucket
+
+        s3_env(S3_FOOTBALL_BUCKET="new", MINIO_BUCKET="old")
+        assert football_bucket() == "new"
+
+    def test_bucket_defaults(self, s3_env) -> None:
+        from football.object_store import football_bucket, learning_bucket
+
+        assert football_bucket() == "football"
+        assert learning_bucket() == "learning"
+
+    @pytest.mark.parametrize(
+        ("endpoint", "secure_env", "expected_host", "expected_secure"),
+        [
+            ("http://127.0.0.1:3900", None, "127.0.0.1:3900", False),
+            ("https://s3.example.com/", None, "s3.example.com", True),
+            ("s3.example.com", None, "s3.example.com", True),
+            ("https://localhost:9000", "false", "localhost:9000", False),
+        ],
     )
-    def test_get_minio_client_strips_scheme(self) -> None:
-        from football.minio_utils import get_minio_client
+    def test_endpoint_scheme_and_secure(
+        self,
+        s3_env,
+        endpoint: str,
+        secure_env: str | None,
+        expected_host: str,
+        expected_secure: bool,
+    ) -> None:
+        from football.object_store import get_s3_client
 
-        client = get_minio_client()
-        assert client is not None
+        s3_env(S3_ENDPOINT=endpoint, S3_ACCESS_KEY="k", S3_SECRET_KEY="s")
+        if secure_env is not None:
+            s3_env(S3_SECURE=secure_env)
+        with patch("football.object_store.Minio") as mock_minio:
+            get_s3_client()
+        args, kwargs = mock_minio.call_args
+        assert args == (expected_host,)
+        assert kwargs["secure"] is expected_secure
+
+    def test_unconfigured_raises(self, s3_env) -> None:
+        from football.object_store import ObjectStoreNotConfigured, get_s3_client, is_configured
+
+        assert not is_configured()
+        with pytest.raises(ObjectStoreNotConfigured):
+            get_s3_client()
+
+    def test_real_client_construction(self, s3_env) -> None:
+        from football.object_store import get_s3_client
+
+        s3_env(S3_ENDPOINT="https://localhost:9000", S3_ACCESS_KEY="k", S3_SECRET_KEY="s", S3_REGION="garage")
+        assert get_s3_client() is not None
 
     def test_ensure_bucket_creates_when_missing(self) -> None:
-        from football.minio_utils import ensure_bucket
+        from football.object_store import ensure_bucket
 
         mock_client = MagicMock()
         mock_client.bucket_exists.return_value = False
@@ -666,7 +786,7 @@ class TestMinioUtils:
         mock_client.make_bucket.assert_called_once_with("new-bucket")
 
     def test_get_json_object(self) -> None:
-        from football.minio_utils import get_json_object
+        from football.object_store import get_json_object
 
         mock_client = MagicMock()
         mock_resp = MagicMock()
@@ -677,7 +797,7 @@ class TestMinioUtils:
         mock_resp.close.assert_called_once()
 
     def test_get_json_object_rejects_non_dict(self) -> None:
-        from football.minio_utils import get_json_object
+        from football.object_store import get_json_object
 
         mock_client = MagicMock()
         mock_resp = MagicMock()
@@ -687,7 +807,7 @@ class TestMinioUtils:
             get_json_object(mock_client, "b", "k.json")
 
     def test_get_bytes_object(self) -> None:
-        from football.minio_utils import get_bytes_object
+        from football.object_store import get_bytes_object
 
         mock_client = MagicMock()
         mock_resp = MagicMock()
@@ -696,7 +816,7 @@ class TestMinioUtils:
         assert get_bytes_object(mock_client, "b", "k") == b"raw-bytes"
 
     def test_put_bytes_object(self) -> None:
-        from football.minio_utils import put_bytes_object
+        from football.object_store import put_bytes_object
 
         mock_client = MagicMock()
         put_bytes_object(mock_client, "b", "k", b"payload")
@@ -761,7 +881,7 @@ class TestSeasons:
         main([])
         mock_run.assert_called_once_with(league=39, season=None, skip_ingest=False)
 
-    @patch("football.ingest_adapters.get_minio_client")
+    @patch("football.ingest_adapters.get_s3_client")
     @patch("football.ingest_adapters.RapidAPIIngest.fetch_fixtures")
     def test_run_ingest_defaults_to_current_season(
         self,

@@ -12,7 +12,7 @@ import requests
 from minio import Minio
 
 from football.crests import sync_crests_from_response
-from football.minio_utils import ensure_bucket, get_minio_client
+from football.object_store import ensure_bucket, football_bucket, get_s3_client
 from football.seasons import DEFAULT_LEAGUE, resolve_season
 
 logger = logging.getLogger(__name__)
@@ -60,11 +60,11 @@ class RapidAPIIngest(IngestAdapter):
 
 
 class ManualUploadIngest(IngestAdapter):
-    """Load previously uploaded raw JSON from MinIO (no external API)."""
+    """Load previously uploaded raw JSON from the object store (no external API)."""
 
     def __init__(self, client: Minio | None = None, bucket: str | None = None) -> None:
-        self.client = client or get_minio_client()
-        self.bucket = bucket or os.environ.get("MINIO_BUCKET", "football") or "football"
+        self.client = client or get_s3_client()
+        self.bucket = bucket or football_bucket()
 
     def fetch_fixtures(self, league: int, season: int) -> dict[str, Any]:
         key = f"raw/league_{league}_season_{season}.json"
@@ -75,7 +75,7 @@ class ManualUploadIngest(IngestAdapter):
             response.close()
             response.release_conn()
         if not isinstance(payload, dict):
-            raise ValueError(f"MinIO object {key} is not a JSON object")
+            raise ValueError(f"Object {key} is not a JSON object")
         return payload
 
 
@@ -84,7 +84,7 @@ def get_ingest_adapter(source: str | None = None) -> IngestAdapter:
     resolved = (source or os.environ.get("FOOTBALL_INGEST_SOURCE", "auto")).lower()
     if resolved == "rapidapi":
         return RapidAPIIngest()
-    if resolved in ("minio", "manual"):
+    if resolved in ("storage", "minio", "manual"):
         return ManualUploadIngest()
     if resolved == "auto":
         if os.environ.get("RAPIDAPI_KEY"):
@@ -113,7 +113,7 @@ def run_ingest(
     source: str | None = None,
 ) -> str:
     season = resolve_season(season)
-    resolved_bucket = bucket or os.environ.get("MINIO_BUCKET", "football") or "football"
+    resolved_bucket = bucket or football_bucket()
     adapter = get_ingest_adapter(source)
     logger.info(
         "Running ingest via %s for league=%s season=%s",
@@ -122,7 +122,7 @@ def run_ingest(
         season,
     )
     data = adapter.fetch_fixtures(league=league, season=season)
-    client = get_minio_client()
+    client = get_s3_client()
     ensure_bucket(client, resolved_bucket)
     sync_crests_from_response(data, bucket=resolved_bucket, client=client)
     return upload_raw(client, resolved_bucket, data, league, season)

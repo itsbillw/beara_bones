@@ -1,5 +1,5 @@
 """
-Django management command: ingest football fixtures from RapidAPI to MinIO.
+Django management command: ingest football fixtures from RapidAPI to the object store.
 
 Usage: python manage.py ingest_football [--league 39] [--season 2026]
 
@@ -13,7 +13,7 @@ from football.seasons import DEFAULT_LEAGUE, current_season
 
 
 class Command(BaseCommand):
-    help = "Fetch fixtures from RapidAPI and store raw JSON in MinIO"
+    help = "Fetch fixtures from RapidAPI and store raw JSON in the object store"
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -34,7 +34,7 @@ class Command(BaseCommand):
         season = options["season"]
         try:
             key = run_ingest(league=league, season=season)
-            self.stdout.write(self.style.SUCCESS(f"Ingested to MinIO: {key}"))
+            self.stdout.write(self.style.SUCCESS(f"Ingested to object store: {key}"))
         except Exception as e:
             self.stdout.write(self.style.ERROR(str(e)))
             raise SystemExit(1) from e
