@@ -16,7 +16,6 @@ dependencies = [
     "django>=6.1",
     "duckdb>=1.0.0",
     "bleach>=6.2.0",
-    "gunicorn>=23.0.0",
     "markdown>=3.7",
     "python-frontmatter>=1.1.0",
     "pypdfium2>=4.30.0",
@@ -30,10 +29,9 @@ dependencies = [
     "soda-core>=4.0.7",
     "soda-duckdb>=4.0.7",
     "tzdata>=2024.1",
-    "uvicorn-worker>=0.2.0",
-    "uvicorn>=0.32.0",
     "whitenoise>=6.8.2",
     "django-tasks-db>=0.13.0",
+    "granian>=2.8.10",
 ]
 
 [tool.uv]

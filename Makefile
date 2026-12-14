@@ -91,11 +91,19 @@ pipeline-all:  ## Same as pipeline but for all League×Season from Admin (uses r
 rebuild-football:  ## Rebuild MariaDB from the object store (no API; raw or processed)
 	cd beara_bones && uv run python manage.py rebuild_football_from_storage
 
+# --- Production server (Granian, WSGI) ---
+# The same options the beara-web systemd unit uses (see README). The site is all sync Django,
+# so Granian runs it through WSGI directly: no ASGI layer, no gunicorn/uvicorn.
+GRANIAN_ARGS ?= --interface wsgi --workers 2 --blocking-threads 4 --respawn-failed-workers
+.PHONY: serve-granian
+serve-granian:  ## Run the site under Granian locally (production server, dev settings) on :8000
+	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run granian $(GRANIAN_ARGS) --host 127.0.0.1 --port 8000 beara_bones.wsgi:application
+
 # --- Production deploy (run after git pull on server) ---
-SYSTEMCTL_SERVICE ?= uvicorn
+SYSTEMCTL_SERVICE ?= beara-web
 WORKER_SERVICE ?= beara-worker
 .PHONY: deploy
-deploy:  ## After git pull: uv sync, migrate, collectstatic, restart services (SYSTEMCTL_SERVICE=uvicorn, WORKER_SERVICE=beara-worker)
+deploy:  ## After git pull: uv sync, migrate, collectstatic, restart services (SYSTEMCTL_SERVICE=beara-web, WORKER_SERVICE=beara-worker)
 	uv sync
 	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run python manage.py migrate
 	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run python manage.py collectstatic --noinput --clear

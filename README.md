@@ -91,7 +91,7 @@ data_modelling/       dbt-duckdb project
 tests/                Pytest for football/
 ```
 
-**Request flow (production):** NGINX → Uvicorn/Gunicorn → Django. Static files via WhiteNoise. The football page at `/data` is a Django template plus one dependency-free script (`data/static/data/js/season.js`) that renders SVG charts in the browser. Learning documents live in the S3 object store (Garage in production) or `MEDIA_ROOT/learning/` (local dev without `S3_*` settings).
+**Request flow (production):** NGINX → Granian (WSGI) → Django. Static files via WhiteNoise. The football page at `/data` is a Django template plus one dependency-free script (`data/static/data/js/season.js`) that renders SVG charts in the browser. Learning documents live in the S3 object store (Garage in production) or `MEDIA_ROOT/learning/` (local dev without `S3_*` settings).
 
 **Frontend assets and CSP:** every script, style and icon is served from the site itself; there are no CDN requests. Vendored files: pdf.js (`learning/static/learning/vendor/pdfjs/`). Icons are an SVG sprite of the Bootstrap Icons the site uses; write `{% icon "name" %}` in templates or `UI.icon("name")` in JS, then run `uv run python scripts/build_icon_sprite.py <bootstrap-icons>/icons` to rebuild the sprite (a test fails if one is missing). Django's built-in Content Security Policy is enforced: no inline event handlers or `eval`; an inline `<script>` needs `nonce="{{ csp_nonce }}"`. Set `CSP_REPORT_ONLY=true` to log violations without blocking.
 
@@ -187,7 +187,36 @@ After pulling changes on the server:
 make deploy
 ```
 
-This runs `uv sync`, `migrate`, `collectstatic --noinput --clear`, and `sudo systemctl restart uvicorn`. Override the service name with `make deploy SYSTEMCTL_SERVICE=gunicorn` if needed.
+This runs `uv sync`, `migrate`, `collectstatic --noinput --clear`, and `sudo systemctl restart beara-web`. Override the service name with `make deploy SYSTEMCTL_SERVICE=...` if yours differs.
+
+### Web server: Granian
+
+The site runs under [Granian](https://github.com/emmett-framework/granian), a Rust HTTP server, through Django's WSGI interface. Every view is synchronous, so there's no ASGI layer: one dependency replaces gunicorn + uvicorn + uvicorn-worker. `make serve-granian` runs the same server locally with dev settings.
+
+Example unit, `/etc/systemd/system/beara-web.service` (adjust `User` and paths; NGINX must proxy to the same address):
+
+```ini
+[Unit]
+Description=beara_bones website (Granian)
+After=network.target mariadb.service garage.service
+
+[Service]
+User=bill
+WorkingDirectory=/home/bill/website/beara_bones/beara_bones
+Environment=DJANGO_SETTINGS_MODULE=beara_bones.settings.prod
+ExecStart=/home/bill/website/beara_bones/.venv/bin/granian \
+    --interface wsgi --workers 2 --blocking-threads 4 --respawn-failed-workers \
+    --host 127.0.0.1 --port 8000 \
+    beara_bones.wsgi:application
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+To listen on a Unix socket instead of a port, replace `--host`/`--port` with `--uds /run/beara-web/web.sock --uds-permissions 660`, add `RuntimeDirectory=beara-web` and `Group=www-data` under `[Service]`, and point NGINX's `proxy_pass` at `http://unix:/run/beara-web/web.sock`.
+
+Then `sudo systemctl daemon-reload && sudo systemctl enable --now beara-web`. `.env` is read by the settings, so the unit needs no `EnvironmentFile`.
 
 Background pipeline jobs use Django's built-in **Tasks** framework with the database backend ([django-tasks-db](https://pypi.org/project/django-tasks-db/)). Queued tasks are rows in MariaDB (visible in the admin), so there's no Redis or separate broker. A worker process runs them:
 
@@ -196,7 +225,7 @@ make worker
 # or: cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run python manage.py db_worker
 ```
 
-On the Pi, run it under systemd and tell the site a worker exists with `TASK_WORKER=true` in `.env`. Without that, the "Refresh pipeline" buttons start a detached subprocess instead of queueing. Example unit, `/etc/systemd/system/beara-worker.service` (adjust `User` and paths to match your `uvicorn` unit):
+On the Pi, run it under systemd and tell the site a worker exists with `TASK_WORKER=true` in `.env`. Without that, the "Refresh pipeline" buttons start a detached subprocess instead of queueing. Example unit, `/etc/systemd/system/beara-worker.service` (adjust `User` and paths to match your `beara-web` unit):
 
 ```ini
 [Unit]
