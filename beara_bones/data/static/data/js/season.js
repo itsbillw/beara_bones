@@ -160,7 +160,8 @@
       loading: "lazy",
       decoding: "async",
     });
-    if (team && team.crest) img.src = team.crest;
+    // Crest URLs serve a 64 px copy; big ones (the spotlight) ask for the large size.
+    if (team && team.crest) img.src = team.crest + (size > 40 ? "?s=lg" : "");
     else img.classList.add("fd-crest--none");
     return img;
   }

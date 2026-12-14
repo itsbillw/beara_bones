@@ -29,6 +29,7 @@ dependencies = [
     "whitenoise>=6.8.2",
     "django-tasks-db>=0.13.0",
     "granian>=2.8.10",
+    "pillow>=13.0.0",
 ]
 
 [tool.uv]

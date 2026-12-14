@@ -4,15 +4,20 @@ Unit tests for the football package (ingest, transform, processed, build logic).
 Run from repo root: uv run pytest tests/test_football.py -v
 """
 
+import io
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import duckdb
 import pytest
+from PIL import Image
 
 from football.crests import (
     CREST_KEY_TEMPLATE,
+    SIZED_CREST_KEY_TEMPLATE,
+    get_sized_crest,
+    resize_crest,
     sync_crests_from_response,
 )
 from football.fixtures_table import COLUMNS, to_parquet_bytes
@@ -24,6 +29,56 @@ from football.processed import (
     upload_processed_parquet,
 )
 from football.transform import clean, flatten_fixtures, run_transform
+
+
+def _png(width: int, height: int) -> bytes:
+    """A transparent PNG with an opaque red square in the middle."""
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    image.paste((200, 30, 30, 255), (width // 4, height // 4, width * 3 // 4, height * 3 // 4))
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
+class TestSizedCrests:
+    """Small WebP copies of crests, made once and stored next to the original."""
+
+    def test_resize_crest_fits_box_keeps_shape_and_alpha(self) -> None:
+        small = resize_crest(_png(78, 150), 64)
+        with Image.open(io.BytesIO(small)) as image:
+            assert image.format == "WEBP"
+            assert image.size == (33, 64)
+            assert image.mode == "RGBA"
+            assert image.getpixel((0, 0))[3] == 0  # the corner stays transparent
+
+    def test_resize_crest_never_upscales(self) -> None:
+        with Image.open(io.BytesIO(resize_crest(_png(150, 150), 160))) as image:
+            assert image.size == (150, 150)
+
+    def test_get_sized_crest_uses_stored_copy(self) -> None:
+        client = MagicMock()
+        client.get_object.return_value.read.return_value = b"stored-webp"
+        assert get_sized_crest(client, "football", 42, 64) == b"stored-webp"
+        client.get_object.assert_called_once_with("football", SIZED_CREST_KEY_TEMPLATE.format(team_id=42, px=64))
+        client.put_object.assert_not_called()
+
+    def test_get_sized_crest_makes_and_stores_copy(self) -> None:
+        client = MagicMock()
+        client.stat_object.side_effect = Exception("NoSuchKey")
+        client.get_object.return_value.read.return_value = _png(150, 150)
+        sized = get_sized_crest(client, "football", 42, 64)
+        client.get_object.assert_called_once_with("football", CREST_KEY_TEMPLATE.format(team_id=42))
+        bucket, key, _data, length = client.put_object.call_args.args
+        assert (bucket, key, length) == ("football", "crests/team_42_64.webp", len(sized))
+        with Image.open(io.BytesIO(sized)) as image:
+            assert image.size == (64, 64)
+
+    def test_get_sized_crest_still_serves_when_store_fails(self) -> None:
+        client = MagicMock()
+        client.stat_object.side_effect = Exception("NoSuchKey")
+        client.get_object.return_value.read.return_value = _png(150, 150)
+        client.put_object.side_effect = Exception("read-only")
+        assert get_sized_crest(client, "football", 42, 64).startswith(b"RIFF")
 
 
 class TestCrests:

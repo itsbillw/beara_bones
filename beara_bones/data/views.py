@@ -5,6 +5,7 @@ Data app views: the football page, its JSON endpoints, crest images and the pipe
 from __future__ import annotations
 
 import colorsys
+import logging
 import zlib
 
 from django.core.cache import cache
@@ -13,7 +14,7 @@ from django.template.response import TemplateResponse
 from django.utils.html import escape
 from django.views.decorators.http import require_GET, require_http_methods
 
-from football.crests import CREST_KEY_TEMPLATE
+from football.crests import CREST_KEY_TEMPLATE, CREST_SIZES, get_sized_crest
 from football.ingest import get_client
 from football.object_store import football_bucket
 
@@ -21,6 +22,8 @@ from .models import Fixture, League, Season
 from .pipeline_service import enqueue_pipeline_refresh
 from .pipeline_status import get_pipeline_status
 from .season import head_to_head, league_season_defaults, season_payload, short_name
+
+logger = logging.getLogger(__name__)
 
 CREST_CACHE_SECONDS = 60 * 60 * 24
 
@@ -100,19 +103,39 @@ def _monogram_svg(team_id: int) -> bytes:
     ).encode()
 
 
+def _load_crest(team_id: int, px: int) -> tuple[str, bytes]:
+    """A small WebP copy of the crest; the original PNG if it can't be resized; else a monogram."""
+    bucket = football_bucket()
+    try:
+        client = get_client()
+    except Exception:
+        return "image/svg+xml", _monogram_svg(team_id)
+    try:
+        return "image/webp", get_sized_crest(client, bucket, team_id, px)
+    except Exception as e:
+        logger.debug("No sized crest for team %s, trying the original: %s", team_id, e)
+    try:
+        resp = client.get_object(bucket, CREST_KEY_TEMPLATE.format(team_id=team_id))
+        try:
+            return "image/png", resp.read()
+        finally:
+            resp.close()
+    except Exception:
+        return "image/svg+xml", _monogram_svg(team_id)
+
+
 @require_GET
 def crest_serve(request, team_id: int):
-    """GET /data/crest/<team_id>/ : the stored crest, or a generated monogram."""
-    key = f"football:crest:{team_id}"
+    """GET /data/crest/<team_id>/[?s=lg] : a sized crest, or a generated monogram.
+
+    Crests are shown at 20-36 px almost everywhere, so the default is a 64 px copy;
+    ``?s=lg`` asks for the larger one used by the 84 px team spotlight.
+    """
+    size = "lg" if request.GET.get("s") == "lg" else "sm"
+    key = f"football:crest:{team_id}:{size}"
     cached = cache.get(key)
     if cached is None:
-        bucket = football_bucket()
-        try:
-            resp = get_client().get_object(bucket, CREST_KEY_TEMPLATE.format(team_id=team_id))
-            cached = ("image/png", resp.read())
-            resp.close()
-        except Exception:
-            cached = ("image/svg+xml", _monogram_svg(team_id))
+        cached = _load_crest(team_id, CREST_SIZES[size])
         cache.set(key, cached, timeout=CREST_CACHE_SECONDS)
     content_type, body = cached
     response = HttpResponse(body, content_type=content_type)
