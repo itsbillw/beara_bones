@@ -130,7 +130,7 @@ class LearningIsolationTests(TestCase):
             size_bytes=10,
         )
 
-    @patch("learning.views.open_file", return_value=b"# Hello")
+    @patch("learning.views.documents.open_file", return_value=b"# Hello")
     def test_user_b_cannot_view_user_a_document(self, _mock_open: object) -> None:
         self.client.force_login(self.user_b)
         response = self.client.get(
@@ -138,7 +138,7 @@ class LearningIsolationTests(TestCase):
         )
         self.assertEqual(response.status_code, 404)
 
-    @patch("learning.views.open_file", return_value=b"%PDF-1.4")
+    @patch("learning.views.documents.open_file", return_value=b"%PDF-1.4")
     def test_user_b_cannot_access_raw_file(self, _mock_open: object) -> None:
         self.doc_a.content_type = LearningDocument.ContentType.PDF
         self.doc_a.save()
@@ -243,7 +243,7 @@ class LearningVaultTests(TestCase):
             LearningDirectory.objects.filter(owner=self.user, name="Courses").exists(),
         )
 
-    @patch("learning.views.save_file", return_value="users/1/dir/doc_test.md")
+    @patch("learning.views._helpers.save_file", return_value="users/1/dir/doc_test.md")
     def test_upload_markdown(self, _mock_save: object) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,
@@ -260,7 +260,7 @@ class LearningVaultTests(TestCase):
         doc = LearningDocument.objects.get(owner=self.user)
         self.assertTrue(doc.content_hash)
 
-    @patch("learning.views.save_file", return_value="users/1/dir/doc_test.md")
+    @patch("learning.views._helpers.save_file", return_value="users/1/dir/doc_test.md")
     def test_upload_ajax_returns_json(self, _mock_save: object) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,
@@ -279,7 +279,7 @@ class LearningVaultTests(TestCase):
         self.assertIn("results", data)
         self.assertEqual(data["results"][0]["status"], "ok")
 
-    @patch("learning.views._save_uploaded_document")
+    @patch("learning.views.uploads._save_uploaded_document")
     def test_upload_ajax_returns_duplicate_in_results(
         self,
         mock_save: MagicMock,
@@ -310,7 +310,7 @@ class LearningVaultTests(TestCase):
         self.assertEqual(data["results"][0]["status"], "duplicate")
         self.assertTrue(data["warnings"])
 
-    @patch("learning.views._save_uploaded_document")
+    @patch("learning.views.uploads._save_uploaded_document")
     def test_upload_hx_request_returns_file_rows(
         self,
         mock_save: MagicMock,
@@ -341,7 +341,7 @@ class LearningVaultTests(TestCase):
         self.assertContains(response, f"doc-row-{doc.id}")
         self.assertContains(response, "upload-results-meta")
 
-    @patch("learning.views.open_file")
+    @patch("learning.views.documents.open_file")
     def test_markdown_viewer_renders(self, mock_open: MagicMock) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,
@@ -368,7 +368,7 @@ class LearningVaultTests(TestCase):
         )
 
     @patch("learning.storage.open_file")
-    @patch("learning.views.open_file")
+    @patch("learning.views.documents.open_file")
     def test_wikilink_resolves(
         self,
         mock_views_open: MagicMock,
@@ -415,7 +415,7 @@ class LearningVaultTests(TestCase):
         self.assertContains(response, expected_url)
 
     @patch("learning.storage.open_file")
-    @patch("learning.views.open_file")
+    @patch("learning.views.documents.open_file")
     def test_backlinks_shown(
         self,
         mock_views_open: MagicMock,
@@ -460,7 +460,7 @@ class LearningVaultTests(TestCase):
         self.assertContains(response, "Linked from")
         self.assertContains(response, source.title)
 
-    @patch("learning.views.open_file", return_value=b"%PDF-1.4 fake")
+    @patch("learning.views.documents.open_file", return_value=b"%PDF-1.4 fake")
     def test_pdf_viewer_page(self, _mock_open: object) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,
@@ -696,7 +696,7 @@ class LearningVaultTests(TestCase):
         doc.refresh_from_db()
         self.assertEqual(doc.title, "HTMX Title")
 
-    @patch("learning.views.overwrite_file", return_value=12)
+    @patch("learning.views.documents.overwrite_file", return_value=12)
     def test_markdown_edit_saves(self, _mock_overwrite: object) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,
@@ -720,7 +720,7 @@ class LearningVaultTests(TestCase):
         doc.refresh_from_db()
         self.assertEqual(doc.size_bytes, 12)
 
-    @patch("learning.views.open_file", return_value=b"---\ntitle: Test\n---\n\n# Body")
+    @patch("learning.views.documents.open_file", return_value=b"---\ntitle: Test\n---\n\n# Body")
     def test_frontmatter_displayed(self, _mock_open: object) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,
@@ -798,7 +798,7 @@ class LearningVaultTests(TestCase):
         self.assertIsNone(parent.parent_id)
         self.assertContains(response, "subfolder")
 
-    @patch("learning.views.save_file", return_value="users/1/dir/doc_test.md")
+    @patch("learning.views._helpers.save_file", return_value="users/1/dir/doc_test.md")
     def test_duplicate_hash_warning(self, _mock_save: object) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,
@@ -819,8 +819,8 @@ class LearningVaultTests(TestCase):
         )
         self.assertContains(response, "duplicate")
 
-    @patch("learning.views.save_file", return_value="users/1/dir/imported.md")
-    @patch("learning.views._maybe_generate_thumbnail")
+    @patch("learning.views._helpers.save_file", return_value="users/1/dir/imported.md")
+    @patch("learning.views._helpers._maybe_generate_thumbnail")
     def test_zip_import(self, _thumb: object, _save: object) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,
@@ -894,7 +894,7 @@ class LearningVaultTests(TestCase):
             cached_render_markdown(doc, "# Body", [], {})
             self.assertEqual(mock_md.call_count, 1)
 
-    @patch("learning.views.open_file", return_value=b"%PDF-1.4 fake")
+    @patch("learning.views.documents.open_file", return_value=b"%PDF-1.4 fake")
     def test_split_view_note_param(self, _mock_open: object) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,
@@ -1313,7 +1313,7 @@ class LearningViewExtendedTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["titles"], ["Alpha"])
 
-    @patch("learning.views.save_file", return_value="users/1/dir/new.md")
+    @patch("learning.views._helpers.save_file", return_value="users/1/dir/new.md")
     def test_create_note_from_template(self, _mock_save: object) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,
@@ -1333,7 +1333,7 @@ class LearningViewExtendedTests(TestCase):
         self.assertIn("/edit/", response.url)
         self.assertEqual(doc.content_type, LearningDocument.ContentType.MARKDOWN)
 
-    @patch("learning.views.delete_file")
+    @patch("learning.views.documents.delete_file")
     def test_document_delete(self, mock_delete: MagicMock) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,
@@ -1379,7 +1379,7 @@ class LearningViewExtendedTests(TestCase):
         doc.refresh_from_db()
         self.assertEqual(doc.title, "Renamed")
 
-    @patch("learning.views.open_file", return_value=b"# Raw")
+    @patch("learning.views.documents.open_file", return_value=b"# Raw")
     def test_document_edit_get(self, _mock_open: object) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,
@@ -1401,7 +1401,7 @@ class LearningViewExtendedTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "# Raw")
 
-    @patch("learning.views.open_file", return_value=b"%PDF-1.4")
+    @patch("learning.views.documents.open_file", return_value=b"%PDF-1.4")
     def test_document_raw_pdf(self, _mock_open: object) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,
@@ -1423,9 +1423,9 @@ class LearningViewExtendedTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "application/pdf")
 
-    @patch("learning.views.open_file")
-    @patch("learning.views.generate_pdf_thumbnail", return_value=b"\x89PNG")
-    @patch("learning.views.save_thumbnail", return_value="thumbnails/x.png")
+    @patch("learning.views.documents.open_file")
+    @patch("learning.views._helpers.generate_pdf_thumbnail", return_value=b"\x89PNG")
+    @patch("learning.views._helpers.save_thumbnail", return_value="thumbnails/x.png")
     def test_document_thumbnail_generates_on_demand(
         self,
         _mock_save: MagicMock,
