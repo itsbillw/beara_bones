@@ -210,10 +210,14 @@ def document_thumbnail(request, doc_id: uuid.UUID):
 def document_progress(request, doc_id: uuid.UUID):
     """Save PDF reading progress."""
     document = _get_document_for_user(request.user, doc_id)
+    # The PDF viewer posts form data. CsrfViewMiddleware has already parsed that
+    # body, so read request.POST; only JSON callers need request.body.
     try:
-        payload = json.loads(request.body)
-        page = int(payload.get("page", 1))
-    except (json.JSONDecodeError, TypeError, ValueError):
+        if request.content_type == "application/json":
+            page = int(json.loads(request.body).get("page", 1))
+        else:
+            page = int(request.POST.get("page", 1))
+    except (json.JSONDecodeError, AttributeError, TypeError, ValueError):
         return JsonResponse({"error": "Invalid page"}, status=400)
 
     _record_activity(request.user, document, last_page=max(1, page))
