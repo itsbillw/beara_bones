@@ -9,7 +9,7 @@ from django.contrib.sitemaps.views import sitemap
 from django.urls import path
 
 from . import site_files
-from .views import about_me, football_teaser, index, poetry, service_status, site_pulse
+from .views import about_me, football_teaser, index, pi_vitals, poetry, service_status, site_pulse
 
 app_name = "home"
 urlpatterns = [
@@ -17,6 +17,7 @@ urlpatterns = [
     path("about", about_me, name="about"),
     path("_landing/status", service_status, name="service_status"),
     path("_site/pulse", site_pulse, name="site_pulse"),
+    path("_about/vitals", pi_vitals, name="pi_vitals"),
     path("_landing/football", football_teaser, name="football_teaser"),
     path("if-", poetry, name="if-"),  # Poem page; name has hyphen to match title.
     # Well-known files (see site_files.py).

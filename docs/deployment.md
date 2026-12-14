@@ -266,4 +266,5 @@ It runs `uv sync`, `migrate`, `collectstatic --noinput --clear`, then restarts `
 - **Cache:** Django's file-based cache in `beara_bones/cache/` holds season data, crests and service statuses, up to 1,000 entries for 10 minutes each. Deleting the folder is a safe way to clear it.
 - **Logs:** `journalctl -u beara-web` and `journalctl -u beara-worker`.
 - **Uptime monitoring (optional):** point `UPTIME_KUMA_URL` and `UPTIME_KUMA_STATUS_SLUG` at a public [Uptime Kuma](https://github.com/louislam/uptime-kuma) status page, and the homepage shows a live status dot for each service on it.
+- **Live vitals (optional):** with [Netdata](https://www.netdata.cloud) running on the same machine, set `NETDATA_URL=http://127.0.0.1:19999` and the About page shows CPU, temperature, memory, uptime, disk and network figures, refreshed every 30 seconds. The app reads Netdata server-side and caches it for 15 seconds, so Netdata doesn't need to be reachable from outside.
 - **CSP problems after a deploy:** set `CSP_REPORT_ONLY=true` to log violations in the browser console without blocking anything, while you find the cause.

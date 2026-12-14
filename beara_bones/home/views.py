@@ -13,6 +13,7 @@ from django.views.decorators.http import require_GET
 
 from .services import SELF_HOSTED_SERVICES
 from .status import MonitorStatus, get_monitor_statuses, status_for, status_for_service
+from .vitals import get_vitals
 
 FOOTBALL_TEASER_ROWS = 3
 
@@ -77,7 +78,15 @@ def football_teaser(request):
 
 def about_me(request):
     """About page: site and itsbillw background."""
-    return TemplateResponse(request, "home/about.html")
+    enabled = bool(settings.NETDATA_URL)
+    context = {"vitals_enabled": enabled, "vitals": get_vitals() if enabled else None}
+    return TemplateResponse(request, "home/about.html", context)
+
+
+@require_GET
+def pi_vitals(request):
+    """About page tiles: live CPU, temperature, memory, uptime, disk and network from Netdata."""
+    return TemplateResponse(request, "home/_pi_vitals.html", {"vitals": get_vitals()})
 
 
 def poetry(request):

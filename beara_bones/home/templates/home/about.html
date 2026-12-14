@@ -126,6 +126,28 @@
       </div>
     </section>
 
+    {# ---------- Live vitals (Netdata) ---------- #}
+    {% if vitals_enabled %}
+      <section class="about-section reveal" aria-labelledby="vitals-heading">
+        <h2 class="section-kicker" id="vitals-heading">
+          Right now on the Pi
+          <span class="live-badge" aria-hidden="true"><span class="live-badge-dot"></span>live</span>
+        </h2>
+        <div
+          class="number-grid vitals-grid"
+          hx-get="{% url 'home:pi_vitals' %}"
+          hx-trigger="every 30s"
+          hx-swap="innerHTML"
+        >
+          {% include "home/_pi_vitals.html" %}
+        </div>
+        <p class="vitals-source">
+          Read from <a href="https://www.netdata.cloud" target="_blank" rel="noopener">Netdata</a>
+          on the Pi and refreshed every 30 seconds.
+        </p>
+      </section>
+    {% endif %}
+
     {# ---------- What it's about ---------- #}
     <section class="about-section reveal" aria-labelledby="themes-heading">
       <h2 class="section-kicker" id="themes-heading">What it's about</h2>

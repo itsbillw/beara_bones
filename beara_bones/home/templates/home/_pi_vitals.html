@@ -1,0 +1,46 @@
+{% comment %}
+  Live tiles for the About page ("Right now on the Pi"). Rendered with the page, then
+  re-fetched every 30 seconds from home:pi_vitals. Each tile shows only if Netdata had it.
+{% endcomment %}
+{% if vitals %}
+  {% if vitals.cpu_pct is not None %}
+    <div class="number-card glow-card">
+      <span class="number-value">{{ vitals.cpu_pct|floatformat:0 }}%</span>
+      <span class="number-label">CPU in use</span>
+    </div>
+  {% endif %}
+  {% if vitals.temp_c is not None %}
+    <div class="number-card glow-card">
+      <span class="number-value">{{ vitals.temp_c|floatformat:0 }}°C</span>
+      <span class="number-label">CPU temperature</span>
+    </div>
+  {% endif %}
+  {% if vitals.mem_used_gb is not None %}
+    <div class="number-card glow-card">
+      <span class="number-value">{{ vitals.mem_used_gb|floatformat:1 }} GB</span>
+      <span class="number-label">of {{ vitals.mem_total_gb|floatformat:0 }} GB memory in use</span>
+    </div>
+  {% endif %}
+  {% if vitals.uptime_label %}
+    <div class="number-card glow-card">
+      <span class="number-value">{{ vitals.uptime_label }}</span>
+      <span class="number-label">since the last reboot</span>
+    </div>
+  {% endif %}
+  {% if vitals.disk_used_pct is not None %}
+    <div class="number-card glow-card">
+      <span class="number-value">{{ vitals.disk_used_pct|floatformat:0 }}%</span>
+      <span class="number-label">of the {{ vitals.disk_total_gb|floatformat:0 }} GB SSD used</span>
+    </div>
+  {% endif %}
+  {% if vitals.net_in_mbps is not None %}
+    <div class="number-card glow-card">
+      <span class="number-value">{{ vitals.net_in_mbps|floatformat:1 }} Mbit/s</span>
+      <span class="number-label">
+        coming in{% if vitals.net_out_mbps is not None %}, {{ vitals.net_out_mbps|floatformat:1 }} Mbit/s going out{% endif %}
+      </span>
+    </div>
+  {% endif %}
+{% else %}
+  <p class="vitals-unavailable">The Pi isn't sharing its vitals right now. Check back in a minute.</p>
+{% endif %}
