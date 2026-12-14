@@ -510,6 +510,52 @@ class LearningVaultTests(TestCase):
         self.assertContains(response, "pdf-viewer")
         self.assertContains(response, "pdf-toolbar")
 
+    def _pdf_and_note(self) -> tuple[LearningDocument, LearningDocument]:
+        directory = LearningDirectory.objects.create(owner=self.user, name="Papers", slug="papers")
+        pdf = LearningDocument.objects.create(
+            owner=self.user,
+            directory=directory,
+            title="Paper",
+            original_filename="paper.pdf",
+            content_type=LearningDocument.ContentType.PDF,
+            storage_key="pdf-key",
+            size_bytes=100,
+        )
+        note = LearningDocument.objects.create(
+            owner=self.user,
+            directory=directory,
+            title="Reading notes",
+            original_filename="notes.md",
+            content_type=LearningDocument.ContentType.MARKDOWN,
+            storage_key="note-key",
+            size_bytes=30,
+        )
+        return pdf, note
+
+    @patch("learning.storage.open_file", return_value=b"# Notes\n\nSplit **beside** the PDF.")
+    @patch("learning.views.documents.open_file", return_value=b"# Notes\n\nSplit **beside** the PDF.")
+    def test_pdf_split_note_is_rendered_inline(self, *_mocks: object) -> None:
+        """The note is rendered into the page: the site's CSP blocks iframes of itself."""
+        pdf, note = self._pdf_and_note()
+        response = self.client.get(
+            reverse("learning:document", kwargs={"doc_id": pdf.id}),
+            {"note": str(note.id)},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "learning-split-view")
+        self.assertContains(response, "<strong>beside</strong>", html=True)
+        self.assertNotContains(response, "<iframe")
+
+    def test_pdf_split_note_ignores_bad_note_ids(self) -> None:
+        """Garbage, unknown and non-markdown note ids show the PDF without a note."""
+        pdf, _note = self._pdf_and_note()
+        url = reverse("learning:document", kwargs={"doc_id": pdf.id})
+        for note_id in ["not-a-uuid", str(uuid.uuid4()), str(pdf.id)]:
+            with self.subTest(note_id=note_id):
+                response = self.client.get(url, {"note": note_id})
+                self.assertEqual(response.status_code, 200)
+                self.assertNotContains(response, "learning-split-view")
+
     def test_pdf_progress_saved(self) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,
