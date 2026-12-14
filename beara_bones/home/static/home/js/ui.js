@@ -159,14 +159,77 @@
     true,
   );
 
-  /* ---------- Navbar (mobile) ---------- */
-  document.addEventListener("click", (event) => {
-    const toggle = event.target.closest("[data-nav-toggle]");
-    if (!toggle) return;
+  /* ---------- Site header ---------- */
+  // A border and shadow once the page has scrolled. (This file loads in <head>.)
+  function initHeaderScroll() {
+    const header = document.getElementById("site-header");
+    if (!header) return;
+    const onScroll = () =>
+      header.classList.toggle("is-scrolled", window.scrollY > 4);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initHeaderScroll);
+  } else {
+    initHeaderScroll();
+  }
+
+  // Mobile menu: the burger toggles it; Escape, a link, or growing to desktop closes it.
+  function setNavOpen(toggle, open) {
     const nav = document.getElementById(toggle.getAttribute("aria-controls"));
     if (!nav) return;
-    const open = nav.classList.toggle("is-open");
+    nav.classList.toggle("is-open", open);
     toggle.setAttribute("aria-expanded", String(open));
+  }
+
+  function openNavToggle() {
+    return document.querySelector("[data-nav-toggle][aria-expanded='true']");
+  }
+
+  document.addEventListener("click", (event) => {
+    const toggle = event.target.closest("[data-nav-toggle]");
+    if (toggle) {
+      setNavOpen(toggle, toggle.getAttribute("aria-expanded") !== "true");
+      return;
+    }
+    const open = openNavToggle();
+    if (!open) return;
+    const nav = document.getElementById(open.getAttribute("aria-controls"));
+    const link = event.target.closest("a[href]");
+    // Close after following a link in the menu, or on a click outside it.
+    if (
+      (link && nav?.contains(link)) ||
+      !event.target.closest(".site-header")
+    ) {
+      setNavOpen(open, false);
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const open = openNavToggle();
+    if (open && !document.querySelector(":popover-open")) {
+      setNavOpen(open, false);
+      open.focus();
+    }
+  });
+
+  window
+    .matchMedia("(min-width: 768px)")
+    .addEventListener("change", (event) => {
+      const open = openNavToggle();
+      if (event.matches && open) setNavOpen(open, false);
+    });
+
+  /* ---------- Cursor spotlight on .glow-card ---------- */
+  document.addEventListener("pointermove", (event) => {
+    const card = event.target.closest && event.target.closest(".glow-card");
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    card.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+    card.style.setProperty("--my", `${event.clientY - rect.top}px`);
   });
 
   /* ---------- Dismissable alerts ---------- */

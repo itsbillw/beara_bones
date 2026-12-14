@@ -1,0 +1,16 @@
+{# Self-hosted service cards; status dots are filled by home:service_status (out-of-band swaps). #}
+<div class="service-grid">
+  {% for service in self_hosted_services %}
+    <a href="{{ service.url }}" target="_blank" rel="noopener" class="service-card glow-card">
+      <span class="service-icon" aria-hidden="true">{% icon service.icon %}</span>
+      <span class="service-text">
+        <span class="service-name">
+          {{ service.name }}
+          <span class="status-dot" id="status-{{ service.name|slugify }}" hidden></span>
+        </span>
+        <span class="service-tagline">{{ service.tagline }}</span>
+      </span>
+      {% icon "box-arrow-up-right" "service-external" %}
+    </a>
+  {% endfor %}
+</div>

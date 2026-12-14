@@ -1,5 +1,5 @@
 /*
- * Landing page interactions: rotating tagline, cursor glow, mascot, easter egg.
+ * Landing page interactions: rotating tagline, mascot, easter egg (card glow is in ui.js).
  * Everything here is decorative; the page works without it.
  */
 (function () {
@@ -34,17 +34,6 @@
         el.classList.remove("is-entering");
       }, 250);
     }, 2600);
-  }
-
-  /* ---------- Cursor spotlight on cards ---------- */
-  function initGlow() {
-    document.addEventListener("pointermove", (event) => {
-      const card = event.target.closest && event.target.closest(".glow-card");
-      if (!card) return;
-      const rect = card.getBoundingClientRect();
-      card.style.setProperty("--mx", `${event.clientX - rect.left}px`);
-      card.style.setProperty("--my", `${event.clientY - rect.top}px`);
-    });
   }
 
   /* ---------- Confetti (tiny, dependency-free) ---------- */
@@ -171,7 +160,6 @@
   }
 
   initRotator();
-  initGlow();
   initMascot();
   initKonami();
 })();

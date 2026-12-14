@@ -1,5 +1,9 @@
 {% for service in self_hosted_services %}
-  <li>
-    <a class="dropdown-item" href="{{ service.url }}" target="_blank" rel="noopener">{{ service.name }}</a>
-  </li>
+  <a class="dropdown-item services-panel-item" href="{{ service.url }}" target="_blank" rel="noopener">
+    <span class="services-panel-icon" aria-hidden="true">{% icon service.icon %}</span>
+    <span class="services-panel-text">
+      <span class="services-panel-name">{{ service.name }}</span>
+      <span class="services-panel-tagline">{{ service.tagline }}</span>
+    </span>
+  </a>
 {% endfor %}

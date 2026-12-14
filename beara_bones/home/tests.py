@@ -6,6 +6,7 @@ import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import manage
@@ -69,9 +70,86 @@ class SelfHostedServicesTests(TestCase):
             self.assertContains(response, f"bi-{service.icon}")
 
     def test_nav_rendered_on_other_pages(self) -> None:
-        response = self.client.get(reverse("home:about"))
+        response = self.client.get(reverse("home:if-"))
         for service in SELF_HOSTED_SERVICES:
             self.assertContains(response, f'href="{service.url}"', count=1)
+
+    def test_about_shows_service_grid_with_live_dots(self) -> None:
+        response = self.client.get(reverse("home:about"))
+        for service in SELF_HOSTED_SERVICES:
+            # Navbar panel plus the "Also running on the Pi" grid.
+            self.assertContains(response, f'href="{service.url}"', count=2)
+        # Every out-of-band target the status view swaps exists on the page.
+        self.assertContains(response, 'id="site-uptime"')
+        self.assertContains(response, f'hx-get="{reverse("home:service_status")}"')
+
+
+class SiteChromeTests(TestCase):
+    """Header and footer shared by every page."""
+
+    def test_current_section_is_marked_in_nav(self) -> None:
+        cases = {
+            reverse("home:index"): reverse("home:index"),
+            reverse("home:about"): reverse("home:about"),
+            reverse("data:data"): reverse("data:data"),
+        }
+        for path, current in cases.items():
+            with self.subTest(path=path):
+                html = self.client.get(path).content.decode()
+                self.assertEqual(html.count('aria-current="page"'), 1)
+                self.assertRegex(html, rf'href="{current}"\s+aria-current="page"')
+
+    def test_signed_out_header_offers_sign_in(self) -> None:
+        response = self.client.get(reverse("home:index"))
+        self.assertContains(response, 'aria-label="Sign in"')
+        self.assertNotContains(response, 'id="account-menu"')
+
+    def test_signed_in_header_has_account_menu(self) -> None:
+        from django.contrib.auth import get_user_model
+
+        user = get_user_model().objects.create_user("reader", password="test-pass-123")  # nosec B106
+        self.client.force_login(user)
+        response = self.client.get(reverse("home:index"))
+        self.assertContains(response, 'aria-label="Account menu for reader"')
+        self.assertContains(response, f'action="{reverse("learning:logout")}"')
+        self.assertNotContains(response, reverse("admin:index"))  # staff only
+
+    def test_footer_loads_site_pulse_lazily(self) -> None:
+        response = self.client.get(reverse("home:about"))
+        self.assertContains(response, f'hx-get="{reverse("home:site_pulse")}"')
+        self.assertContains(response, 'hx-trigger="intersect once"')
+        self.assertContains(response, "https://github.com/itsbillw/beara_bones")
+
+
+class SitePulseTests(TestCase):
+    """The footer's 'all systems go' pill, from Uptime Kuma."""
+
+    def setUp(self) -> None:
+        cache.clear()
+
+    @mock.patch("home.status.requests.get")
+    def test_all_up(self, get: mock.Mock) -> None:
+        beats = {**KUMA_BEATS, "heartbeatList": {**KUMA_BEATS["heartbeatList"], "4": [{"status": 1}]}}
+        get.side_effect = [_kuma_response(KUMA_PAGE), _kuma_response(beats)]
+        response = self.client.get(reverse("home:site_pulse"))
+        self.assertContains(response, "All systems go")
+        self.assertContains(response, "97.3% uptime over 24h")
+        self.assertContains(response, 'href="https://status.itsbillw.eu/status/status"')
+
+    @mock.patch("home.status.requests.get")
+    def test_counts_services_down(self, get: mock.Mock) -> None:
+        get.side_effect = [_kuma_response(KUMA_PAGE), _kuma_response(KUMA_BEATS)]
+        response = self.client.get(reverse("home:site_pulse"))
+        # Jellyfin is down; Opencloud, Audiobookshelf, Status (Uptime Kuma itself) and the site are up.
+        self.assertContains(response, "1 of 5 services down")
+        self.assertContains(response, "is-down")
+
+    @mock.patch("home.status.requests.get", side_effect=requests.ConnectionError("down"))
+    def test_empty_when_kuma_unreachable(self, get: mock.Mock) -> None:
+        with self.assertLogs("home.status", level="WARNING"):
+            response = self.client.get(reverse("home:site_pulse"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content.decode().strip(), "")
 
 
 class MySQLDriverCompatibilityTests(TestCase):
@@ -92,7 +170,7 @@ def _kuma_response(payload: dict) -> mock.Mock:
     return response
 
 
-KUMA_PAGE = {
+KUMA_PAGE: dict[str, Any] = {
     "publicGroupList": [
         {
             "name": "Services",
@@ -105,7 +183,7 @@ KUMA_PAGE = {
         }
     ]
 }
-KUMA_BEATS = {
+KUMA_BEATS: dict[str, Any] = {
     "heartbeatList": {
         "7": [{"status": 1}],
         "4": [{"status": 1}, {"status": 0}],

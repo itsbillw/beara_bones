@@ -27,158 +27,229 @@
     />
     <link href="{% static 'home/css/components.css' %}" rel="stylesheet" />
     <link href="{% static 'home/css/base_style.css' %}" rel="stylesheet" />
+    <link href="{% static 'home/css/site.css' %}" rel="stylesheet" />
     <script src="{% static 'home/js/ui.js' %}"></script>
     {% block header %}{% endblock %}
   </head>
-  <body>
+  <body id="top">
     <a class="skip-link" href="#main">Skip to content</a>
 
-    <nav class="navbar navbar-expand-md sticky-top">
-      <div class="container">
-        <a class="navbar-brand" href="{% url 'home:index' %}">
+    {% with path=request.path %}
+    <header class="site-header" id="site-header">
+      <div class="site-header-inner">
+        <a class="brand" href="{% url 'home:index' %}">
           <img
+            class="brand-logo"
             src="{% static 'home/images/itsbillw-logo.png' %}"
             alt="itsbillw home"
-            height="40"
+            width="53"
+            height="44"
           />
         </a>
-        <button
-          class="navbar-toggler"
-          type="button"
-          data-nav-toggle
-          aria-controls="navbarNav"
-          aria-expanded="false"
-          aria-label="Toggle navigation"
-        >
-          <span class="navbar-toggler-icon"></span>
-        </button>
-        <div class="navbar-collapse" id="navbarNav">
-          <ul class="navbar-nav me-auto">
-            <li class="nav-item">
+
+        <nav class="site-nav" id="navbarNav" aria-label="Main">
+          <ul class="site-nav-links">
+            <li>
               <a
-                class="nav-link{% if request.path == '/' %} active{% endif %}"
+                class="site-nav-link"
                 href="{% url 'home:index' %}"
+                {% if path == '/' %}aria-current="page"{% endif %}
                 >Home</a
               >
             </li>
-            <li class="nav-item">
+            <li>
               <a
-                class="nav-link{% if request.path|slice:':6' == '/data/' or request.path == '/data' %} active{% endif %}"
+                class="site-nav-link"
                 href="{% url 'data:data' %}"
+                {% if path == '/data' or path|slice:':6' == '/data/' %}aria-current="page"{% endif %}
                 >Data</a
               >
             </li>
-            <li class="nav-item">
+            <li>
               <a
-                class="nav-link{% if request.path|slice:':10' == '/learning/' %} active{% endif %}"
+                class="site-nav-link"
                 href="{% url 'learning:vault' %}"
+                {% if path|slice:':10' == '/learning/' %}aria-current="page"{% endif %}
                 >Learning</a
               >
             </li>
-            <li class="nav-item dropdown">
+            <li>
               <button
                 type="button"
-                class="nav-link dropdown-toggle"
+                class="site-nav-link"
                 id="servicesDropdown"
                 popovertarget="services-menu"
+                aria-expanded="false"
               >
-                Services
+                Services {% icon "chevron-down" %}
               </button>
-              <ul
-                class="dropdown-menu"
+              <div
+                class="dropdown-menu services-panel"
                 id="services-menu"
                 popover
                 aria-labelledby="servicesDropdown"
               >
                 {% include "home/_services_nav.html" %}
-              </ul>
+              </div>
             </li>
-            <li class="nav-item">
+            <li>
               <a
-                class="nav-link{% if request.path == '/about' %} active{% endif %}"
+                class="site-nav-link"
                 href="{% url 'home:about' %}"
+                {% if path == '/about' %}aria-current="page"{% endif %}
                 >About</a
               >
             </li>
           </ul>
-          <div class="d-flex flex-wrap align-items-center gap-3">
-            {% if user.is_authenticated %}
-              <span class="small">{{ user.username }}</span>
-              <form method="post" action="{% url 'learning:logout' %}" class="d-inline">
+        </nav>
+
+        <div class="site-header-actions">
+          {% if user.is_authenticated %}
+            <button
+              type="button"
+              class="header-pill account-chip"
+              popovertarget="account-menu"
+              aria-expanded="false"
+              aria-label="Account menu for {{ user.get_username }}"
+            >
+              <span class="account-avatar" aria-hidden="true">{{ user.get_username|make_list|first }}</span>
+              <span class="account-name" aria-hidden="true">{{ user.get_username }}</span>
+            </button>
+            <div class="dropdown-menu dropdown-menu-end account-menu" id="account-menu" popover>
+              <div class="account-menu-head">
+                Signed in as <strong>{{ user.get_username }}</strong>
+              </div>
+              <a class="dropdown-item" href="{% url 'learning:vault' %}">
+                {% icon "journal-bookmark" %} Learning vault
+              </a>
+              {% if user.is_staff %}
+                <a class="dropdown-item" href="{% url 'admin:index' %}">
+                  {% icon "shield-fill" %} Site admin
+                </a>
+              {% endif %}
+              <form method="post" action="{% url 'learning:logout' %}">
                 {% csrf_token %}
-                <button
-                  type="submit"
-                  class="btn btn-link p-0 border-0 navbar-icon-link"
-                  aria-label="Sign out"
-                >
-                  {% icon "box-arrow-right" %}
+                <button type="submit" class="dropdown-item">
+                  {% icon "box-arrow-right" %} Sign out
                 </button>
               </form>
-            {% else %}
-              <a href="{% url 'learning:login' %}" class="navbar-icon-link" aria-label="Sign in">
-                {% icon "person-circle" %}
-              </a>
-            {% endif %}
-            <div
-              class="theme-toggle"
-              id="theme-toggle"
-              role="group"
-              aria-label="Color theme"
-            >
-              <button
-                type="button"
-                class="theme-toggle-option"
-                data-theme-choice="light"
-                aria-label="Light mode"
-                aria-pressed="false"
-              >
-                Light
-              </button>
-              <button
-                type="button"
-                class="theme-toggle-option"
-                data-theme-choice="dark"
-                aria-label="Dark mode"
-                aria-pressed="true"
-              >
-                Dark
-              </button>
             </div>
-            <span class="navbar-divider" aria-hidden="true">|</span>
-            <a
-              href="https://www.instagram.com/itsbillw/"
-              class="navbar-icon-link"
-              aria-label="Instagram"
-              rel="noopener"
-              target="_blank"
-              >{% icon "instagram" %}</a>
-            <a
-              href="https://mastodon.social/@itsbillw"
-              class="navbar-icon-link"
-              aria-label="Mastodon"
-              rel="noopener"
-              target="_blank"
-              >{% icon "mastodon" %}</a>
-            <a
-              href="https://github.com/itsbillw"
-              class="navbar-icon-link"
-              aria-label="GitHub"
-              rel="noopener"
-              target="_blank"
-              >{% icon "github" %}</a>
-            <a href="mailto:admin@itsbillw.eu" class="navbar-icon-link" aria-label="Email">
-              {% icon "envelope" %}
+          {% else %}
+            <a class="header-pill" href="{% url 'learning:login' %}" aria-label="Sign in">
+              {% icon "person-circle" %}<span class="account-name">Sign in</span>
             </a>
+          {% endif %}
+
+          <div class="theme-switch" id="theme-toggle" role="group" aria-label="Color theme">
+            <button
+              type="button"
+              class="theme-switch-option"
+              data-theme-choice="light"
+              aria-label="Light mode"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="theme-switch-option"
+              data-theme-choice="dark"
+              aria-label="Dark mode"
+              aria-pressed="true"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            </button>
           </div>
+
+          <button
+            type="button"
+            class="nav-burger"
+            data-nav-toggle
+            aria-controls="navbarNav"
+            aria-expanded="false"
+            aria-label="Toggle navigation"
+          >
+            <span></span><span></span><span></span>
+          </button>
         </div>
       </div>
-    </nav>
+    </header>
+    {% endwith %}
 
     <main id="main" class="d-flex flex-column flex-grow-1">{% block content %}{% endblock %}</main>
 
-    <footer class="footer text-center py-4 mt-auto">
-      <div class="container">
-        <p class="mb-0">© {% now 'Y' %} itsbillw</p>
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <div class="footer-brand">
+          <a class="footer-brand-row" href="{% url 'home:index' %}">
+            <img
+              class="footer-avatar"
+              src="{% static 'home/images/tukibill-icon.png' %}"
+              alt=""
+              width="52"
+              height="52"
+              loading="lazy"
+            />
+            <span class="footer-wordmark">itsbillw</span>
+          </a>
+          <p class="footer-blurb">
+            A Django playground humming away on a Raspberry Pi at home, built
+            with free and open-source software from the OS up.
+          </p>
+          <div
+            class="footer-pulse"
+            hx-get="{% url 'home:site_pulse' %}"
+            hx-trigger="intersect once"
+            hx-swap="innerHTML"
+          ></div>
+        </div>
+
+        <nav aria-labelledby="footer-explore">
+          <h2 class="footer-heading" id="footer-explore">Explore</h2>
+          <ul class="footer-links">
+            <li><a href="{% url 'home:index' %}">Home</a></li>
+            <li><a href="{% url 'data:data' %}">Football data</a></li>
+            <li><a href="{% url 'learning:vault' %}">Learning vault</a></li>
+            <li><a href="{% url 'home:about' %}">About this site</a></li>
+          </ul>
+        </nav>
+
+        <div>
+          <h2 class="footer-heading" id="footer-elsewhere">Say hi</h2>
+          <ul class="footer-links" aria-labelledby="footer-elsewhere">
+            <li>
+              <a href="https://mastodon.social/@itsbillw" rel="me noopener" target="_blank">
+                {% icon "mastodon" %} Mastodon
+              </a>
+            </li>
+            <li>
+              <a href="https://www.instagram.com/itsbillw/" rel="noopener" target="_blank">
+                {% icon "instagram" %} Instagram
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/itsbillw" rel="noopener" target="_blank">
+                {% icon "github" %} GitHub
+              </a>
+            </li>
+            <li>
+              <a href="mailto:admin@itsbillw.eu">{% icon "envelope" %} Email</a>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="site-footer-bottom">
+        <p>
+          © {% now 'Y' %} itsbillw · Served from a Raspberry Pi 4 ·
+          <a href="https://github.com/itsbillw/beara_bones" rel="noopener" target="_blank">Source on GitHub</a>
+        </p>
+        <a class="back-to-top" href="#top">Back to top {% icon "arrow-right" %}</a>
       </div>
     </footer>
 
