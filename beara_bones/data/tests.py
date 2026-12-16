@@ -1096,6 +1096,29 @@ class CurrentSeasonTests(TestCase):
     def test_pipeline_all_seasons(self) -> None:
         self.assertEqual(sorted(self._run(all_seasons=True)), [2024, 2025, 2026])
 
+    def test_pipeline_backfills_one_league_across_all_seasons(self) -> None:
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from data.management.commands.run_football_pipeline import LOCK_FILE
+
+        League.objects.get_or_create(id=357, defaults={"name": "League of Ireland", "order": 1})
+        seen: list[tuple[int, int]] = []
+        out = StringIO()
+        with (
+            patch("football.ingest.run_ingest", side_effect=lambda league, season: seen.append((league, season))),
+            patch("football.transform.run_transform", return_value=[]),
+            patch("data.loading.load_fixtures"),
+            patch("football.processed.upload_processed_parquet"),
+        ):
+            try:
+                call_command("run_football_pipeline", leagues=[357, 4242], all_seasons=True, stdout=out)
+            finally:
+                LOCK_FILE.unlink(missing_ok=True)
+        self.assertEqual(sorted(seen), [(357, 2024), (357, 2025), (357, 2026)])
+        self.assertIn("Not in Admin, skipped: league 4242", out.getvalue())
+
     def test_ingest_failure_is_recorded_as_a_failed_run(self) -> None:
         from io import StringIO
 
