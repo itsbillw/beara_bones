@@ -62,6 +62,7 @@ def data_page(request):
             "league_id": league_id,
             "season": season,
             "selected_team": _int_param(request, "team", None),
+            "view": "team" if request.GET.get("view") == "team" else "overview",
             "season_data": season_payload(league_id, season),
             "pipeline_status": get_pipeline_status() if request.user.is_staff else None,
         },
