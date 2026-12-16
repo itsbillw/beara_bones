@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 
 from django.utils import timezone
@@ -34,6 +35,14 @@ def _serialize_run(run: PipelineRun) -> dict:
     }
 
 
+def _batch_size(lock_file) -> int | None:
+    """League×season pairs in the running batch, which the pipeline writes to its lock file."""
+    try:
+        return int(json.loads(lock_file.read_text())["total_pairs"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def _batch_start(lock_exists: bool, running_runs: list[PipelineRun]) -> datetime | None:
     candidates: list[datetime] = []
     if lock_exists:
@@ -61,7 +70,9 @@ def get_pipeline_status() -> dict:
     lock_exists = lock_file.exists()
     stale_lock = is_stale_lock(lock_file, STALE_LOCK_MAX_AGE) if lock_exists else False
 
-    total_pairs = League.objects.count() * Season.objects.count()
+    total_pairs = _batch_size(lock_file) if lock_exists else None
+    if total_pairs is None:
+        total_pairs = League.objects.count() * (1 if Season.objects.current() else 0)
     running_runs = list(
         PipelineRun.objects.filter(status=PipelineRun.Status.RUNNING).order_by(
             "started_at",

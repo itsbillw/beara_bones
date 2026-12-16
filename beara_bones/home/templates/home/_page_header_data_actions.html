@@ -1,15 +1,21 @@
+{% load pipeline_time %}
 {% if user.is_staff %}
 <div class="pipeline-header-actions">
   <button
     type="button"
-    class="btn btn-outline-light btn-sm"
+    class="btn btn-outline-light btn-sm pipeline-refresh-btn"
     id="refresh-btn"
     data-url="{% url 'data:data_refresh' %}"
     data-status-url="{% url 'data:pipeline_status' %}"
     data-activity-url="{% url 'data:pipeline_activity' %}"
+    {% if current_season %}title="Fetches {{ current_season }} for every league. Finished seasons are skipped."{% endif %}
   >
     Refresh pipeline
   </button>
+  <span class="pipeline-last-refreshed" id="pipeline-last-refreshed">
+    {% if pipeline_status.last_success_at %}Last refreshed {{ pipeline_status.last_success_at|when }}{% endif %}
+    {% if current_season %}<span class="pipeline-scope">· {{ current_season }} only</span>{% endif %}
+  </span>
   <div id="pipeline-status-chip" class="pipeline-status-chip" aria-live="polite">
     {% include "data/_pipeline_status_chip.html" with status=pipeline_status %}
   </div>

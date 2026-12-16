@@ -1,3 +1,4 @@
+{% load pipeline_time %}
 <div class="pipeline-activity" id="pipeline-activity-panel">
   <button
     type="button"
@@ -60,7 +61,7 @@
             </span>
             <span class="pipeline-activity-step-label">
               {% if item.league_name %}{{ item.league_name }}{% else %}League {{ item.league_id }}{% endif %}
-              {% if item.season_year %} · {{ item.season_year }}{% endif %}
+              {% if item.season_year %} · {{ item.season_year|season_label }}{% endif %}
             </span>
             <span class="pipeline-activity-step-meta">{{ item.status|title }}</span>
             {% if item.error_summary %}
@@ -80,7 +81,7 @@
           {% for err in status.errors %}
             <li>
               {% if err.league_name %}{{ err.league_name }}{% else %}League {{ err.league_id }}{% endif %}
-              {% if err.season_year %} {{ err.season_year }}{% endif %}:
+              {% if err.season_year %} {{ err.season_year|season_label }}{% endif %}:
               {{ err.summary }}
             </li>
           {% endfor %}
@@ -96,10 +97,14 @@
             <span class="pipeline-activity-recent-status pipeline-activity-recent-{{ run.status|lower }}">
               {{ run.status|title }}
             </span>
-            {% if run.league_name %}{{ run.league_name }}{% elif run.league_id %}League {{ run.league_id }}{% else %}All{% endif %}
-            {% if run.season_year %} {{ run.season_year }}{% endif %}
+            <span class="pipeline-activity-recent-scope">
+              {% if run.league_name %}{{ run.league_name }}{% elif run.league_id %}League {{ run.league_id }}{% else %}All{% endif %}
+              {% if run.season_year %} {{ run.season_year|season_label }}{% endif %}
+            </span>
             {% if run.started_at %}
-              <span class="pipeline-activity-recent-time">{{ run.started_at }}</span>
+              <span class="pipeline-activity-recent-time">
+                {% with took=run|duration %}{% if took %}<span class="pipeline-activity-recent-took">took {{ took }} · </span>{% endif %}{% endwith %}{{ run.started_at|when }}
+              </span>
             {% endif %}
           </li>
         {% endfor %}
@@ -108,7 +113,7 @@
 
     {% if status.last_success_at %}
       <p class="pipeline-activity-last-success">
-        Last successful refresh: <time id="pipeline-last-success" datetime="{{ status.last_success_at }}">{{ status.last_success_at }}</time>
+        Last successful refresh: {{ status.last_success_at|when }}
       </p>
     {% endif %}
   </div>

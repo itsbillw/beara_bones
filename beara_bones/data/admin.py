@@ -1,6 +1,7 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 
 from .models import Fixture, League, Season
+from .pipeline_service import enqueue_pipeline_refresh
 
 
 @admin.register(League)
@@ -11,8 +12,32 @@ class LeagueAdmin(admin.ModelAdmin):
 
 @admin.register(Season)
 class SeasonAdmin(admin.ModelAdmin):
-    list_display = ("api_year", "display", "order")
+    list_display = ("api_year", "display", "is_current", "order")
     ordering = ("-api_year",)
+    actions = ("make_current", "refresh_seasons")
+
+    @admin.action(description="Make the selected season current")
+    def make_current(self, request, queryset):
+        if queryset.count() != 1:
+            self.message_user(request, "Select exactly one season to make current.", messages.ERROR)
+            return
+        season = queryset.get()
+        season.is_current = True
+        season.save()
+        self.message_user(
+            request,
+            f"{season} is now the current season. Refreshes fetch only it; the others count as finished.",
+        )
+
+    @admin.action(description="Fetch data for the selected seasons (backfill)")
+    def refresh_seasons(self, request, queryset):
+        years = sorted(queryset.values_list("api_year", flat=True))
+        result = enqueue_pipeline_refresh(source="admin_backfill", seasons=years)
+        if result["status"] == "already_running":
+            self.message_user(request, "Pipeline already in progress. Try again when it finishes.", messages.WARNING)
+            return
+        labels = ", ".join(str(s) for s in queryset.order_by("api_year"))
+        self.message_user(request, f"Pipeline refresh started for {labels}.")
 
 
 @admin.register(Fixture)
@@ -23,9 +48,11 @@ class FixtureAdmin(admin.ModelAdmin):
         "league_season",
         "home_team_name",
         "away_team_name",
+        "league_round",
+        "stage",
         "goals_display",
     )
-    list_filter = ("league_id", "league_season")
+    list_filter = ("league_id", "league_season", "stage")
     search_fields = ("home_team_name", "away_team_name", "league_name")
     readonly_fields = (
         "fixture_id",
@@ -45,6 +72,7 @@ class FixtureAdmin(admin.ModelAdmin):
         "away_team_name",
         "goals_home",
         "goals_away",
+        "stage",
     )
 
     def goals_display(self, obj):

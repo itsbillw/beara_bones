@@ -1029,3 +1029,215 @@ class SeedDemoFootballTests(TestCase):
         self.assertEqual(sum(r.played for r in standings(last)), 760)
         call_command("seed_demo_football", played=10, stdout=open("/dev/null", "w"))  # idempotent
         self.assertEqual(Fixture.objects.filter(league_id=DEMO_LEAGUE_ID).count(), 760)
+
+
+class CurrentSeasonTests(TestCase):
+    """Season.is_current: one current season; the pipeline refreshes only it by default."""
+
+    def setUp(self) -> None:
+        League.objects.get_or_create(id=39, defaults={"name": "Premier League", "order": 0})
+        Season.objects.all().delete()  # drop the season the migrations seed
+        self.old = Season.objects.create(api_year=2024, display="2024/25")
+        self.last = Season.objects.create(api_year=2025, display="2025/26")
+        self.now = Season.objects.create(api_year=2026, display="2026/27")
+
+    def test_current_falls_back_to_newest_when_none_flagged(self) -> None:
+        self.assertEqual(Season.objects.current(), self.now)
+
+    def test_flagging_a_season_unflags_the_others(self) -> None:
+        self.old.is_current = True
+        self.old.save()
+        self.now.is_current = True
+        self.now.save()
+        self.assertEqual(list(Season.objects.filter(is_current=True)), [self.now])
+        self.assertEqual(Season.objects.current(), self.now)
+        self.old.refresh_from_db()
+        self.assertTrue(self.old.is_finished)
+
+    def _run(self, **options) -> list[int]:
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from data.management.commands.run_football_pipeline import LOCK_FILE
+
+        seen: list[int] = []
+        with (
+            patch("football.ingest.run_ingest", side_effect=lambda league, season: seen.append(season)),
+            patch("football.transform.run_transform", return_value=[]),
+            patch("data.loading.load_fixtures"),
+            patch("football.processed.upload_processed_parquet"),
+        ):
+            try:
+                call_command("run_football_pipeline", stdout=StringIO(), **options)
+            finally:
+                LOCK_FILE.unlink(missing_ok=True)
+        return seen
+
+    def test_pipeline_refreshes_only_the_current_season(self) -> None:
+        self.last.is_current = True
+        self.last.save()
+        self.assertEqual(self._run(), [2025])
+
+    def test_pipeline_backfills_named_seasons(self) -> None:
+        self.assertEqual(sorted(self._run(seasons=[2024, 2025])), [2024, 2025])
+
+    def test_pipeline_all_seasons(self) -> None:
+        self.assertEqual(sorted(self._run(all_seasons=True)), [2024, 2025, 2026])
+
+    def test_ingest_failure_is_recorded_as_a_failed_run(self) -> None:
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from data.management.commands.run_football_pipeline import LOCK_FILE
+        from data.models import PipelineRun
+
+        with patch("football.ingest.run_ingest", side_effect=RuntimeError("API quota exceeded")):
+            try:
+                call_command("run_football_pipeline", stdout=StringIO())
+            finally:
+                LOCK_FILE.unlink(missing_ok=True)
+        run = PipelineRun.objects.get()
+        self.assertEqual(run.status, PipelineRun.Status.FAILED)
+        self.assertEqual(run.season_year, 2026)
+        self.assertIn("API quota exceeded", run.error_summary)
+
+    @patch("django.core.management.call_command")
+    def test_task_passes_seasons_through(self, mock_cmd: unittest.mock.Mock) -> None:
+        from data.tasks import run_football_pipeline_task
+
+        run_football_pipeline_task.call("admin_backfill", [2024])
+        mock_cmd.assert_called_once_with("run_football_pipeline", source="admin_backfill", seasons=[2024])
+
+    @override_settings(TASK_WORKER=False)
+    @patch("data.pipeline_service.subprocess.Popen")
+    def test_subprocess_gets_season_args(self, mock_popen: unittest.mock.Mock) -> None:
+        from data.pipeline_service import enqueue_pipeline_refresh
+
+        enqueue_pipeline_refresh(source="test", seasons=[2024, 2025])
+        args = mock_popen.call_args.args[0]
+        self.assertEqual(args[-4:], ["--season", "2024", "--season", "2025"])
+
+    def test_status_total_pairs_counts_only_the_current_season(self) -> None:
+        from data.pipeline_status import get_pipeline_status
+
+        self.assertEqual(get_pipeline_status()["total_pairs"], 1)
+
+    def test_status_total_pairs_reads_the_running_batch_size(self) -> None:
+        from data.pipeline_status import get_pipeline_status
+        from football.locking import get_pipeline_lock_file
+
+        lock = get_pipeline_lock_file()
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            lock.write_text(json.dumps({"seasons": [2024, 2025, 2026], "total_pairs": 3}))
+            self.assertEqual(get_pipeline_status()["total_pairs"], 3)
+        finally:
+            lock.unlink(missing_ok=True)
+
+
+class SeasonAdminActionTests(TestCase):
+    def setUp(self) -> None:
+        from django.contrib.auth import get_user_model
+
+        self.admin = get_user_model().objects.create_superuser("admin", "a@b.com", "pass")
+        self.client.force_login(self.admin)
+        Season.objects.all().delete()
+        self.a = Season.objects.create(api_year=2024, display="2024/25")
+        self.b = Season.objects.create(api_year=2025, display="2025/26", is_current=True)
+        self.url = reverse("admin:data_season_changelist")
+
+    def test_make_current(self) -> None:
+        self.client.post(self.url, {"action": "make_current", "_selected_action": [self.a.pk]})
+        self.assertEqual(Season.objects.current(), self.a)
+        self.b.refresh_from_db()
+        self.assertFalse(self.b.is_current)
+
+    @patch("data.admin.enqueue_pipeline_refresh", return_value={"status": "started"})
+    def test_backfill_enqueues_the_selected_seasons(self, mock_enqueue: unittest.mock.Mock) -> None:
+        self.client.post(self.url, {"action": "refresh_seasons", "_selected_action": [self.a.pk, self.b.pk]})
+        mock_enqueue.assert_called_once_with(source="admin_backfill", seasons=[2024, 2025])
+
+
+class PipelineTimeFilterTests(unittest.TestCase):
+    def test_relative_time(self) -> None:
+        from datetime import datetime, timedelta
+
+        from data.templatetags.pipeline_time import relative_time
+
+        now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+        self.assertEqual(relative_time(now - timedelta(seconds=20), now), "just now")
+        self.assertEqual(relative_time(now - timedelta(minutes=5), now), "5m ago")
+        self.assertEqual(relative_time(now - timedelta(hours=3), now), "3h ago")
+        self.assertEqual(relative_time(now - timedelta(days=2), now), "2d ago")
+        self.assertEqual(relative_time(now - timedelta(days=30), now), "16 Nov")
+        self.assertEqual(relative_time(now - timedelta(days=400), now), "11 Nov 2025")
+
+    def test_when_renders_time_element_and_passes_junk_through(self) -> None:
+        from data.templatetags.pipeline_time import when
+
+        html = when("2026-12-14T16:39:08.660720+00:00")
+        self.assertIn('datetime="2026-12-14T16:39:08.660720+00:00"', html)
+        self.assertIn('title="Mon 14 Dec 2026, 17:39"', html)
+        self.assertEqual(when("not a date"), "not a date")
+
+    def test_duration_and_season_label(self) -> None:
+        from data.templatetags.pipeline_time import duration, season_label
+
+        run = {"started_at": "2026-12-14T16:39:08+00:00", "finished_at": "2026-12-14T16:39:08.300000+00:00"}
+        self.assertEqual(duration(run), "0.3s")
+        self.assertEqual(duration({**run, "finished_at": "2026-12-14T16:42:08+00:00"}), "3m")
+        self.assertEqual(duration({**run, "finished_at": None}), "")
+        self.assertEqual(season_label(2017), "2017/18")
+
+
+class PlayoffRoundTests(TestCase):
+    """Playoff rounds are tagged on load and left out of the season view."""
+
+    def setUp(self) -> None:
+        from django.core.cache import cache
+
+        cache.clear()
+        League.objects.update_or_create(id=39, defaults={"name": "Premier League", "order": 0})
+
+    def test_round_stage(self) -> None:
+        from football.rounds import round_stage
+
+        self.assertEqual(round_stage("Regular Season - 18"), "regular")
+        self.assertEqual(round_stage("regular season - 3"), "regular")
+        self.assertEqual(round_stage(""), "regular")
+        self.assertEqual(round_stage(None), "regular")
+        self.assertEqual(round_stage("Final"), "playoff")
+        self.assertEqual(round_stage("Semi-finals"), "playoff")
+        self.assertEqual(round_stage("Relegation Round - 2"), "playoff")
+
+    def test_load_fixtures_tags_the_stage(self) -> None:
+        rows = [
+            {"fixture_id": 1, "league_round": "Regular Season - 38"},
+            {"fixture_id": 2, "league_round": "Final"},
+        ]
+        load_fixtures(rows, league_id=39, season=2025)
+        stages = dict(Fixture.objects.values_list("fixture_id", "stage"))
+        self.assertEqual(stages, {1: "regular", 2: "playoff"})
+
+    def test_season_payload_leaves_out_playoff_fixtures(self) -> None:
+        from data.season import season_payload, standings
+
+        _fixture(1, 1, 1, 2, 2, 0)
+        _fixture(2, 1, 3, 4, 1, 1)
+        final = _fixture(3, 2, 1, 3, 0, 1, days=30)
+        Fixture.objects.filter(pk=final.pk).update(league_round="Final", stage="playoff")
+
+        payload = season_payload(39, 2025)
+        self.assertEqual([m["id"] for m in payload["matches"]], [1, 2])
+        self.assertEqual(payload["total_rounds"], 1)
+        table = {row.team: row.points for row in standings(payload)}
+        self.assertEqual(table["Chelsea"], 1)  # the final's win doesn't count
+
+    def test_competition_without_a_regular_season_keeps_everything(self) -> None:
+        from data.season import season_payload
+
+        _fixture(1, 1, 1, 2, 2, 0)
+        Fixture.objects.update(league_round="Final", stage="playoff")
+        self.assertEqual(len(season_payload(39, 2025)["matches"]), 1)

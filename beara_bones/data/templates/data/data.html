@@ -52,11 +52,6 @@
     {% if user.is_staff %}
       <div class="fd-staff">
         {% include "home/_page_header_data_actions.html" %}
-        {% if pipeline_status.last_success_at %}
-          <p class="pipeline-last-refreshed" id="pipeline-last-refreshed">
-            Last refreshed: <time datetime="{{ pipeline_status.last_success_at }}">{{ pipeline_status.last_success_at }}</time>
-          </p>
-        {% endif %}
         {% include "data/_pipeline_activity.html" with status=pipeline_status %}
       </div>
     {% endif %}

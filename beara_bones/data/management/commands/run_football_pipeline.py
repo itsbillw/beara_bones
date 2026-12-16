@@ -1,7 +1,13 @@
 """
-Run full football pipeline for all League × Season pairs: ingest → transform → load to MariaDB → upload processed Parquet.
+Run the football pipeline: ingest → transform → load to MariaDB → upload processed Parquet.
+
+By default it refreshes only the current season (Season.is_current) for every league:
+finished seasons are static, so fetching them again wastes API calls. Pass --season
+to backfill particular seasons, or --all-seasons for everything.
 Uses a lock file to prevent overlapping runs.
 """
+
+import json
 
 from django.core.management.base import BaseCommand
 
@@ -12,7 +18,7 @@ LOCK_FILE = get_pipeline_lock_file()
 
 
 class Command(BaseCommand):
-    help = "Ingest (API → object store) → transform → load to MariaDB → upload processed Parquet for all League×Season"
+    help = "Ingest → transform → load → upload processed Parquet, for every league in the current season"
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -20,11 +26,36 @@ class Command(BaseCommand):
             default="mgmt_cmd_run_football_pipeline",
             help="Trigger source recorded on PipelineRun rows.",
         )
+        scope = parser.add_mutually_exclusive_group()
+        scope.add_argument(
+            "--season",
+            type=int,
+            action="append",
+            dest="seasons",
+            metavar="YEAR",
+            help="Season start year to refresh (repeatable), e.g. --season 2019. Default: the current season.",
+        )
+        scope.add_argument(
+            "--all-seasons",
+            action="store_true",
+            help="Refresh every season, finished ones included.",
+        )
+
+    def _seasons(self, options) -> list:
+        from data.models import Season
+
+        if options.get("all_seasons"):
+            return list(Season.objects.all())
+        years = options.get("seasons")
+        if years:
+            return list(Season.objects.filter(api_year__in=years))
+        current = Season.objects.current()
+        return [current] if current else []
 
     def handle(self, *args, **options):
         source = options.get("source", "mgmt_cmd_run_football_pipeline")
         from data.loading import load_fixtures
-        from data.models import League, Season
+        from data.models import League
         from football.ingest import run_ingest
         from football.processed import upload_processed_parquet
         from football.transform import run_transform
@@ -40,12 +71,16 @@ class Command(BaseCommand):
 
         with pipeline_lock(LOCK_FILE):
             leagues = list(League.objects.all())
-            seasons = list(Season.objects.all())
+            seasons = self._seasons(options)
             if not leagues or not seasons:
                 self.stdout.write(
-                    self.style.WARNING("No League or Season in DB. Add them in Admin."),
+                    self.style.WARNING("No League or Season to refresh. Add them in Admin."),
                 )
                 return
+            # The status panel reads the batch size from the lock file.
+            LOCK_FILE.write_text(
+                json.dumps({"seasons": [s.api_year for s in seasons], "total_pairs": len(leagues) * len(seasons)}),
+            )
             for league in leagues:
                 for season in seasons:
                     lid = league.id
@@ -55,6 +90,7 @@ class Command(BaseCommand):
                     )
 
                     def _execute() -> None:
+                        run_ingest(league=lid, season=sy)
                         rows = run_transform(
                             league=lid,
                             season=sy,
@@ -63,8 +99,6 @@ class Command(BaseCommand):
                         load_fixtures(rows, lid, sy)
                         upload_processed_parquet(rows, lid, sy)
 
-                    # Ingest outside the tracked run so raw data is always present.
-                    run_ingest(league=lid, season=sy)
                     try:
                         run_with_pipeline_run(
                             league_id=lid,
