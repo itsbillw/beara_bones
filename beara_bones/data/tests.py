@@ -33,6 +33,17 @@ class DataViewTests(TestCase):
         self.assertContains(response, "data/js/season.js")
         self.assertNotContains(response, "plotly")
 
+    def test_data_page_opens_on_overview_tab(self) -> None:
+        html = self.client.get(reverse("data:data")).content.decode()
+        self.assertIn('aria-controls="fd-panel-overview" aria-selected="true"', html)
+        self.assertIn('id="fd-panel-team" aria-labelledby="fd-tab-team" hidden', html)
+
+    def test_data_page_opens_on_team_tab_from_url(self) -> None:
+        html = self.client.get(reverse("data:data"), {"view": "team"}).content.decode()
+        self.assertIn('aria-controls="fd-panel-team" aria-selected="true"', html)
+        self.assertIn('id="fd-panel-overview" aria-labelledby="fd-tab-overview" hidden', html)
+        self.assertNotIn('id="fd-panel-team" aria-labelledby="fd-tab-team" hidden', html)
+
     def test_data_refresh_post_returns_403_when_not_staff(self) -> None:
         """POST to refresh when not staff returns 403."""
         response = self.client.post(reverse("data:data_refresh"))

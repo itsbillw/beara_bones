@@ -65,124 +65,137 @@
     </div>
 
     <div class="fd-body" id="fd-body">
-      <ul class="fd-kpis" id="fd-kpis" aria-label="Season at a glance"></ul>
+      <div class="fd-tabs" role="tablist" aria-label="Football data views">
+        <button type="button" class="fd-tab" role="tab" id="fd-tab-overview" data-view="overview" aria-controls="fd-panel-overview" aria-selected="{% if view == 'overview' %}true{% else %}false{% endif %}"{% if view != 'overview' %} tabindex="-1"{% endif %}>
+          {% icon "grid-3x3-gap" %} Overview
+        </button>
+        <button type="button" class="fd-tab" role="tab" id="fd-tab-team" data-view="team" aria-controls="fd-panel-team" aria-selected="{% if view == 'team' %}true{% else %}false{% endif %}"{% if view != 'team' %} tabindex="-1"{% endif %}>
+          {% icon "person-circle" %} Team<span class="fd-tab-detail" id="fd-tab-team-name"></span>
+        </button>
+      </div>
 
-      <section class="fd-card fd-race" aria-labelledby="fd-race-title">
-        <div class="fd-card-head">
-          <div>
-            <h2 class="fd-card-title" id="fd-race-title">The season race</h2>
-            <p class="fd-card-sub">Every team's points, matchweek by matchweek. Hover a line for the result behind each step.</p>
-          </div>
-          <div class="fd-card-tools">
-            <div class="fd-seg" role="group" aria-label="Chart shows">
-              <button type="button" class="fd-seg-btn" data-race-mode="points" aria-pressed="true">Points</button>
-              <button type="button" class="fd-seg-btn" data-race-mode="position" aria-pressed="false">Position</button>
-            </div>
-            <div class="fd-seg" role="group" aria-label="Highlight">
-              <button type="button" class="fd-seg-btn" data-race-group="all" aria-pressed="true">All</button>
-              <button type="button" class="fd-seg-btn" data-race-group="top" aria-pressed="false">Top six</button>
-              <button type="button" class="fd-seg-btn" data-race-group="bottom" aria-pressed="false">Bottom six</button>
-            </div>
-          </div>
-        </div>
-        <div class="fd-race-chart" id="fd-race-chart"></div>
-        <div class="fd-player">
-          <button type="button" class="fd-play" id="fd-play" aria-label="Play the season">
-            <svg viewBox="0 0 24 24" aria-hidden="true" class="fd-play-icon"><path d="M7 4.5v15l12-7.5z" /></svg>
-            <svg viewBox="0 0 24 24" aria-hidden="true" class="fd-pause-icon"><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg>
-          </button>
-          <label class="fd-scrub">
-            <span class="visually-hidden">Matchweek</span>
-            <input type="range" id="fd-scrub" min="0" max="1" step="1" value="1" />
-          </label>
-          <output class="fd-mw" id="fd-mw" for="fd-scrub" aria-live="polite"></output>
-        </div>
-      </section>
+      <div class="fd-panel" role="tabpanel" id="fd-panel-overview" aria-labelledby="fd-tab-overview"{% if view != 'overview' %} hidden{% endif %}>
+        <ul class="fd-kpis" id="fd-kpis" aria-label="Season at a glance"></ul>
 
-      <section class="fd-card fd-table-card" aria-labelledby="fd-table-title">
-        <div class="fd-card-head">
-          <div>
-            <h2 class="fd-card-title" id="fd-table-title">League table</h2>
-            <p class="fd-card-sub" id="fd-table-sub"></p>
-          </div>
-          <div class="fd-seg" role="group" aria-label="Table view">
-            <button type="button" class="fd-seg-btn" data-table-view="overall" aria-pressed="true">Overall</button>
-            <button type="button" class="fd-seg-btn" data-table-view="home" aria-pressed="false">Home</button>
-            <button type="button" class="fd-seg-btn" data-table-view="away" aria-pressed="false">Away</button>
-            <button type="button" class="fd-seg-btn" data-table-view="form" aria-pressed="false">Last 6</button>
-          </div>
-        </div>
-        <div class="fd-table-wrap">
-          <table class="fd-table" id="fd-table">
-            <thead>
-              <tr>
-                <th scope="col" class="fd-col-pos"><abbr title="Position">#</abbr></th>
-                <th scope="col" class="fd-col-team">Team</th>
-                <th scope="col"><abbr title="Played">P</abbr></th>
-                <th scope="col" class="fd-col-wide"><abbr title="Won">W</abbr></th>
-                <th scope="col" class="fd-col-wide"><abbr title="Drawn">D</abbr></th>
-                <th scope="col" class="fd-col-wide"><abbr title="Lost">L</abbr></th>
-                <th scope="col" class="fd-col-wide"><abbr title="Goals for">GF</abbr></th>
-                <th scope="col" class="fd-col-wide"><abbr title="Goals against">GA</abbr></th>
-                <th scope="col"><abbr title="Goal difference">GD</abbr></th>
-                <th scope="col" class="fd-col-pts"><abbr title="Points">Pts</abbr></th>
-                <th scope="col" class="fd-col-form">Form</th>
-                <th scope="col" class="fd-col-next">Next</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-        <ul class="fd-zones" id="fd-zones" aria-label="Table zones"></ul>
-      </section>
-
-      <section class="fd-card fd-team" id="team" aria-labelledby="fd-team-title">
-        <div class="fd-card-head">
-          <div>
-            <h2 class="fd-card-title" id="fd-team-title">Team spotlight</h2>
-            <p class="fd-card-sub">Form, fixtures and rivalries. Click any team on the page to jump here.</p>
-          </div>
-          <label class="fd-select">
-            <span>Team</span>
-            <select id="fd-team-select"></select>
-          </label>
-        </div>
-        <div class="fd-team-body" id="fd-team-body"></div>
-      </section>
-
-      <div class="fd-duo">
-        <section class="fd-card" aria-labelledby="fd-scatter-title">
+        <section class="fd-card fd-race" aria-labelledby="fd-race-title">
           <div class="fd-card-head">
             <div>
-              <h2 class="fd-card-title" id="fd-scatter-title">Attack vs defence</h2>
-              <p class="fd-card-sub">Goals scored and conceded per game. Up and right is where you want to be.</p>
+              <h2 class="fd-card-title" id="fd-race-title">The season race</h2>
+              <p class="fd-card-sub">Every team's points, matchweek by matchweek. Hover a line for the result behind each step.</p>
+            </div>
+            <div class="fd-card-tools">
+              <div class="fd-seg" role="group" aria-label="Chart shows">
+                <button type="button" class="fd-seg-btn" data-race-mode="points" aria-pressed="true">Points</button>
+                <button type="button" class="fd-seg-btn" data-race-mode="position" aria-pressed="false">Position</button>
+              </div>
+              <div class="fd-seg" role="group" aria-label="Highlight">
+                <button type="button" class="fd-seg-btn" data-race-group="all" aria-pressed="true">All</button>
+                <button type="button" class="fd-seg-btn" data-race-group="top" aria-pressed="false">Top six</button>
+                <button type="button" class="fd-seg-btn" data-race-group="bottom" aria-pressed="false">Bottom six</button>
+              </div>
             </div>
           </div>
-          <div class="fd-scatter" id="fd-scatter"></div>
+          <div class="fd-race-chart" id="fd-race-chart"></div>
+          <div class="fd-player">
+            <button type="button" class="fd-play" id="fd-play" aria-label="Play the season">
+              <svg viewBox="0 0 24 24" aria-hidden="true" class="fd-play-icon"><path d="M7 4.5v15l12-7.5z" /></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true" class="fd-pause-icon"><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg>
+            </button>
+            <label class="fd-scrub">
+              <span class="visually-hidden">Matchweek</span>
+              <input type="range" id="fd-scrub" min="0" max="1" step="1" value="1" />
+            </label>
+            <output class="fd-mw" id="fd-mw" for="fd-scrub" aria-live="polite"></output>
+          </div>
         </section>
 
-        <section class="fd-card" aria-labelledby="fd-records-title">
+        <section class="fd-card fd-table-card" aria-labelledby="fd-table-title">
           <div class="fd-card-head">
             <div>
-              <h2 class="fd-card-title" id="fd-records-title">Season records</h2>
-              <p class="fd-card-sub">The standouts so far.</p>
+              <h2 class="fd-card-title" id="fd-table-title">League table</h2>
+              <p class="fd-card-sub" id="fd-table-sub"></p>
+            </div>
+            <div class="fd-seg" role="group" aria-label="Table view">
+              <button type="button" class="fd-seg-btn" data-table-view="overall" aria-pressed="true">Overall</button>
+              <button type="button" class="fd-seg-btn" data-table-view="home" aria-pressed="false">Home</button>
+              <button type="button" class="fd-seg-btn" data-table-view="away" aria-pressed="false">Away</button>
+              <button type="button" class="fd-seg-btn" data-table-view="form" aria-pressed="false">Last 6</button>
             </div>
           </div>
-          <ul class="fd-records" id="fd-records"></ul>
+          <div class="fd-table-wrap">
+            <table class="fd-table" id="fd-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="fd-col-pos"><abbr title="Position">#</abbr></th>
+                  <th scope="col" class="fd-col-team">Team</th>
+                  <th scope="col"><abbr title="Played">P</abbr></th>
+                  <th scope="col" class="fd-col-wide"><abbr title="Won">W</abbr></th>
+                  <th scope="col" class="fd-col-wide"><abbr title="Drawn">D</abbr></th>
+                  <th scope="col" class="fd-col-wide"><abbr title="Lost">L</abbr></th>
+                  <th scope="col" class="fd-col-wide"><abbr title="Goals for">GF</abbr></th>
+                  <th scope="col" class="fd-col-wide"><abbr title="Goals against">GA</abbr></th>
+                  <th scope="col"><abbr title="Goal difference">GD</abbr></th>
+                  <th scope="col" class="fd-col-pts"><abbr title="Points">Pts</abbr></th>
+                  <th scope="col" class="fd-col-form">Form</th>
+                  <th scope="col" class="fd-col-next">Next</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <ul class="fd-zones" id="fd-zones" aria-label="Table zones"></ul>
+        </section>
+
+        <div class="fd-duo">
+          <section class="fd-card" aria-labelledby="fd-scatter-title">
+            <div class="fd-card-head">
+              <div>
+                <h2 class="fd-card-title" id="fd-scatter-title">Attack vs defence</h2>
+                <p class="fd-card-sub">Goals scored and conceded per game. Up and right is where you want to be.</p>
+              </div>
+            </div>
+            <div class="fd-scatter" id="fd-scatter"></div>
+          </section>
+
+          <section class="fd-card" aria-labelledby="fd-records-title">
+            <div class="fd-card-head">
+              <div>
+                <h2 class="fd-card-title" id="fd-records-title">Season records</h2>
+                <p class="fd-card-sub">The standouts so far.</p>
+              </div>
+            </div>
+            <ul class="fd-records" id="fd-records"></ul>
+          </section>
+        </div>
+
+        <section class="fd-card" aria-labelledby="fd-grid-title">
+          <div class="fd-card-head">
+            <div>
+              <h2 class="fd-card-title" id="fd-grid-title">Results grid</h2>
+              <p class="fd-card-sub">Home team down the side, away team across the top. Hover to line them up.</p>
+            </div>
+          </div>
+          <div class="fd-grid-wrap">
+            <table class="fd-grid" id="fd-grid"></table>
+          </div>
         </section>
       </div>
 
-      <section class="fd-card" aria-labelledby="fd-grid-title">
-        <div class="fd-card-head">
-          <div>
-            <h2 class="fd-card-title" id="fd-grid-title">Results grid</h2>
-            <p class="fd-card-sub">Home team down the side, away team across the top. Hover to line them up.</p>
+      <div class="fd-panel" role="tabpanel" id="fd-panel-team" aria-labelledby="fd-tab-team"{% if view != 'team' %} hidden{% endif %}>
+        <section class="fd-card fd-team" id="team" aria-labelledby="fd-team-title">
+          <div class="fd-card-head">
+            <div>
+              <h2 class="fd-card-title" id="fd-team-title">Team spotlight</h2>
+              <p class="fd-card-sub">Form, fixtures and rivalries. Pick a team here, or click any team in the Overview.</p>
+            </div>
+            <label class="fd-select">
+              <span>Team</span>
+              <select id="fd-team-select"></select>
+            </label>
           </div>
-        </div>
-        <div class="fd-grid-wrap">
-          <table class="fd-grid" id="fd-grid"></table>
-        </div>
-      </section>
+          <div class="fd-team-body" id="fd-team-body"></div>
+        </section>
+      </div>
     </div>
   </div>
 </div>

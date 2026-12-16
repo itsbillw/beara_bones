@@ -50,7 +50,11 @@
     raceMode: "points",
     raceGroup: "all",
     tableView: "overall",
+    // The team the Team tab shows. Until someone picks one it is just a default (the
+    // leader), which the Overview ignores and the tab label keeps quiet about.
     team: null,
+    picked: false,
+    teamSeen: false,
     focus: null,
     playing: false,
     h2hOpponent: null,
@@ -964,15 +968,20 @@
     race.svg.classList.toggle("has-focus", state.focus !== null);
     state.model.ids.forEach(function (id) {
       var on = id === state.focus;
-      var picked = id === state.team;
       var dim = !inGroup(id);
+      // Top six / Bottom six show just those six: a picked team outside them is muted
+      // like the rest (hovering a line still brings it up).
+      var picked = state.picked && id === state.team && !dim;
       [race.lines.get(id), race.ends.get(id)].forEach(function (node) {
         node.classList.toggle("is-focus", on);
         node.classList.toggle("is-selected", picked);
-        node.classList.toggle("is-muted", dim && !on && !picked);
+        node.classList.toggle("is-muted", dim && !on);
       });
     });
-    [state.team, state.focus].forEach(function (id) {
+    [
+      state.picked && inGroup(state.team) ? state.team : null,
+      state.focus,
+    ].forEach(function (id) {
       if (id === null || !race.lines.has(id)) return;
       race.lines.get(id).parentNode.appendChild(race.lines.get(id));
       race.ends.get(id).parentNode.appendChild(race.ends.get(id));
@@ -1161,7 +1170,7 @@
       clear(tr);
       var zone = state.tableView === "overall" ? zoneFor(r.pos) : null;
       tr.className = zone ? "fd-zone--" + zone.kind : "";
-      if (state.team === r.id) tr.classList.add("is-selected");
+      if (state.picked && state.team === r.id) tr.classList.add("is-selected");
       var moved = prevPos.has(r.id) ? prevPos.get(r.id) - r.pos : 0;
       tr.appendChild(
         el(
@@ -1328,22 +1337,35 @@
   function selectTeam(id, scroll) {
     if (!state.model.teams.has(id)) return;
     state.team = id;
+    state.picked = true;
     state.h2hOpponent = null;
     document.getElementById("fd-team-select").value = id;
     var url = new URL(window.location.href);
     url.searchParams.set("team", id);
     history.replaceState(null, "", url);
     renderTeam();
+    updateTeamTab();
     applyRaceHighlight();
     document.querySelectorAll("#fd-table tbody tr").forEach(function (tr) {
       tr.classList.toggle("is-selected", Number(tr.dataset.team) === id);
     });
     if (scroll) {
-      document.getElementById("team").scrollIntoView({
-        behavior: REDUCED_MOTION ? "auto" : "smooth",
+      // A team picked anywhere in the Overview opens it on the Team tab.
+      var switching = currentView() !== "team";
+      if (switching) setView("team", true);
+      document.querySelector(".fd-tabs").scrollIntoView({
+        behavior: REDUCED_MOTION || switching ? "auto" : "smooth",
         block: "start",
       });
     }
+  }
+
+  function updateTeamTab() {
+    var team = state.model && state.model.teams.get(state.team);
+    var show = team && (state.picked || state.teamSeen);
+    document.getElementById("fd-tab-team-name").textContent = show
+      ? team.name
+      : "";
   }
 
   document
@@ -2555,15 +2577,84 @@
 
   var resizeTimer;
   var lastWidth = 0;
+  function rebuildRaceIfResized() {
+    var w = document.getElementById("fd-race-chart").clientWidth;
+    // Zero while the Overview tab is hidden: wait until it is shown.
+    if (state.model && w > 0 && Math.abs(w - lastWidth) > 4) {
+      lastWidth = w;
+      buildRace();
+    }
+  }
+
   window.addEventListener("resize", function () {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(function () {
-      var w = document.getElementById("fd-race-chart").clientWidth;
-      if (state.model && Math.abs(w - lastWidth) > 4) {
-        lastWidth = w;
-        buildRace();
-      }
-    }, 150);
+    resizeTimer = setTimeout(rebuildRaceIfResized, 150);
+  });
+
+  // ---------------------------------------------------------------- tabs
+  // Overview (league-wide charts) and Team (one team's spotlight). The view is kept
+  // in the URL (?view=team) so it survives reloads, links and the Back button.
+
+  var tabs = Array.from(root.querySelectorAll(".fd-tab"));
+
+  function currentView() {
+    var active = tabs.find(function (tab) {
+      return tab.getAttribute("aria-selected") === "true";
+    });
+    return active ? active.dataset.view : "overview";
+  }
+
+  function showView(view) {
+    tabs.forEach(function (tab) {
+      var on = tab.dataset.view === view;
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+      document.getElementById(tab.getAttribute("aria-controls")).hidden = !on;
+    });
+    if (view === "overview") {
+      // The race chart is sized from its container, which has no width while hidden.
+      rebuildRaceIfResized();
+    } else {
+      pause();
+      state.teamSeen = true;
+      updateTeamTab();
+    }
+  }
+
+  function setView(view, push) {
+    if (view === currentView()) return;
+    showView(view);
+    var url = new URL(window.location.href);
+    if (view === "team") url.searchParams.set("view", "team");
+    else url.searchParams.delete("view");
+    if (push) history.pushState(null, "", url);
+    else history.replaceState(null, "", url);
+  }
+
+  tabs.forEach(function (tab, i) {
+    tab.addEventListener("click", function () {
+      setView(tab.dataset.view, true);
+    });
+    tab.addEventListener("keydown", function (event) {
+      var next = {
+        ArrowLeft: i - 1,
+        ArrowRight: i + 1,
+        Home: 0,
+        End: tabs.length - 1,
+      }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      var target = tabs[(next + tabs.length) % tabs.length];
+      target.focus();
+      setView(target.dataset.view, true);
+    });
+  });
+
+  window.addEventListener("popstate", function () {
+    var params = new URL(window.location.href).searchParams;
+    showView(params.get("view") === "team" ? "team" : "overview");
+    var team = Number(params.get("team"));
+    if (state.model && team && team !== state.team) selectTeam(team, false);
   });
 
   // ---------------------------------------------------------------- init
@@ -2588,10 +2679,18 @@
       root.dataset.team ||
         new URL(window.location.href).searchParams.get("team"),
     );
-    if (!state.model.teams.has(state.team)) state.team = null;
-    if (wanted && state.model.teams.has(wanted)) state.team = wanted;
+    if (!state.picked || !state.model.teams.has(state.team)) {
+      state.team = null;
+      state.picked = false;
+    }
+    // A team in the URL was picked earlier (or shared), so it counts as a pick.
+    if (wanted && state.model.teams.has(wanted)) {
+      state.team = wanted;
+      state.picked = true;
+    }
     root.dataset.team = "";
     if (state.team === null) state.team = tableAt(lastIndex(), "overall")[0].id;
+    state.teamSeen = currentView() === "team";
 
     renderKpis();
     setupPlayer();
@@ -2601,6 +2700,7 @@
     renderZones();
     renderTeamPicker();
     renderTeam();
+    updateTeamTab();
     renderScatter();
     renderRecords();
     renderGrid();
