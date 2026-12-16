@@ -3,7 +3,9 @@ Run the football pipeline: ingest → transform → load to MariaDB → upload p
 
 By default it refreshes only the current season (Season.is_current) for every league:
 finished seasons are static, so fetching them again wastes API calls. Pass --season
-to backfill particular seasons, or --all-seasons for everything.
+to backfill particular seasons, or --all-seasons for everything, and --league to limit
+a run to some leagues (e.g. backfilling a newly added one:
+`run_football_pipeline --league 357 --all-seasons`).
 Uses a lock file to prevent overlapping runs.
 """
 
@@ -25,6 +27,14 @@ class Command(BaseCommand):
             "--source",
             default="mgmt_cmd_run_football_pipeline",
             help="Trigger source recorded on PipelineRun rows.",
+        )
+        parser.add_argument(
+            "--league",
+            type=int,
+            action="append",
+            dest="leagues",
+            metavar="ID",
+            help="API league id to refresh (repeatable), e.g. --league 357. Default: every league in Admin.",
         )
         scope = parser.add_mutually_exclusive_group()
         scope.add_argument(
@@ -52,10 +62,25 @@ class Command(BaseCommand):
         current = Season.objects.current()
         return [current] if current else []
 
+    def _leagues(self, options) -> list:
+        from data.models import League
+
+        ids = options.get("leagues")
+        if not ids:
+            return list(League.objects.all())
+        leagues = list(League.objects.filter(id__in=ids))
+        missing = sorted(set(ids) - {league.id for league in leagues})
+        if missing:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"Not in Admin, skipped: league {', '.join(map(str, missing))}. Add it under Data → Leagues.",
+                ),
+            )
+        return leagues
+
     def handle(self, *args, **options):
         source = options.get("source", "mgmt_cmd_run_football_pipeline")
         from data.loading import load_fixtures
-        from data.models import League
         from football.ingest import run_ingest
         from football.processed import upload_processed_parquet
         from football.transform import run_transform
@@ -70,7 +95,7 @@ class Command(BaseCommand):
             raise SystemExit(1)
 
         with pipeline_lock(LOCK_FILE):
-            leagues = list(League.objects.all())
+            leagues = self._leagues(options)
             seasons = self._seasons(options)
             if not leagues or not seasons:
                 self.stdout.write(
