@@ -8,6 +8,8 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from football.rounds import round_stage
+
 logger = logging.getLogger(__name__)
 
 
@@ -48,6 +50,7 @@ def load_fixtures(rows: Sequence[Mapping[str, Any]], league_id: int, season: int
             league_name=_str(row.get("league_name")),
             league_season=_int(row.get("league_season"), season),
             league_round=_str(row.get("league_round")),
+            stage=round_stage(_str(row.get("league_round"))),
             home_team_id=_int(row.get("home_team_id")),
             home_team_name=_str(row.get("home_team_name")),
             away_team_id=_int(row.get("away_team_id")),

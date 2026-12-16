@@ -2,8 +2,34 @@
   "use strict";
 
   var POLL_INTERVAL_MS = 2500;
+  // A queued job can take a few seconds to start (the worker polls for work, a
+  // subprocess has to boot Django). Keep polling this many times before giving up.
+  var START_GRACE_POLLS = 12;
   var pollTimer = null;
   var wasRunning = false;
+  var awaitingStart = 0;
+  var lastRunId = 0;
+
+  function newestRunId(status) {
+    var runs = (status && status.recent_runs) || [];
+    return runs.length ? runs[0].id : 0;
+  }
+
+  // A short run can start and finish between two polls; new runs show it happened.
+  function outcomeSince(status, runId) {
+    var runs = (status.recent_runs || []).filter(function (r) {
+      return r.id > runId;
+    });
+    if (!runs.length) return null;
+    var failed = runs.some(function (r) {
+      return r.status === "FAILED";
+    });
+    var succeeded = runs.some(function (r) {
+      return r.status === "SUCCESS";
+    });
+    if (failed && succeeded) return "partial";
+    return failed ? "failed" : "success";
+  }
 
   function getCsrfToken() {
     var match = document.cookie.match(/csrftoken=([^;]+)/);
@@ -21,19 +47,31 @@
     var hours = Math.floor(minutes / 60);
     if (hours < 24) return hours + "h ago";
     var days = Math.floor(hours / 24);
-    return days + "d ago";
+    if (days < 7) return days + "d ago";
+    var opts = { day: "numeric", month: "short" };
+    if (date.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
+    return date.toLocaleDateString(undefined, opts);
   }
 
   function updateLastRefreshed(isoString) {
     var el = document.getElementById("pipeline-last-refreshed");
     if (!el || !isoString) return;
-    var relative = formatRelativeTime(isoString);
-    el.innerHTML =
-      'Last refreshed: <time datetime="' +
-      isoString +
-      '">' +
-      relative +
-      "</time>";
+    var time = el.querySelector("time");
+    if (!time) {
+      el.insertAdjacentText("afterbegin", "Last refreshed ");
+      time = document.createElement("time");
+      el.firstChild.after(time);
+    }
+    time.setAttribute("datetime", isoString);
+    time.title = new Date(isoString).toLocaleString(undefined, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    time.textContent = formatRelativeTime(isoString);
   }
 
   function renderChip(status) {
@@ -41,7 +79,12 @@
     if (!chip) return;
 
     var html = "";
-    if (status.running) {
+    if (status.queued) {
+      html =
+        '<span class="pipeline-chip pipeline-chip-running">' +
+        '<span class="pipeline-chip-spinner" aria-hidden="true"></span>' +
+        "Starting…</span>";
+    } else if (status.running) {
       var progress =
         status.total_pairs > 0
           ? "Running " +
@@ -90,8 +133,14 @@
       })
       .then(function (html) {
         if (!html) return;
+        var toggle = document.getElementById("pipeline-activity-toggle");
+        var wasOpen = toggle && toggle.getAttribute("aria-expanded") === "true";
         panel.outerHTML = html;
         bindActivityToggle();
+        if (wasOpen) {
+          var fresh = document.getElementById("pipeline-activity-toggle");
+          if (fresh) fresh.click();
+        }
       })
       .catch(function () {});
   }
@@ -136,9 +185,40 @@
         return r.json();
       })
       .then(function (status) {
+        var quickOutcome =
+          !status.running && awaitingStart > 0
+            ? outcomeSince(status, lastRunId)
+            : null;
+        if (status.running || quickOutcome) {
+          awaitingStart = 0;
+          if (quickOutcome && !status.batch_outcome) {
+            status.batch_outcome = quickOutcome;
+          }
+        } else if (awaitingStart > 0) {
+          // Not started yet: show it as starting and look again shortly.
+          awaitingStart -= 1;
+          if (awaitingStart === 0) {
+            wasRunning = false;
+            btn.disabled = false;
+            renderChip(status);
+            if (window.Feedback) {
+              Feedback.toast(
+                "The refresh hasn't started. Check the task worker is running.",
+                { variant: "warning" },
+              );
+            }
+            return;
+          }
+          renderChip({ queued: true });
+          pollTimer = setTimeout(function () {
+            pollStatus(btn);
+          }, POLL_INTERVAL_MS);
+          return;
+        }
         renderChip(status);
         refreshActivityPanel(btn.dataset.activityUrl);
         handleStatusTransition(status, btn);
+        lastRunId = Math.max(lastRunId, newestRunId(status));
         if (status.running) {
           pollTimer = setTimeout(function () {
             pollStatus(btn);
@@ -154,9 +234,11 @@
       });
   }
 
-  function startPolling(btn) {
+  function startPolling(btn, justQueued) {
     if (pollTimer) clearTimeout(pollTimer);
     wasRunning = true;
+    awaitingStart = justQueued ? START_GRACE_POLLS : 0;
+    if (justQueued) renderChip({ queued: true });
     pollStatus(btn);
   }
 
@@ -201,6 +283,7 @@
       })
       .then(function (status) {
         wasRunning = status.running;
+        lastRunId = newestRunId(status);
         if (status.running) {
           btn.disabled = true;
           startPolling(btn);
@@ -223,7 +306,7 @@
             if (window.Feedback) {
               Feedback.toast("Pipeline refresh started.", { variant: "info" });
             }
-            startPolling(btn);
+            startPolling(btn, true);
             return;
           }
           if (r.status === 409) {

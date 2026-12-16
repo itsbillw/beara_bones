@@ -111,7 +111,7 @@ def _cache_key(*parts: Any) -> str:
 
 
 def season_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
-    """Teams and matches for one league × season, plus labels and table zones. Cached."""
+    """Regular-season teams and matches for one league × season, plus labels and table zones. Cached."""
     if league_id is None or season is None:
         return _empty_payload(league_id, season)
     key = _cache_key(league_id, season)
@@ -119,10 +119,15 @@ def season_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
     if cached is not None:
         return dict(cached)
 
+    fixtures = Fixture.objects.filter(league_id=league_id, league_season=season)
+    # Playoff rounds (a final, promotion play-offs) aren't part of the league table, so
+    # the page shows regular-season fixtures only. A competition with no regular season
+    # at all (a cup) keeps everything rather than showing nothing.
+    regular = fixtures.filter(stage=Fixture.Stage.REGULAR)
+    if regular.exists():
+        fixtures = regular
     rows = list(
-        Fixture.objects.filter(league_id=league_id, league_season=season)
-        .order_by("date", "fixture_id")
-        .values(
+        fixtures.order_by("date", "fixture_id").values(
             "fixture_id",
             "date",
             "status_short",

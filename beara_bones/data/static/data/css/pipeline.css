@@ -64,10 +64,31 @@
   }
 }
 
+.pipeline-header-actions {
+  margin-bottom: 0.75rem;
+}
+
+/* Matches the page's pill controls (selects, segmented buttons). */
+.pipeline-refresh-btn {
+  padding: 0.35rem 0.95rem;
+  border-color: var(--color-border);
+  border-radius: 999px;
+  background: var(--fd-card, var(--color-surface));
+  box-shadow: 0 6px 18px -14px var(--color-shadow);
+}
+
 .pipeline-last-refreshed {
-  margin: -0.5rem 0 1rem;
   font-size: 0.85rem;
   color: var(--color-text-muted);
+}
+
+.pipeline-last-refreshed time {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.pipeline-scope {
+  opacity: 0.8;
 }
 
 .pipeline-activity {
@@ -236,6 +257,28 @@
   margin-left: auto;
   color: var(--color-text-muted);
   font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pipeline-activity-recent-time time {
+  cursor: help;
+}
+
+.pipeline-activity-recent-status {
+  min-width: 4.5rem;
+  font-weight: 600;
+}
+
+.pipeline-activity-recent-success {
+  color: #2ecc71;
+}
+
+.pipeline-activity-recent-failed {
+  color: #e74c3c;
+}
+
+.pipeline-activity-recent-running {
+  color: var(--color-accent);
 }
 
 .pipeline-activity-last-success {

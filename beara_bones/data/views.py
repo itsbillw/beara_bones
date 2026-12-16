@@ -58,6 +58,7 @@ def data_page(request):
         {
             "leagues": League.objects.all(),
             "seasons": Season.objects.all(),
+            "current_season": Season.objects.current() if request.user.is_staff else None,
             "league_id": league_id,
             "season": season,
             "selected_team": _int_param(request, "team", None),

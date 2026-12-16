@@ -1,4 +1,8 @@
+from __future__ import annotations
+
 from django.db import models
+
+from football.rounds import PLAYOFF, REGULAR
 
 
 class League(models.Model):
@@ -17,8 +21,19 @@ class League(models.Model):
         return self.name
 
 
+class SeasonQuerySet(models.QuerySet["Season"]):
+    def current(self) -> Season | None:
+        """The season flagged as current, or the newest one if none is flagged."""
+        season: Season | None = self.filter(is_current=True).first() or self.order_by("-api_year").first()
+        return season
+
+
 class Season(models.Model):
-    """Season by API year with display label (e.g. 2025 -> 2025/26)."""
+    """Season by API year with display label (e.g. 2025 -> 2025/26).
+
+    One season is current: the pipeline refreshes it. Every other season is finished,
+    its data is static, so routine refreshes skip it (backfill one from the admin).
+    """
 
     api_year = models.IntegerField(unique=True)  # What the API uses (e.g. 2025)
     display = models.CharField(max_length=20)  # e.g. "2025/26"
@@ -26,6 +41,14 @@ class Season(models.Model):
         default=0,
         help_text="Dropdown order, higher = more recent",
     )
+    is_current = models.BooleanField(
+        "current season",
+        default=False,
+        help_text="The season in progress. Pipeline refreshes fetch only this one; "
+        "other seasons are treated as finished. Ticking it unticks the others.",
+    )
+
+    objects = SeasonQuerySet.as_manager()
 
     class Meta:
         ordering = ["-api_year"]
@@ -33,9 +56,25 @@ class Season(models.Model):
     def __str__(self):
         return self.display
 
+    @property
+    def is_finished(self) -> bool:
+        return not self.is_current
+
+    def save(self, *args, **kwargs):
+        from django.db import transaction
+
+        with transaction.atomic():
+            if self.is_current:
+                Season.objects.filter(is_current=True).exclude(pk=self.pk).update(is_current=False)
+            super().save(*args, **kwargs)
+
 
 class Fixture(models.Model):
     """One row per fixture; matches transform output. Filter by league_id + league_season."""
+
+    class Stage(models.TextChoices):
+        REGULAR = REGULAR, "Regular season"
+        PLAYOFF = PLAYOFF, "Playoff"
 
     fixture_id = models.BigIntegerField(db_index=True)
     date = models.DateTimeField(null=True, blank=True)
@@ -54,6 +93,13 @@ class Fixture(models.Model):
     away_team_name = models.CharField(max_length=255, blank=True)
     goals_home = models.IntegerField(null=True, blank=True)
     goals_away = models.IntegerField(null=True, blank=True)
+    stage = models.CharField(
+        max_length=10,
+        choices=Stage.choices,
+        default=Stage.REGULAR,
+        db_index=True,
+        help_text="Set from the round name when loaded: 'Regular Season - N' is regular, anything else is a playoff.",
+    )
 
     class Meta:
         db_table = "data_fixture"

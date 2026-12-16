@@ -9,7 +9,9 @@
   <h2>Refresh pipeline</h2>
   <p>
     Fetch from API → object store → transform → load to MariaDB → upload processed
-    Parquet (for all League×Season).
+    Parquet, for every league in the current season. Finished seasons are skipped:
+    to backfill one, select it under Seasons and run “Fetch data for the selected
+    seasons”. Set the current season there too.
   </p>
   <form
     method="post"
