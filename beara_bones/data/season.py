@@ -140,6 +140,8 @@ def season_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
             "away_team_name",
             "goals_home",
             "goals_away",
+            "halftime_home",
+            "halftime_away",
         ),
     )
     if not rows:
@@ -151,6 +153,7 @@ def season_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
         home = _team(teams, row["home_team_id"], row["home_team_name"])
         away = _team(teams, row["away_team_id"], row["away_team_name"])
         state = match_state(row["status_short"], row["goals_home"], row["goals_away"])
+        has_ht = state == "played" and row["halftime_home"] is not None and row["halftime_away"] is not None
         matches.append(
             {
                 "id": row["fixture_id"],
@@ -160,6 +163,9 @@ def season_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
                 "away": away,
                 "hg": row["goals_home"] if state in ("played", "live") else None,
                 "ag": row["goals_away"] if state in ("played", "live") else None,
+                # Half-time score of a finished game; None when the API had none.
+                "hth": row["halftime_home"] if has_ht else None,
+                "hta": row["halftime_away"] if has_ht else None,
                 "state": state,
                 "status": row["status_short"],
                 "venue": row["venue_name"],
@@ -178,6 +184,7 @@ def season_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
         "zones": [{"from": a, "to": b, "label": label, "kind": kind} for a, b, label, kind in zones],
         "total_rounds": max(rounds) if rounds else None,
         "h2h_url": reverse("data:h2h_api"),
+        "elo_url": reverse("data:elo_api"),
     }
     cache.set(key, payload, timeout=getattr(settings, "FOOTBALL_DASHBOARD_CACHE_TIMEOUT", 600))
     return payload
@@ -192,13 +199,18 @@ def _empty_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
         "zones": [],
         "total_rounds": None,
         "h2h_url": reverse("data:h2h_api"),
+        "elo_url": reverse("data:elo_api"),
     }
 
 
+def team_key(team_id: int | None, name: str) -> int:
+    """The team's id, or a stable negative id from its name when the API gave none."""
+    return team_id if team_id is not None else -(zlib.crc32(name.encode()) % 10**8) - 1
+
+
 def _team(teams: dict[int, dict[str, Any]], team_id: int | None, name: str) -> int:
-    """Register a team and return its id (a stable negative id when the API gave none)."""
-    if team_id is None:
-        team_id = -(zlib.crc32(name.encode()) % 10**8) - 1
+    """Register a team and return its id (see team_key)."""
+    team_id = team_key(team_id, name)
     if team_id not in teams:
         teams[team_id] = {
             "id": team_id,

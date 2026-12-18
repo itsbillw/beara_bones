@@ -1714,3 +1714,435 @@ tr.fd-zone--rel .fd-col-pos {
   position: relative;
   z-index: 1;
 }
+
+/* ------------------------------------------------------------ insights: shared */
+
+.fd-duo + .fd-duo {
+  margin-top: 1.25rem;
+}
+
+.fd-duo--even {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.fd-rank,
+.fd-elo-list {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fd-rank-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 10px;
+  background: var(--color-hover-bg);
+  font-size: 0.9rem;
+}
+
+.fd-rank-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------ game state */
+
+.fd-gs-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.fd-gs-stat {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 12px;
+  background: var(--color-hover-bg);
+}
+
+.fd-gs-value {
+  font-size: 1.5rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.fd-gs-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.fd-gs-note {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.fd-gs-lists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.fd-gs-rows {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fd-gs-row {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr) 6.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.88rem;
+}
+
+.fd-gs-row-note {
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* A W/D/L split: segments separated by a 2px surface gap. */
+.fd-wdl {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+}
+
+.fd-wdl > span {
+  min-width: 4px;
+  border-radius: 3px;
+}
+
+.fd-wdl-w {
+  background: var(--fd-win);
+}
+.fd-wdl-d {
+  background: var(--fd-draw);
+}
+.fd-wdl-l {
+  background: var(--fd-loss);
+}
+
+.fd-wdl.is-empty {
+  border-radius: 3px;
+  background: var(--color-hover-bg-strong);
+}
+
+.fd-gs-halves {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0.75rem 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+}
+
+/* ------------------------------------------------------------ projection */
+
+.fd-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Team names truncate (as in the league table); on narrow screens the table scrolls. */
+.fd-proj-table {
+  min-width: 620px;
+}
+
+.fd-proj-table .fd-col-team {
+  width: 28%;
+  max-width: 0;
+  text-align: left;
+}
+
+.fd-proj-table .fd-team-link {
+  max-width: 100%;
+}
+
+.fd-proj-xpts {
+  white-space: nowrap;
+}
+
+.fd-proj-diff {
+  margin-left: 0.4rem;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.fd-proj-diff.is-over {
+  color: var(--fd-win-text, #15803d);
+}
+
+.fd-proj-diff.is-under {
+  color: var(--fd-loss-text, #b91c1c);
+}
+
+[data-theme="dark"] .fd-proj-diff.is-over {
+  color: #4ade80;
+}
+
+[data-theme="dark"] .fd-proj-diff.is-under {
+  color: #f87171;
+}
+
+.fd-proj-range-col {
+  width: 30%;
+  min-width: 160px;
+}
+
+.fd-proj-odds-col {
+  max-width: 6.5rem;
+  white-space: normal !important;
+  line-height: 1.2;
+}
+
+/* Odds cells: one hue per column, deeper with the chance (--p from 0 to 1). */
+.fd-proj-odds {
+  font-variant-numeric: tabular-nums;
+  background: color-mix(
+    in srgb,
+    var(--color-brand) calc(var(--p, 0) * 55%),
+    transparent
+  );
+}
+
+.fd-proj-odds.is-bad {
+  background: color-mix(
+    in srgb,
+    var(--fd-loss) calc(var(--p, 0) * 50%),
+    transparent
+  );
+}
+
+.fd-proj-odds.is-zero {
+  color: var(--color-text-muted);
+}
+
+.fd-range {
+  position: relative;
+  height: 22px;
+  margin-right: 2rem;
+}
+
+.fd-range::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-hover-bg-strong);
+}
+
+.fd-range-band {
+  position: absolute;
+  top: 6px;
+  height: 10px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--color-brand) 35%, transparent);
+}
+
+.fd-range-mean {
+  position: absolute;
+  top: 3px;
+  width: 4px;
+  height: 16px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--color-brand);
+}
+
+/* Points now: a hollow tick, so it reads apart from the projection. */
+.fd-range-now {
+  position: absolute;
+  top: 5px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border: 2px solid var(--color-text-muted);
+  border-radius: 50%;
+  background: var(--fd-card);
+}
+
+.fd-range-label {
+  position: absolute;
+  top: 2px;
+  right: -2rem;
+  width: 1.75rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.fd-proj-note {
+  margin: 0.75rem 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+}
+
+.fd-proj-team-line {
+  margin: 0 0 0.35rem;
+  font-size: 0.9rem;
+}
+
+.fd-odds-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.5rem;
+}
+
+.fd-odds-bar {
+  fill: var(--team-color);
+}
+
+/* ------------------------------------------------------------ Elo */
+
+.fd-elo-row {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr) minmax(3rem, 30%) 2.8rem 2.6rem;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0.4rem;
+  border-radius: 8px;
+  font-size: 0.88rem;
+}
+
+.fd-elo-row:nth-child(odd) {
+  background: var(--color-hover-bg);
+}
+
+.fd-elo-rank {
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: right;
+}
+
+.fd-elo-meter span {
+  background: var(--color-brand);
+}
+
+.fd-elo-value {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.fd-elo-change {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.fd-elo-change.is-up {
+  color: #15803d;
+}
+
+.fd-elo-change.is-down {
+  color: #b91c1c;
+}
+
+[data-theme="dark"] .fd-elo-change.is-up {
+  color: #4ade80;
+}
+
+[data-theme="dark"] .fd-elo-change.is-down {
+  color: #f87171;
+}
+
+.fd-elo-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.fd-elo-line {
+  fill: none;
+  stroke: var(--team-color);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.fd-elo-dot {
+  fill: var(--team-color);
+  stroke: var(--fd-card);
+  stroke-width: 2;
+}
+
+.fd-elo-gridline {
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.fd-elo-avg {
+  stroke: var(--color-text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.fd-elo-divider {
+  stroke: var(--color-border-strong);
+  stroke-width: 1;
+}
+
+.fd-elo-current {
+  fill: var(--color-hover-bg);
+}
+
+.fd-elo-guide {
+  stroke: var(--color-text-muted);
+  stroke-width: 1;
+}
+
+.fd-elo-peak {
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------ team insights */
+
+.fd-team-insights {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.fd-team-insight > .fd-subhead:first-child {
+  margin-top: 0;
+}
+
+.fd-team-elo {
+  margin-top: 1rem;
+}
+
+@media (max-width: 900px) {
+  .fd-duo--even,
+  .fd-team-insights {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .fd-gs-stats,
+  .fd-gs-lists {
+    grid-template-columns: 1fr;
+  }
+
+  .fd-gs-row {
+    grid-template-columns: 7.5rem minmax(0, 1fr) 5.5rem;
+    gap: 0.5rem;
+  }
+}
