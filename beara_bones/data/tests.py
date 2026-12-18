@@ -379,6 +379,12 @@ class RebuildFootballFromStorageCommandTests(TestCase):
     """Management command rebuild_football_from_storage."""
 
     def setUp(self) -> None:
+        patcher = patch(
+            "data.management.commands.rebuild_football_from_storage._processed_exists",
+            return_value=True,
+        )
+        self.processed_exists = patcher.start()
+        self.addCleanup(patcher.stop)
         League.objects.get_or_create(
             id=39,
             defaults={"name": "Premier League", "order": 0},
@@ -452,6 +458,19 @@ class RebuildFootballFromStorageCommandTests(TestCase):
         call_command("rebuild_football_from_storage", stdout=StringIO())
         self.assertEqual([c.kwargs["source"] for c in mock_stage.call_args_list], [Source.PROCESSED, Source.RAW])
 
+    @patch("data.management.commands.rebuild_football_from_storage._raw_exists", return_value=True)
+    @patch("football.stages.run_or_raise")
+    def test_rebuild_with_no_parquet_goes_straight_to_raw_with_one_run(
+        self,
+        mock_stage: unittest.mock.Mock,
+        _exists: unittest.mock.Mock,
+    ) -> None:
+        self.processed_exists.return_value = False
+        call_command("rebuild_football_from_storage", stdout=StringIO())
+        mock_stage.assert_called_once_with(39, 2025, source=Source.RAW, load=load_fixtures)
+        run = PipelineRun.objects.get()
+        self.assertEqual((run.source, run.status), ("mgmt_cmd_rebuild_raw", PipelineRun.Status.SUCCESS))
+
     @patch("football.notify.notify")
     @patch("data.management.commands.rebuild_football_from_storage._raw_exists", return_value=True)
     @patch("football.stages.run_or_raise")
@@ -469,16 +488,19 @@ class RebuildFootballFromStorageCommandTests(TestCase):
 
     @patch("football.notify.notify")
     @patch("data.management.commands.rebuild_football_from_storage._raw_exists", return_value=False)
-    @patch("football.stages.run_or_raise", side_effect=FileNotFoundError("no parquet"))
+    @patch("football.stages.run_or_raise")
     def test_rebuild_skips_a_pair_with_no_data_without_alerting(
         self,
-        _stage: unittest.mock.Mock,
+        mock_stage: unittest.mock.Mock,
         _exists: unittest.mock.Mock,
         mock_notify: unittest.mock.Mock,
     ) -> None:
+        self.processed_exists.return_value = False
         out = StringIO()
         call_command("rebuild_football_from_storage", stdout=out)
         self.assertIn("No raw or processed data", out.getvalue())
+        mock_stage.assert_not_called()
+        self.assertFalse(PipelineRun.objects.exists())
         mock_notify.assert_not_called()
 
     @patch("football.notify.notify")

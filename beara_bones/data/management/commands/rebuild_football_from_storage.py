@@ -23,6 +23,13 @@ def _raw_exists(league: int, season: int) -> bool:
     return object_exists(get_s3_client(), football_bucket(), raw_key(league, season))
 
 
+def _processed_exists(league: int, season: int) -> bool:
+    from football.object_store import football_bucket, get_s3_client, object_exists
+    from football.processed import _key
+
+    return object_exists(get_s3_client(), football_bucket(), _key(league, season))
+
+
 class Command(BaseCommand):
     help = "Rebuild MariaDB from the object store (processed Parquet or raw JSON) for all League×Season"
 
@@ -81,7 +88,7 @@ class Command(BaseCommand):
                 for season in seasons:
                     lid, say = league.id, season.api_year
                     error: Exception | None = None
-                    if not from_raw:
+                    if not from_raw and _processed_exists(lid, say):
                         self.stdout.write(f"Trying processed: league={lid} season={say}")
                         try:
                             self._attempt(
