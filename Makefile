@@ -54,6 +54,13 @@ check: lint test-all  ## Run lint + all tests (use before push)
 LEAGUE ?=
 SEASON ?=
 FOOTBALL_ARGS = $(if $(LEAGUE),--league $(LEAGUE)) $(if $(SEASON),--season $(SEASON))
+# pipeline-all reads the same variables, as filters on the leagues and seasons in Admin:
+# comma-separated lists, and SEASON=all for every season. Unset means every league and
+# the current season only.
+comma := ,
+PIPELINE_LEAGUES = $(foreach id,$(subst $(comma), ,$(LEAGUE)),--league $(id))
+PIPELINE_SEASONS = $(foreach year,$(subst $(comma), ,$(SEASON)),--season $(year))
+PIPELINE_ALL_ARGS = $(PIPELINE_LEAGUES) $(if $(filter all,$(SEASON)),--all-seasons,$(PIPELINE_SEASONS))
 
 .PHONY: ingest
 ingest:  ## Phase 1: Fetch fixtures from RapidAPI → object store (S3)
@@ -84,8 +91,8 @@ pipeline:  ## Full pipeline for one league/season (LEAGUE=39 SEASON=<current> by
 	uv run python -m football.pipeline $(FOOTBALL_ARGS)
 
 .PHONY: pipeline-all
-pipeline-all:  ## Same as pipeline but for all League×Season from Admin (uses run_football_pipeline)
-	cd beara_bones && uv run python manage.py run_football_pipeline
+pipeline-all:  ## Pipeline for leagues/seasons in Admin (all leagues, current season; LEAGUE=, SEASON=2016 or all)
+	cd beara_bones && uv run python manage.py run_football_pipeline $(PIPELINE_ALL_ARGS)
 
 .PHONY: rebuild-football
 rebuild-football:  ## Rebuild MariaDB from the object store (no API; raw or processed)
