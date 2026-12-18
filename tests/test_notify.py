@@ -1,5 +1,6 @@
 """Tests for the Telegram notifier. HTTP is patched; nothing leaves the machine."""
 
+import importlib
 import logging
 from unittest.mock import MagicMock, patch
 
@@ -63,9 +64,7 @@ def test_timeout_does_not_raise(configured, caplog):
 
 
 def test_token_never_logged(configured, caplog):
-    error = requests.ConnectionError(
-        f"HTTPSConnectionPool: Max retries for /bot{TOKEN}/sendMessage"
-    )
+    error = requests.ConnectionError(f"HTTPSConnectionPool: Max retries for /bot{TOKEN}/sendMessage")
     with patch("football.notify.requests.post", side_effect=error):
         with caplog.at_level(logging.DEBUG):
             notify("hello")
@@ -96,3 +95,34 @@ def test_short_text_untouched(configured):
 
 def test_module_has_no_django():
     assert "django" not in vars(notify_module)
+
+
+def test_urllib3_debug_log_is_scrubbed(caplog):
+    pool = logging.getLogger("urllib3.connectionpool")
+    with caplog.at_level(logging.DEBUG):
+        pool.debug('%s "POST /bot%s/sendMessage HTTP/1.1" 200 %s', "h", TOKEN, 5)
+    assert TOKEN not in caplog.text
+    assert "bot***/sendMessage" in caplog.text
+
+
+def test_urllib3_filter_installed_once():
+    pool = logging.getLogger("urllib3.connectionpool")
+    importlib.reload(notify_module)
+    scrubbers = [f for f in pool.filters if isinstance(f, notify_module._TokenScrubber)]
+    assert len(scrubbers) == 1
+
+
+def test_non_2xx_body_truncated(configured, caplog):
+    with patch("football.notify.requests.post", return_value=_response(500, "e" * 1000)):
+        with caplog.at_level(logging.WARNING):
+            notify("hello")
+    assert "e" * 200 in caplog.text
+    assert "e" * 201 not in caplog.text
+
+
+def test_single_oversized_line_marked_truncated(configured):
+    with patch("football.notify.requests.post", return_value=_response()) as post:
+        notify("x" * 10000)
+    sent = post.call_args.kwargs["json"]["text"]
+    assert len(sent) <= MAX_LENGTH
+    assert sent.endswith("\n…(truncated)")

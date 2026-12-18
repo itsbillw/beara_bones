@@ -9,6 +9,7 @@ logged as a warning instead.
 
 import logging
 import os
+import re
 
 import requests
 
@@ -16,6 +17,30 @@ logger = logging.getLogger(__name__)
 
 MAX_LENGTH = 4096
 TIMEOUT_SECONDS = 10
+LOGGED_BODY_LIMIT = 200
+
+_BOT_TOKEN = re.compile(r"bot\d+:[\w-]+")
+
+
+class _TokenScrubber(logging.Filter):
+    """Rewrite Telegram bot tokens in log records to ``bot***``."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        if _BOT_TOKEN.search(message):
+            record.msg = _BOT_TOKEN.sub("bot***", message)
+            record.args = ()
+        return True
+
+
+def _install_scrubber() -> None:
+    """urllib3 logs the request path, token included, at DEBUG. Scrub it, once."""
+    pool = logging.getLogger("urllib3.connectionpool")
+    if not any(isinstance(f, _TokenScrubber) for f in pool.filters):
+        pool.addFilter(_TokenScrubber())
+
+
+_install_scrubber()
 
 
 def _truncate(text: str) -> str:
@@ -37,6 +62,7 @@ def _truncate(text: str) -> str:
     footer = f"\n…and {dropped} more lines"
     if not kept:
         # A single enormous line: cut it by characters.
+        footer = "\n…(truncated)"
         return text[: MAX_LENGTH - len(footer)] + footer
     return "\n".join(kept) + footer
 
@@ -61,7 +87,7 @@ def notify(text: str) -> None:
             logger.warning(
                 "Telegram alert failed: HTTP %s %s",
                 response.status_code,
-                redact(response.text),
+                redact(response.text[:LOGGED_BODY_LIMIT]),
             )
     except Exception as exc:  # never let an alert take the pipeline down
         logger.warning("Telegram alert failed: %s", redact(exc))
