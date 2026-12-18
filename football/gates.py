@@ -8,6 +8,8 @@ from pathlib import Path
 
 os.environ.setdefault("SODA_CORE_TELEMETRY_ENABLED", "false")
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DBT_PROJECT_DIR = REPO_ROOT / "data_modelling"
 CONTRACT_PATH = Path(__file__).resolve().parent / "soda" / "contracts" / "fixtures.yaml"
 ERROR_DETAIL_LIMIT = 500
 
@@ -66,3 +68,47 @@ def run_soda(db_path: Path, league: int, season: int) -> list[GateFailure]:
 def _detail(check_result) -> str:
     values = check_result.diagnostic_metric_values or {}
     return ", ".join(f"{k}={v}" for k, v in values.items()) or "check failed"
+
+
+def _dbt_failure(check: str, detail: str) -> GateFailure:
+    return GateFailure("dbt", check, detail[:ERROR_DETAIL_LIMIT])
+
+
+def run_dbt(db_path: Path) -> list[GateFailure]:
+    """Run `dbt build` against the DuckDB file; an empty list means models and tests passed."""
+    from dbt.cli.main import dbtRunner
+
+    dbt_dir = db_path.parent / "dbt"
+    args = [
+        "build",
+        "--project-dir", str(DBT_PROJECT_DIR),
+        "--profiles-dir", str(DBT_PROJECT_DIR),
+        "--target-path", str(dbt_dir / "target"),
+        "--log-path", str(dbt_dir / "logs"),
+        "--quiet",
+    ]  # fmt: skip
+    previous = os.environ.get("FOOTBALL_DUCKDB_PATH")
+    os.environ["FOOTBALL_DUCKDB_PATH"] = str(db_path.resolve())  # profiles.yml reads this
+    try:
+        res = dbtRunner().invoke(args)
+    except Exception as exc:  # a crash is a failure, never a pass
+        return [_dbt_failure("dbt error", f"{type(exc).__name__}: {exc}")]
+    finally:
+        if previous is None:
+            os.environ.pop("FOOTBALL_DUCKDB_PATH", None)
+        else:
+            os.environ["FOOTBALL_DUCKDB_PATH"] = previous
+
+    node_results = list(getattr(res.result, "results", None) or [])
+    failures = [
+        _dbt_failure(node_result.node.name, node_result.message or str(node_result.status))
+        for node_result in node_results
+        if str(getattr(node_result.status, "value", node_result.status)) in ("error", "fail")
+    ]
+    if failures:
+        return failures
+    if res.success is not True:
+        return [_dbt_failure("dbt error", str(res.exception) if res.exception else "dbt build did not succeed")]
+    if not node_results:
+        return [_dbt_failure("dbt error", "dbt build ran no nodes")]
+    return []

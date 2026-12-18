@@ -1,11 +1,12 @@
 """Tests for the Soda gate, against real DuckDB and the real contract."""
 
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
 
-from football.gates import GateFailure, run_soda
+from football.gates import GateFailure, run_dbt, run_soda
 from football.warehouse import stage_rows
 
 
@@ -126,3 +127,82 @@ def test_soda_empty_result_is_a_failure(tmp_path, monkeypatch):
     failures = _soda(tmp_path, [_row()])
     assert _checks(failures) == ["soda error"]
     assert "no contract" in failures[0].detail
+
+
+# --- dbt gate ---
+
+
+def _dbt(tmp_path: Path, rows: list[dict] | None) -> list[GateFailure]:
+    db = tmp_path / "football.duckdb"
+    if rows is not None:
+        stage_rows(rows, db)
+    return run_dbt(db)
+
+
+def _snapshot(directory: Path) -> set[Path]:
+    return {p for p in directory.rglob("*")}
+
+
+def test_dbt_passes_valid_rows(tmp_path):
+    assert _dbt(tmp_path, [_row(fixture_id=1), _row(fixture_id=2)]) == []
+
+
+def test_dbt_flags_duplicate_fixture_id(tmp_path):
+    failures = _dbt(tmp_path, [_row(fixture_id=1), _row(fixture_id=1)])
+    assert failures
+    assert all(f.tool == "dbt" for f in failures)
+    assert any("unique" in f.check for f in failures)
+
+
+def test_dbt_error_is_a_failure(tmp_path):
+    failures = _dbt(tmp_path, None)  # no fixtures table at all
+    assert failures
+    assert all(f.tool == "dbt" for f in failures)
+
+
+def test_dbt_runs_twice_in_one_process(tmp_path):
+    good = [_row(fixture_id=1), _row(fixture_id=2)]
+    bad = [_row(fixture_id=1), _row(fixture_id=1)]
+    assert _dbt(tmp_path, good) == []
+    assert any("unique" in f.check for f in _dbt(tmp_path, bad))
+    assert _dbt(tmp_path, good) == []
+
+
+def test_dbt_restores_the_environment(tmp_path, monkeypatch):
+    monkeypatch.delenv("FOOTBALL_DUCKDB_PATH", raising=False)
+    _dbt(tmp_path, [_row()])
+    assert "FOOTBALL_DUCKDB_PATH" not in os.environ
+    monkeypatch.setenv("FOOTBALL_DUCKDB_PATH", "previous")
+    _dbt(tmp_path, [_row()])
+    assert os.environ["FOOTBALL_DUCKDB_PATH"] == "previous"
+
+
+def test_dbt_exception_is_a_failure_and_restores_the_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("FOOTBALL_DUCKDB_PATH", "previous")
+
+    def boom(self, args):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("dbt.cli.main.dbtRunner.invoke", boom)
+    failures = _dbt(tmp_path, [_row()])
+    assert [f.check for f in failures] == ["dbt error"]
+    assert "boom" in failures[0].detail
+    assert os.environ["FOOTBALL_DUCKDB_PATH"] == "previous"
+
+
+def test_dbt_unsuccessful_with_no_result_is_a_failure(tmp_path, monkeypatch):
+    class Res:
+        success = False
+        result = None
+        exception = None
+
+    monkeypatch.setattr("dbt.cli.main.dbtRunner.invoke", lambda self, args: Res())
+    assert [f.check for f in _dbt(tmp_path, [_row()])] == ["dbt error"]
+
+
+def test_dbt_writes_nothing_under_data_modelling(tmp_path):
+    project = Path(__file__).resolve().parent.parent / "data_modelling"
+    before = _snapshot(project)
+    _dbt(tmp_path, [_row()])
+    assert _snapshot(project) == before
+    assert (tmp_path / "dbt" / "target").is_dir()
