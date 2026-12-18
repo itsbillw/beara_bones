@@ -1,6 +1,6 @@
 """
-Phase 2: Load raw JSON from the object store, flatten to rows, clean, write CSV/Parquet.
-Output: data/football/fixtures.csv (and optionally fixtures.parquet).
+Phase 2: Load raw JSON from the object store, flatten to rows, clean, optionally write Parquet.
+Output: data/football/fixtures.parquet.
 """
 
 import logging
@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 
 from football import fixtures_table
 from football.fixtures_table import Rows
+from football.ingest_adapters import raw_key
 from football.object_store import football_bucket, get_json_object, get_s3_client
 from football.seasons import DEFAULT_LEAGUE, league_season_parser, resolve_season
 
@@ -112,6 +113,11 @@ def clean(rows: Rows) -> Rows:
     return out
 
 
+def transform_raw(raw: dict) -> Rows:
+    """Flatten a raw API response and clean it."""
+    return clean(flatten_fixtures(raw))
+
+
 def run_transform(
     bucket: str | None = None,
     object_key: str | None = None,
@@ -122,36 +128,30 @@ def run_transform(
     write_files: bool = True,
 ) -> Rows:
     """
-    Load raw JSON from the object store, flatten and clean, optionally write CSV/Parquet to disk.
+    Load raw JSON from the object store, flatten and clean, optionally write Parquet to disk.
     When write_files=False (e.g. when loading to MariaDB), only return the rows.
     """
     season = resolve_season(season)
     resolved_bucket = bucket or football_bucket()
-    resolved_key = object_key or f"raw/league_{league}_season_{season}.json"
+    resolved_key = object_key or raw_key(league, season)
     out_dir = output_dir or _data_dir()
     out_dir = Path(out_dir)
     if write_files:
         out_dir.mkdir(parents=True, exist_ok=True)
 
     raw = load_raw_json(resolved_bucket, resolved_key)
-    from football.crests import sync_crests_from_response
-
-    sync_crests_from_response(raw, bucket=resolved_bucket)
-    rows = clean(flatten_fixtures(raw))
+    rows = transform_raw(raw)
 
     if write_files:
-        csv_path = out_dir / "fixtures.csv"
-        fixtures_table.write_csv(rows, csv_path)
-        logger.info("Wrote %s (%d rows)", csv_path, len(rows))
         if write_parquet:
             pq_path = out_dir / "fixtures.parquet"
             fixtures_table.write_parquet(rows, pq_path)
-            logger.info("Wrote %s", pq_path)
+            logger.info("Wrote %s (%d rows)", pq_path, len(rows))
 
     return rows
 
 
 if __name__ == "__main__":
-    args = league_season_parser("Flatten raw fixtures from the object store into CSV/Parquet.").parse_args()
+    args = league_season_parser("Flatten raw fixtures from the object store into Parquet.").parse_args()
     logging.basicConfig(level=logging.INFO)
     run_transform(league=args.league, season=args.season)

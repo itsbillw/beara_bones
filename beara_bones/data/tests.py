@@ -441,24 +441,6 @@ class IngestFootballCommandTests(TestCase):
         self.assertIn("RAPIDAPI_KEY", out.getvalue())
 
 
-class PipelineLoadTests(TestCase):
-    """football.pipeline._load_to_mariadb_and_storage (needs Django app context)."""
-
-    @patch("data.loading.load_fixtures")
-    @patch("football.processed.upload_processed_parquet")
-    def test_load_to_mariadb_and_storage_calls_load_and_upload(
-        self,
-        mock_upload: unittest.mock.Mock,
-        mock_load_df: unittest.mock.Mock,
-    ) -> None:
-        from football.pipeline import _load_to_mariadb_and_storage
-
-        rows = [{"fixture_id": 1}]
-        _load_to_mariadb_and_storage(rows, league=39, season=2025)
-        mock_load_df.assert_called_once_with(rows, 39, 2025)
-        mock_upload.assert_called_once_with(rows, 39, 2025)
-
-
 class LoadingTests(TestCase):
     """load_fixtures loads fixture rows into the Fixture model."""
 
@@ -1026,29 +1008,6 @@ class PipelineStatusApiTests(TestCase):
         response = self.client.get(reverse("data:pipeline_activity"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "pipeline-activity")
-
-
-class PipelineAdminWarningTests(TestCase):
-    """football.pipeline warns when it loads a league/season the dashboard can't show."""
-
-    def test_warns_for_league_and_season_missing_from_admin(self) -> None:
-        from football.pipeline import _warn_if_not_in_admin
-
-        with self.assertLogs("football.pipeline", level="WARNING") as logs:
-            _warn_if_not_in_admin(999, 2099)
-        output = "\n".join(logs.output)
-        self.assertIn("League 999 is not in Django Admin", output)
-        self.assertIn("Season 2099 is not in Django Admin", output)
-        self.assertIn("display=2099/00", output)
-
-    def test_silent_when_registered(self) -> None:
-        from football.pipeline import _warn_if_not_in_admin
-
-        league = League.objects.first()
-        season = Season.objects.first()
-        assert league is not None and season is not None
-        with self.assertNoLogs("football.pipeline", level="WARNING"):
-            _warn_if_not_in_admin(league.id, season.api_year)
 
 
 def _fixture(fixture_id, round_no, home, away, hg=None, ag=None, *, days=0, status=None, season=2025, league=39):

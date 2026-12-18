@@ -71,7 +71,7 @@ ingest:  ## Phase 1: Fetch fixtures from RapidAPI → object store (S3)
 	$(RUN) python -m football.ingest $(FOOTBALL_ARGS)
 
 .PHONY: transform
-transform:  ## Phase 2: Raw JSON → CSV/Parquet
+transform:  ## Phase 2: Raw JSON → Parquet
 	$(RUN) python -m football.transform $(FOOTBALL_ARGS)
 
 # Soda and dbt check and model the DuckDB copy that `make pipeline` writes. The pipeline
@@ -93,7 +93,7 @@ dbt-test:  ## Alias for dbt-build
 
 .PHONY: pipeline
 pipeline:  ## Full pipeline for one league/season (LEAGUE=39 SEASON=<current> by default)
-	$(RUN) python -m football.pipeline $(FOOTBALL_ARGS)
+	cd beara_bones && $(RUN) python manage.py run_football_pipeline $(FOOTBALL_ARGS)
 
 .PHONY: pipeline-all
 pipeline-all:  ## Pipeline for leagues/seasons in Admin (all leagues, current season; LEAGUE=, SEASON=2016 or all)
