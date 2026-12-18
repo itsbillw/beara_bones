@@ -53,6 +53,12 @@ dev = [
 where = ["."]
 include = ["beara_bones*", "football*"]
 
+[tool.pytest.ini_options]
+filterwarnings = [
+    # Soda 4 declares UNION_ALL "not fully supported"; noise at import time.
+    "ignore:Not fully supported for all datasources yet:DeprecationWarning",
+]
+
 [tool.coverage.run]
 source = ["beara_bones", "football"]
 omit = ["*/migrations/*", "*/tests.py", "*/test_*.py", "manage.py"]

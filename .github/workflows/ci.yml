@@ -91,4 +91,6 @@ jobs:
         run: |
           uv run soda contract verify \
             --data-source football/soda/ds_config.yml \
-            --contract football/soda/contracts/fixtures.yaml
+            --contract football/soda/contracts/fixtures.yaml \
+            --set league=39 \
+            --set season=2025

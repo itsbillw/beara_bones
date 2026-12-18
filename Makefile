@@ -76,9 +76,12 @@ transform:  ## Phase 2: Raw JSON → CSV/Parquet
 
 # Soda and dbt check and model the DuckDB copy that `make pipeline` writes. The pipeline
 # runs both as blocking gates before loading; these targets run them by hand.
+# League and season the contract expects; override on the command line, e.g. make soda-check SODA_SEASON=2024
+SODA_LEAGUE ?= 39
+SODA_SEASON ?= 2025
 .PHONY: soda-check
-soda-check:  ## Check data/football/football.duckdb against the Soda contract
-	SODA_CORE_TELEMETRY_ENABLED=false $(RUN) soda contract verify --data-source football/soda/ds_config.yml --contract football/soda/contracts/fixtures.yaml
+soda-check:  ## Check data/football/football.duckdb against the Soda contract (SODA_LEAGUE, SODA_SEASON)
+	SODA_CORE_TELEMETRY_ENABLED=false $(RUN) soda contract verify --data-source football/soda/ds_config.yml --contract football/soda/contracts/fixtures.yaml --set league=$(SODA_LEAGUE) --set season=$(SODA_SEASON)
 
 .PHONY: dbt-build
 dbt-build:  ## Build and test the dbt models in data_modelling/
