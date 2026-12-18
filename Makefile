@@ -55,13 +55,17 @@ LEAGUE ?=
 SEASON ?=
 FOOTBALL_ARGS = $(if $(LEAGUE),--league $(LEAGUE)) $(if $(SEASON),--season $(SEASON))
 
+# Targets that also run on the server use --no-dev: a plain `uv run` installs the dev
+# group (pytest, Playwright, mypy...) back into a `uv sync --no-dev` environment.
+RUN = uv run --no-dev
+
 .PHONY: ingest
 ingest:  ## Phase 1: Fetch fixtures from RapidAPI → object store (S3)
-	uv run python -m football.ingest $(FOOTBALL_ARGS)
+	$(RUN) python -m football.ingest $(FOOTBALL_ARGS)
 
 .PHONY: transform
 transform:  ## Phase 2: Raw JSON → CSV/Parquet
-	uv run python -m football.transform $(FOOTBALL_ARGS)
+	$(RUN) python -m football.transform $(FOOTBALL_ARGS)
 
 # Soda and dbt check and model the DuckDB copy that `make pipeline` writes. They are in the
 # optional `analytics` dependency group, so production doesn't install them. The pipeline
@@ -80,15 +84,15 @@ dbt-test:  ## Alias for dbt-build
 
 .PHONY: pipeline
 pipeline:  ## Full pipeline for one league/season (LEAGUE=39 SEASON=<current> by default)
-	uv run python -m football.pipeline $(FOOTBALL_ARGS)
+	$(RUN) python -m football.pipeline $(FOOTBALL_ARGS)
 
 .PHONY: pipeline-all
 pipeline-all:  ## Same as pipeline but for all League×Season from Admin (uses run_football_pipeline)
-	cd beara_bones && uv run python manage.py run_football_pipeline
+	cd beara_bones && $(RUN) python manage.py run_football_pipeline
 
 .PHONY: rebuild-football
 rebuild-football:  ## Rebuild MariaDB from the object store (no API; raw or processed)
-	cd beara_bones && uv run python manage.py rebuild_football_from_storage
+	cd beara_bones && $(RUN) python manage.py rebuild_football_from_storage
 
 # --- Production server (Granian, WSGI) ---
 # The same options the beara-web systemd unit uses (see README). The site is all sync Django,
@@ -101,14 +105,25 @@ serve-granian:  ## Run the site under Granian locally (production server, dev se
 # --- Production deploy (run after git pull on server) ---
 SYSTEMCTL_SERVICE ?= beara-web
 WORKER_SERVICE ?= beara-worker
+PROD_MANAGE = cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod $(RUN) python manage.py
+
+# Each step stops the deploy if it fails: a lockfile out of step with pyproject.toml, a
+# settings error (check --deploy also reaches the database) or a failed backup all stop
+# it before migrate changes anything.
 .PHONY: deploy
-deploy:  ## After git pull: uv sync, migrate, collectstatic, restart services (SYSTEMCTL_SERVICE=beara-web, WORKER_SERVICE=beara-worker)
-	uv sync
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run python manage.py migrate
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run python manage.py collectstatic --noinput --clear
+deploy:  ## After git pull: locked install, settings check, DB backup, migrate, collectstatic, restart (SYSTEMCTL_SERVICE=beara-web, WORKER_SERVICE=beara-worker)
+	uv sync --locked --no-dev
+	$(PROD_MANAGE) check --deploy
+	$(PROD_MANAGE) backup_db
+	$(PROD_MANAGE) migrate
+	$(PROD_MANAGE) collectstatic --noinput --clear
 	sudo systemctl restart $(SYSTEMCTL_SERVICE)
 	@if systemctl is-active --quiet $(WORKER_SERVICE); then sudo systemctl restart $(WORKER_SERVICE); fi
 
+.PHONY: backup-db
+backup-db:  ## Back up the production database to backups/ as gzipped SQL (keeps the newest 10)
+	$(PROD_MANAGE) backup_db
+
 .PHONY: worker
 worker:  ## Run the background task worker (Django Tasks, database backend); set TASK_WORKER=true in .env
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run python manage.py db_worker
+	$(PROD_MANAGE) db_worker

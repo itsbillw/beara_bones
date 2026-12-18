@@ -625,3 +625,112 @@ class PiVitalsTests(TestCase):
             response = self.client.get(reverse("home:about"))
         self.assertNotContains(response, "Right now on the Pi")
         get.assert_not_called()
+
+
+_FAKE_DUMP = """#!{python}
+import json, os, stat, sys
+from pathlib import Path
+
+defaults = sys.argv[1].split("=", 1)[1]
+Path(os.environ["FAKE_DUMP_RECORD"]).write_text(json.dumps({{
+    "argv": sys.argv[1:],
+    "defaults_mode": stat.S_IMODE(os.stat(defaults).st_mode),
+    "defaults": Path(defaults).read_text(),
+}}))
+code = int(os.environ.get("FAKE_DUMP_EXIT", "0"))
+if code:
+    sys.stderr.write("Access denied for user 'beara'\\n")
+else:
+    sys.stdout.write("-- dump of " + sys.argv[-1] + "\\n")
+sys.exit(code)
+"""
+
+
+class DatabaseBackupTests(TestCase):
+    """home.backup: a gzipped mariadb-dump that keeps the password off the command line."""
+
+    DB = {
+        "ENGINE": "django.db.backends.mysql",
+        "NAME": "beara",
+        "USER": "beara",
+        "PASSWORD": 'p#ss "word"',  # pragma: allowlist secret
+        "HOST": "127.0.0.1",
+        "PORT": "3306",
+    }
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.backups = self.tmp / "backups"
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        fake = bin_dir / "mariadb-dump"
+        fake.write_text(_FAKE_DUMP.format(python=sys.executable))
+        fake.chmod(0o755)
+        self.record = self.tmp / "record.json"
+        env = mock.patch.dict(
+            os.environ,
+            {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_DUMP_RECORD": str(self.record)},
+        )
+        env.start()
+        self.addCleanup(env.stop)
+
+    def _backup(self, **kwargs: Any) -> Path:
+        from home.backup import backup_database
+
+        return backup_database(self.DB, self.backups, **kwargs)
+
+    def test_writes_the_dump_gzipped_and_private(self) -> None:
+        import gzip
+        import stat
+
+        path = self._backup(now=datetime(2026, 12, 18, 9, 30, tzinfo=UTC))
+        self.assertEqual(path, self.backups / "beara-20261218T093000Z.sql.gz")
+        self.assertEqual(gzip.decompress(path.read_bytes()).decode(), "-- dump of beara\n")
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(self.backups.stat().st_mode), 0o700)
+
+    def test_password_goes_in_a_private_defaults_file_not_the_command_line(self) -> None:
+        self._backup()
+        record = json.loads(self.record.read_text())
+        self.assertNotIn("p#ss", " ".join(record["argv"]))
+        self.assertTrue(record["argv"][0].startswith("--defaults-extra-file="))
+        self.assertIn("--single-transaction", record["argv"])
+        self.assertEqual(record["argv"][-1], "beara")
+        self.assertEqual(record["defaults_mode"], 0o600)
+        self.assertIn('password="p#ss \\"word\\""', record["defaults"])  # pragma: allowlist secret
+        self.assertIn('user="beara"', record["defaults"])
+        defaults_file = record["argv"][0].split("=", 1)[1]
+        self.assertFalse(Path(defaults_file).exists())
+
+    def test_failed_dump_raises_and_leaves_no_file(self) -> None:
+        from home.backup import BackupFailed
+
+        with mock.patch.dict(os.environ, {"FAKE_DUMP_EXIT": "2"}):
+            with self.assertRaisesMessage(BackupFailed, "Access denied for user 'beara'"):
+                self._backup()
+        self.assertEqual(list(self.backups.iterdir()), [])
+
+    def test_keeps_only_the_newest_backups(self) -> None:
+        self.backups.mkdir()
+        for day in range(1, 5):
+            (self.backups / f"beara-202612{day:02d}T000000Z.sql.gz").write_bytes(b"old")
+        (self.backups / "notes.txt").write_text("keep me")
+        newest = self._backup(keep=3, now=datetime(2026, 12, 18, tzinfo=UTC))
+        self.assertEqual(
+            sorted(p.name for p in self.backups.iterdir()),
+            ["beara-20261203T000000Z.sql.gz", "beara-20261204T000000Z.sql.gz", newest.name, "notes.txt"],
+        )
+
+    def test_refuses_databases_other_than_mariadb(self) -> None:
+        from home.backup import BackupFailed, backup_database
+
+        with self.assertRaisesMessage(BackupFailed, "MariaDB"):
+            backup_database({"ENGINE": "django.db.backends.sqlite3", "NAME": "db.sqlite3"}, self.backups)
+
+    def test_command_reports_a_failed_backup_as_a_command_error(self) -> None:
+        from django.core.management import CommandError, call_command
+
+        with self.assertRaisesMessage(CommandError, "MariaDB"):
+            call_command("backup_db", dir=str(self.backups))

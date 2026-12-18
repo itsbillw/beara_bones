@@ -13,7 +13,7 @@ The examples assume the repo is cloned to `/srv/beara_bones`, runs as a user cal
 ## Requirements
 
 - Python 3.13 and [uv](https://docs.astral.sh/uv/). uv installs the right Python itself if the system's is older.
-- MariaDB 10.11 or newer. The app uses the pure-Python PyMySQL driver, so no MySQL client libraries need compiling.
+- MariaDB 10.11 or newer. The app uses the pure-Python PyMySQL driver, so no MySQL client libraries need compiling. Backups use `mariadb-dump`, from the `mariadb-client` package that comes with the server.
 - An S3-compatible object store for pipeline data and vault uploads. [Garage](https://garagehq.deuxfleurs.fr) is light enough for a Raspberry Pi; MinIO, Ceph or AWS S3 work too.
 - NGINX with a TLS certificate (for example from Let's Encrypt via Certbot).
 - A [RapidAPI](https://rapidapi.com/api-sports/api/api-football) key for API-Football, if you want live football data.
@@ -23,9 +23,12 @@ The examples assume the repo is cloned to `/srv/beara_bones`, runs as a user cal
 ```bash
 git clone https://github.com/itsbillw/beara_bones.git /srv/beara_bones
 cd /srv/beara_bones
-uv sync --no-dev
+echo 'export UV_NO_DEV=1' >> ~/.profile && export UV_NO_DEV=1
+uv sync --locked --no-dev
 cp .env.example .env
 ```
+
+`UV_NO_DEV=1` keeps the development tools (pytest, Playwright, mypy...) off the server: without it, every `uv run` installs them again. The `make` targets that run on the server pass `--no-dev` themselves.
 
 Edit `.env`. Production needs at least:
 
@@ -259,12 +262,21 @@ After `git pull`, run:
 make deploy
 ```
 
-It runs `uv sync`, `migrate`, `collectstatic --noinput --clear`, then restarts `beara-web`, and also `beara-worker` if that's running. If your services have other names, use `make deploy SYSTEMCTL_SERVICE=... WORKER_SERVICE=...`.
+It runs, stopping at the first step that fails:
+
+1. `uv sync --locked --no-dev`: installs exactly what `uv.lock` lists, and stops if the lockfile is out of step with `pyproject.toml`.
+2. `manage.py check --deploy`: stops on any settings error, including a database it can't reach. Warnings are printed but don't stop it.
+3. `manage.py backup_db`: dumps the database to `backups/` before `migrate` can change it.
+4. `migrate`, then `collectstatic --noinput --clear`.
+5. Restarts `beara-web`, and also `beara-worker` if that's running. If your services have other names, use `make deploy SYSTEMCTL_SERVICE=... WORKER_SERVICE=...`.
+
+If uv says it can't read `uv.lock`, update it first with `uv self update`.
 
 ## Operations
 
 - **Cache:** Django's file-based cache in `beara_bones/cache/` holds season data, crests and service statuses, up to 1,000 entries for 10 minutes each. Deleting the folder is a safe way to clear it.
 - **Logs:** `journalctl -u beara-web` and `journalctl -u beara-worker`.
+- **Backups:** `make backup-db` writes `backups/<database>-<UTC time>.sql.gz`, readable only by the deploy user, and keeps the newest 10. `make deploy` makes one each time. The password reaches `mariadb-dump` through a private temporary file, so it never appears in the process list. To restore one, stop the services and run `gunzip -c backups/<file>.sql.gz | mariadb -u <user> -p <database>`. The dumps live on the same disk as the database, so copy them elsewhere too.
 - **Uptime monitoring (optional):** point `UPTIME_KUMA_URL` and `UPTIME_KUMA_STATUS_SLUG` at a public [Uptime Kuma](https://github.com/louislam/uptime-kuma) status page, and the homepage shows a live status dot for each service on it.
 - **Live vitals (optional):** with [Netdata](https://www.netdata.cloud) running on the same machine, set `NETDATA_URL=http://127.0.0.1:19999` and the About page shows CPU, temperature, memory, uptime, disk and network figures, refreshed every 30 seconds. The app reads Netdata server-side and caches it for 15 seconds, so Netdata doesn't need to be reachable from outside.
 - **CSP problems after a deploy:** set `CSP_REPORT_ONLY=true` to log violations in the browser console without blocking anything, while you find the cause.

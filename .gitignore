@@ -178,3 +178,6 @@ beara_bones/cache/
 
 # User uploads (Learning vault)
 beara_bones/media/
+
+# Database dumps from `make backup-db` / `make deploy`
+/backups/
