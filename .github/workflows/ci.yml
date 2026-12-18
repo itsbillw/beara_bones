@@ -77,7 +77,7 @@ jobs:
         run: uv python install 3.14
 
       - name: Install dependencies
-        run: uv sync --group analytics
+        run: uv sync
 
       - name: Prepare fixture DuckDB
         run: uv run python scripts/ci_seed_football_duckdb.py
