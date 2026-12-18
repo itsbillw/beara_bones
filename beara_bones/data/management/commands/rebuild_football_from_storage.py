@@ -1,6 +1,8 @@
 """
 Rebuild football data in MariaDB from the object store (no API calls).
 For each League×Season: try processed Parquet first (load only); else try raw JSON.
+With --from-raw, skip processed Parquet: re-transform the raw JSON and rewrite the Parquet.
+Use that after the transform gains columns (older Parquet files lack them).
 Uses same lock file as run_football_pipeline.
 """
 
@@ -21,7 +23,16 @@ def _object_exists(bucket: str, key: str) -> bool:
 class Command(BaseCommand):
     help = "Rebuild MariaDB from the object store (processed Parquet or raw JSON) for all League×Season"
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--from-raw",
+            action="store_true",
+            help="Ignore processed Parquet: re-transform raw JSON and rewrite the Parquet "
+            "(after the transform gains columns).",
+        )
+
     def handle(self, *args, **options):
+        from_raw = options.get("from_raw", False)
         from data.loading import load_fixtures
         from data.models import League, Season
         from football.object_store import football_bucket
@@ -53,11 +64,15 @@ class Command(BaseCommand):
             for league in leagues:
                 for season in seasons:
                     lid, say = league.id, season.api_year
-                    # Prefer processed Parquet (faster)
-                    rows = load_processed_parquet(
-                        lid,
-                        say,
-                        bucket=raw_bucket,
+                    # Prefer processed Parquet (faster), unless asked for raw
+                    rows = (
+                        None
+                        if from_raw
+                        else load_processed_parquet(
+                            lid,
+                            say,
+                            bucket=raw_bucket,
+                        )
                     )
                     if rows:
                         self.stdout.write(

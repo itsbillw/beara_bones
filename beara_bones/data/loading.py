@@ -57,6 +57,9 @@ def load_fixtures(rows: Sequence[Mapping[str, Any]], league_id: int, season: int
             away_team_name=_str(row.get("away_team_name")),
             goals_home=_int(row.get("goals_home")),
             goals_away=_int(row.get("goals_away")),
+            halftime_home=_int(row.get("halftime_home")),
+            halftime_away=_int(row.get("halftime_away")),
+            referee=_str(row.get("referee")),
         )
         for row in rows
     ]

@@ -53,7 +53,7 @@ class FixtureAdmin(admin.ModelAdmin):
         "goals_display",
     )
     list_filter = ("league_id", "league_season", "stage")
-    search_fields = ("home_team_name", "away_team_name", "league_name")
+    search_fields = ("home_team_name", "away_team_name", "league_name", "referee")
     readonly_fields = (
         "fixture_id",
         "date",
@@ -72,6 +72,9 @@ class FixtureAdmin(admin.ModelAdmin):
         "away_team_name",
         "goals_home",
         "goals_away",
+        "halftime_home",
+        "halftime_away",
+        "referee",
         "stage",
     )
 
