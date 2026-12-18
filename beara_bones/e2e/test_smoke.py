@@ -175,6 +175,26 @@ class BrowserSmokeTests(StaticLiveServerTestCase):
 
     # --- Data page -------------------------------------------------------------
 
+    # Real-length names: the longest decide whether the league table fits a phone.
+    TEAM_NAMES = (
+        "Arsenal",
+        "Manchester City",
+        "Brighton & Hove Albion",
+        "Liverpool",
+        "Brentford",
+        "Hull City",
+        "Leeds United",
+        "Chelsea",
+        "Aston Villa",
+        "Newcastle United",
+        "Bournemouth",
+        "Tottenham Hotspur",
+        "Wolverhampton Wanderers",
+        "Nottingham Forest",
+        "Crystal Palace",
+        "Manchester United",
+    )
+
     def _seed_season(self) -> None:
         """16 teams, 24 of 30 rounds played, and 8 earlier meetings of team 1 and its next opponent."""
         from data.models import Fixture, League, Season
@@ -204,9 +224,9 @@ class BrowserSmokeTests(StaticLiveServerTestCase):
                 league_season=season,
                 league_round=f"Regular Season - {round_no}",
                 home_team_id=home,
-                home_team_name=f"Team {home}",
+                home_team_name=self.TEAM_NAMES[home - 1],
                 away_team_id=away,
-                away_team_name=f"Team {away}",
+                away_team_name=self.TEAM_NAMES[away - 1],
                 goals_home=score[0] if score else None,
                 goals_away=score[1] if score else None,
             )
@@ -261,6 +281,79 @@ class BrowserSmokeTests(StaticLiveServerTestCase):
         box = self._results_layout(800)
         self.assertLessEqual(box["height"], 290)
         self.assertGreater(box["scrollHeight"], box["height"])
+        self.assertNoBrowserErrors()
+
+    def test_season_race_axis_ends_at_the_last_matchweek_played(self) -> None:
+        self._seed_season()
+        for width in (1280, 412):
+            with self.subTest(width=width):
+                context = self._new_context(viewport={"width": width, "height": 900})
+                self.addCleanup(context.close)
+                page = self._new_page(context)
+                page.goto(self.url("/data?league=39&season=2025"))
+                expect(page.locator(".fd-race-end")).to_have_count(16)
+                axis = page.evaluate(
+                    """() => {
+                        const ticks = [...document.querySelectorAll(".fd-race-grid text[text-anchor=middle]")];
+                        const last = ticks[ticks.length - 1];
+                        const end = document.querySelector(".fd-race-end").transform.baseVal[0].matrix.e;
+                        const title = document.querySelector(".fd-race-grid .fd-axis-title").getBBox();
+                        return {
+                            last: Number(last.textContent),
+                            lastX: Number(last.getAttribute("x")),
+                            endX: end,
+                            gap: ticks[0].getBBox().x - (title.x + title.width),
+                        };
+                    }"""
+                )
+                # 24 of 30 rounds played: the axis stops at 24, where the lines end.
+                self.assertEqual(axis["last"], 24)
+                self.assertAlmostEqual(axis["endX"], axis["lastX"], delta=1)
+                self.assertGreater(axis["gap"], 0, "the first matchweek label overlaps the axis title")
+        self.assertNoBrowserErrors()
+
+    def test_league_table_fits_a_phone_without_overlap(self) -> None:
+        self._seed_season()
+        for width in (360, 390, 412):
+            with self.subTest(width=width):
+                context = self._new_context(viewport={"width": width, "height": 800})
+                self.addCleanup(context.close)
+                page = self._new_page(context)
+                page.goto(self.url("/data?league=39&season=2025"))
+                table = page.locator("#fd-table")
+                expect(table.locator("tbody tr")).to_have_count(16)
+                expect(page.locator(".fd-proj-table tbody tr")).to_have_count(16)
+                fit = page.evaluate(
+                    """() => {
+                        const shown = (e) => {
+                            const style = getComputedStyle(e);
+                            return style.display !== "none" && style.position !== "absolute";
+                        };
+                        // The crest and name in each team cell, and every heading, stay inside their cell.
+                        const cells = document.querySelectorAll(
+                            "#fd-table tbody .fd-col-team, .fd-proj-table tbody .fd-col-team",
+                        );
+                        const spills = [...cells]
+                            .filter((cell) => {
+                                const edge = cell.getBoundingClientRect().right + 0.5;
+                                return [...cell.querySelectorAll(".fd-team-link > *")]
+                                    .filter(shown)
+                                    .some((part) => part.getBoundingClientRect().right > edge);
+                            })
+                            .map((cell) => cell.textContent);
+                        const headers = [...document.querySelectorAll("#fd-table thead th, .fd-proj-table thead th")]
+                            .filter((th) => shown(th) && th.scrollWidth > th.clientWidth + 1)
+                            .map((th) => th.textContent.trim());
+                        const wrap = document.getElementById("fd-table").parentElement;
+                        return { spills, headers, scrollWidth: wrap.scrollWidth, clientWidth: wrap.clientWidth };
+                    }"""
+                )
+                self.assertEqual(fit["spills"], [], "team names spill into the next column")
+                self.assertEqual(fit["headers"], [], "column headings run into the next column")
+                # The league table fits; the projection table, with more columns, scrolls.
+                self.assertLessEqual(fit["scrollWidth"], fit["clientWidth"], "the league table scrolls sideways")
+                # Screen readers still get the full name.
+                expect(table.get_by_role("button", name="Wolverhampton Wanderers", exact=True)).to_have_count(1)
         self.assertNoBrowserErrors()
 
     # --- Learning vault (signed in) --------------------------------------------
