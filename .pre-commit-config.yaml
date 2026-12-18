@@ -26,7 +26,7 @@ repos:
     rev: v1.5.0
     hooks:
       - id: detect-secrets
-        args: [--baseline .secrets.baseline]
+        args: [--baseline, .secrets.baseline]
         exclude: ^beara_bones/(learning/static/learning/vendor/)
 
   - repo: https://github.com/rbubley/mirrors-prettier
@@ -45,7 +45,9 @@ repos:
     rev: 1.9.4
     hooks:
       - id: bandit
-        args: [--skip=B101, B404, B603, B607]
+        # Skips live in pyproject.toml's [tool.bandit], shared with `uv run bandit -c pyproject.toml -r .`.
+        args: [-c, pyproject.toml]
+        additional_dependencies: ["bandit[toml]"]
         # Test fixtures use obviously fake credentials.
         exclude: ^(tests/|beara_bones/.*/tests\.py$)
 
