@@ -8,9 +8,11 @@ from football.fixtures_table import COLUMNS
 
 DB_PATH = Path("data/football/football.duckdb")
 
-CREATE_FIXTURES = "CREATE TABLE IF NOT EXISTS fixtures (" + ", ".join(
-    f'"{name}" {sql_type}' for name, sql_type in COLUMNS.items()
-) + ")"
+CREATE_FIXTURES = (
+    "CREATE TABLE IF NOT EXISTS fixtures ("
+    + ", ".join(f'"{name}" {sql_type}' for name, sql_type in COLUMNS.items())
+    + ")"
+)
 
 INSERT_FIXTURE = """
 INSERT INTO fixtures VALUES (

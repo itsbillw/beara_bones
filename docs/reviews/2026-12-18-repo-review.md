@@ -32,10 +32,10 @@ Worth saying first, because some of these are things to protect while making cha
 
 ### 3.1 There are two orchestrators, and they disagree
 
-| Path                                                                                         | Entry point                                                                          | Ingest | Transform | DuckDB | Soda           | dbt            | Load DB          | Processed Parquet |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------ | --------- | ------ | -------------- | -------------- | ---------------- | ----------------- |
-| **Dev / one-off:** `make pipeline`                                                           | `football/pipeline.py`                                                               | ✅     | ✅        | ✅     | ⚠️ warn only   | ⚠️ warn only   | ✅ (from Python) | ✅                |
-| **Production:** `make pipeline-all`, admin button, page refresh button, background task      | `run_football_pipeline` management command (`data/management/commands/run_football_pipeline.py`) | ✅     | ✅        | ❌     | ❌             | ❌             | ✅ (from Python) | ✅                |
+| Path                                                                                    | Entry point                                                                                      | Ingest | Transform | DuckDB | Soda         | dbt          | Load DB          | Processed Parquet |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------ | --------- | ------ | ------------ | ------------ | ---------------- | ----------------- |
+| **Dev / one-off:** `make pipeline`                                                      | `football/pipeline.py`                                                                           | ✅     | ✅        | ✅     | ⚠️ warn only | ⚠️ warn only | ✅ (from Python) | ✅                |
+| **Production:** `make pipeline-all`, admin button, page refresh button, background task | `run_football_pipeline` management command (`data/management/commands/run_football_pipeline.py`) | ✅     | ✅        | ❌     | ❌           | ❌           | ✅ (from Python) | ✅                |
 
 So the path that feeds the live site has **no quality gate and no modelling step**. The docstring at the top of `run_football_pipeline.py` says so itself: "ingest → transform → load to MariaDB → upload processed Parquet".
 
@@ -62,14 +62,14 @@ In `football/pipeline.py`:
 
 ### 3.5 The football logic lives outside the modelling layer
 
-| Logic                                                                     | Where it lives today                                    |
-| ------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Match state (played, live, cancelled), team identity, regular vs playoff | `data/season.py`, `football/rounds.py`, `data/loading.py` |
-| League table and tie-breaks                                               | `data/season.py` (`standings`) **and** `season.js` (`tableAt`, `compareTotals`) |
-| Table at every matchweek, form, streaks                                   | `season.js` (`buildSnapshots`, `currentStreak`, …)       |
-| Elo across seasons                                                        | `data/elo.py`                                           |
-| Half-time game state, attack and defence model, Monte Carlo projection   | `football_models.js`                                    |
-| Head-to-head                                                              | `data/season.py`                                        |
+| Logic                                                                    | Where it lives today                                                            |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Match state (played, live, cancelled), team identity, regular vs playoff | `data/season.py`, `football/rounds.py`, `data/loading.py`                       |
+| League table and tie-breaks                                              | `data/season.py` (`standings`) **and** `season.js` (`tableAt`, `compareTotals`) |
+| Table at every matchweek, form, streaks                                  | `season.js` (`buildSnapshots`, `currentStreak`, …)                              |
+| Elo across seasons                                                       | `data/elo.py`                                                                   |
+| Half-time game state, attack and defence model, Monte Carlo projection   | `football_models.js`                                                            |
+| Head-to-head                                                             | `data/season.py`                                                                |
 
 Some of this belongs in the browser: the Monte Carlo projection and anything interactive. But tables by matchweek, form, Elo and head-to-head are **deterministic facts about the data**. In a showcase pipeline those are the marts. Today the table logic is written twice, once in Python and once in JavaScript.
 
@@ -152,24 +152,24 @@ For each layer: what's there, whether to change it, and the options. Each **Pick
 
 The biggest gap. Two hand-rolled orchestrators that disagree, with a file lock and a Django model for state.
 
-| Option                                                           | What it gives you                                                                                                                                                                        | Costs                                                                                                                                                                  |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **A. One plain-Python orchestrator** (keep the stack, fix the wiring) | A single `run(league, season)` used by Make, the admin and the task. dbt called in-process with `dbtRunner`. Stages return results, and a failed check stops the run.                                       | You still own retries, partitions, lineage and a UI. Not much to show beyond "it's correct".                                                                         |
-| **B. Dagster** (asset-based)                                     | Assets map one-to-one to the stages. **Partitions** fit league × season exactly. `dagster-dbt` turns each dbt model into an asset. **Asset checks** are a first-class quality gate (Soda or dbt tests can feed them). Lineage UI, run history, schedules, sensors and backfills come built in. | A webserver and daemon to run, and a few hundred MB of RAM. It's fine on a Pi 4 or 5 with 4 GB or more, but it's another service. Adds a second "run state" store alongside `PipelineRun`. |
-| **C. Prefect**                                                   | Lighter, Pythonic flows and tasks, decent UI.                                                                                                                                            | Task-centric rather than data-centric. Weaker dbt integration and lineage than Dagster.                                                                               |
-| **D. Airflow**                                                   | Industry-recognised.                                                                                                                                                                     | Heavy and dated for this size. Not recommended.                                                                                                                       |
+| Option                                                                | What it gives you                                                                                                                                                                                                                                                                              | Costs                                                                                                                                                                                      |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **A. One plain-Python orchestrator** (keep the stack, fix the wiring) | A single `run(league, season)` used by Make, the admin and the task. dbt called in-process with `dbtRunner`. Stages return results, and a failed check stops the run.                                                                                                                          | You still own retries, partitions, lineage and a UI. Not much to show beyond "it's correct".                                                                                               |
+| **B. Dagster** (asset-based)                                          | Assets map one-to-one to the stages. **Partitions** fit league × season exactly. `dagster-dbt` turns each dbt model into an asset. **Asset checks** are a first-class quality gate (Soda or dbt tests can feed them). Lineage UI, run history, schedules, sensors and backfills come built in. | A webserver and daemon to run, and a few hundred MB of RAM. It's fine on a Pi 4 or 5 with 4 GB or more, but it's another service. Adds a second "run state" store alongside `PipelineRun`. |
+| **C. Prefect**                                                        | Lighter, Pythonic flows and tasks, decent UI.                                                                                                                                                                                                                                                  | Task-centric rather than data-centric. Weaker dbt integration and lineage than Dagster.                                                                                                    |
+| **D. Airflow**                                                        | Industry-recognised.                                                                                                                                                                                                                                                                           | Heavy and dated for this size. Not recommended.                                                                                                                                            |
 
-**Pick: Dagster**, if the goal is to *show* a data platform. Its asset graph *is* the diagram in the README, made live, and partitions plus asset checks are exactly the two things this pipeline lacks. If running another service on the Pi is a hard no, do **A** now and keep the stage functions pure, so moving to Dagster later is a thin wrapper.
+**Pick: Dagster**, if the goal is to _show_ a data platform. Its asset graph _is_ the diagram in the README, made live, and partitions plus asset checks are exactly the two things this pipeline lacks. If running another service on the Pi is a hard no, do **A** now and keep the stage functions pure, so moving to Dagster later is a thin wrapper.
 
 ### 5.2 Ingestion (`requests` and a hand-written paginator)
 
-| Option                               | Notes                                                                                                                                                                                                                                                       |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Keep it, harden it**               | `httpx` with `tenacity` retries, 429 and quota handling, store each page as-is, write a manifest. Fine, and shows that you understand the problems.                                                                                                         |
-| **dlt (data load tool)**             | A declarative REST API source with pagination, retries, incremental loading and schema inference and evolution. Loads to S3 (filesystem) and DuckDB, and adds load metadata (`_dlt_load_id`) for lineage. Strong "modern data stack" signal, and it plays well with Dagster. |
-| Airbyte, Meltano, Singer             | Too heavy for one endpoint.                                                                                                                                                                                                                                  |
+| Option                   | Notes                                                                                                                                                                                                                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Keep it, harden it**   | `httpx` with `tenacity` retries, 429 and quota handling, store each page as-is, write a manifest. Fine, and shows that you understand the problems.                                                                                                                          |
+| **dlt (data load tool)** | A declarative REST API source with pagination, retries, incremental loading and schema inference and evolution. Loads to S3 (filesystem) and DuckDB, and adds load metadata (`_dlt_load_id`) for lineage. Strong "modern data stack" signal, and it plays well with Dagster. |
+| Airbyte, Meltano, Singer | Too heavy for one endpoint.                                                                                                                                                                                                                                                  |
 
-**Pick: dlt, *or* hardened hand-rolled code.** This is a real fork in the road, about what you want to demonstrate (question 3). Either way, the **raw layer changes**:
+**Pick: dlt, _or_ hardened hand-rolled code.** This is a real fork in the road, about what you want to demonstrate (question 3). Either way, the **raw layer changes**:
 
 ```
 s3://football/raw/api_football/fixtures/
@@ -186,7 +186,7 @@ Also move crest syncing into its own asset or step, out of ingest and transform.
 
 DuckDB is the right engine here: in-process, fast, ARM-friendly and fashionable for good reasons. **Keep it.** Change how it's used:
 
-- **Drop the CSV hop.** DuckDB's `httpfs` extension can read `read_json('s3://football/raw/…/*.json')` straight from Garage. dbt's staging model then *is* the flatten step, and `football/transform.py`'s Python flattening moves into SQL. That makes the lineage honest: raw → dbt → marts.
+- **Drop the CSV hop.** DuckDB's `httpfs` extension can read `read_json('s3://football/raw/…/*.json')` straight from Garage. dbt's staging model then _is_ the flatten step, and `football/transform.py`'s Python flattening moves into SQL. That makes the lineage honest: raw → dbt → marts.
 - **Hold every league and season in the warehouse**, not just the last one run. Incremental models or a partition column handle that.
 - **Consider DuckLake** (DuckDB's lakehouse format, with Parquet data in S3, a catalog in SQLite, Postgres or DuckDB, plus snapshots and time travel). It's the most current "lakehouse on a Pi" story and pairs naturally with Garage. Apache Iceberg would be the heavier, more enterprise-recognised alternative. Either is optional. A DuckDB file kept on disk, plus Parquet exports in S3, is already respectable.
 
@@ -208,24 +208,24 @@ The tool is fine. The usage is where all the opportunity is.
 
 ### 5.5 Data quality (Soda Core 4)
 
-| Option                                                | Notes                                                                                                                                                                                      |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Keep Soda, make it a real gate**                    | Soda contracts at the *boundary* (raw → staging: "is the data the API sent fit to use?"), dbt tests for the *transformation* ("is my logic right?"). That's a clean, explainable split. Store the results per run. |
-| dbt tests only, plus **Elementary**                   | One tool fewer. Elementary adds anomaly detection (volume, freshness) and a nice HTML report. Elementary is a dbt package, so it all lives in the dbt project.                                    |
-| Great Expectations                                    | Heavier, and its popularity has faded. Not recommended.                                                                                                                                    |
-| Pandera                                               | Good for Python dataframes; less relevant once flattening moves to SQL.                                                                                                                    |
+| Option                              | Notes                                                                                                                                                                                                              |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Keep Soda, make it a real gate**  | Soda contracts at the _boundary_ (raw → staging: "is the data the API sent fit to use?"), dbt tests for the _transformation_ ("is my logic right?"). That's a clean, explainable split. Store the results per run. |
+| dbt tests only, plus **Elementary** | One tool fewer. Elementary adds anomaly detection (volume, freshness) and a nice HTML report. Elementary is a dbt package, so it all lives in the dbt project.                                                     |
+| Great Expectations                  | Heavier, and its popularity has faded. Not recommended.                                                                                                                                                            |
+| Pandera                             | Good for Python dataframes; less relevant once flattening moves to SQL.                                                                                                                                            |
 
-**Pick: keep Soda, as a blocking gate at the source boundary, with richer checks (see 3.6), plus dbt tests on the models.** Showing that you know *where* each kind of check belongs is more impressive than any single tool. If you find two quality tools awkward to explain, dbt tests with Elementary is the honest simplification.
+**Pick: keep Soda, as a blocking gate at the source boundary, with richer checks (see 3.6), plus dbt tests on the models.** Showing that you know _where_ each kind of check belongs is more impressive than any single tool. If you find two quality tools awkward to explain, dbt tests with Elementary is the honest simplification.
 
 ### 5.6 Serving layer (MariaDB and `Fixture`)
 
 Today the pipeline writes into Django's own `Fixture` table, through Django's ORM, from the pipeline package.
 
-| Option                                                                                        | Notes                                                                                                                                                                                                         |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Load marts into serving tables, atomically**                                                | Write into `*_next` tables, then swap in a transaction (or the delete and insert inside `transaction.atomic()`, at minimum). DuckDB can `ATTACH` MySQL/MariaDB or Postgres and write directly, so no ORM row loop. Django models become `managed = False` read models of the marts. |
-| Django reads DuckDB or Parquet directly                                                       | Simplest, and cuts out a copy. But DuckDB allows one writer, so a refresh would block or break readers unless you swap files. Fine for read-mostly, awkward otherwise.                                                                   |
-| **Switch MariaDB to Postgres**                                                                | Postgres is the default pick for Django and for data work (better JSON, window functions, a mature DuckDB extension). Worth doing at some point; not urgent, and it isn't a data-pipeline change.                                       |
+| Option                                         | Notes                                                                                                                                                                                                                                                                               |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Load marts into serving tables, atomically** | Write into `*_next` tables, then swap in a transaction (or the delete and insert inside `transaction.atomic()`, at minimum). DuckDB can `ATTACH` MySQL/MariaDB or Postgres and write directly, so no ORM row loop. Django models become `managed = False` read models of the marts. |
+| Django reads DuckDB or Parquet directly        | Simplest, and cuts out a copy. But DuckDB allows one writer, so a refresh would block or break readers unless you swap files. Fine for read-mostly, awkward otherwise.                                                                                                              |
+| **Switch MariaDB to Postgres**                 | Postgres is the default pick for Django and for data work (better JSON, window functions, a mature DuckDB extension). Worth doing at some point; not urgent, and it isn't a data-pipeline change.                                                                                   |
 
 **Pick: marts → serving tables with an atomic swap**, with the pipeline owning those tables and Django only reading them. That fixes the layering inversion (3.9) too: the pipeline no longer needs to import Django. Postgres as a separate, later decision.
 
@@ -246,7 +246,7 @@ Already modern. Small things:
 - Move the deterministic maths to marts (5.4). The payload then carries precomputed standings by round and Elo, and `season.js` shrinks to drawing and interaction.
 - Keep the Monte Carlo projection client-side; it's genuinely interactive. Make `football_models.js` an **ES module** with **`node --test` unit tests** in CI, type-checked with JSDoc and `tsc --checkJs`. That's no build step, so it fits the no-framework ethos.
 - **Biome** for JS and CSS lint and formatting (one fast tool, alongside or replacing prettier).
-- **A "How this works" page** on the site: the live lineage graph, the last run per league-season with row counts and durations, check results with pass, warn or fail, and data freshness. This is the single most visible thing you could add for the "showcase a robust pipeline" goal: visitors *see* the pipeline working rather than reading about it. Feed it from run metadata (5.9), and link to the published dbt docs.
+- **A "How this works" page** on the site: the live lineage graph, the last run per league-season with row counts and durations, check results with pass, warn or fail, and data freshness. This is the single most visible thing you could add for the "showcase a robust pipeline" goal: visitors _see_ the pipeline working rather than reading about it. Feed it from run metadata (5.9), and link to the published dbt docs.
 - Optional: **Evidence.dev** or **Observable Framework** for a separate, static "data notebook" built from the marts. Nice, but it overlaps with what the site already does well. I'd skip it.
 
 ### 5.9 Observability and run metadata
@@ -280,7 +280,7 @@ One orchestrator in plain Python, immutable raw, DuckDB reading raw directly, db
 
 Option 1, plus **Dagster** as the orchestrator (league × season partitions, `dagster-dbt`, asset checks fed by Soda and dbt tests), **dlt** for ingestion into an immutable S3 raw layer, optionally **DuckLake** for the warehouse, and a **uv workspace** splitting pipeline from web.
 
-- **Pros:** Every tool is current and widely recognised. The asset graph *is* the README diagram. Partitions and backfills replace `--all-seasons` loops. A very strong portfolio story: ingestion, storage, modelling, quality, orchestration and serving each done properly with a named, modern tool.
+- **Pros:** Every tool is current and widely recognised. The asset graph _is_ the README diagram. Partitions and backfills replace `--all-seasons` loops. A very strong portfolio story: ingestion, storage, modelling, quality, orchestration and serving each done properly with a named, modern tool.
 - **Cons:** One more always-on service (Dagster) on the Pi. More moving parts to keep current. Some of your hand-written code (adapters, locking, `PipelineRun`) is replaced rather than improved.
 - **Size:** Option 1 plus roughly as much again. It can be staged so the site never breaks.
 
@@ -306,7 +306,7 @@ Each step is shippable on its own, and the early steps are needed by every optio
 7. **Quality as a gate,** with richer Soda contracts, results stored per run.
 8. **CI end to end** on recorded API data.
 9. **"How this works" page** with lineage, runs and checks.
-10. *(Option 2)* Dagster, dlt, uv workspace, DuckLake.
+10. _(Option 2)_ Dagster, dlt, uv workspace, DuckLake.
 11. **Frontend tidy:** `football_models.js` as an ES module with `node --test`, Biome.
 
 ---
@@ -317,7 +317,7 @@ These are the decisions that change what gets built. No need to answer them all 
 
 1. **Who is the audience for the showcase?** A hiring manager skimming the README, a data engineer reading the code, or a visitor to itsbillw.eu? The first wants recognisable tool names and a clear diagram, the second wants correctness and tests, and the third wants the "How this works" page.
 2. **Is one more always-on service on the Pi acceptable?** This decides Option 1 vs Option 2 more than anything else. (Which Pi model and how much RAM?)
-3. **What do you want to demonstrate about ingestion:** that you can *build* a robust API client (hardened hand-rolled code), or that you know the modern *tools* (dlt)?
+3. **What do you want to demonstrate about ingestion:** that you can _build_ a robust API client (hardened hand-rolled code), or that you know the modern _tools_ (dlt)?
 4. **Where should football logic live?** I've argued for dbt marts with the browser doing only interactive work. Do you agree, or do you like that the browser does the maths, since it's part of the frontend showcase?
 5. **How much history do you want to keep?** Append-only raw means every pull is kept forever, which is cheap at this size, but it's a policy choice.
 6. **Should the quality gate block a load, or load with a warning shown on the page?** "Keep yesterday's good data and show a banner" is the grown-up answer for a live site, but it's your call.

@@ -79,7 +79,28 @@ columns:
     checks:
       - invalid:
           name: status_short is a known API-Football status
-          valid_values: [TBD, NS, 1H, HT, 2H, ET, BT, P, SUSP, INT, FT, AET, PEN, PST, CANC, ABD, AWD, WO, LIVE]
+          valid_values:
+            [
+              TBD,
+              NS,
+              1H,
+              HT,
+              2H,
+              ET,
+              BT,
+              P,
+              SUSP,
+              INT,
+              FT,
+              AET,
+              PEN,
+              PST,
+              CANC,
+              ABD,
+              AWD,
+              WO,
+              LIVE,
+            ]
   - name: goals_home
     checks:
       - invalid:

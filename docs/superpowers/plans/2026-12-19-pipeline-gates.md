@@ -16,7 +16,7 @@
 - Prerequisite: `uv self update`. uv 0.5.5 can't install Python 3.14; then run `uv python install 3.14 && uv sync`.
 - `football/` must not import Django or `data.*`. Loading is passed in as a callable.
 - The quality rules live in exactly one place: the Soda contract, or a dbt test where Soda can't express them. No Python copy.
-- A Soda or dbt *crash* is a failure, never a pass.
+- A Soda or dbt _crash_ is a failure, never a pass.
 - `notify()` never raises, and never logs the bot token.
 - Telemetry stays off: `SODA_CORE_TELEMETRY_ENABLED=false` is set in-process before Soda is imported. dbt's is already off in `dbt_project.yml`.
 - API-Football statuses are TBD, NS, 1H, HT, 2H, ET, BT, P, SUSP, INT, FT, AET, PEN, PST, CANC, ABD, AWD, WO and LIVE. "Finished with a score" means FT, AET and PEN.
@@ -38,6 +38,7 @@
 ### Task 1: dbt and Soda back as normal dependencies
 
 **Files:**
+
 - Modify: `pyproject.toml` (move `dbt-duckdb`, `soda-core` and `soda-duckdb` into `[project].dependencies`, and delete the `analytics` group and its comment)
 - Modify: `Makefile` (`soda-check` and `dbt-build` use `$(RUN)` with no `--group analytics`, and the comment above them now says the pipeline runs both as gates)
 - Modify: `.github/workflows/ci.yml` (`uv sync --group analytics` → `uv sync`. Leave the `dbt-soda` job for now; Task 9 deletes it.)
@@ -52,6 +53,7 @@
 ### Task 2: Working DuckDB, staging rows, dbt models and tests
 
 **Files:**
+
 - Create: `football/warehouse.py`
 - Modify: `data_modelling/profiles.yml` (`path: "{{ env_var('FOOTBALL_DUCKDB_PATH', '../data/football/football.duckdb') }}"`)
 - Modify: `football/soda/ds_config.yml` (the DuckDB path is replaced at runtime: Task 3 builds the data source in code; the file stays for `make soda-check`)
@@ -60,6 +62,7 @@
 - Test: `tests/test_warehouse.py`
 
 **Interfaces:**
+
 - Produces: `duckdb_path() -> Path` (reads `FOOTBALL_DUCKDB_PATH`, an absolute path or one relative to the repo root, with a default; creates the parent directory). `stage_rows(rows: Rows, path: Path) -> None` replaces table `main.fixtures` in the file at `path` with `rows`, typed by `fixtures_table.COLUMNS` (reuse `fixtures_table._load`'s schema; make a public helper there if needed), with `TimeZone` set to UTC.
 - dbt tests:
   - `stg_fixtures.fixture_id`: `unique`, `not_null`.
@@ -80,11 +83,13 @@
 ### Task 3: The Soda gate and the stronger contract
 
 **Files:**
+
 - Create: `football/gates.py`
 - Modify: `football/soda/contracts/fixtures.yaml`
 - Test: `tests/test_gates.py`
 
 **Interfaces:**
+
 - Consumes: `stage_rows`, `duckdb_path` (Task 2).
 - Produces: `@dataclass(frozen=True) class GateFailure: tool: str; check: str; detail: str`, with `__str__` → `"tool: check: detail"`. `run_soda(db_path: Path, league: int, season: int) -> list[GateFailure]`: an empty list means passed. It builds the DuckDB data source for `db_path` in code, so it doesn't depend on the working directory, and passes `variables={"league": str(league), "season": str(season)}`.
 - Contract additions. Declare `variables: league` and `season`, referenced as `${var.league}` and `${var.season}` (confirm the namespace against Soda's `yaml.py` while writing the test):
@@ -114,10 +119,12 @@
 ### Task 4: The dbt gate
 
 **Files:**
+
 - Modify: `football/gates.py`
 - Test: `tests/test_gates.py`
 
 **Interfaces:**
+
 - Produces: `run_dbt(db_path: Path) -> list[GateFailure]`. It calls `dbtRunner().invoke(["build", "--project-dir", <repo>/data_modelling, "--profiles-dir", <repo>/data_modelling, "--target-path", <db_path.parent>/dbt/target, "--log-path", <db_path.parent>/dbt/logs, "--quiet"])` with `FOOTBALL_DUCKDB_PATH` set to `db_path` for the call (restore the previous value afterwards).
   - Every node result with status `error` or `fail` becomes `GateFailure("dbt", <node name>, <message>)`.
   - `res.success is False` with no failing nodes, or an exception, becomes `GateFailure("dbt", "dbt error", <text>)`.
@@ -136,11 +143,13 @@
 ### Task 5: Raw pulls go to a pending key; crest sync moves out of ingest and transform; no silent fallback
 
 **Files:**
+
 - Modify: `football/ingest_adapters.py`, `football/ingest.py`, `football/transform.py`
 - Modify: `beara_bones/data/management/commands/ingest_football.py` and its tests, if they assert the real key
 - Test: `tests/test_football.py` (`TestIngest`, `TestRunTransform`)
 
 **Interfaces:**
+
 - Produces, in `football/ingest_adapters.py`:
   - `raw_key(league: int, season: int, *, pending: bool = False) -> str`
   - `fetch_raw(league: int, season: int, source: str | None = None) -> dict[str, Any]`: calls the adapter only. No storage, no crests.
@@ -166,10 +175,12 @@
 ### Task 6: The stage function
 
 **Files:**
+
 - Create: `football/stages.py`
 - Test: `tests/test_stages.py`
 
 **Interfaces:**
+
 - Consumes: `stage_rows` and `duckdb_path` (Task 2); `GateFailure`, `run_soda` and `run_dbt` (Tasks 3 and 4); `raw_key`, `fetch_raw` and `put_raw` (Task 5); `transform_raw` (Task 5); `load_processed_parquet` and `upload_processed_parquet` (existing); `sync_crests_from_response` (existing); `get_s3_client`, `football_bucket`, `ensure_bucket` and `get_json_object` (existing).
 - Produces:
   - `class Source(StrEnum)` with `API = "api"`, `RAW = "raw"` and `PROCESSED = "processed"`.
@@ -215,11 +226,13 @@
 ### Task 7: The notifier
 
 **Files:**
+
 - Create: `football/notify.py`
 - Modify: `.env.example` (`TELEGRAM_BOT_TOKEN=` and `TELEGRAM_CHAT_ID=`, with a one-line comment)
 - Test: `tests/test_notify.py`
 
 **Interfaces:**
+
 - Produces: `notify(text: str) -> None`. It POSTs to `https://api.telegram.org/bot{token}/sendMessage` with `{"chat_id": ..., "text": ...}` and `timeout=10`. It truncates `text` to 4096 characters, ending with `"\n…and N more lines"`. It never raises. On error it logs a WARNING with the token replaced by `***`. With either setting unset, it logs a WARNING with the text and returns.
 - `MAX_LENGTH = 4096`.
 
@@ -238,6 +251,7 @@
 ### Task 8: The commands use the stage function; the Python quality copy and the second orchestrator go
 
 **Files:**
+
 - Modify: `beara_bones/data/management/commands/run_football_pipeline.py`
 - Modify: `beara_bones/data/management/commands/rebuild_football_from_storage.py`
 - Modify: `beara_bones/data/loading.py` (remove `require_fixtures_ok`; raise `ValueError("Refusing to replace fixtures with no rows")` on empty `rows`, before any delete)
@@ -246,6 +260,7 @@
 - Test: `beara_bones/data/tests.py` (`RunFootballPipelineCommandTests`, `RebuildFootballFromStorageCommandTests`, `LoadingTests` and `PipelineLoadTests`)
 
 **Interfaces:**
+
 - Consumes: `Source`, `run_league_season`, `run_or_raise`, `GatesFailed` and `StageResult` (Task 6); `notify` (Task 7); `run_with_pipeline_run` and `fail_interrupted_runs` (existing).
 - `run_football_pipeline` gains `--check-only` and `--from-storage`. `--source` stays the trigger label. Per pair:
   - Normal runs: `run_with_pipeline_run(..., execute=lambda: run_or_raise(lid, sy, source=Source.RAW if from_storage else Source.API, load=load_fixtures))`. `GatesFailed`'s message is the `error_summary`.
@@ -273,6 +288,7 @@
 ### Task 9: CI, docs and the full check
 
 **Files:**
+
 - Delete: `scripts/ci_seed_football_duckdb.py`
 - Modify: `.github/workflows/ci.yml` (delete the `dbt-soda` job; the `check` job runs `uv run pytest tests/ -q`, so the integration tests run there. Keep `SODA_CORE_TELEMETRY_ENABLED: "false"` in its env.)
 - Modify: `Makefile` (`test-football` → `uv run pytest tests/ -v`)

@@ -10,4 +10,4 @@ models:
         data_tests:
           - accepted_values:
               arguments:
-                values: ['H', 'D', 'A']
+                values: ["H", "D", "A"]

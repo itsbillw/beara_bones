@@ -39,7 +39,7 @@ The audience is everyone: a README reader, a data engineer reading the code, and
 - A broken notifier, or Telegram being down, fails or slows a pipeline run.
 - Any path that still writes to `Fixture` without going through the gates.
 - The gate rules written twice (in Soda and in Python).
-- A run where Soda or dbt *crashes* (as opposed to reporting failed checks) gets treated as a pass.
+- A run where Soda or dbt _crashes_ (as opposed to reporting failed checks) gets treated as a pass.
 
 ## Approaches considered
 
@@ -55,15 +55,17 @@ A new module, `football/stages.py` (the name is the builder's call), holds:
 
 ```python
 class Source(StrEnum):
-    API = "api"              # ingest from API-Football, then transform the raw JSON
-    RAW = "raw"              # transform the raw JSON already in the object store
+    API = "api"  # ingest from API-Football, then transform the raw JSON
+    RAW = "raw"  # transform the raw JSON already in the object store
     PROCESSED = "processed"  # read the processed Parquet already in the object store
+
 
 @dataclass
 class GateFailure:
-    tool: str                # "soda" or "dbt"
-    check: str               # the check's or test's name
-    detail: str              # e.g. "3 rows failed", or the error text
+    tool: str  # "soda" or "dbt"
+    check: str  # the check's or test's name
+    detail: str  # e.g. "3 rows failed", or the error text
+
 
 @dataclass
 class StageResult:
@@ -72,7 +74,8 @@ class StageResult:
     rows: int
     loaded: bool
     failures: list[GateFailure]
-    timings: dict[str, float]   # seconds per stage
+    timings: dict[str, float]  # seconds per stage
+
 
 def run_league_season(
     league: int,
@@ -96,6 +99,7 @@ Its steps, in order:
 5. **Load**, only if there were no failures and `load` is not None: call `load(rows, league, season)`, which is Django's `load_fixtures`, unchanged apart from losing its quality check (see below). Then, if the source isn't `PROCESSED` and `upload_processed` is true, upload the processed Parquet.
 
 **A failed pull must not overwrite the good raw file (my call, from the review).** Today `run_ingest` writes over `raw/league_X_season_Y.json` before any gate runs, and that file is the only raw copy. In A:
+
 - `Source.API` ingests to a pending key, `raw/_pending/league_X_season_Y.json`.
 - Steps 2–4 read the rows transformed from that pending key.
 - The pending file is copied over the real raw key only after the gates pass, just before step 5. In check-only mode it is never copied, and on a failure it stays where it is, for diagnosis. The next run overwrites it.
@@ -103,7 +107,7 @@ Its steps, in order:
 
 Project C replaces this with an append-only raw layer.
 
-Steps 1, 3 and 4 do not catch exceptions to hide them. An exception in step 1 or step 5 propagates. Soda and dbt *check failures* are returned in `StageResult.failures` rather than raised, because a failed check is an expected outcome, not a crash.
+Steps 1, 3 and 4 do not catch exceptions to hide them. An exception in step 1 or step 5 propagates. Soda and dbt _check failures_ are returned in `StageResult.failures` rather than raised, because a failed check is an expected outcome, not a crash.
 
 ### Entry points
 
@@ -130,11 +134,13 @@ Steps 1, 3 and 4 do not catch exceptions to hide them. An exception in step 1 or
 ### Checks
 
 **Soda contract** (`football/soda/contracts/fixtures.yaml`), on the staged `fixtures` table. It keeps today's checks:
+
 - The table isn't empty.
 - `fixture_id` is present and unique.
 - `date`, `league_id`, `league_season` and both team names are present.
 
 And adds:
+
 - `league_id` equals the requested league, and `league_season` equals the requested season (via contract variables). This catches a response for the wrong competition.
 - `status_short` is one of API-Football's documented statuses: TBD, NS, 1H, HT, 2H, ET, BT, P, SUSP, INT, FT, AET, PEN, PST, CANC, ABD, AWD, WO, LIVE.
 - `goals_home`, `goals_away`, `halftime_home` and `halftime_away` are ≥ 0 when present.
@@ -144,6 +150,7 @@ And adds:
 Where Soda 4's contract language can't express a rule cleanly, it goes in as a dbt test instead. The builder decides which, and the rule is then written in exactly one place.
 
 **dbt tests** (in `data_modelling/models/**/schema.yml`):
+
 - `stg_fixtures.fixture_id` is unique and not null.
 - `fct_fixtures.result` is one of `H`, `D`, `A`.
 - Anything moved over from the Soda list above.
@@ -171,6 +178,7 @@ Where Soda 4's contract language can't express a rule cleanly, it goes in as a d
 ### Testing
 
 Write the tests first.
+
 - **Unit tests** for `run_league_season`, with Soda, dbt and the loader faked:
   - A failure on any gate means `load` is never called.
   - `load=None` never loads or uploads.
