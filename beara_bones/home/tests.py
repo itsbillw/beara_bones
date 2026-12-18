@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import secrets
 import subprocess  # nosec B404
 import sys
 import tempfile
@@ -320,6 +321,41 @@ class LegacySettingsModuleTests(TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("ImproperlyConfigured", result.stderr)
         self.assertIn("beara_bones.settings.prod", result.stderr)
+
+
+class DeployCheckTests(TestCase):
+    """`make deploy` runs `check --deploy` on the production settings; it should report nothing."""
+
+    def test_production_settings_pass_the_deploy_checks(self) -> None:
+        from django.core.checks.registry import registry
+
+        project_dir = Path(__file__).resolve().parents[1]
+        env = {
+            **os.environ,
+            "DJANGO_SETTINGS_MODULE": "beara_bones.settings.prod",
+            "DJANGO_SECRET_KEY": secrets.token_urlsafe(50),
+            "ALLOWED_HOSTS": "example.com",
+        }
+        # The models and database checks connect to MariaDB; the deploy warnings are in the others.
+        tags = sorted(registry.tags_available(deployment_checks=True) - {"models", "database"})
+        result = subprocess.run(  # nosec B603
+            [
+                sys.executable,
+                "manage.py",
+                "check",
+                "--deploy",
+                "--fail-level",
+                "WARNING",
+                *(arg for tag in tags for arg in ("--tag", tag)),
+            ],
+            cwd=project_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("System check identified no issues", result.stdout)
 
 
 class ManagePySettingsSelectionTests(TestCase):
