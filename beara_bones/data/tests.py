@@ -2,16 +2,53 @@
 
 import json
 import unittest
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC
-from pathlib import Path
+from io import StringIO
 from typing import Any
 from unittest.mock import patch
 
+from django.core.management import CommandError, call_command
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
 from data.loading import load_fixtures
-from data.models import Fixture, League, Season
+from data.models import Fixture, League, PipelineRun, Season
+from football.locking import PipelineLock, get_pipeline_lock_file
+
+
+@contextmanager
+def _pipeline_running(**info) -> Iterator[PipelineLock]:
+    """Hold the real pipeline lock, as a run in another process would."""
+    with PipelineLock() as lock:
+        if info:
+            lock.update_info(**info)
+        yield lock
+
+
+def _row(fixture_id: int, **overrides) -> dict:
+    """A fixture row that passes the quality checks."""
+    from datetime import datetime
+
+    row = {
+        "fixture_id": fixture_id,
+        "date": datetime(2025, 8, 16, 15, tzinfo=UTC),
+        "league_id": 39,
+        "league_season": 2025,
+        "league_round": "Regular Season - 1",
+        "home_team_name": "Arsenal",
+        "away_team_name": "Chelsea",
+    }
+    row.update(overrides)
+    return row
+
+
+def _leave_lock_file_behind() -> None:
+    """Put a lock file on disk with no run holding it, as a crashed run leaves."""
+    path = get_pipeline_lock_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"total_pairs": 99}')
 
 
 class DataViewTests(TestCase):
@@ -133,22 +170,56 @@ class RunFootballPipelineCommandTests(TestCase):
             defaults={"display": "2025/26", "order": 0},
         )
 
-    def test_handle_exits_when_lock_exists(self) -> None:
-        from io import StringIO
+    @patch("football.ingest.run_ingest")
+    def test_refuses_while_another_run_holds_the_lock(self, mock_ingest: unittest.mock.Mock) -> None:
+        with _pipeline_running(), self.assertRaises(CommandError):
+            call_command("run_football_pipeline", stdout=StringIO())
+        mock_ingest.assert_not_called()
+        self.assertFalse(PipelineRun.objects.exists())
 
-        from data.management.commands.run_football_pipeline import LOCK_FILE, Command
+    @patch("football.processed.upload_processed_parquet")
+    @patch("data.loading.load_fixtures")
+    @patch("football.transform.run_transform", return_value=[{"fixture_id": 1}])
+    @patch("football.ingest.run_ingest")
+    def test_runs_despite_a_lock_file_left_by_a_dead_run(self, mock_ingest: unittest.mock.Mock, *_mocks) -> None:
+        _leave_lock_file_behind()
+        call_command("run_football_pipeline", stdout=StringIO())
+        mock_ingest.assert_called_once()
 
-        LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            LOCK_FILE.touch()
-            cmd = Command()
-            cmd.stdout = StringIO()
-            with self.assertRaises(SystemExit) as ctx:
-                cmd.handle()
-            self.assertEqual(ctx.exception.code, 1)
-        finally:
-            if LOCK_FILE.exists():
-                LOCK_FILE.unlink(missing_ok=True)
+    @patch("football.processed.upload_processed_parquet")
+    @patch("data.loading.load_fixtures")
+    @patch("football.transform.run_transform", return_value=[{"fixture_id": 1}])
+    @patch("football.ingest.run_ingest")
+    def test_marks_runs_left_running_by_a_dead_run_as_failed(self, *_mocks) -> None:
+        from data.pipeline_runner import INTERRUPTED_SUMMARY
+
+        orphan = PipelineRun.objects.create(
+            league_id=39,
+            season_year=2025,
+            source="web",
+            status=PipelineRun.Status.RUNNING,
+        )
+        call_command("run_football_pipeline", stdout=StringIO())
+        orphan.refresh_from_db()
+        self.assertEqual(orphan.status, PipelineRun.Status.FAILED)
+        self.assertEqual(orphan.error_summary, INTERRUPTED_SUMMARY)
+        self.assertTrue(PipelineRun.objects.filter(status=PipelineRun.Status.SUCCESS).exists())
+
+    @patch("football.processed.upload_processed_parquet")
+    @patch("football.ingest.run_ingest")
+    def test_rows_failing_quality_checks_are_not_loaded_or_uploaded(
+        self,
+        mock_ingest: unittest.mock.Mock,
+        mock_upload: unittest.mock.Mock,
+    ) -> None:
+        load_fixtures([_row(1), _row(2)], league_id=39, season=2025)
+        with patch("football.transform.run_transform", return_value=[_row(3), _row(3)]):
+            call_command("run_football_pipeline", leagues=[39], seasons=[2025], stdout=StringIO())
+        run = PipelineRun.objects.get()
+        self.assertEqual(run.status, PipelineRun.Status.FAILED)
+        self.assertIn("1 duplicate fixture_id value", run.error_summary)
+        mock_upload.assert_not_called()
+        self.assertEqual(sorted(Fixture.objects.values_list("fixture_id", flat=True)), [1, 2])
 
     @patch("football.processed.upload_processed_parquet")
     @patch("data.loading.load_fixtures")
@@ -161,17 +232,8 @@ class RunFootballPipelineCommandTests(TestCase):
         mock_load: unittest.mock.Mock,
         mock_upload: unittest.mock.Mock,
     ) -> None:
-        from data.management.commands.run_football_pipeline import Command
-
         mock_transform.return_value = [{"fixture_id": 1}]
-        cmd = Command()
-        from data.management.commands.run_football_pipeline import LOCK_FILE
-
-        try:
-            cmd.handle()
-        finally:
-            if LOCK_FILE.exists():
-                LOCK_FILE.unlink(missing_ok=True)
+        call_command("run_football_pipeline", stdout=StringIO())
         self.assertEqual(mock_ingest.call_count, 1)
         self.assertEqual(mock_transform.call_count, 1)
         mock_load.assert_called_once()
@@ -191,25 +253,20 @@ class RebuildFootballFromStorageCommandTests(TestCase):
             defaults={"display": "2025/26", "order": 0},
         )
 
-    def test_handle_exits_when_lock_exists(self) -> None:
-        from io import StringIO
+    @patch("football.processed.load_processed_parquet")
+    def test_refuses_while_another_run_holds_the_lock(self, mock_load_parquet: unittest.mock.Mock) -> None:
+        with _pipeline_running(), self.assertRaises(CommandError):
+            call_command("rebuild_football_from_storage", stdout=StringIO())
+        mock_load_parquet.assert_not_called()
 
-        from data.management.commands.rebuild_football_from_storage import (
-            LOCK_FILE,
-            Command,
-        )
-
-        LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            LOCK_FILE.touch()
-            cmd = Command()
-            cmd.stdout = StringIO()
-            with self.assertRaises(SystemExit) as ctx:
-                cmd.handle()
-            self.assertEqual(ctx.exception.code, 1)
-        finally:
-            if LOCK_FILE.exists():
-                LOCK_FILE.unlink(missing_ok=True)
+    @patch("data.loading.load_fixtures")
+    @patch("football.processed.load_processed_parquet", return_value=[{"fixture_id": 1}])
+    def test_marks_runs_left_running_by_a_dead_run_as_failed(self, *_mocks) -> None:
+        orphan = PipelineRun.objects.create(league_id=39, season_year=2025, status=PipelineRun.Status.RUNNING)
+        _leave_lock_file_behind()
+        call_command("rebuild_football_from_storage", stdout=StringIO())
+        orphan.refresh_from_db()
+        self.assertEqual(orphan.status, PipelineRun.Status.FAILED)
 
     @patch("football.processed.upload_processed_parquet")
     @patch("data.loading.load_fixtures")
@@ -222,40 +279,18 @@ class RebuildFootballFromStorageCommandTests(TestCase):
         mock_load_df: unittest.mock.Mock,
         mock_upload: unittest.mock.Mock,
     ) -> None:
-        from data.management.commands.rebuild_football_from_storage import Command
-
         mock_load_parquet.return_value = [{"fixture_id": 1}]
-        cmd = Command()
-        from data.management.commands.rebuild_football_from_storage import LOCK_FILE
-
-        try:
-            cmd.handle()
-        finally:
-            if LOCK_FILE.exists():
-                LOCK_FILE.unlink(missing_ok=True)
+        call_command("rebuild_football_from_storage", stdout=StringIO())
         mock_load_parquet.assert_called()
         mock_load_df.assert_called_once()
         # When loading from processed Parquet we do not call upload (only when rebuilding from raw)
         mock_upload.assert_not_called()
 
     def test_handle_no_leagues_or_seasons_returns_early(self) -> None:
-        from io import StringIO
-
-        from data.management.commands.rebuild_football_from_storage import (
-            LOCK_FILE,
-            Command,
-        )
-
         League.objects.all().delete()
         Season.objects.all().delete()
         out = StringIO()
-        cmd = Command()
-        cmd.stdout = out
-        try:
-            cmd.handle()
-        finally:
-            if LOCK_FILE.exists():
-                LOCK_FILE.unlink(missing_ok=True)
+        call_command("rebuild_football_from_storage", stdout=out)
         self.assertIn("League", out.getvalue())
 
     @patch("football.processed.upload_processed_parquet")
@@ -269,23 +304,13 @@ class RebuildFootballFromStorageCommandTests(TestCase):
         mock_load_df: unittest.mock.Mock,
         mock_upload: unittest.mock.Mock,
     ) -> None:
-        from data.management.commands.rebuild_football_from_storage import (
-            LOCK_FILE,
-            Command,
-        )
-
         mock_load_parquet.return_value = None
         mock_transform.return_value = [{"fixture_id": 1}]
         with patch(
             "data.management.commands.rebuild_football_from_storage._object_exists",
             return_value=True,
         ):
-            cmd = Command()
-            try:
-                cmd.handle()
-            finally:
-                if LOCK_FILE.exists():
-                    LOCK_FILE.unlink(missing_ok=True)
+            call_command("rebuild_football_from_storage", stdout=StringIO())
         mock_transform.assert_called_once()
         mock_load_df.assert_called_once()
         mock_upload.assert_called_once()
@@ -301,18 +326,13 @@ class RebuildFootballFromStorageCommandTests(TestCase):
         mock_load_df: unittest.mock.Mock,
         mock_upload: unittest.mock.Mock,
     ) -> None:
-        from data.management.commands.rebuild_football_from_storage import LOCK_FILE, Command
-
         mock_load_parquet.return_value = [{"fixture_id": 1}]
         mock_transform.return_value = [{"fixture_id": 1, "halftime_home": 1}]
         with patch(
             "data.management.commands.rebuild_football_from_storage._object_exists",
             return_value=True,
         ):
-            try:
-                Command().handle(from_raw=True)
-            finally:
-                LOCK_FILE.unlink(missing_ok=True)
+            call_command("rebuild_football_from_storage", from_raw=True, stdout=StringIO())
         mock_load_parquet.assert_not_called()
         mock_transform.assert_called_once()
         mock_load_df.assert_called_once_with(mock_transform.return_value, 39, 2025)
@@ -409,9 +429,30 @@ class LoadingTests(TestCase):
             defaults={"display": "2025/26", "order": 0},
         )
 
-    def test_load_no_rows_returns_zero(self) -> None:
-        count = load_fixtures([], league_id=39, season=2025)
-        self.assertEqual(count, 0)
+    def _fixture_ids(self) -> list[int]:
+        return sorted(Fixture.objects.filter(league_id=39, league_season=2025).values_list("fixture_id", flat=True))
+
+    def test_empty_rows_keep_the_fixtures_already_loaded(self) -> None:
+        from football.quality import QualityCheckFailed
+
+        load_fixtures([_row(1), _row(2)], league_id=39, season=2025)
+        with self.assertRaises(QualityCheckFailed):
+            load_fixtures([], league_id=39, season=2025)
+        self.assertEqual(self._fixture_ids(), [1, 2])
+
+    def test_rows_failing_quality_checks_keep_the_fixtures_already_loaded(self) -> None:
+        from football.quality import QualityCheckFailed
+
+        load_fixtures([_row(1), _row(2)], league_id=39, season=2025)
+        with self.assertRaisesMessage(QualityCheckFailed, "1 row missing home_team_name"):
+            load_fixtures([_row(3), _row(4, home_team_name=None)], league_id=39, season=2025)
+        self.assertEqual(self._fixture_ids(), [1, 2])
+
+    def test_failed_insert_keeps_the_fixtures_already_loaded(self) -> None:
+        load_fixtures([_row(1), _row(2)], league_id=39, season=2025)
+        with self.assertRaises(Exception):  # noqa: B017 - the database's own error, which varies by backend
+            load_fixtures([_row(3), _row(4, goals_home=2**70)], league_id=39, season=2025)
+        self.assertEqual(self._fixture_ids(), [1, 2])
 
     def test_load_fixtures_replaces_existing(self) -> None:
         from django.utils import timezone
@@ -436,8 +477,8 @@ class LoadingTests(TestCase):
         self.assertEqual(fixture.goals_home, 2)
 
     def test_load_replaces_same_league_season(self) -> None:
-        load_fixtures([{"fixture_id": 1, "league_id": 39, "league_season": 2025}], league_id=39, season=2025)
-        load_fixtures([{"fixture_id": 2, "league_id": 39, "league_season": 2025}], league_id=39, season=2025)
+        load_fixtures([_row(1)], league_id=39, season=2025)
+        load_fixtures([_row(2)], league_id=39, season=2025)
         self.assertEqual(
             Fixture.objects.filter(league_id=39, league_season=2025).count(),
             1,
@@ -491,25 +532,39 @@ class AdminViewsTests(TestCase):
         response = self.client.get(reverse("data:admin_pipeline_rebuild"))
         self.assertEqual(response.status_code, 302)
 
-    def test_pipeline_refresh_post_with_lock_redirects_with_message(self) -> None:
-
-        from django.conf import settings
+    def _login_admin(self) -> None:
         from django.contrib.auth import get_user_model
 
-        User = get_user_model()
-        User.objects.create_superuser("admin2", "b@c.com", "pass")
-        self.client.force_login(User.objects.get(username="admin2"))
-        lock = Path(settings.BASE_DIR).parent / "data" / "football" / ".refresh.lock"
-        lock.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            lock.touch()
-            response = self.client.post(reverse("data:admin_pipeline_refresh"))
-            self.assertEqual(response.status_code, 302)
-            next_page = self.client.get(response.url)
-            self.assertIn(b"lock", next_page.content.lower())
-        finally:
-            if lock.exists():
-                lock.unlink(missing_ok=True)
+        self.client.force_login(get_user_model().objects.create_superuser("admin2", "b@c.com", "pass"))
+
+    @override_settings(TASK_WORKER=False)
+    @patch("data.pipeline_service.subprocess.Popen")
+    def test_pipeline_refresh_post_while_running_says_so(self, mock_popen: unittest.mock.Mock) -> None:
+        self._login_admin()
+        with _pipeline_running():
+            response = self.client.post(reverse("data:admin_pipeline_refresh"), follow=True)
+        self.assertContains(response, "already in progress")
+        self.assertNotContains(response, "remove the lock file")
+        mock_popen.assert_not_called()
+
+    @patch("data.admin_views.call_command")
+    def test_pipeline_rebuild_post_while_running_says_so(self, mock_cmd: unittest.mock.Mock) -> None:
+        self._login_admin()
+        with _pipeline_running():
+            response = self.client.post(reverse("data:admin_pipeline_rebuild"), follow=True)
+        self.assertContains(response, "already in progress")
+        mock_cmd.assert_not_called()
+
+    @patch("data.admin_views.call_command")
+    def test_pipeline_rebuild_post_runs_despite_a_lock_file_left_by_a_dead_run(
+        self,
+        mock_cmd: unittest.mock.Mock,
+    ) -> None:
+        self._login_admin()
+        _leave_lock_file_behind()
+        response = self.client.post(reverse("data:admin_pipeline_rebuild"), follow=True)
+        mock_cmd.assert_called_once_with("rebuild_football_from_storage")
+        self.assertContains(response, "Rebuild from storage completed.")
 
     @patch("data.admin_views.enqueue_pipeline_refresh")
     def test_pipeline_refresh_post_starts_pipeline(
@@ -592,23 +647,16 @@ class DataViewsExtendedTests(TestCase):
         response = self.client.get(reverse("data:data"))
         self.assertContains(response, "itsbillw-theme")
 
-    def test_data_refresh_post_returns_409_when_lock_exists(self) -> None:
-
-        from django.conf import settings
+    def test_data_refresh_post_returns_409_while_a_run_holds_the_lock(self) -> None:
         from django.contrib.auth import get_user_model
 
         User = get_user_model()
         user = User.objects.create_superuser("lockadmin", "lock@b.com", "pass")
         self.client.force_login(user)
-        lock = Path(settings.BASE_DIR).parent / "data" / "football" / ".refresh.lock"
-        lock.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            lock.touch()
+        with _pipeline_running():
             response = self.client.post(reverse("data:data_refresh"))
-            self.assertEqual(response.status_code, 409)
-            self.assertEqual(response.json()["status"], "already_running")
-        finally:
-            lock.unlink(missing_ok=True)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["status"], "already_running")
 
 
 class PipelineRunnerTests(TestCase):
@@ -650,6 +698,18 @@ class PipelineRunnerTests(TestCase):
         )
         self.assertIn("pipeline broke", failed.error_summary or "")
 
+    def test_fail_interrupted_runs_fails_only_running_rows(self) -> None:
+        from data.pipeline_runner import INTERRUPTED_SUMMARY, fail_interrupted_runs
+
+        orphan = PipelineRun.objects.create(league_id=39, season_year=2025, status=PipelineRun.Status.RUNNING)
+        done = PipelineRun.objects.create(league_id=39, season_year=2024, status=PipelineRun.Status.SUCCESS)
+        self.assertEqual(fail_interrupted_runs(), 1)
+        orphan.refresh_from_db()
+        done.refresh_from_db()
+        self.assertEqual(orphan.status, PipelineRun.Status.FAILED)
+        self.assertEqual(orphan.error_summary, INTERRUPTED_SUMMARY)
+        self.assertEqual(done.status, PipelineRun.Status.SUCCESS)
+
     def test_latest_successful_run_unscoped(self) -> None:
         from data.models import PipelineRun
         from data.pipeline_runner import latest_successful_run, run_with_pipeline_run
@@ -666,22 +726,7 @@ class PipelineRunnerTests(TestCase):
         self.assertEqual(latest.status, PipelineRun.Status.SUCCESS)
 
 
-class _PipelineLockMixin:
-    """Remove the pipeline lock file around each test."""
-
-    def setUp(self) -> None:
-        from django.conf import settings
-
-        self.lock = Path(settings.BASE_DIR).parent / "data" / "football" / ".refresh.lock"
-        if self.lock.exists():
-            self.lock.unlink(missing_ok=True)
-
-    def tearDown(self) -> None:
-        if self.lock.exists():
-            self.lock.unlink(missing_ok=True)
-
-
-class PipelineServiceTests(_PipelineLockMixin, TestCase):
+class PipelineServiceTests(TestCase):
     """Unit tests for enqueue_pipeline_refresh and background task."""
 
     @override_settings(TASK_WORKER=False)
@@ -697,13 +742,38 @@ class PipelineServiceTests(_PipelineLockMixin, TestCase):
         mock_popen.assert_called_once()
 
     @override_settings(TASK_WORKER=False)
-    def test_enqueue_returns_already_running_when_lock_exists(self) -> None:
+    @patch("data.pipeline_service.subprocess.Popen")
+    def test_enqueue_returns_already_running_while_a_run_holds_the_lock(self, mock_popen: unittest.mock.Mock) -> None:
         from data.pipeline_service import enqueue_pipeline_refresh
 
-        self.lock.parent.mkdir(parents=True, exist_ok=True)
-        self.lock.touch()
-        result = enqueue_pipeline_refresh()
+        with _pipeline_running():
+            result = enqueue_pipeline_refresh()
         self.assertEqual(result["status"], "already_running")
+        mock_popen.assert_not_called()
+
+    @override_settings(TASK_WORKER=False)
+    @patch("data.pipeline_service.subprocess.Popen")
+    def test_enqueue_starts_despite_a_lock_file_left_by_a_dead_run(self, mock_popen: unittest.mock.Mock) -> None:
+        from data.pipeline_service import enqueue_pipeline_refresh
+
+        _leave_lock_file_behind()
+        self.assertEqual(enqueue_pipeline_refresh()["status"], "started")
+        mock_popen.assert_called_once()
+
+    @override_settings(
+        TASK_WORKER=True,
+        TASKS={"default": {"BACKEND": "django.tasks.backends.dummy.DummyBackend"}},
+    )
+    def test_enqueue_task_returns_already_running_while_a_run_holds_the_lock(self) -> None:
+        from django.tasks import default_task_backend
+
+        from data.pipeline_service import enqueue_pipeline_refresh
+
+        default_task_backend.clear()
+        with _pipeline_running():
+            result = enqueue_pipeline_refresh()
+        self.assertEqual(result["status"], "already_running")
+        self.assertEqual(default_task_backend.results, [])
 
     @override_settings(
         TASK_WORKER=True,
@@ -754,7 +824,7 @@ class PipelineServiceTests(_PipelineLockMixin, TestCase):
         mock_cmd.assert_called_once_with("run_football_pipeline", source="test")
 
 
-class PipelineWorkerTests(_PipelineLockMixin, TransactionTestCase):
+class PipelineWorkerTests(TransactionTestCase):
     """The real db_worker, which needs committed rows and its own connection handling.
 
     A TestCase transaction breaks it on MariaDB (close_old_connections() closes a
@@ -870,19 +940,43 @@ class PipelineStatusApiTests(TestCase):
         self.assertIn("recent_runs", data)
 
     def test_pipeline_status_shows_running(self) -> None:
-        from data.models import PipelineRun
-
-        PipelineRun.objects.create(
-            league_id=39,
-            season_year=2025,
-            source="test",
-            status=PipelineRun.Status.RUNNING,
-        )
         self.client.force_login(self.staff)
-        response = self.client.get(reverse("data:pipeline_status"))
-        data = json.loads(response.content)
+        with _pipeline_running():
+            PipelineRun.objects.create(
+                league_id=39,
+                season_year=2025,
+                source="test",
+                status=PipelineRun.Status.RUNNING,
+            )
+            data = self.client.get(reverse("data:pipeline_status")).json()
         self.assertTrue(data["running"])
         self.assertEqual(data["in_progress"], 1)
+        self.assertEqual(data["current"]["league_id"], 39)
+        self.assertFalse(data["stale_lock"])
+
+    def test_run_left_running_by_a_dead_run_shows_as_interrupted(self) -> None:
+        from data.pipeline_runner import INTERRUPTED_SUMMARY
+
+        PipelineRun.objects.create(league_id=39, season_year=2025, source="test", status=PipelineRun.Status.RUNNING)
+        _leave_lock_file_behind()
+        self.client.force_login(self.staff)
+        data = self.client.get(reverse("data:pipeline_status")).json()
+        self.assertFalse(data["running"])
+        self.assertFalse(data["stale_lock"])
+        self.assertEqual(data["in_progress"], 0)
+        self.assertIsNone(data["current"])
+        self.assertEqual(data["recent_runs"][0]["status"], PipelineRun.Status.FAILED)
+        self.assertEqual(data["recent_runs"][0]["error_summary"], INTERRUPTED_SUMMARY)
+
+    def test_stale_lock_flags_a_run_holding_the_lock_for_over_two_hours(self) -> None:
+        from datetime import datetime, timedelta
+
+        self.client.force_login(self.staff)
+        started = (datetime.now(UTC) - timedelta(hours=3)).isoformat()
+        with _pipeline_running(started_at=started):
+            data = self.client.get(reverse("data:pipeline_status")).json()
+        self.assertTrue(data["running"])
+        self.assertTrue(data["stale_lock"])
 
     def test_pipeline_activity_partial_renders(self) -> None:
         self.client.force_login(self.staff)
@@ -1173,8 +1267,6 @@ class CurrentSeasonTests(TestCase):
 
         from django.core.management import call_command
 
-        from data.management.commands.run_football_pipeline import LOCK_FILE
-
         seen: list[int] = []
         with (
             patch("football.ingest.run_ingest", side_effect=lambda league, season: seen.append(season)),
@@ -1182,10 +1274,7 @@ class CurrentSeasonTests(TestCase):
             patch("data.loading.load_fixtures"),
             patch("football.processed.upload_processed_parquet"),
         ):
-            try:
-                call_command("run_football_pipeline", stdout=StringIO(), **options)
-            finally:
-                LOCK_FILE.unlink(missing_ok=True)
+            call_command("run_football_pipeline", stdout=StringIO(), **options)
         return seen
 
     def test_pipeline_refreshes_only_the_current_season(self) -> None:
@@ -1204,8 +1293,6 @@ class CurrentSeasonTests(TestCase):
 
         from django.core.management import call_command
 
-        from data.management.commands.run_football_pipeline import LOCK_FILE
-
         League.objects.get_or_create(id=357, defaults={"name": "League of Ireland", "order": 1})
         seen: list[tuple[int, int]] = []
         out = StringIO()
@@ -1215,10 +1302,7 @@ class CurrentSeasonTests(TestCase):
             patch("data.loading.load_fixtures"),
             patch("football.processed.upload_processed_parquet"),
         ):
-            try:
-                call_command("run_football_pipeline", leagues=[357, 4242], all_seasons=True, stdout=out)
-            finally:
-                LOCK_FILE.unlink(missing_ok=True)
+            call_command("run_football_pipeline", leagues=[357, 4242], all_seasons=True, stdout=out)
         self.assertEqual(sorted(seen), [(357, 2024), (357, 2025), (357, 2026)])
         self.assertIn("Not in Admin, skipped: league 4242", out.getvalue())
 
@@ -1227,14 +1311,8 @@ class CurrentSeasonTests(TestCase):
 
         from django.core.management import call_command
 
-        from data.management.commands.run_football_pipeline import LOCK_FILE
-        from data.models import PipelineRun
-
         with patch("football.ingest.run_ingest", side_effect=RuntimeError("API quota exceeded")):
-            try:
-                call_command("run_football_pipeline", stdout=StringIO())
-            finally:
-                LOCK_FILE.unlink(missing_ok=True)
+            call_command("run_football_pipeline", stdout=StringIO())
         run = PipelineRun.objects.get()
         self.assertEqual(run.status, PipelineRun.Status.FAILED)
         self.assertEqual(run.season_year, 2026)
@@ -1263,15 +1341,29 @@ class CurrentSeasonTests(TestCase):
 
     def test_status_total_pairs_reads_the_running_batch_size(self) -> None:
         from data.pipeline_status import get_pipeline_status
-        from football.locking import get_pipeline_lock_file
 
-        lock = get_pipeline_lock_file()
-        lock.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            lock.write_text(json.dumps({"seasons": [2024, 2025, 2026], "total_pairs": 3}))
+        with _pipeline_running(total_pairs=3):
             self.assertEqual(get_pipeline_status()["total_pairs"], 3)
-        finally:
-            lock.unlink(missing_ok=True)
+
+    def test_status_total_pairs_ignores_a_lock_file_left_by_a_dead_run(self) -> None:
+        from data.pipeline_status import get_pipeline_status
+
+        _leave_lock_file_behind()
+        self.assertEqual(get_pipeline_status()["total_pairs"], 1)
+
+    @patch("football.processed.upload_processed_parquet")
+    @patch("data.loading.load_fixtures")
+    @patch("football.transform.run_transform", return_value=[])
+    def test_running_pipeline_publishes_its_batch_size(self, *_mocks) -> None:
+        from data.pipeline_status import get_pipeline_status
+
+        seen: list[int | None] = []
+        with patch(
+            "football.ingest.run_ingest",
+            side_effect=lambda league, season: seen.append(get_pipeline_status()["total_pairs"]),
+        ):
+            call_command("run_football_pipeline", all_seasons=True, stdout=StringIO())
+        self.assertEqual(seen, [3, 3, 3])
 
 
 class SeasonAdminActionTests(TestCase):
@@ -1350,18 +1442,15 @@ class PlayoffRoundTests(TestCase):
         self.assertEqual(round_stage("Relegation Round - 2"), "playoff")
 
     def test_load_fixtures_tags_the_stage(self) -> None:
-        rows = [
-            {"fixture_id": 1, "league_round": "Regular Season - 38"},
-            {"fixture_id": 2, "league_round": "Final"},
-        ]
+        rows = [_row(1, league_round="Regular Season - 38"), _row(2, league_round="Final")]
         load_fixtures(rows, league_id=39, season=2025)
         stages = dict(Fixture.objects.values_list("fixture_id", "stage"))
         self.assertEqual(stages, {1: "regular", 2: "playoff"})
 
     def test_load_fixtures_stores_halftime_and_referee(self) -> None:
         rows: list[dict[str, Any]] = [
-            {"fixture_id": 1, "halftime_home": 2, "halftime_away": 0, "referee": "Thomas Bramall, England"},
-            {"fixture_id": 2, "halftime_home": float("nan"), "halftime_away": None, "referee": None},
+            _row(1, halftime_home=2, halftime_away=0, referee="Thomas Bramall, England"),
+            _row(2, halftime_home=float("nan"), halftime_away=None, referee=None),
         ]
         load_fixtures(rows, league_id=39, season=2025)
         stored = {f.fixture_id: (f.halftime_home, f.halftime_away, f.referee) for f in Fixture.objects.all()}

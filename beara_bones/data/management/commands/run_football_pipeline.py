@@ -6,15 +6,13 @@ finished seasons are static, so fetching them again wastes API calls. Pass --sea
 to backfill particular seasons, or --all-seasons for everything, and --league to limit
 a run to some leagues (e.g. backfilling a newly added one:
 `run_football_pipeline --league 357 --all-seasons`).
-Uses a lock file to prevent overlapping runs.
+Only one pipeline run at a time: see football.locking.
 """
 
-import json
+from django.core.management.base import BaseCommand, CommandError
 
-from django.core.management.base import BaseCommand
-
-from data.pipeline_runner import run_with_pipeline_run
-from football.locking import acquire_lock, get_pipeline_lock_file, pipeline_lock
+from data.pipeline_runner import fail_interrupted_runs, run_with_pipeline_run
+from football.locking import PipelineLock, get_pipeline_lock_file
 
 LOCK_FILE = get_pipeline_lock_file()
 
@@ -85,16 +83,14 @@ class Command(BaseCommand):
         from football.processed import upload_processed_parquet
         from football.transform import run_transform
 
-        LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
-        if not acquire_lock(LOCK_FILE, fail_if_exists=True):
-            self.stdout.write(
-                self.style.ERROR(
-                    f"Lock file exists; another run may be in progress. Remove {LOCK_FILE} to force.",
-                ),
-            )
-            raise SystemExit(1)
+        lock = PipelineLock(LOCK_FILE)
+        if not lock.acquire():
+            raise CommandError("Another pipeline run is in progress; try again when it finishes.")
 
-        with pipeline_lock(LOCK_FILE):
+        with lock:
+            interrupted = fail_interrupted_runs()
+            if interrupted:
+                self.stdout.write(self.style.WARNING(f"Marked {interrupted} interrupted run(s) as failed."))
             leagues = self._leagues(options)
             seasons = self._seasons(options)
             if not leagues or not seasons:
@@ -102,10 +98,8 @@ class Command(BaseCommand):
                     self.style.WARNING("No League or Season to refresh. Add them in Admin."),
                 )
                 return
-            # The status panel reads the batch size from the lock file.
-            LOCK_FILE.write_text(
-                json.dumps({"seasons": [s.api_year for s in seasons], "total_pairs": len(leagues) * len(seasons)}),
-            )
+            # The status panel reads the batch size from the lock.
+            lock.update_info(seasons=[s.api_year for s in seasons], total_pairs=len(leagues) * len(seasons))
             for league in leagues:
                 for season in seasons:
                     lid = league.id

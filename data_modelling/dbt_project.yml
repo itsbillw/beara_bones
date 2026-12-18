@@ -17,5 +17,5 @@ clean-targets:
   - "target"
   - "dbt_packages"
 
-vars:
-  is_dev_run: true
+flags:
+  send_anonymous_usage_stats: false

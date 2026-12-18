@@ -19,7 +19,7 @@ The source for [itsbillw.eu](https://itsbillw.eu): a personal site and Django pl
   - A spotlight on any team: form, fixtures with difficulty ratings, and head-to-head records across every stored season.
   - A results grid, an attack-vs-defence chart and season records.
   - The server sends the whole season in one compact payload, and the browser does the rest, so scrubbing never waits on a request.
-- **Data pipeline:** fetches results from API-Football, keeps the raw responses in S3 storage, transforms them with DuckDB, checks them with Soda, models them with dbt and loads them into the database. It runs on demand or as a background job.
+- **Data pipeline:** fetches results from API-Football, keeps the raw responses in S3 storage, transforms them with DuckDB, checks them and loads them into the database. It runs on demand or as a background job. A Soda contract and dbt models describe the same data for development and CI.
 - **Learning vault (`/learning`):** an invite-only library of markdown notes and PDFs.
   - Notes support wikilinks with backlinks and hover previews.
   - The PDF reader remembers your page and can show a note alongside the document.
@@ -37,7 +37,7 @@ The source for [itsbillw.eu](https://itsbillw.eu): a personal site and Django pl
 | ----------- | --------------------------------------------------------------------------------------------- |
 | Web         | Django 6.1, Python 3.13, HTMX, Granian (WSGI) behind NGINX                                    |
 | Data        | MariaDB in production, SQLite in development; Django Tasks for background jobs                |
-| Pipeline    | API-Football (via RapidAPI), DuckDB, dbt-duckdb, Soda Core; S3 storage (Garage in production) |
+| Pipeline    | API-Football (via RapidAPI), DuckDB; S3 storage (Garage in production); dbt-duckdb, Soda Core |
 | Quality     | pytest and Django tests, Playwright browser tests, ruff, mypy, bandit, pre-commit, GitHub CI  |
 | Environment | uv for Python and dependencies                                                                |
 
@@ -101,8 +101,14 @@ Any console error fails a test, which catches broken scripts and Content Securit
 ## Football data pipeline
 
 ```
-API-Football ─▶ raw JSON (S3) ─▶ transform (DuckDB) ─▶ Soda checks ─▶ dbt models ─▶ database
+API-Football ─▶ raw JSON (S3) ─▶ transform (DuckDB) ─▶ quality checks ─▶ database ─▶ processed Parquet (S3)
 ```
+
+Before a load replaces a league's season, the pipeline checks the new rows: at least one fixture, no duplicate ids, and no fixture without an id, date, league, season or team names (`football/quality.py`). Rows that fail are not loaded, and the run is recorded as failed with the reason. The delete and insert run in one transaction, so the old fixtures stay if anything goes wrong.
+
+Only one run happens at a time. A run holds a lock that the system releases if it crashes or is killed, and the next run marks any rows a dead run left as running as failed.
+
+The Soda contract (`football/soda/`) and the dbt models (`data_modelling/`) describe the same data for development and CI. They live in the optional `analytics` dependency group, so production doesn't install them; `make soda-check` and `make dbt-build` install it when first run.
 
 | Command                 | What it does                                                       |
 | ----------------------- | ------------------------------------------------------------------ |
@@ -110,8 +116,8 @@ API-Football ─▶ raw JSON (S3) ─▶ transform (DuckDB) ─▶ Soda checks �
 | `make pipeline-all`     | The pipeline for every league in the admin, current season         |
 | `make ingest`           | Fetch fixtures from API-Football into the object store             |
 | `make transform`        | Turn raw JSON into CSV and Parquet                                 |
-| `make soda-check`       | Check the data against the Soda contracts                          |
-| `make dbt-build`        | Build the dbt models in `data_modelling/`                          |
+| `make soda-check`       | Check `make pipeline`'s DuckDB output against the Soda contract    |
+| `make dbt-build`        | Build and test the dbt models in `data_modelling/`                 |
 | `make rebuild-football` | Reload the database from the object store, without calling the API |
 
 `LEAGUE` and `SEASON` take API-Football ids. A season is its starting year, so `2026` is 2026/27. They default to the Premier League (39) and the current season, which rolls over in July.
@@ -159,7 +165,7 @@ beara_bones/              Django project (manage.py lives here)
   learning/               Learning vault: models, storage, markdown and PDF views
   e2e/                    Playwright browser tests
 football/                 The data pipeline (a plain Python package, not a Django app)
-data_modelling/           dbt-duckdb project
+data_modelling/           dbt-duckdb models of the fixtures data (analytics group)
 scripts/                  Icon sprite and site image generators
 tests/                    pytest suite for the pipeline
 docs/                     Deployment guide and README images

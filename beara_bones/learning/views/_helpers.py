@@ -8,6 +8,8 @@ import uuid
 from pathlib import Path
 from typing import Any, cast
 
+from django.db import IntegrityError, transaction
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -29,11 +31,31 @@ from ..thumbnail_utils import generate_pdf_thumbnail
 from ..tree_utils import active_directory_path, build_directory_tree
 
 
-def _get_directory_for_user(user, dir_id: uuid.UUID) -> LearningDirectory:
+def _uuid_or_404(value: uuid.UUID | str) -> uuid.UUID:
+    """An id from the URL or a form field; a malformed one is not found, not a server error."""
+    if isinstance(value, uuid.UUID):
+        return value
+    try:
+        return uuid.UUID(value)
+    except (TypeError, ValueError, AttributeError):
+        raise Http404("No such folder or document.") from None
+
+
+def _get_directory_for_user(user, dir_id: uuid.UUID | str) -> LearningDirectory:
     return cast(
         LearningDirectory,
-        get_object_or_404(LearningDirectory, id=dir_id, owner=user),
+        get_object_or_404(LearningDirectory, id=_uuid_or_404(dir_id), owner=user),
     )
+
+
+def _save_directory(directory: LearningDirectory, **kwargs: Any) -> bool:
+    """Save, or return False if a folder of the same name got there first (unique constraint)."""
+    try:
+        with transaction.atomic():
+            directory.save(**kwargs)
+    except IntegrityError:
+        return False
+    return True
 
 
 def _get_document_for_user(user, doc_id: uuid.UUID) -> LearningDocument:

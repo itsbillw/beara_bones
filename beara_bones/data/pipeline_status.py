@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from django.utils import timezone
 
 from data.models import League, PipelineRun, Season
-from data.pipeline_runner import latest_successful_run
-from football.locking import get_pipeline_lock_file, is_stale_lock
+from data.pipeline_runner import INTERRUPTED_SUMMARY, latest_successful_run
+from football.locking import lock_info
 
 STALE_LOCK_MAX_AGE = timedelta(hours=2)
 
@@ -21,66 +21,77 @@ def _league_name(league_id: int | None) -> str | None:
     return league.name if league else f"League {league_id}"
 
 
-def _serialize_run(run: PipelineRun) -> dict:
+def _serialize_run(run: PipelineRun, *, live: bool) -> dict:
+    """``live`` is False when no run holds the lock: a RUNNING row then belongs to a dead process."""
+    interrupted = run.status == PipelineRun.Status.RUNNING and not live
     return {
         "id": run.id,
         "league_id": run.league_id,
         "season_year": run.season_year,
         "league_name": _league_name(run.league_id),
         "source": run.source,
-        "status": run.status,
-        "error_summary": run.error_summary,
+        "status": PipelineRun.Status.FAILED if interrupted else run.status,
+        "error_summary": INTERRUPTED_SUMMARY if interrupted else run.error_summary,
         "started_at": run.started_at.isoformat() if run.started_at else None,
         "finished_at": run.finished_at.isoformat() if run.finished_at else None,
     }
 
 
-def _batch_size(lock_file) -> int | None:
-    """League×season pairs in the running batch, which the pipeline writes to its lock file."""
+def _started_at(info: dict[str, Any] | None) -> datetime | None:
+    """When the run holding the lock started, from what it wrote there."""
+    if not info:
+        return None
     try:
-        return int(json.loads(lock_file.read_text())["total_pairs"])
-    except (OSError, ValueError, KeyError, TypeError):
+        started = datetime.fromisoformat(str(info["started_at"]))
+    except (KeyError, ValueError):
         return None
+    return started if started.tzinfo else started.replace(tzinfo=UTC)
 
 
-def _batch_start(lock_exists: bool, running_runs: list[PipelineRun]) -> datetime | None:
-    candidates: list[datetime] = []
-    if lock_exists:
-        lock_file = get_pipeline_lock_file()
-        try:
-            candidates.append(
-                datetime.fromtimestamp(lock_file.stat().st_mtime, tz=UTC),
-            )
-        except OSError:
-            pass
-    if running_runs:
-        candidates.append(min(run.started_at for run in running_runs))
-    if not candidates:
+def _batch_size(info: dict[str, Any] | None) -> int | None:
+    """League×season pairs in the running batch, which the pipeline publishes with its lock."""
+    if not info:
         return None
-    return min(candidates)
+    try:
+        return int(info["total_pairs"])
+    except (TypeError, KeyError, ValueError):
+        return None
 
 
 def get_pipeline_status() -> dict:
     """
     Return a JSON-serializable snapshot of pipeline activity.
 
-    Used by GET /data/pipeline/status and the activity panel partial.
+    Used by GET /data/pipeline/status and the activity panel partial. Only the
+    pipeline lock says whether a run is alive; a RUNNING row with nobody holding
+    the lock is left over from a run that died, and is shown as failed. (The next
+    run marks it failed in the database; a GET doesn't write.)
     """
-    lock_file = get_pipeline_lock_file()
-    lock_exists = lock_file.exists()
-    stale_lock = is_stale_lock(lock_file, STALE_LOCK_MAX_AGE) if lock_exists else False
-
-    total_pairs = _batch_size(lock_file) if lock_exists else None
-    if total_pairs is None:
-        total_pairs = League.objects.count() * (1 if Season.objects.current() else 0)
-    running_runs = list(
+    info = lock_info()
+    rows = list(
         PipelineRun.objects.filter(status=PipelineRun.Status.RUNNING).order_by(
             "started_at",
         ),
     )
-    running = lock_exists or bool(running_runs)
+    # Ask again after reading the rows: a run that started meanwhile holds the
+    # lock by now, and one that held it before may have just finished.
+    after = lock_info()
+    if info is None:
+        info = after
+    running = info is not None
+    running_runs = rows if running else []
 
-    batch_start = _batch_start(lock_exists, running_runs)
+    lock_started = _started_at(info)
+    stale_lock = lock_started is not None and timezone.now() - lock_started > STALE_LOCK_MAX_AGE
+
+    total_pairs = _batch_size(info)
+    if total_pairs is None:
+        total_pairs = League.objects.count() * (1 if Season.objects.current() else 0)
+
+    starts = [run.started_at for run in running_runs]
+    if lock_started is not None:
+        starts.append(lock_started)
+    batch_start = min(starts) if starts else None
     batch_runs: list[PipelineRun] = []
     if batch_start is not None:
         batch_runs = list(
@@ -125,9 +136,9 @@ def get_pipeline_status() -> dict:
         elif completed:
             batch_outcome = "success"
 
-    recent_runs = [_serialize_run(run) for run in PipelineRun.objects.order_by("-started_at", "-id")[:5]]
+    recent_runs = [_serialize_run(run, live=running) for run in PipelineRun.objects.order_by("-started_at", "-id")[:5]]
 
-    batch_items = [_serialize_run(run) for run in batch_runs]
+    batch_items = [_serialize_run(run, live=running) for run in batch_runs]
 
     return {
         "running": running,

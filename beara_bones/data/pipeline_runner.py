@@ -15,6 +15,22 @@ from django.utils import timezone
 
 from data.models import PipelineRun
 
+INTERRUPTED_SUMMARY = "Interrupted: the process running it stopped before it finished."
+
+
+def fail_interrupted_runs() -> int:
+    """
+    Mark runs still RUNNING as FAILED: their process died (crash, kill, reboot).
+
+    Call only while holding the pipeline lock, when no other run can be live.
+    ``finished_at`` stays empty because nobody saw when the run stopped.
+    """
+    updated: int = PipelineRun.objects.filter(status=PipelineRun.Status.RUNNING).update(
+        status=PipelineRun.Status.FAILED,
+        error_summary=INTERRUPTED_SUMMARY,
+    )
+    return updated
+
 
 def run_with_pipeline_run(
     *,

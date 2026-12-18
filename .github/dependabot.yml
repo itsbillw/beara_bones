@@ -7,7 +7,9 @@ updates:
     schedule:
       interval: weekly
     # Soda pins duckdb<2 and requests<2.34; newer ones can only resolve by downgrading
-    # Soda. Remove these when a Soda release allows them.
+    # Soda. It is only in the optional analytics group, but uv resolves every group into
+    # the one uv.lock, so the pins still apply to the site. Remove these when a Soda
+    # release allows them, or when Soda moves out of this project's lockfile.
     ignore:
       - dependency-name: duckdb
         versions: [">=2"]

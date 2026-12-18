@@ -99,6 +99,24 @@ class LearningDirectory(models.Model):
             self.slug = base
         super().save(*args, **kwargs)
 
+    @classmethod
+    def name_taken(
+        cls,
+        owner,
+        parent: LearningDirectory | None,
+        name: str,
+        exclude: LearningDirectory | None = None,
+    ) -> bool:
+        """Whether ``owner`` has a folder called ``name`` directly in ``parent`` (None: the top level).
+
+        Ignores case, as MariaDB's collation does for the unique constraint. The constraint
+        itself can't catch duplicates at the top level: NULL parents never clash in SQL.
+        """
+        folders = cls.objects.filter(owner=owner, parent=parent, name__iexact=name)
+        if exclude is not None:
+            folders = folders.exclude(pk=exclude.pk)
+        return bool(folders.exists())
+
     def get_ancestors(self) -> list[LearningDirectory]:
         """Return list of ancestors from root to parent (excluding self)."""
         ancestors: list[LearningDirectory] = []

@@ -62,41 +62,44 @@ PIPELINE_LEAGUES = $(foreach id,$(subst $(comma), ,$(LEAGUE)),--league $(id))
 PIPELINE_SEASONS = $(foreach year,$(subst $(comma), ,$(SEASON)),--season $(year))
 PIPELINE_ALL_ARGS = $(PIPELINE_LEAGUES) $(if $(filter all,$(SEASON)),--all-seasons,$(PIPELINE_SEASONS))
 
+# Targets that also run on the server use --no-dev: a plain `uv run` installs the dev
+# group (pytest, Playwright, mypy...) back into a `uv sync --no-dev` environment.
+RUN = uv run --no-dev
+
 .PHONY: ingest
 ingest:  ## Phase 1: Fetch fixtures from RapidAPI → object store (S3)
-	uv run python -m football.ingest $(FOOTBALL_ARGS)
+	$(RUN) python -m football.ingest $(FOOTBALL_ARGS)
 
 .PHONY: transform
 transform:  ## Phase 2: Raw JSON → CSV/Parquet
-	uv run python -m football.transform $(FOOTBALL_ARGS)
+	$(RUN) python -m football.transform $(FOOTBALL_ARGS)
 
+# Soda and dbt check and model the DuckDB copy that `make pipeline` writes. They are in the
+# optional `analytics` dependency group, so production doesn't install them. The pipeline
+# itself applies the same checks as the Soda contract (football/quality.py) before loading.
 .PHONY: soda-check
-soda-check:  ## Phase 3: Soda 4 contract verification (local, no cloud)
-	uv run soda contract verify --data-source football/soda/ds_config.yml --contract football/soda/contracts/fixtures.yaml
+soda-check:  ## Check data/football/football.duckdb against the Soda contract (analytics group)
+	SODA_CORE_TELEMETRY_ENABLED=false uv run --group analytics soda contract verify --data-source football/soda/ds_config.yml --contract football/soda/contracts/fixtures.yaml
 
 .PHONY: dbt-build
-dbt-build:  ## Phase 4: dbt-duckdb build
-	cd data_modelling && uv run dbt build
+dbt-build:  ## Build and test the dbt models in data_modelling/ (analytics group)
+	cd data_modelling && uv run --group analytics dbt build
 
 .PHONY: dbt-test
 dbt-test:  ## Alias for dbt-build
 	$(MAKE) dbt-build
 
-.PHONY: dbt-full
-dbt-full:  ## Run dbt with full data (requires data_modelling/)
-	cd data_modelling && uv run dbt build --vars '{"is_dev_run": false}'
-
 .PHONY: pipeline
 pipeline:  ## Full pipeline for one league/season (LEAGUE=39 SEASON=<current> by default)
-	uv run python -m football.pipeline $(FOOTBALL_ARGS)
+	$(RUN) python -m football.pipeline $(FOOTBALL_ARGS)
 
 .PHONY: pipeline-all
 pipeline-all:  ## Pipeline for leagues/seasons in Admin (all leagues, current season; LEAGUE=, SEASON=2016 or all)
-	cd beara_bones && uv run python manage.py run_football_pipeline $(PIPELINE_ALL_ARGS)
+	cd beara_bones && $(RUN) python manage.py run_football_pipeline $(PIPELINE_ALL_ARGS)
 
 .PHONY: rebuild-football
 rebuild-football:  ## Rebuild MariaDB from the object store (no API; raw or processed)
-	cd beara_bones && uv run python manage.py rebuild_football_from_storage
+	cd beara_bones && $(RUN) python manage.py rebuild_football_from_storage
 
 # --- Production server (Granian, WSGI) ---
 # The same options the beara-web systemd unit uses (see README). The site is all sync Django,
@@ -109,14 +112,25 @@ serve-granian:  ## Run the site under Granian locally (production server, dev se
 # --- Production deploy (run after git pull on server) ---
 SYSTEMCTL_SERVICE ?= beara-web
 WORKER_SERVICE ?= beara-worker
+PROD_MANAGE = cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod $(RUN) python manage.py
+
+# Each step stops the deploy if it fails: a lockfile out of step with pyproject.toml, a
+# settings error (check --deploy also reaches the database) or a failed backup all stop
+# it before migrate changes anything.
 .PHONY: deploy
-deploy:  ## After git pull: uv sync, migrate, collectstatic, restart services (SYSTEMCTL_SERVICE=beara-web, WORKER_SERVICE=beara-worker)
-	uv sync
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run python manage.py migrate
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run python manage.py collectstatic --noinput --clear
+deploy:  ## After git pull: locked install, settings check, DB backup, migrate, collectstatic, restart (SYSTEMCTL_SERVICE=beara-web, WORKER_SERVICE=beara-worker)
+	uv sync --locked --no-dev
+	$(PROD_MANAGE) check --deploy
+	$(PROD_MANAGE) backup_db
+	$(PROD_MANAGE) migrate
+	$(PROD_MANAGE) collectstatic --noinput --clear
 	sudo systemctl restart $(SYSTEMCTL_SERVICE)
 	@if systemctl is-active --quiet $(WORKER_SERVICE); then sudo systemctl restart $(WORKER_SERVICE); fi
 
+.PHONY: backup-db
+backup-db:  ## Back up the production database to backups/ as gzipped SQL (keeps the newest 10)
+	$(PROD_MANAGE) backup_db
+
 .PHONY: worker
 worker:  ## Run the background task worker (Django Tasks, database backend); set TASK_WORKER=true in .env
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run python manage.py db_worker
+	$(PROD_MANAGE) db_worker

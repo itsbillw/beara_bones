@@ -571,81 +571,74 @@ class TestProcessed:
 class TestPipeline:
     """football.pipeline: run_pipeline, load_csv_to_duckdb, _run."""
 
-    def test_run_pipeline_returns_1_when_lock_exists(self, tmp_path: Path) -> None:
+    @patch("football.ingest.run_ingest")
+    def test_run_pipeline_returns_1_while_another_run_holds_the_lock(
+        self,
+        mock_ingest: MagicMock,
+        tmp_path: Path,
+    ) -> None:
+        from football import pipeline as pl
+        from football.locking import PipelineLock
+
+        lock = tmp_path / "lock"
+        with patch.object(pl, "LOCK_FILE", lock), patch.object(pl, "DATA_DIR", tmp_path), PipelineLock(lock):
+            rc = pl.run_pipeline(league=39, season=2025)
+        assert rc == 1
+        mock_ingest.assert_not_called()
+
+    @patch("football.transform.run_transform", return_value=[])
+    @patch("football.ingest.run_ingest")
+    def test_run_pipeline_runs_despite_a_lock_file_left_by_a_dead_run(
+        self,
+        mock_ingest: MagicMock,
+        mock_transform: MagicMock,
+        tmp_path: Path,
+    ) -> None:
         from football import pipeline as pl
 
         lock = tmp_path / "lock"
-        lock.touch()
-        with patch.object(pl, "LOCK_FILE", lock):
-            with patch.object(pl, "DATA_DIR", tmp_path):
-                rc = pl.run_pipeline(league=39, season=2025)
-        assert rc == 1
+        lock.write_text("{}")
+        with patch.object(pl, "LOCK_FILE", lock), patch.object(pl, "DATA_DIR", tmp_path):
+            pl.run_pipeline(league=39, season=2025)
+        mock_ingest.assert_called_once()
 
-    @patch("football.pipeline._run")
-    @patch("football.pipeline._load_to_mariadb_and_storage")
-    @patch("football.build_views.run")
-    @patch("football.pipeline.load_csv_to_duckdb")
-    @patch("football.transform.run_transform")
-    @patch("football.ingest.run_ingest")
-    def test_run_pipeline_calls_soda_when_contract_files_exist(
-        self,
-        mock_ingest: MagicMock,
-        mock_transform: MagicMock,
-        mock_load_csv: MagicMock,
-        mock_build: MagicMock,
-        mock_load_mariadb: MagicMock,
-        mock_run: MagicMock,
-        tmp_path: Path,
-    ) -> None:
+    def _run_skipping_ingest(self, tmp_path: Path, rows: list[dict]) -> tuple[int, MagicMock]:
         from football import pipeline as pl
 
-        (tmp_path / "football" / "soda").mkdir(parents=True)
-        (tmp_path / "football" / "soda" / "ds_config.yml").write_text("x")
-        (tmp_path / "football" / "soda" / "contracts").mkdir(parents=True)
-        (tmp_path / "football" / "soda" / "contracts" / "fixtures.yaml").write_text("y")
-        mock_transform.return_value = [{"fixture_id": 1}]
-        mock_run.return_value = 0
-        with patch.object(pl, "LOCK_FILE", tmp_path / "lock"):
-            with patch.object(pl, "DATA_DIR", tmp_path):
-                with patch.object(pl, "REPO_ROOT", tmp_path):
-                    rc = pl.run_pipeline(league=39, season=2025, skip_ingest=True)
-        assert rc == 0
-        assert mock_run.called
-        call_args = [c[0][0] for c in mock_run.call_args_list if c[0]]
-        assert any("soda" in str(a) for a in call_args)
-
-    @patch("football.pipeline._load_to_mariadb_and_storage")
-    @patch("football.build_views.run")
-    @patch("football.pipeline.load_csv_to_duckdb")
-    @patch("football.transform.run_transform")
-    @patch("football.ingest.run_ingest")
-    def test_run_pipeline_skip_ingest_calls_transform_and_load(
-        self,
-        mock_ingest: MagicMock,
-        mock_transform: MagicMock,
-        mock_load_csv: MagicMock,
-        mock_build: MagicMock,
-        mock_load_mariadb: MagicMock,
-        tmp_path: Path,
-    ) -> None:
-        from football import pipeline as pl
-
-        mock_transform.return_value = [{"fixture_id": 1}]
-        with patch.object(pl, "LOCK_FILE", tmp_path / "lock"):
-            with patch.object(pl, "DATA_DIR", tmp_path):
-                with patch.object(pl, "_run", return_value=0):
-                    with patch.object(pl, "REPO_ROOT", tmp_path):
-                        rc = pl.run_pipeline(
-                            league=39,
-                            season=2025,
-                            skip_ingest=True,
-                        )
-        assert rc == 0
+        with (
+            patch.object(pl, "LOCK_FILE", tmp_path / "lock"),
+            patch.object(pl, "DATA_DIR", tmp_path),
+            patch("football.ingest.run_ingest") as mock_ingest,
+            patch("football.transform.run_transform", return_value=rows) as mock_transform,
+            patch.object(pl, "load_csv_to_duckdb") as mock_load_csv,
+            patch.object(pl, "_load_to_mariadb_and_storage") as mock_load,
+        ):
+            rc = pl.run_pipeline(league=39, season=2025, skip_ingest=True)
         mock_ingest.assert_not_called()
         mock_transform.assert_called_once()
         mock_load_csv.assert_called_once()
-        mock_build.assert_called_once()
-        mock_load_mariadb.assert_called_once()
+        return rc, mock_load
+
+    def test_run_pipeline_skip_ingest_transforms_and_loads(self, tmp_path: Path) -> None:
+        rows = [_quality_row(1), _quality_row(2)]
+        rc, mock_load = self._run_skipping_ingest(tmp_path, rows)
+        assert rc == 0
+        mock_load.assert_called_once_with(rows, 39, 2025)
+
+    def test_run_pipeline_does_not_load_rows_failing_quality_checks(
+        self,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        rc, mock_load = self._run_skipping_ingest(tmp_path, [_quality_row(1), _quality_row(1)])
+        assert rc == 1
+        mock_load.assert_not_called()
+        assert "1 duplicate fixture_id value" in caplog.text
+
+    def test_run_pipeline_does_not_load_when_no_rows(self, tmp_path: Path) -> None:
+        rc, mock_load = self._run_skipping_ingest(tmp_path, [])
+        assert rc == 1
+        mock_load.assert_not_called()
 
     def test_load_csv_to_duckdb_no_csv(self, tmp_path: Path) -> None:
         from football.pipeline import load_csv_to_duckdb
@@ -670,131 +663,226 @@ class TestPipeline:
         assert out[0] == 1
         con.close()
 
-    def test_run_returns_exit_code(self) -> None:
-        from football.pipeline import _run
 
-        rc = _run(["true"])
-        assert rc == 0
-
-    @patch("football.pipeline._load_to_mariadb_and_storage")
-    @patch("football.build_views.run")
-    @patch("football.pipeline.load_csv_to_duckdb")
-    @patch("football.transform.run_transform")
-    @patch("football.ingest.run_ingest")
-    def test_run_pipeline_skips_load_when_no_rows(
-        self,
-        mock_ingest: MagicMock,
-        mock_transform: MagicMock,
-        mock_load_csv: MagicMock,
-        mock_build: MagicMock,
-        mock_load_mariadb: MagicMock,
-        tmp_path: Path,
-    ) -> None:
-        from football import pipeline as pl
-
-        mock_transform.return_value = []
-        with patch.object(pl, "LOCK_FILE", tmp_path / "lock"):
-            with patch.object(pl, "DATA_DIR", tmp_path):
-                with patch.object(pl, "_run", return_value=0):
-                    with patch.object(pl, "REPO_ROOT", tmp_path):
-                        rc = pl.run_pipeline(league=39, season=2025, skip_ingest=True)
-        assert rc == 0
-        mock_load_mariadb.assert_not_called()
+def _quality_row(fixture_id: float = 1, **overrides: object) -> dict[str, object]:
+    row: dict[str, object] = dict.fromkeys(COLUMNS)
+    row.update(
+        fixture_id=fixture_id,
+        date=datetime(2025, 8, 16, 15, tzinfo=UTC),
+        league_id=39,
+        league_season=2025,
+        home_team_name="Arsenal",
+        away_team_name="Chelsea",
+    )
+    row.update(overrides)
+    return row
 
 
-class TestBuildViews:
-    """build_views creates DuckDB views. Uses temp fixtures table."""
+class TestQuality:
+    """football.quality: the fixtures contract checked before a load replaces anything."""
 
-    def test_build_views_warns_when_db_missing(self, tmp_path: Path) -> None:
-        with patch("football.build_views.DB_PATH", tmp_path / "nonexistent.duckdb"):
-            from football.build_views import run
+    def test_complete_rows_pass(self) -> None:
+        from football.quality import check_fixtures
 
-            run()
-        assert not (tmp_path / "nonexistent.duckdb").exists()
+        assert check_fixtures([_quality_row(1), _quality_row(2)]) == []
 
-    def test_build_views_creates_views(self, tmp_path: Path) -> None:
-        import duckdb
+    def test_unplayed_fixture_without_goals_or_team_ids_passes(self) -> None:
+        from football.quality import check_fixtures
 
-        db_path = tmp_path / "football.duckdb"
-        con = duckdb.connect(str(db_path))
-        con.execute(
-            """
-            CREATE TABLE fixtures (
-                fixture_id BIGINT, date DATE, timestamp BIGINT, venue_id INT,
-                venue_name VARCHAR, status_short VARCHAR, status_long VARCHAR,
-                league_id INT, league_name VARCHAR, league_season INT, league_round VARCHAR,
-                home_team_id INT, home_team_name VARCHAR, away_team_id INT, away_team_name VARCHAR,
-                goals_home INT, goals_away INT
-            )
-            """,
-        )
-        con.execute(
-            "INSERT INTO fixtures VALUES (1, '2025-01-15', 0, 1, '', 'FT', '', 39, '', 2025, '', 1, 'A', 2, 'B', 1, 0)",
-        )
-        con.close()
-        with patch("football.build_views.DB_PATH", db_path):
-            from football.build_views import run
+        row = _quality_row(goals_home=None, goals_away=None, home_team_id=None, venue_name=None)
+        assert check_fixtures([row]) == []
 
-            run()
-        con = duckdb.connect(str(db_path))
-        out = con.execute("SELECT COUNT(*) FROM main.fct_fixtures").fetchone()
-        assert out[0] == 1
-        con.close()
+    def test_no_rows_fails(self) -> None:
+        from football.quality import check_fixtures
+
+        assert check_fixtures([]) == ["no fixtures"]
+
+    def test_counts_rows_missing_each_required_column(self) -> None:
+        from football.quality import check_fixtures
+
+        rows = [
+            _quality_row(1, date=None, home_team_name=None),
+            _quality_row(2, date=None),
+            _quality_row(float("nan")),
+        ]
+        assert check_fixtures(rows) == [
+            "1 row missing fixture_id",
+            "2 rows missing date",
+            "1 row missing home_team_name",
+        ]
+
+    def test_duplicate_fixture_ids_fail(self) -> None:
+        from football.quality import check_fixtures
+
+        rows = [_quality_row(1), _quality_row(1), _quality_row(1), _quality_row(2)]
+        assert check_fixtures(rows) == ["2 duplicate fixture_id values"]
+
+    def test_require_fixtures_ok_names_every_failure(self) -> None:
+        from football.quality import QualityCheckFailed, require_fixtures_ok
+
+        with pytest.raises(QualityCheckFailed) as excinfo:
+            require_fixtures_ok([_quality_row(1, away_team_name=None), _quality_row(1)])
+        assert excinfo.value.failures == ["1 duplicate fixture_id value", "1 row missing away_team_name"]
+        assert "1 duplicate fixture_id value; 1 row missing away_team_name" in str(excinfo.value)
+
+    def test_require_fixtures_ok_accepts_good_rows(self) -> None:
+        from football.quality import require_fixtures_ok
+
+        require_fixtures_ok([_quality_row()])
 
 
 class TestLocking:
-    """football.locking helpers for pipeline lock files."""
+    """football.locking: one pipeline run at a time, released by the kernel on exit."""
 
-    def test_acquire_lock_creates_file(self, tmp_path: Path) -> None:
-        from football.locking import acquire_lock, release_lock
+    def test_second_holder_is_refused_while_first_holds(self, tmp_path: Path) -> None:
+        from football.locking import PipelineLock
 
-        lock = tmp_path / "test.lock"
-        assert acquire_lock(lock) is True
-        assert lock.exists()
-        release_lock(lock)
-        assert not lock.exists()
+        path = tmp_path / "test.lock"
+        first, second = PipelineLock(path), PipelineLock(path)
+        assert first.acquire(wait=0) is True
+        try:
+            assert second.acquire(wait=0) is False
+        finally:
+            first.release()
 
-    def test_acquire_lock_returns_false_when_exists(self, tmp_path: Path) -> None:
-        from football.locking import acquire_lock
+    def test_lock_is_free_again_after_release(self, tmp_path: Path) -> None:
+        from football.locking import PipelineLock
 
-        lock = tmp_path / "test.lock"
-        lock.touch()
-        assert acquire_lock(lock) is False
+        path = tmp_path / "test.lock"
+        first = PipelineLock(path)
+        assert first.acquire(wait=0)
+        first.release()
+        second = PipelineLock(path)
+        assert second.acquire(wait=0) is True
+        second.release()
 
-    def test_acquire_lock_touch_fails_when_file_already_exists(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        from football.locking import acquire_lock
+    def test_release_keeps_the_file(self, tmp_path: Path) -> None:
+        # Unlinking would let a waiter lock the old inode while a newcomer
+        # locks a fresh file: two runs at once.
+        from football.locking import PipelineLock
 
-        lock = tmp_path / "test.lock"
-        lock.touch()
-        assert acquire_lock(lock, fail_if_exists=False) is False
+        path = tmp_path / "test.lock"
+        lock = PipelineLock(path)
+        lock.acquire(wait=0)
+        lock.release()
+        assert path.exists()
 
-    def test_is_stale_lock(self, tmp_path: Path) -> None:
-        from datetime import timedelta
+    def test_leftover_file_from_a_dead_run_does_not_block(self, tmp_path: Path) -> None:
+        from football.locking import PipelineLock, is_locked
 
-        from football.locking import is_stale_lock
+        path = tmp_path / "test.lock"
+        path.write_text('{"pid": 999999}')
+        assert is_locked(path) is False
+        lock = PipelineLock(path)
+        assert lock.acquire(wait=0) is True
+        lock.release()
 
-        lock = tmp_path / "test.lock"
-        assert is_stale_lock(lock, timedelta(hours=1)) is False
-        lock.touch()
-        assert is_stale_lock(lock, timedelta(hours=1)) is False
-        old = lock.stat().st_mtime - 7200
+    def test_context_manager_raises_when_held(self, tmp_path: Path) -> None:
+        from football.locking import PipelineLock, PipelineLocked
+
+        path = tmp_path / "test.lock"
+        holder = PipelineLock(path)
+        holder.acquire(wait=0)
+        try:
+            with pytest.raises(PipelineLocked):
+                with PipelineLock(path, wait=0):
+                    pass
+        finally:
+            holder.release()
+
+    def test_context_manager_releases_on_error(self, tmp_path: Path) -> None:
+        from football.locking import PipelineLock, is_locked
+
+        path = tmp_path / "test.lock"
+        with pytest.raises(ValueError):
+            with PipelineLock(path):
+                assert is_locked(path)
+                raise ValueError("boom")
+        assert is_locked(path) is False
+
+    def test_acquire_waits_for_holder_to_release(self, tmp_path: Path) -> None:
+        import threading
+
+        from football.locking import PipelineLock
+
+        path = tmp_path / "test.lock"
+        holder = PipelineLock(path)
+        holder.acquire(wait=0)
+        threading.Timer(0.2, holder.release).start()
+        waiter = PipelineLock(path)
+        assert waiter.acquire(wait=5) is True
+        waiter.release()
+
+    def test_killed_holder_releases_lock(self, tmp_path: Path) -> None:
+        import os
+        import signal
+        import subprocess
+        import sys
+
+        from football.locking import PipelineLock, is_locked
+
+        path = tmp_path / "test.lock"
+        script = (
+            "import sys, time\n"
+            "from pathlib import Path\n"
+            "from football.locking import PipelineLock\n"
+            "lock = PipelineLock(Path(sys.argv[1]))\n"
+            "assert lock.acquire(wait=0)\n"
+            "print('held', flush=True)\n"
+            "time.sleep(60)\n"
+        )
+        repo_root = Path(__file__).resolve().parents[1]
+        proc = subprocess.Popen(
+            [sys.executable, "-c", script, str(path)],
+            cwd=repo_root,
+            env={**os.environ, "PYTHONPATH": str(repo_root)},
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            assert proc.stdout is not None
+            assert proc.stdout.readline().strip() == "held"
+            assert is_locked(path) is True
+        finally:
+            proc.send_signal(signal.SIGKILL)
+            proc.wait(timeout=10)
+        assert is_locked(path) is False
+        lock = PipelineLock(path)
+        assert lock.acquire(wait=0) is True
+        lock.release()
+
+    def test_lock_info_is_none_when_free(self, tmp_path: Path) -> None:
+        from football.locking import lock_info
+
+        assert lock_info(tmp_path / "missing.lock") is None
+        stale = tmp_path / "stale.lock"
+        stale.write_text('{"total_pairs": 3}')
+        assert lock_info(stale) is None
+
+    def test_lock_info_reads_what_the_holder_wrote(self, tmp_path: Path) -> None:
         import os
 
-        os.utime(lock, (old, old))
-        assert is_stale_lock(lock, timedelta(hours=1)) is True
+        from football.locking import PipelineLock, lock_info
 
-    def test_pipeline_lock_context_manager(self, tmp_path: Path) -> None:
-        from football.locking import acquire_lock, pipeline_lock, release_lock
+        path = tmp_path / "test.lock"
+        with PipelineLock(path) as lock:
+            lock.update_info(total_pairs=3)
+            info = lock_info(path)
+        assert info is not None
+        assert info["total_pairs"] == 3
+        assert info["pid"] == os.getpid()
+        assert datetime.fromisoformat(info["started_at"]).tzinfo is not None
 
-        lock = tmp_path / "test.lock"
-        acquire_lock(lock)
-        with pipeline_lock(lock):
-            assert lock.exists()
-        assert not lock.exists()
-        release_lock(lock)
+    def test_update_info_replaces_longer_earlier_content(self, tmp_path: Path) -> None:
+        from football.locking import PipelineLock, lock_info
+
+        path = tmp_path / "test.lock"
+        path.write_text("x" * 500)
+        with PipelineLock(path) as lock:
+            lock.update_info(total_pairs=1)
+            info = lock_info(path)
+        assert info is not None
+        assert info["total_pairs"] == 1
 
     def test_get_pipeline_lock_file(self) -> None:
         from football.locking import DEFAULT_LOCK_FILE, get_pipeline_lock_file

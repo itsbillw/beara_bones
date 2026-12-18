@@ -10,6 +10,9 @@ from django.shortcuts import render
 from django.urls import reverse
 
 from data.pipeline_service import enqueue_pipeline_refresh
+from football.locking import is_locked
+
+ALREADY_RUNNING = "Pipeline already in progress. Try again when it finishes."
 
 
 @staff_member_required
@@ -25,10 +28,7 @@ def pipeline_refresh(request):
         return HttpResponseRedirect(reverse("data:admin_pipeline"))
     result = enqueue_pipeline_refresh(source="admin_button")
     if result["status"] == "already_running":
-        messages.warning(
-            request,
-            "Pipeline already in progress. Wait or remove the lock file.",
-        )
+        messages.warning(request, ALREADY_RUNNING)
     else:
         messages.success(request, result.get("message", "Pipeline refresh started."))
     return HttpResponseRedirect(reverse("data:admin_pipeline"))
@@ -39,17 +39,8 @@ def pipeline_rebuild(request):
     """POST only: run rebuild_football_from_storage (blocking)."""
     if request.method != "POST":
         return HttpResponseRedirect(reverse("data:admin_pipeline"))
-    from pathlib import Path
-
-    from django.conf import settings
-
-    repo_root = Path(settings.BASE_DIR).parent
-    lock_file = repo_root / "data" / "football" / ".refresh.lock"
-    if lock_file.exists():
-        messages.warning(
-            request,
-            "Pipeline already in progress. Wait or remove the lock file.",
-        )
+    if is_locked():
+        messages.warning(request, ALREADY_RUNNING)
         return HttpResponseRedirect(reverse("data:admin_pipeline"))
     try:
         call_command("rebuild_football_from_storage")

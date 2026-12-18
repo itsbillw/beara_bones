@@ -128,6 +128,26 @@ TASKS = {
 # queued task would never run, so pipeline refreshes start a subprocess instead.
 TASK_WORKER = os.getenv("TASK_WORKER", "").strip().lower() in {"1", "true", "yes"}
 
+# Log to stderr, which systemd passes to the journal (`journalctl -u beara-web`), and
+# which adds the time. Django's default only logs to the console with DEBUG on, so
+# without this a production 500 left no trace. LOG_LEVEL=DEBUG shows more.
+LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").strip().upper() or "INFO"
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "plain": {"format": "%(levelname)s [%(name)s] %(message)s"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "plain"},
+    },
+    "root": {"handlers": ["console"], "level": LOG_LEVEL},
+    "loggers": {
+        # Replaces Django's own console handler, which only logs with DEBUG on.
+        "django": {"handlers": ["console"], "level": LOG_LEVEL, "propagate": False},
+    },
+}
+
 LOGIN_URL = "/learning/login/"
 LOGIN_REDIRECT_URL = "/learning/"
 LOGOUT_REDIRECT_URL = "/learning/"

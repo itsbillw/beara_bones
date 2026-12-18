@@ -1617,3 +1617,136 @@ class SearchUtilsTests(TestCase):
         )
         qs = search_documents(self.user, "grammar")
         self.assertEqual(str(qs.query).lower().count("match"), 1)
+
+
+class VaultBadInputTests(TestCase):
+    """Bad ids and clashing folder names get a 404 or a message, never a 500."""
+
+    def setUp(self) -> None:
+        self.user = User.objects.create_user("clash", "c@example.com", "pass")
+        self.client.force_login(self.user)
+        self.docs = LearningDirectory.objects.create(owner=self.user, name="Docs", slug="docs")
+
+    def _folder(self, name: str, parent: LearningDirectory | None = None) -> LearningDirectory:
+        folder: LearningDirectory = LearningDirectory.objects.create(
+            owner=self.user,
+            name=name,
+            slug=name.lower(),
+            parent=parent,
+        )
+        return folder
+
+    def _names(self, parent: LearningDirectory | None) -> list[str]:
+        return sorted(LearningDirectory.objects.filter(owner=self.user, parent=parent).values_list("name", flat=True))
+
+    def test_malformed_folder_ids_are_not_found(self) -> None:
+        cases = {
+            "learning:mkdir": {"name": "New", "parent_id": "not-a-uuid"},
+            "learning:upload": {"directory_id": "not-a-uuid"},
+            "learning:create_note": {"directory_id": "12345", "template": "blank", "title": "T"},
+        }
+        for url_name, data in cases.items():
+            with self.subTest(url_name):
+                self.assertEqual(self.client.post(reverse(url_name), data).status_code, 404)
+
+    def test_mkdir_refuses_a_name_already_used_in_that_folder(self) -> None:
+        self._folder("Spanish", parent=self.docs)
+        response = self.client.post(
+            reverse("learning:mkdir"),
+            {"name": "spanish", "parent_id": str(self.docs.id)},
+            follow=True,
+        )
+        self.assertContains(response, "A folder called “spanish” already exists here.")
+        self.assertEqual(self._names(self.docs), ["Spanish"])
+
+    def test_mkdir_refuses_a_name_already_used_at_the_top_level(self) -> None:
+        response = self.client.post(reverse("learning:mkdir"), {"name": "Docs"}, follow=True)
+        self.assertContains(response, "A folder called “Docs” already exists here.")
+        self.assertEqual(self._names(None), ["Docs"])
+
+    def test_mkdir_reports_a_clash_the_name_check_missed(self) -> None:
+        # Another request creates the folder between the check and the save.
+        self._folder("Spanish", parent=self.docs)
+        with patch.object(LearningDirectory, "name_taken", return_value=False):
+            response = self.client.post(
+                reverse("learning:mkdir"),
+                {"name": "Spanish", "parent_id": str(self.docs.id)},
+                follow=True,
+            )
+        self.assertContains(response, "A folder called “Spanish” already exists here.")
+        self.assertEqual(self._names(self.docs), ["Spanish"])
+
+    def test_mkdir_allows_a_name_used_in_another_folder(self) -> None:
+        self._folder("Spanish", parent=self.docs)
+        self.client.post(reverse("learning:mkdir"), {"name": "Spanish"})
+        self.assertEqual(self._names(None), ["Docs", "Spanish"])
+
+    def test_rename_refuses_a_sibling_name(self) -> None:
+        self._folder("Spanish", parent=self.docs)
+        french = self._folder("French", parent=self.docs)
+        response = self.client.post(
+            reverse("learning:directory_rename", kwargs={"dir_id": french.id}),
+            {"name": "Spanish"},
+            follow=True,
+        )
+        self.assertContains(response, "A folder called “Spanish” already exists here.")
+        self.assertEqual(self._names(self.docs), ["French", "Spanish"])
+
+    def test_rename_allows_changing_only_the_case(self) -> None:
+        french = self._folder("french", parent=self.docs)
+        self.client.post(reverse("learning:directory_rename", kwargs={"dir_id": french.id}), {"name": "French"})
+        self.assertEqual(self._names(self.docs), ["French"])
+
+    def test_move_refuses_a_folder_holding_one_of_the_same_name(self) -> None:
+        archive = self._folder("Archive")
+        self._folder("Spanish", parent=archive)
+        spanish = self._folder("Spanish", parent=self.docs)
+        response = self.client.post(
+            reverse("learning:directory_move", kwargs={"dir_id": spanish.id}),
+            {"directory_id": str(archive.id)},
+            follow=True,
+        )
+        self.assertContains(response, "A folder called “Spanish” already exists there.")
+        spanish.refresh_from_db()
+        self.assertEqual(spanish.parent_id, self.docs.id)
+
+    def _zip(self, *names: str) -> SimpleUploadedFile:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as zf:
+            for name in names:
+                zf.writestr(name, f"# {name}".encode())
+        return SimpleUploadedFile("vault.zip", buffer.getvalue(), content_type="application/zip")
+
+    @patch("learning.views._helpers.save_file", side_effect=lambda *args, **kwargs: f"key-{uuid.uuid4()}")
+    @patch("learning.views._helpers._maybe_generate_thumbnail")
+    def test_zip_import_puts_files_into_existing_folders(self, *_mocks: object) -> None:
+        spanish = self._folder("Spanish", parent=self.docs)
+        response = self.client.post(
+            reverse("learning:directory_import_zip", kwargs={"dir_id": self.docs.id}),
+            {"file": self._zip("spanish/verbs.md", "Spanish/Notes/nouns.md")},
+            follow=True,
+        )
+        self.assertContains(response, "Imported 2 file(s) and 1 folder(s).")
+        self.assertEqual(self._names(self.docs), ["Spanish"])
+        self.assertEqual(self._names(spanish), ["Notes"])
+        self.assertEqual(
+            sorted(
+                LearningDocument.objects.filter(directory__in=[spanish, *spanish.children.all()]).values_list(
+                    "original_filename",
+                    flat=True,
+                )
+            ),
+            ["nouns.md", "verbs.md"],
+        )
+
+    @patch("learning.views._helpers.save_file", side_effect=OSError("No space left on device"))
+    @patch("learning.views._helpers._maybe_generate_thumbnail")
+    def test_zip_import_logs_an_unexpected_failure(self, *_mocks: object) -> None:
+        with self.assertLogs("learning.views.directories", level="ERROR") as logs:
+            response = self.client.post(
+                reverse("learning:directory_import_zip", kwargs={"dir_id": self.docs.id}),
+                {"file": self._zip("verbs.md")},
+                follow=True,
+            )
+        self.assertContains(response, "Could not import zip file.")
+        self.assertIn("OSError: No space left on device", "\n".join(logs.output))

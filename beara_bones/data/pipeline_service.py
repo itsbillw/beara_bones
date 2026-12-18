@@ -9,15 +9,14 @@ from pathlib import Path
 
 from django.conf import settings
 
-from football.locking import get_pipeline_lock_file
+from football.locking import is_locked
 
 logger = logging.getLogger(__name__)
 
 
 def _subprocess_refresh(source: str, seasons: list[int] | None) -> dict[str, str]:
     """Run the pipeline in a detached process (when no task worker is running)."""
-    lock_file = get_pipeline_lock_file()
-    if lock_file.exists():
+    if is_locked():
         return {"status": "already_running", "message": "Pipeline already in progress"}
     repo_root = Path(settings.BASE_DIR).parent
     season_args = [arg for year in seasons or [] for arg in ("--season", str(year))]
@@ -39,8 +38,7 @@ def _subprocess_refresh(source: str, seasons: list[int] | None) -> dict[str, str
 def _task_refresh(source: str, seasons: list[int] | None) -> dict[str, str]:
     from data.tasks import run_football_pipeline_task
 
-    lock_file = get_pipeline_lock_file()
-    if lock_file.exists():
+    if is_locked():
         return {"status": "already_running", "message": "Pipeline already in progress"}
 
     result = (

@@ -167,8 +167,17 @@ beara_bones/static
 *.duckdb
 /data/.refresh.lock
 
+# dbt output and its per-machine user id
+data_modelling/target/
+data_modelling/logs/
+data_modelling/dbt_packages/
+data_modelling/.user.yml
+
 # Django file cache (football dashboard)
 beara_bones/cache/
 
 # User uploads (Learning vault)
 beara_bones/media/
+
+# Database dumps from `make backup-db` / `make deploy`
+/backups/
