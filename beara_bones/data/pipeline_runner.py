@@ -69,6 +69,14 @@ def run_with_pipeline_run(
         return run
 
 
+def alert_text(trigger: str, failed: dict[tuple[int, int], str], total: int) -> str:
+    """The Telegram text for a run: a headline, then up to 3 failure lines per failed league-season."""
+    lines = [f"Football pipeline failed ({trigger}): {len(failed)} of {total} league-seasons"]
+    for (league, season), message in failed.items():
+        lines.extend(f"league={league} season={season}: {line}" for line in message.splitlines()[:3])
+    return "\n".join(lines)
+
+
 def latest_successful_run(
     league_id: int | None = None,
     season_year: int | None = None,
