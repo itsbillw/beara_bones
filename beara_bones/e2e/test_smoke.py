@@ -15,11 +15,14 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.core.servers.basehttp import WSGIServer
 from django.test import override_settings, tag
+from django.test.testcases import LiveServerThread, QuietWSGIRequestHandler
 from playwright.sync_api import expect
 
 E2E_ENABLED = os.environ.get("E2E", "").strip().lower() in {"1", "true", "yes"}
@@ -38,11 +41,25 @@ _NO_OBJECT_STORE = {
 }
 
 
+class _OneRequestAtATime(LiveServerThread):
+    """Serve requests one by one, on the thread that holds the test database connection.
+
+    The test database is an in-memory SQLite database whose one connection the server
+    shares. Django's default threaded server would use it from several threads at once,
+    which SQLite refuses (InterfaceError) when a page fetches many crests together.
+    """
+
+    def _create_server(self, connections_override=None):
+        return WSGIServer((self.host, self.port), QuietWSGIRequestHandler, allow_reuse_address=False)
+
+
 @tag("e2e")
 @unittest.skipUnless(E2E_ENABLED, "browser tests: set E2E=1 (see make test-e2e)")
 @override_settings(UPTIME_KUMA_URL="", TASK_WORKER=False)
 class BrowserSmokeTests(StaticLiveServerTestCase):
     """One browser for the class; a fresh page (and error log) per test."""
+
+    server_thread_class = _OneRequestAtATime
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -154,6 +171,189 @@ class BrowserSmokeTests(StaticLiveServerTestCase):
     def test_learning_requires_sign_in(self) -> None:
         self.page.goto(self.url("/learning/"))
         self.assertIn("/learning/login/", self.page.url)
+        self.assertNoBrowserErrors()
+
+    # --- Data page -------------------------------------------------------------
+
+    # Real-length names: the longest decide whether the league table fits a phone.
+    TEAM_NAMES = (
+        "Arsenal",
+        "Manchester City",
+        "Brighton & Hove Albion",
+        "Liverpool",
+        "Brentford",
+        "Hull City",
+        "Leeds United",
+        "Chelsea",
+        "Aston Villa",
+        "Newcastle United",
+        "Bournemouth",
+        "Tottenham Hotspur",
+        "Wolverhampton Wanderers",
+        "Nottingham Forest",
+        "Crystal Palace",
+        "Manchester United",
+    )
+
+    def _seed_season(self) -> None:
+        """16 teams, 24 of 30 rounds played, and 8 earlier meetings of team 1 and its next opponent."""
+        from data.models import Fixture, League, Season
+        from django.core.cache import cache
+        from django.utils import timezone
+
+        cache.clear()
+        League.objects.get_or_create(id=39, defaults={"name": "Premier League", "order": 0})
+        Season.objects.get_or_create(api_year=2025, defaults={"display": "2025/26", "order": 0})
+        teams = list(range(1, 17))
+        rounds = []
+        for r in range(len(teams) - 1):
+            pairs = [(teams[i], teams[-1 - i]) for i in range(len(teams) // 2)]
+            rounds.append(pairs if r % 2 == 0 else [(b, a) for a, b in pairs])
+            teams = [teams[0], teams[-1], *teams[1:-1]]
+        rounds += [[(b, a) for a, b in pairs] for pairs in rounds]
+        now = timezone.now()
+        played = 24
+
+        def fixture(fid, season, round_no, when, home, away, score):
+            return Fixture(
+                fixture_id=fid,
+                date=when,
+                status_short="FT" if score else "NS",
+                league_id=39,
+                league_name="Premier League",
+                league_season=season,
+                league_round=f"Regular Season - {round_no}",
+                home_team_id=home,
+                home_team_name=self.TEAM_NAMES[home - 1],
+                away_team_id=away,
+                away_team_name=self.TEAM_NAMES[away - 1],
+                goals_home=score[0] if score else None,
+                goals_away=score[1] if score else None,
+            )
+
+        rows: list[Fixture] = []
+        for r, pairs in enumerate(rounds, start=1):
+            when = now + timedelta(weeks=r - played - 1)
+            for home, away in pairs:
+                score = ((home + r) % 4, (away * 2 + r) % 3) if r <= played else None
+                rows.append(fixture(len(rows) + 1, 2025, r, when, home, away, score))
+        rival = next(b if a == 1 else a for a, b in rounds[played] if 1 in (a, b))
+        for year in range(2017, 2025):
+            when = now.replace(year=year) - timedelta(days=60)
+            rows.append(fixture(len(rows) + 1, year, 1, when, 1, rival, (year % 3, 1)))
+        Fixture.objects.bulk_create(rows)
+
+    def _results_layout(self, width: int) -> dict[str, float]:
+        context = self._new_context(viewport={"width": width, "height": 900})
+        self.addCleanup(context.close)
+        page = self._new_page(context)
+        page.goto(self.url("/data?league=39&season=2025&view=team&team=1"))
+        expect(page.locator("#fd-h2h-body .fd-h2h-fixture")).to_have_count(8)
+        box: dict[str, float] = page.evaluate(
+            """() => {
+                const [left, right] = document.querySelectorAll("#fd-team-body .fd-team-col");
+                const list = left.lastElementChild;
+                return {
+                    rows: list.querySelectorAll("li").length,
+                    listBottom: list.getBoundingClientRect().bottom,
+                    leftBottom: left.getBoundingClientRect().bottom,
+                    rightBottom: right.getBoundingClientRect().bottom,
+                    height: list.clientHeight,
+                    scrollHeight: list.scrollHeight,
+                };
+            }"""
+        )
+        return box
+
+    def test_team_results_fill_the_column_beside_the_fixtures(self) -> None:
+        self._seed_season()
+        box = self._results_layout(1280)
+        self.assertEqual(box["rows"], 24)
+        # Down to the bottom of the head-to-head panel beside it: no blank space below.
+        self.assertAlmostEqual(box["listBottom"], box["rightBottom"], delta=1)
+        self.assertGreater(box["height"], 290)
+        # Still scrolls when there are more results than room.
+        self.assertGreater(box["scrollHeight"], box["height"])
+        self.assertNoBrowserErrors()
+
+    def test_team_results_keep_a_short_scroll_box_in_one_column(self) -> None:
+        self._seed_season()
+        box = self._results_layout(800)
+        self.assertLessEqual(box["height"], 290)
+        self.assertGreater(box["scrollHeight"], box["height"])
+        self.assertNoBrowserErrors()
+
+    def test_season_race_axis_ends_at_the_last_matchweek_played(self) -> None:
+        self._seed_season()
+        for width in (1280, 412):
+            with self.subTest(width=width):
+                context = self._new_context(viewport={"width": width, "height": 900})
+                self.addCleanup(context.close)
+                page = self._new_page(context)
+                page.goto(self.url("/data?league=39&season=2025"))
+                expect(page.locator(".fd-race-end")).to_have_count(16)
+                axis = page.evaluate(
+                    """() => {
+                        const ticks = [...document.querySelectorAll(".fd-race-grid text[text-anchor=middle]")];
+                        const last = ticks[ticks.length - 1];
+                        const end = document.querySelector(".fd-race-end").transform.baseVal[0].matrix.e;
+                        const title = document.querySelector(".fd-race-grid .fd-axis-title").getBBox();
+                        return {
+                            last: Number(last.textContent),
+                            lastX: Number(last.getAttribute("x")),
+                            endX: end,
+                            gap: ticks[0].getBBox().x - (title.x + title.width),
+                        };
+                    }"""
+                )
+                # 24 of 30 rounds played: the axis stops at 24, where the lines end.
+                self.assertEqual(axis["last"], 24)
+                self.assertAlmostEqual(axis["endX"], axis["lastX"], delta=1)
+                self.assertGreater(axis["gap"], 0, "the first matchweek label overlaps the axis title")
+        self.assertNoBrowserErrors()
+
+    def test_league_table_fits_a_phone_without_overlap(self) -> None:
+        self._seed_season()
+        for width in (360, 390, 412):
+            with self.subTest(width=width):
+                context = self._new_context(viewport={"width": width, "height": 800})
+                self.addCleanup(context.close)
+                page = self._new_page(context)
+                page.goto(self.url("/data?league=39&season=2025"))
+                table = page.locator("#fd-table")
+                expect(table.locator("tbody tr")).to_have_count(16)
+                expect(page.locator(".fd-proj-table tbody tr")).to_have_count(16)
+                fit = page.evaluate(
+                    """() => {
+                        const shown = (e) => {
+                            const style = getComputedStyle(e);
+                            return style.display !== "none" && style.position !== "absolute";
+                        };
+                        // The crest and name in each team cell, and every heading, stay inside their cell.
+                        const cells = document.querySelectorAll(
+                            "#fd-table tbody .fd-col-team, .fd-proj-table tbody .fd-col-team",
+                        );
+                        const spills = [...cells]
+                            .filter((cell) => {
+                                const edge = cell.getBoundingClientRect().right + 0.5;
+                                return [...cell.querySelectorAll(".fd-team-link > *")]
+                                    .filter(shown)
+                                    .some((part) => part.getBoundingClientRect().right > edge);
+                            })
+                            .map((cell) => cell.textContent);
+                        const headers = [...document.querySelectorAll("#fd-table thead th, .fd-proj-table thead th")]
+                            .filter((th) => shown(th) && th.scrollWidth > th.clientWidth + 1)
+                            .map((th) => th.textContent.trim());
+                        const wrap = document.getElementById("fd-table").parentElement;
+                        return { spills, headers, scrollWidth: wrap.scrollWidth, clientWidth: wrap.clientWidth };
+                    }"""
+                )
+                self.assertEqual(fit["spills"], [], "team names spill into the next column")
+                self.assertEqual(fit["headers"], [], "column headings run into the next column")
+                # The league table fits; the projection table, with more columns, scrolls.
+                self.assertLessEqual(fit["scrollWidth"], fit["clientWidth"], "the league table scrolls sideways")
+                # Screen readers still get the full name.
+                expect(table.get_by_role("button", name="Wolverhampton Wanderers", exact=True)).to_have_count(1)
         self.assertNoBrowserErrors()
 
     # --- Learning vault (signed in) --------------------------------------------

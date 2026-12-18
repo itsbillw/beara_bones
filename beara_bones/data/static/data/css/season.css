@@ -886,6 +886,15 @@
   max-width: 0;
 }
 
+/* A name too long for the column ends in an ellipsis instead of running into the next. */
+.fd-table .fd-team-link {
+  max-width: 100%;
+}
+
+.fd-team-short {
+  display: none;
+}
+
 .fd-col-pos {
   border-left: 4px solid transparent;
 }
@@ -1014,9 +1023,77 @@ tr.fd-zone--rel .fd-col-pos {
     display: none;
   }
 
+  .fd-table th,
+  .fd-table td {
+    padding-inline: 0.3rem;
+  }
+
+  .fd-table .fd-col-pts {
+    min-width: 2.75rem;
+  }
+
   .fd-mw {
     min-width: 6.5rem;
     font-size: 0.9rem;
+  }
+}
+
+/* Phones: the three-letter code, no Played column, tighter columns and smaller form
+   pills, so the table fits without scrolling sideways. The full name stays for screen
+   readers. */
+@media (max-width: 540px) {
+  .fd-table {
+    font-size: 0.9rem;
+  }
+
+  .fd-table th,
+  .fd-table td {
+    padding-inline: 0.25rem;
+  }
+
+  .fd-col-played {
+    display: none;
+  }
+
+  .fd-table .fd-pos {
+    min-width: 1.2em;
+  }
+
+  .fd-table .fd-team-link {
+    gap: 0.35rem;
+  }
+
+  .fd-table .fd-team-full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .fd-team-short {
+    display: inline;
+  }
+
+  /* This table scrolls sideways on a phone anyway; keep room for the crest and code. */
+  .fd-proj-table .fd-col-team {
+    min-width: 4.75rem;
+  }
+
+  .fd-table .fd-col-pts {
+    min-width: 2.25rem;
+  }
+
+  .fd-table .fd-form {
+    gap: 2px;
+  }
+
+  .fd-table .fd-pill {
+    width: 1.1rem;
+    height: 1.1rem;
+    border-radius: 5px;
+    font-size: 0.62rem;
   }
 }
 
@@ -1282,6 +1359,24 @@ tr.fd-zone--rel .fd-col-pos {
   max-height: 290px;
   overflow-y: auto;
   padding-right: 0.25rem;
+}
+
+/* Beside the fixtures and head to head, the results list runs down to the bottom of the
+   taller column and scrolls inside that, instead of stopping at 290px. contain: size
+   stops a long list from making the column taller. In one column it stays at 290px. */
+@media (min-width: 861px) {
+  .fd-team-col--fill {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fd-list--fill {
+    flex: 1 1 0;
+    min-height: 290px;
+    max-height: none;
+    contain: size;
+    align-content: start;
+  }
 }
 
 .fd-list-row {

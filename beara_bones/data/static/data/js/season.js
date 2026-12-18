@@ -629,7 +629,10 @@
     var d = race.dims;
     var innerW = d.width - d.m.left - d.m.right;
     var innerH = d.height - d.m.top - d.m.bottom;
-    var maxRound = Math.max(model.rounds, model.snapshots.length - 1, 1);
+    // The axis ends at the last matchweek played, not the season's last round. Before
+    // the first one, it spans the season ahead.
+    var playedRounds = model.snapshots.length - 1;
+    var maxRound = playedRounds >= 1 ? playedRounds : Math.max(model.rounds, 1);
     var x = function (k) {
       return d.m.left + (k / maxRound) * innerW;
     };
@@ -742,26 +745,26 @@
       }
     }
     var step = sc.maxRound > 30 ? 5 : sc.maxRound > 12 ? 2 : 1;
+    var ticks = [];
     for (var k = step; k <= sc.maxRound; k += step) {
-      grid.appendChild(
-        svg("text", {
-          class: "fd-axis-label",
-          x: sc.x(k),
-          y: d.height - 12,
-          "text-anchor": "middle",
-          text: k,
-        }),
-      );
-    }
-    grid.appendChild(
-      svg("text", {
-        class: "fd-axis-title",
-        x: d.m.left,
+      var tick = svg("text", {
+        class: "fd-axis-label",
+        x: sc.x(k),
         y: d.height - 12,
-        "text-anchor": "start",
-        text: d.compact ? "MW" : "Matchweek",
-      }),
-    );
+        "text-anchor": "middle",
+        text: k,
+      });
+      ticks.push(tick);
+      grid.appendChild(tick);
+    }
+    var axisTitle = svg("text", {
+      class: "fd-axis-title",
+      x: d.m.left,
+      y: d.height - 12,
+      "text-anchor": "start",
+      text: d.compact ? "MW" : "Matchweek",
+    });
+    grid.appendChild(axisTitle);
     root.appendChild(grid);
 
     race.cursor = svg("line", {
@@ -829,8 +832,20 @@
     root.appendChild(hit);
 
     container.appendChild(root);
+    dropTicksUnderTitle(ticks, axisTitle);
     drawRace(state.t);
     applyRaceHighlight();
+  }
+
+  // The axis title sits where the axis starts; drop the matchweek labels it would cover.
+  // Measured once the chart is on the page (a hidden chart measures nothing and keeps all).
+  function dropTicksUnderTitle(ticks, title) {
+    var box = title.getBBox();
+    if (!box.width) return;
+    var titleEnd = box.x + box.width + 4;
+    ticks.forEach(function (tick) {
+      if (tick.getBBox().x < titleEnd) tick.remove();
+    });
   }
 
   function pathFor(points, curved) {
@@ -1205,9 +1220,9 @@
         ),
       );
       tr.appendChild(
-        el("th", { scope: "row", class: "fd-col-team" }, teamButton(team)),
+        el("th", { scope: "row", class: "fd-col-team" }, tableTeamButton(team)),
       );
-      tr.appendChild(el("td", { text: r.p }));
+      tr.appendChild(el("td", { class: "fd-col-played", text: r.p }));
       tr.appendChild(el("td", { class: "fd-col-wide", text: r.w }));
       tr.appendChild(el("td", { class: "fd-col-wide", text: r.d }));
       tr.appendChild(el("td", { class: "fd-col-wide", text: r.l }));
@@ -1291,6 +1306,20 @@
       (state.k !== lastIndex()
         ? " · drag the slider above to travel in time"
         : "");
+  }
+
+  // Phones show the three-letter code; the full name stays for screen readers (season.css).
+  function tableTeamButton(team) {
+    var button = teamButton(team);
+    button.lastChild.classList.add("fd-team-full");
+    button.appendChild(
+      el("span", {
+        class: "fd-team-short",
+        text: team.short,
+        "aria-hidden": "true",
+      }),
+    );
+    return button;
   }
 
   function formPills(entries, teamId) {
@@ -1590,7 +1619,7 @@
     renderTeamProjection();
 
     var cols = el("div", { class: "fd-team-cols" });
-    var left = el("div", { class: "fd-team-col" });
+    var left = el("div", { class: "fd-team-col fd-team-col--fill" });
     left.appendChild(
       el("h4", { class: "fd-subhead", text: "League position" }),
     );
@@ -1770,7 +1799,7 @@
       return el("p", { class: "fd-muted", text: "No results yet." });
     return el(
       "ul",
-      { class: "fd-list fd-list--scroll" },
+      { class: "fd-list fd-list--scroll fd-list--fill" },
       results.map(function (r) {
         var opp = opponentOf(r.match, id);
         return el(
@@ -2795,7 +2824,7 @@
           { class: "fd-col-pos" },
           el("span", { class: "fd-pos", text: i + 1 }),
         ),
-        el("td", { class: "fd-col-team" }, teamButton(team)),
+        el("td", { class: "fd-col-team" }, tableTeamButton(team)),
         el("td", { class: "fd-num", text: row.pts }),
         el(
           "td",
