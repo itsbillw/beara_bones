@@ -77,17 +77,19 @@ def extract_zip_to_directory(
             for part in dir_parts:
                 path_key = f"{path_key}/{part}" if path_key else part
                 if path_key not in dir_cache:
-                    subdir = LearningDirectory.objects.create(
-                        owner=user,
-                        name=part,
-                        slug=slugify(part) or "folder",
-                        parent=current,
-                    )
+                    # Add to a folder that already exists (names ignore case, as the
+                    # database's unique constraint does on MariaDB) rather than clash with it.
+                    subdir = LearningDirectory.objects.filter(owner=user, parent=current, name__iexact=part).first()
+                    if subdir is None:
+                        subdir = LearningDirectory.objects.create(
+                            owner=user,
+                            name=part,
+                            slug=slugify(part) or "folder",
+                            parent=current,
+                        )
+                        dirs_created += 1
                     dir_cache[path_key] = subdir
-                    dirs_created += 1
-                    current = subdir
-                else:
-                    current = dir_cache[path_key]
+                current = dir_cache[path_key]
 
             data = zf.read(info)
             buffer: io.BytesIO = io.BytesIO(data)

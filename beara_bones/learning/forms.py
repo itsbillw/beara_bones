@@ -96,7 +96,13 @@ class InviteSignupForm(UserCreationForm):
             self.fields[field].widget.attrs.update({"class": "form-control"})
 
 
+def folder_exists_message(name: str, where: str = "here") -> str:
+    return f"A folder called “{name}” already exists {where}."
+
+
 class CreateDirectoryForm(forms.ModelForm):
+    """A new folder's name. Pass ``owner`` and ``parent`` to refuse a name already used there."""
+
     class Meta:
         model = LearningDirectory
         fields = ("name",)
@@ -105,6 +111,17 @@ class CreateDirectoryForm(forms.ModelForm):
                 attrs={"class": "form-control", "placeholder": "Folder name"},
             ),
         }
+
+    def __init__(self, *args, owner=None, parent: LearningDirectory | None = None, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.owner = owner
+        self.parent = parent
+
+    def clean_name(self) -> str:
+        name = str(self.cleaned_data["name"])
+        if self.owner is not None and LearningDirectory.name_taken(self.owner, self.parent, name):
+            raise forms.ValidationError(folder_exists_message(name), code="exists")
+        return name
 
 
 class DocumentMetadataForm(forms.ModelForm):

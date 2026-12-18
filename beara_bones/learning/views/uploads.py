@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import json
-import uuid
 
 from django import forms
 from django.contrib import messages
@@ -18,6 +17,7 @@ from ..forms import (
     NOTE_TEMPLATES,
     CreateDirectoryForm,
     CreateNoteForm,
+    folder_exists_message,
     validate_upload_file,
 )
 from ..models import (
@@ -25,6 +25,7 @@ from ..models import (
 )
 from ._helpers import (
     _get_directory_for_user,
+    _save_directory,
     _save_uploaded_document,
     _starred_ids,
 )
@@ -37,19 +38,21 @@ def mkdir(request):
     parent_id = request.POST.get("parent_id") or None
     parent = None
     if parent_id:
-        parent = _get_directory_for_user(request.user, uuid.UUID(parent_id))
+        parent = _get_directory_for_user(request.user, parent_id)
 
-    form = CreateDirectoryForm(request.POST)
+    form = CreateDirectoryForm(request.POST, owner=request.user, parent=parent)
     if form.is_valid():
         directory = form.save(commit=False)
         directory.owner = request.user
         directory.parent = parent
-        directory.save()
-        messages.success(request, f'Created folder "{directory.name}".')
-        if parent:
-            return redirect("learning:directory", dir_id=parent.id)
-        return redirect("learning:vault")
-    messages.error(request, "Could not create folder. Check the name and try again.")
+        if _save_directory(directory):
+            messages.success(request, f'Created folder "{directory.name}".')
+        else:
+            messages.error(request, folder_exists_message(directory.name))
+    elif form.has_error("name", "exists"):
+        messages.error(request, form.errors["name"][0])
+    else:
+        messages.error(request, "Could not create folder. Check the name and try again.")
     if parent:
         return redirect("learning:directory", dir_id=parent.id)
     return redirect("learning:vault")
@@ -70,7 +73,7 @@ def upload(request):
         messages.error(request, "Select a folder before uploading.")
         return redirect("learning:vault")
 
-    directory = _get_directory_for_user(request.user, uuid.UUID(directory_id))
+    directory = _get_directory_for_user(request.user, directory_id)
     files = request.FILES.getlist("file")
     if not files:
         if is_ajax:
@@ -173,7 +176,7 @@ def create_note(request):
         messages.error(request, "Select a folder first.")
         return redirect("learning:vault")
 
-    directory = _get_directory_for_user(request.user, uuid.UUID(directory_id))
+    directory = _get_directory_for_user(request.user, directory_id)
     form = CreateNoteForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Could not create note.")

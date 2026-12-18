@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 
 from django.contrib import messages
@@ -14,14 +15,19 @@ from django.views.decorators.http import require_http_methods
 from ..forms import (
     MoveItemForm,
     RenameDirectoryForm,
+    folder_exists_message,
 )
+from ..models import LearningDirectory
 from ..zip_utils import ZipImportError, build_directory_zip, extract_zip_to_directory
 from ._helpers import (
     _get_directory_for_user,
     _is_directory_descendant,
+    _save_directory,
     _save_uploaded_document,
     _user_directories,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @login_required
@@ -30,13 +36,21 @@ def directory_rename(request, dir_id: uuid.UUID):
     """Rename a directory."""
     directory = _get_directory_for_user(request.user, dir_id)
     form = RenameDirectoryForm(request.POST)
-    if form.is_valid():
-        directory.name = form.cleaned_data["name"]
-        directory.slug = slugify(directory.name) or "folder"
-        directory.save(update_fields=["name", "slug", "updated_at"])
+    if not form.is_valid():
+        messages.error(request, "Could not rename folder.")
+        return redirect("learning:directory", dir_id=directory.id)
+    name = form.cleaned_data["name"]
+    if LearningDirectory.name_taken(request.user, directory.parent, name, exclude=directory):
+        messages.error(request, folder_exists_message(name))
+        return redirect("learning:directory", dir_id=directory.id)
+    old_name, old_slug = directory.name, directory.slug
+    directory.name = name
+    directory.slug = slugify(name) or "folder"
+    if _save_directory(directory, update_fields=["name", "slug", "updated_at"]):
         messages.success(request, "Folder renamed.")
     else:
-        messages.error(request, "Could not rename folder.")
+        directory.name, directory.slug = old_name, old_slug
+        messages.error(request, folder_exists_message(name))
     return redirect("learning:directory", dir_id=directory.id)
 
 
@@ -55,11 +69,16 @@ def directory_move(request, dir_id: uuid.UUID):
             parent_map = {d.id: d.parent_id for d in _user_directories(request.user)}
             if _is_directory_descendant(new_parent.id, directory.id, parent_map):
                 messages.error(request, "Cannot move folder into its own subfolder.")
+            elif LearningDirectory.name_taken(request.user, new_parent, directory.name, exclude=directory):
+                messages.error(request, folder_exists_message(directory.name, "there"))
             else:
+                old_parent = directory.parent
                 directory.parent = new_parent
-                directory.save(update_fields=["parent", "updated_at"])
-                messages.success(request, "Folder moved.")
-                return redirect("learning:directory", dir_id=new_parent.id)
+                if _save_directory(directory, update_fields=["parent", "updated_at"]):
+                    messages.success(request, "Folder moved.")
+                    return redirect("learning:directory", dir_id=new_parent.id)
+                directory.parent = old_parent
+                messages.error(request, folder_exists_message(directory.name, "there"))
     else:
         messages.error(request, "Could not move folder.")
     return redirect("learning:directory", dir_id=directory.id)
@@ -99,6 +118,7 @@ def directory_import_zip(request, dir_id: uuid.UUID):
             return JsonResponse({"status": "error", "message": str(exc)}, status=400)
         messages.error(request, str(exc))
     except Exception:
+        logger.exception("Zip import into folder %s failed", directory.id)
         if is_ajax:
             return JsonResponse(
                 {"status": "error", "message": "Could not import zip file."},
