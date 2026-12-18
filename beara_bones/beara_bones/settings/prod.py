@@ -31,6 +31,10 @@ SECURE_SSL_REDIRECT = True
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_HSTS_SECONDS = 3600
-# No SECURE_HSTS_PRELOAD: preload lists require max-age >= 1 year; opt in once that is set deliberately.
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+# check --deploy warns (W021) without SECURE_HSTS_PRELOAD, but NGINX sends the HSTS header
+# browsers get and hides this one (docs/deployment.md), so setting it would change nothing.
+# Preloading means adding `preload` there and submitting the domain at hstspreload.org. It
+# holds the domain and every subdomain to HTTPS, and takes months to undo: a deliberate step.
+SILENCED_SYSTEM_CHECKS = ["security.W021"]
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

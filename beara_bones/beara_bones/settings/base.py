@@ -95,7 +95,9 @@ STATICFILES_FINDERS = [
 ]
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-X_FRAME_OPTIONS = "SAMEORIGIN"
+# No page may be framed, not even by this site, as the CSP's frame-ancestors 'none' says.
+# In production NGINX sends this header in place of Django's: keep docs/deployment.md the same.
+X_FRAME_OPTIONS = "DENY"
 
 # Django 5.1 removed STATICFILES_STORAGE; it must be configured via STORAGES.
 STORAGES = {
