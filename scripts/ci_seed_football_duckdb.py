@@ -4,34 +4,18 @@ from pathlib import Path
 
 import duckdb
 
+from football.fixtures_table import COLUMNS
+
 DB_PATH = Path("data/football/football.duckdb")
 
-CREATE_FIXTURES = """
-CREATE TABLE IF NOT EXISTS fixtures (
-    fixture_id BIGINT,
-    date DATE,
-    timestamp BIGINT,
-    venue_id INTEGER,
-    venue_name VARCHAR,
-    status_short VARCHAR,
-    status_long VARCHAR,
-    league_id INTEGER,
-    league_name VARCHAR,
-    league_season INTEGER,
-    league_round VARCHAR,
-    home_team_id INTEGER,
-    home_team_name VARCHAR,
-    away_team_id INTEGER,
-    away_team_name VARCHAR,
-    goals_home INTEGER,
-    goals_away INTEGER
-)
-"""
+CREATE_FIXTURES = "CREATE TABLE IF NOT EXISTS fixtures (" + ", ".join(
+    f'"{name}" {sql_type}' for name, sql_type in COLUMNS.items()
+) + ")"
 
 INSERT_FIXTURE = """
 INSERT INTO fixtures VALUES (
     1,
-    '2025-01-15',
+    '2025-01-15 15:00:00+00',
     0,
     1,
     'Test Arena',
@@ -46,7 +30,10 @@ INSERT INTO fixtures VALUES (
     2,
     'TeamB',
     2,
-    1
+    1,
+    1,
+    0,
+    'Test Referee'
 )
 """
 

@@ -49,7 +49,7 @@ def _quote(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def _load(con: duckdb.DuckDBPyConnection, rows: Rows) -> None:
+def load_table(con: duckdb.DuckDBPyConnection, rows: Rows) -> None:
     """Create table `fixtures` in `con` with the COLUMNS schema and insert rows."""
     columns = ", ".join(f"{_quote(name)} {sql_type}" for name, sql_type in COLUMNS.items())
     con.execute(f"CREATE TABLE fixtures ({columns})")
@@ -78,7 +78,7 @@ def _output_select(rows: Rows) -> str:
 def _copy(rows: Rows, path: Path, options: str) -> None:
     con = _connect()
     try:
-        _load(con, rows)
+        load_table(con, rows)
         con.execute(f"COPY ({_output_select(rows)}) TO '{_sql_path(path)}' ({options})")
     finally:
         con.close()

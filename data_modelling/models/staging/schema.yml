@@ -2,3 +2,8 @@ version: 2
 models:
   - name: stg_fixtures
     description: Staged fixtures with consistent types
+    columns:
+      - name: fixture_id
+        data_tests:
+          - unique
+          - not_null

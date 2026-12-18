@@ -2,3 +2,12 @@ version: 2
 models:
   - name: fct_fixtures
     description: Completed fixtures with result (H/A/D) and goal difference
+    columns:
+      - name: fixture_id
+        data_tests:
+          - unique
+      - name: result
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['H', 'D', 'A']
