@@ -107,7 +107,7 @@ API-Football ─▶ raw JSON (S3) ─▶ transform (DuckDB) ─▶ Soda checks �
 | Command                 | What it does                                                       |
 | ----------------------- | ------------------------------------------------------------------ |
 | `make pipeline`         | The whole pipeline for one league and season                       |
-| `make pipeline-all`     | The pipeline for every league and season set up in the admin       |
+| `make pipeline-all`     | The pipeline for every league in the admin, current season         |
 | `make ingest`           | Fetch fixtures from API-Football into the object store             |
 | `make transform`        | Turn raw JSON into CSV and Parquet                                 |
 | `make soda-check`       | Check the data against the Soda contracts                          |
@@ -119,6 +119,14 @@ API-Football ─▶ raw JSON (S3) ─▶ transform (DuckDB) ─▶ Soda checks �
 ```bash
 make pipeline                          # Premier League, current season
 make pipeline LEAGUE=140 SEASON=2025   # La Liga 2025/26
+```
+
+`make pipeline-all` works from the leagues and seasons added in the admin. By default it runs every league for the current season. `LEAGUE` and `SEASON` narrow it, and both take comma-separated lists. `SEASON=all` means every season, for backfilling:
+
+```bash
+make pipeline-all SEASON=2016              # every league, 2016/17
+make pipeline-all LEAGUE=357 SEASON=all    # one new league, every season
+make pipeline-all LEAGUE=39,140 SEASON=2016,2017
 ```
 
 The football page offers only the leagues and seasons added in the admin, under **Data → Leagues / Seasons**. Staff can also start a refresh from the page; it runs as a background task. Working files go to `data/football/`, which git ignores.
