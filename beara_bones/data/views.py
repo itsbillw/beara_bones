@@ -18,6 +18,7 @@ from football.crests import CREST_KEY_TEMPLATE, CREST_SIZES, get_sized_crest
 from football.ingest import get_client
 from football.object_store import football_bucket
 
+from .elo import elo_history
 from .models import Fixture, League, Season
 from .pipeline_service import enqueue_pipeline_refresh
 from .pipeline_status import get_pipeline_status
@@ -84,6 +85,15 @@ def h2h_api(request):
     if team_a is None or team_b is None or team_a == team_b:
         return JsonResponse({"error": "Pass two different team ids as a and b."}, status=400)
     return JsonResponse(head_to_head(team_a, team_b))
+
+
+@require_GET
+def elo_api(request):
+    """GET /data/api/elo?league= : every team's Elo rating across the league's stored seasons."""
+    league_id = _int_param(request, "league", None)
+    if league_id is None:
+        return JsonResponse({"error": "Pass a league id as league."}, status=400)
+    return JsonResponse(elo_history(league_id))
 
 
 def _monogram_svg(team_id: int) -> bytes:

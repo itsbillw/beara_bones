@@ -120,6 +120,7 @@
               <button type="button" class="fd-seg-btn" data-table-view="home" aria-pressed="false">Home</button>
               <button type="button" class="fd-seg-btn" data-table-view="away" aria-pressed="false">Away</button>
               <button type="button" class="fd-seg-btn" data-table-view="form" aria-pressed="false">Last 6</button>
+              <button type="button" class="fd-seg-btn" data-table-view="ht" aria-pressed="false" title="The table if every game had ended at half time" hidden>Half time</button>
             </div>
           </div>
           <div class="fd-table-wrap">
@@ -145,6 +146,38 @@
           </div>
           <ul class="fd-zones" id="fd-zones" aria-label="Table zones"></ul>
         </section>
+
+        <section class="fd-card" aria-labelledby="fd-proj-title">
+          <div class="fd-card-head">
+            <div>
+              <h2 class="fd-card-title" id="fd-proj-title">Projected finish</h2>
+              <p class="fd-card-sub" id="fd-proj-sub"></p>
+            </div>
+          </div>
+          <div class="fd-proj" id="fd-proj"></div>
+        </section>
+
+        <div class="fd-duo fd-duo--even">
+          <section class="fd-card" aria-labelledby="fd-gs-title">
+            <div class="fd-card-head">
+              <div>
+                <h2 class="fd-card-title" id="fd-gs-title">Game state</h2>
+                <p class="fd-card-sub">What happened after half time: leads held, leads lost and comebacks.</p>
+              </div>
+            </div>
+            <div id="fd-gamestate"></div>
+          </section>
+
+          <section class="fd-card" aria-labelledby="fd-elo-title">
+            <div class="fd-card-head">
+              <div>
+                <h2 class="fd-card-title" id="fd-elo-title">Elo ratings</h2>
+                <p class="fd-card-sub" id="fd-elo-sub">Team strength from every stored result in this league. 1500 is average.</p>
+              </div>
+            </div>
+            <ol class="fd-elo-list" id="fd-elo"></ol>
+          </section>
+        </div>
 
         <div class="fd-duo">
           <section class="fd-card" aria-labelledby="fd-scatter-title">
@@ -204,6 +237,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<script src="{% static 'data/js/football_models.js' %}"></script>
 <script src="{% static 'data/js/season.js' %}"></script>
 {% if user.is_staff %}
 <script src="{% static 'data/js/pipeline_status.js' %}"></script>

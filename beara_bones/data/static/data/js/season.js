@@ -58,6 +58,8 @@
     focus: null,
     playing: false,
     h2hOpponent: null,
+    projection: null, // FootballModels output for this season, filled after first paint
+    elo: null, // {league, data} from the Elo API
   };
 
   // ---------------------------------------------------------------- helpers
@@ -286,6 +288,9 @@
       rounds: rounds,
       gamesPerTeam: ids.length > 1 ? (ids.length - 1) * 2 : rounds,
       zones: data.zones || [],
+      hasHt: played.some(function (m) {
+        return m.hth !== null && m.hth !== undefined;
+      }),
     };
   }
 
@@ -382,6 +387,17 @@
       });
     });
     var games = model.played.slice(0, model.snapshots[k].count);
+    if (view === "ht") {
+      // The table as if every game had stopped at half time.
+      games = games
+        .filter(function (m) {
+          return m.hth !== null && m.hth !== undefined;
+        })
+        .map(function (m) {
+          return Object.assign({}, m, { hg: m.hth, ag: m.hta });
+        });
+      view = "overall";
+    }
     if (view === "form") {
       var lastSix = {};
       for (var i = games.length - 1; i >= 0; i--) {
@@ -1265,6 +1281,7 @@
       home: "Home games only",
       away: "Away games only",
       form: "Last six games",
+      ht: "If every game had ended at half time",
     }[state.tableView];
     sub.textContent =
       (state.k === lastIndex()
@@ -1552,6 +1569,26 @@
     );
     body.appendChild(tiles);
 
+    body.appendChild(
+      el(
+        "div",
+        { class: "fd-team-insights" },
+        el(
+          "div",
+          { class: "fd-team-insight" },
+          el("h4", { class: "fd-subhead", text: "Projected finish" }),
+          el("div", { id: "fd-team-proj" }),
+        ),
+        el(
+          "div",
+          { class: "fd-team-insight" },
+          el("h4", { class: "fd-subhead", text: "Game state" }),
+          teamGameStatePanel(id),
+        ),
+      ),
+    );
+    renderTeamProjection();
+
     var cols = el("div", { class: "fd-team-cols" });
     var left = el("div", { class: "fd-team-col" });
     left.appendChild(
@@ -1571,6 +1608,19 @@
     right.appendChild(h2hPanel(id, stats));
     cols.appendChild(right);
     body.appendChild(cols);
+
+    body.appendChild(
+      el(
+        "div",
+        { class: "fd-team-elo" },
+        el("h4", {
+          class: "fd-subhead",
+          text: "Elo rating, every stored season",
+        }),
+        el("div", { id: "fd-team-elo" }),
+      ),
+    );
+    renderTeamElo();
   }
 
   function statTile(label, value, note, extra) {
@@ -1616,6 +1666,7 @@
     });
     var band = innerH / Math.max(n - 1, 1);
     model.zones.forEach(function (z) {
+      if (z.from > n) return; // a zone past the bottom of a small table
       s.appendChild(
         svg("rect", {
           class: "fd-band fd-band--" + z.kind,
@@ -1724,7 +1775,12 @@
         var opp = opponentOf(r.match, id);
         return el(
           "li",
-          { class: "fd-list-row fd-list-row--" + r.r.toLowerCase() },
+          {
+            class:
+              "fd-list-row fd-list-row--h2h fd-list-row--" + r.r.toLowerCase(),
+            "data-row-h2h": opp.id,
+            title: "Head to head with " + opp.name,
+          },
           el("span", {
             class: "fd-list-date",
             text: dateFmt.format(r.match.when),
@@ -1740,11 +1796,13 @@
               type: "button",
               class: "fd-team-link fd-list-team",
               "data-team": opp.id,
+              title: "View " + opp.name,
             },
             crest(opp, 20),
             el("span", { text: opp.name }),
           ),
           el("strong", { class: "fd-list-score", text: r.gf + "–" + r.ga }),
+          h2hChip(opp),
         );
       }),
     );
@@ -1764,7 +1822,11 @@
         var diff = difficulty(opp.id);
         return el(
           "li",
-          { class: "fd-list-row" },
+          {
+            class: "fd-list-row fd-list-row--h2h",
+            "data-row-h2h": opp.id,
+            title: "Head to head with " + opp.name,
+          },
           el(
             "span",
             { class: "fd-list-date" },
@@ -1783,6 +1845,7 @@
               type: "button",
               class: "fd-team-link fd-list-team",
               "data-team": opp.id,
+              title: "View " + opp.name,
             },
             crest(opp, 20),
             el("span", { text: opp.name }),
@@ -1792,22 +1855,32 @@
             title: "Difficulty " + diff + " of 5 (opponent's league position)",
             text: diff,
           }),
-          el("button", {
-            type: "button",
-            class: "fd-mini-btn",
-            "data-h2h": opp.id,
-            "aria-label": "Head to head with " + opp.name,
-            text: "H2H",
-          }),
+          h2hChip(opp),
         );
       }),
     );
   }
 
+  function h2hChip(opp) {
+    return el("button", {
+      type: "button",
+      class: "fd-mini-btn",
+      "data-h2h": opp.id,
+      "aria-pressed": String(opp.id === state.h2hOpponent),
+      "aria-label": "Head to head with " + opp.name,
+      text: "H2H",
+    });
+  }
+
+  // A row in the results or fixtures lists opens head to head with that
+  // opponent; the team name inside it (a .fd-team-link) opens the spotlight
+  // instead. The row is a mouse shortcut: its H2H chip is the keyboard route.
   root.addEventListener("click", function (event) {
-    var btn = event.target.closest("[data-h2h]");
-    if (!btn) return;
-    state.h2hOpponent = Number(btn.dataset.h2h);
+    if (event.target.closest(".fd-team-link")) return;
+    var btn = event.target.closest("[data-h2h], [data-row-h2h]");
+    if (!btn || !root.contains(btn)) return;
+    if (btn.matches("[data-row-h2h]") && hasSelection()) return;
+    state.h2hOpponent = Number(btn.dataset.h2h || btn.dataset.rowH2h);
     var select = document.getElementById("fd-h2h-select");
     if (select) {
       select.value = state.h2hOpponent;
@@ -1871,9 +1944,24 @@
 
   var h2hRequest = 0;
 
+  function hasSelection() {
+    var sel = window.getSelection && window.getSelection();
+    return Boolean(sel && !sel.isCollapsed && sel.toString().trim());
+  }
+
+  function markH2hRows() {
+    root.querySelectorAll("[data-row-h2h]").forEach(function (row) {
+      var on = Number(row.dataset.rowH2h) === state.h2hOpponent;
+      row.classList.toggle("is-h2h", on);
+      var chip = row.querySelector("[data-h2h]");
+      if (chip) chip.setAttribute("aria-pressed", String(on));
+    });
+  }
+
   function loadH2h() {
     var body = document.getElementById("fd-h2h-body");
     if (!body || state.team === null || state.h2hOpponent === null) return;
+    markH2hRows();
     var a = state.team,
       b = state.h2hOpponent;
     var ticket = ++h2hRequest;
@@ -2355,6 +2443,916 @@
     );
   }
 
+  // ---------------------------------------------------------------- game state
+
+  var Models = window.FootballModels;
+
+  function pct(part, whole) {
+    return whole ? Math.round((part / whole) * 100) + "%" : "–";
+  }
+
+  function renderGameState() {
+    var box = clear(document.getElementById("fd-gamestate"));
+    var model = state.model;
+    if (!model.hasHt) {
+      box.appendChild(
+        el("p", {
+          class: "fd-muted",
+          text: "No half-time scores stored for this season.",
+        }),
+      );
+      return;
+    }
+    var league = Models.leagueGameState(model.played);
+    var decided = league.leaderWon + league.leaderDrew + league.leaderLost;
+    var goals = league.firstHalfGoals + league.secondHalfGoals;
+    var perTeam = model.ids.map(function (id) {
+      return { id: id, gs: Models.teamGameState(model.played, id) };
+    });
+    var comebacks = perTeam.reduce(function (s, t) {
+      return s + t.gs.behind.W;
+    }, 0);
+    box.appendChild(
+      el(
+        "ul",
+        { class: "fd-gs-stats" },
+        gsStat(
+          pct(league.leaderWon, decided),
+          "of half-time leaders won",
+          league.leaderDrew + " drew, " + league.leaderLost + " lost",
+        ),
+        gsStat(
+          String(comebacks),
+          comebacks === 1 ? "comeback win" : "comeback wins",
+          "from behind at the break",
+        ),
+        gsStat(
+          pct(league.secondHalfGoals, goals),
+          "of goals after the break",
+          league.secondHalfGoals + " of " + goals,
+        ),
+      ),
+    );
+    box.appendChild(
+      el(
+        "div",
+        { class: "fd-gs-lists" },
+        gsList(
+          "Points won from behind",
+          perTeam,
+          function (t) {
+            return t.gs.pointsWonFromBehind;
+          },
+          function (t) {
+            var b = t.gs.behind;
+            return b.W + "W " + b.D + "D in " + b.n + " games behind";
+          },
+        ),
+        gsList(
+          "Points dropped from leads",
+          perTeam,
+          function (t) {
+            return t.gs.pointsDroppedFromLead;
+          },
+          function (t) {
+            var l = t.gs.lead;
+            return l.D + "D " + l.L + "L in " + l.n + " games ahead";
+          },
+        ),
+      ),
+    );
+  }
+
+  function gsStat(value, label, note) {
+    return el(
+      "li",
+      { class: "fd-gs-stat" },
+      el("strong", { class: "fd-gs-value", text: value }),
+      el("span", { class: "fd-gs-label", text: label }),
+      el("span", { class: "fd-gs-note", text: note }),
+    );
+  }
+
+  function gsList(title, perTeam, value, note) {
+    var top = perTeam
+      .filter(function (t) {
+        return value(t) > 0;
+      })
+      .sort(function (a, b) {
+        return value(b) - value(a);
+      })
+      .slice(0, 5);
+    return el(
+      "div",
+      { class: "fd-gs-list" },
+      el("h3", { class: "fd-subhead", text: title }),
+      top.length
+        ? el(
+            "ol",
+            { class: "fd-rank" },
+            top.map(function (t) {
+              return el(
+                "li",
+                { class: "fd-rank-row", title: note(t) },
+                teamButton(state.model.teams.get(t.id)),
+                el("strong", { class: "fd-rank-value", text: value(t) }),
+              );
+            }),
+          )
+        : el("p", { class: "fd-muted", text: "None yet." }),
+    );
+  }
+
+  /* Team tab: W/D/L after leading, level and behind at half time, and goals by half. */
+  function teamGameStatePanel(id) {
+    if (!state.model.hasHt)
+      return el("p", {
+        class: "fd-muted",
+        text: "No half-time scores stored for this season.",
+      });
+    var gs = Models.teamGameState(state.model.played, id);
+    if (!gs.games) return el("p", { class: "fd-muted", text: "No games yet." });
+    var rows = [
+      ["lead", "Ahead at half time"],
+      ["level", "Level at half time"],
+      ["behind", "Behind at half time"],
+    ].map(function (pair) {
+      var rec = gs[pair[0]];
+      return el(
+        "li",
+        { class: "fd-gs-row" },
+        el("span", { class: "fd-gs-row-label", text: pair[1] }),
+        wdlBar(rec),
+        el("span", {
+          class: "fd-gs-row-note",
+          text: rec.n ? rec.W + "W " + rec.D + "D " + rec.L + "L" : "Never",
+        }),
+      );
+    });
+    var g = gs.goals;
+    return el(
+      "div",
+      { class: "fd-gs-team" },
+      el("ul", { class: "fd-gs-rows" }, rows),
+      el(
+        "p",
+        { class: "fd-gs-halves" },
+        el("span", {
+          text: "Scored " + g.for1 + " before the break, " + g.for2 + " after",
+        }),
+        el("span", {
+          text:
+            "Conceded " +
+            g.against1 +
+            " before the break, " +
+            g.against2 +
+            " after",
+        }),
+      ),
+    );
+  }
+
+  function wdlBar(rec) {
+    var bar = el("span", {
+      class: "fd-wdl",
+      role: "img",
+      "aria-label": rec.W + " won, " + rec.D + " drawn, " + rec.L + " lost",
+    });
+    ["W", "D", "L"].forEach(function (r) {
+      if (rec[r])
+        bar.appendChild(
+          el("span", {
+            class: "fd-wdl-" + r.toLowerCase(),
+            style: { flexGrow: rec[r] },
+          }),
+        );
+    });
+    if (!rec.n) bar.classList.add("is-empty");
+    return bar;
+  }
+
+  // ---------------------------------------------------------------- projection
+
+  var SIM_RUNS = 5000;
+
+  function scheduleProjection() {
+    var model = state.model;
+    var sub = document.getElementById("fd-proj-sub");
+    var box = clear(document.getElementById("fd-proj"));
+    if (model.played.length < model.ids.length / 2) {
+      sub.textContent = "";
+      box.appendChild(
+        el("p", {
+          class: "fd-muted",
+          text: "Projections start once the first matchweek is played.",
+        }),
+      );
+      return;
+    }
+    sub.textContent = "Simulating the rest of the season…";
+    // After first paint: the simulation takes a moment and nothing else waits on it.
+    var forModel = model;
+    setTimeout(function () {
+      if (state.model !== forModel) return;
+      state.projection = computeProjection(forModel);
+      renderProjection();
+      renderTeamProjection();
+    }, 30);
+  }
+
+  function computeProjection(model) {
+    var fit = Models.fitStrengths(model.played, model.ids);
+    var xpts = Models.expectedPoints(fit, model.played, model.ids);
+    var current = tableAt(lastIndex(), "overall");
+    var table = {};
+    current.forEach(function (r) {
+      table[r.id] = r;
+    });
+    var remaining = model.upcoming.concat(model.live);
+    var sim = remaining.length
+      ? Models.simulate(
+          fit,
+          table,
+          remaining,
+          model.ids,
+          SIM_RUNS,
+          (state.data.league.id || 1) * 10000 + (state.data.season.year || 0),
+        )
+      : null;
+    return {
+      fit: fit,
+      xpts: xpts,
+      table: table,
+      sim: sim,
+      remaining: remaining.length,
+    };
+  }
+
+  /* Odds columns: the title, then each table zone. */
+  function oddsColumns() {
+    var cols = [{ label: "Title", from: 1, to: 1, kind: "title" }];
+    state.model.zones.forEach(function (z) {
+      if (z.from === 1 && z.to === 1) return;
+      cols.push({ label: z.label, from: z.from, to: z.to, kind: z.kind });
+    });
+    return cols;
+  }
+
+  function zoneOdds(sim, col) {
+    var p = 0;
+    for (var pos = col.from; pos <= col.to; pos++)
+      p += sim.posProb[pos - 1] || 0;
+    return p;
+  }
+
+  function oddsText(p) {
+    if (p <= 0) return "–";
+    if (p < 0.005) return "<1%";
+    if (p > 0.995) return ">99%";
+    return Math.round(p * 100) + "%";
+  }
+
+  function renderProjection() {
+    var proj = state.projection;
+    var model = state.model;
+    var box = clear(document.getElementById("fd-proj"));
+    var sub = document.getElementById("fd-proj-sub");
+    var ids = model.ids.slice();
+    if (proj.sim) {
+      sub.textContent =
+        SIM_RUNS.toLocaleString() +
+        " simulations of the " +
+        proj.remaining +
+        " games left, from a goals model of each team's attack and defence. Bars show the middle 80% of final points.";
+      ids.sort(function (a, b) {
+        return (
+          proj.sim[b].meanPts - proj.sim[a].meanPts ||
+          proj.table[b].pts - proj.table[a].pts
+        );
+      });
+    } else {
+      sub.textContent =
+        "Season complete. Expected points show what each team's goals for and against were worth, against the points it got.";
+      ids.sort(function (a, b) {
+        return proj.table[a].pos - proj.table[b].pos;
+      });
+    }
+    var cols = proj.sim ? oddsColumns() : [];
+    var axis = projectionAxis(proj, ids);
+    var head = el(
+      "tr",
+      null,
+      el(
+        "th",
+        { scope: "col", class: "fd-col-pos" },
+        el("abbr", {
+          title: proj.sim ? "Projected position" : "Final position",
+          text: "#",
+        }),
+      ),
+      el("th", { scope: "col", class: "fd-col-team", text: "Team" }),
+      el(
+        "th",
+        { scope: "col" },
+        el("abbr", { title: "Points now", text: "Pts" }),
+      ),
+      el(
+        "th",
+        { scope: "col" },
+        el("abbr", {
+          title:
+            "Expected points from goals for and against, for the games played",
+          text: "xPts",
+        }),
+      ),
+      proj.sim
+        ? [
+            el("th", {
+              scope: "col",
+              class: "fd-proj-range-col",
+              text: "Final points",
+            }),
+            cols.map(function (c) {
+              return el("th", {
+                scope: "col",
+                class: "fd-proj-odds-col",
+                text: c.label,
+              });
+            }),
+          ]
+        : null,
+    );
+    var body = el("tbody");
+    ids.forEach(function (id, i) {
+      var team = model.teams.get(id);
+      var row = proj.table[id];
+      var diff = row.pts - proj.xpts[id];
+      var tr = el(
+        "tr",
+        { "data-team": id },
+        el(
+          "td",
+          { class: "fd-col-pos" },
+          el("span", { class: "fd-pos", text: i + 1 }),
+        ),
+        el("td", { class: "fd-col-team" }, teamButton(team)),
+        el("td", { class: "fd-num", text: row.pts }),
+        el(
+          "td",
+          { class: "fd-num fd-proj-xpts" },
+          el("span", { text: fmt(proj.xpts[id], 1) }),
+          el("span", {
+            class:
+              "fd-proj-diff" +
+              (diff >= 1.5 ? " is-over" : diff <= -1.5 ? " is-under" : ""),
+            title:
+              diff >= 0
+                ? fmt(diff, 1) + " points more than the goals suggest"
+                : fmt(-diff, 1) + " points fewer than the goals suggest",
+            text: (diff >= 0 ? "+" : "−") + fmt(Math.abs(diff), 1),
+          }),
+        ),
+      );
+      if (proj.sim) {
+        var s = proj.sim[id];
+        tr.appendChild(
+          el("td", { class: "fd-proj-range-col" }, rangeBar(s, row.pts, axis)),
+        );
+        cols.forEach(function (c) {
+          var p = zoneOdds(s, c);
+          var bad = c.kind === "rel" || c.kind === "playoff";
+          var cell = el("td", {
+            class:
+              "fd-proj-odds" +
+              (bad ? " is-bad" : "") +
+              (p <= 0 ? " is-zero" : ""),
+            text: oddsText(p),
+          });
+          cell.style.setProperty("--p", Math.min(p, 1).toFixed(3));
+          tr.appendChild(cell);
+        });
+      }
+      body.appendChild(tr);
+    });
+    box.appendChild(
+      el(
+        "div",
+        { class: "fd-table-wrap" },
+        el(
+          "table",
+          { class: "fd-table fd-proj-table" },
+          el("thead", null, head),
+          body,
+        ),
+      ),
+    );
+    if (proj.sim)
+      box.appendChild(
+        el("p", {
+          class: "fd-proj-note",
+          text: "A model, not a crystal ball: it knows only this season's goals, nothing about injuries, transfers or form swings.",
+        }),
+      );
+  }
+
+  function projectionAxis(proj, ids) {
+    var lo = Infinity,
+      hi = -Infinity;
+    ids.forEach(function (id) {
+      if (proj.sim) {
+        lo = Math.min(lo, proj.sim[id].lowPts);
+        hi = Math.max(hi, proj.sim[id].highPts);
+      }
+      lo = Math.min(lo, proj.table[id].pts);
+      hi = Math.max(hi, proj.table[id].pts);
+    });
+    return { lo: Math.max(0, lo - 2), hi: hi + 2 };
+  }
+
+  function rangeBar(s, now, axis) {
+    var span = Math.max(axis.hi - axis.lo, 1);
+    var at = function (v) {
+      return ((v - axis.lo) / span) * 100 + "%";
+    };
+    var mean = Math.round(s.meanPts);
+    return el(
+      "div",
+      {
+        class: "fd-range",
+        title:
+          "Now " +
+          now +
+          " · projected " +
+          mean +
+          " (" +
+          s.lowPts +
+          "–" +
+          s.highPts +
+          " in 8 of 10 runs)",
+      },
+      el("span", { class: "fd-range-now", style: { left: at(now) } }),
+      el("span", {
+        class: "fd-range-band",
+        style: {
+          left: at(s.lowPts),
+          width: ((s.highPts - s.lowPts) / span) * 100 + "%",
+        },
+      }),
+      el("span", { class: "fd-range-mean", style: { left: at(s.meanPts) } }),
+      el("span", { class: "fd-range-label", text: mean }),
+    );
+  }
+
+  /* Team tab: projected points and the chance of each final position. */
+  function renderTeamProjection() {
+    var box = document.getElementById("fd-team-proj");
+    if (!box) return;
+    clear(box);
+    var proj = state.projection;
+    var id = state.team;
+    if (!proj) {
+      box.appendChild(
+        el("p", {
+          class: "fd-muted",
+          text:
+            state.model.played.length < state.model.ids.length / 2
+              ? "Projections start once the first matchweek is played."
+              : "Simulating…",
+        }),
+      );
+      return;
+    }
+    var row = proj.table[id];
+    var diff = row.pts - proj.xpts[id];
+    var lines = [];
+    if (proj.sim) {
+      var s = proj.sim[id];
+      var likely = s.posProb.indexOf(Math.max.apply(null, s.posProb)) + 1;
+      lines.push(
+        el(
+          "p",
+          { class: "fd-proj-team-line" },
+          el("strong", { text: Math.round(s.meanPts) + " pts" }),
+          el("span", {
+            text:
+              " projected (" +
+              s.lowPts +
+              "–" +
+              s.highPts +
+              "). Most likely " +
+              ordinal(likely) +
+              ", " +
+              oddsText(s.posProb[likely - 1]) +
+              ".",
+          }),
+        ),
+      );
+    }
+    lines.push(
+      el("p", {
+        class: "fd-proj-team-line fd-muted",
+        text:
+          "Expected points so far " +
+          fmt(proj.xpts[id], 1) +
+          " against " +
+          row.pts +
+          " actual (" +
+          (diff >= 0 ? "+" : "−") +
+          fmt(Math.abs(diff), 1) +
+          ").",
+      }),
+    );
+    box.appendChild(el("div", null, lines));
+    if (proj.sim) box.appendChild(positionOdds(proj.sim[id].posProb));
+  }
+
+  function positionOdds(posProb) {
+    var n = posProb.length;
+    var width = 560,
+      height = 120,
+      pad = { l: 4, r: 4, t: 14, b: 18 };
+    var innerW = width - pad.l - pad.r,
+      innerH = height - pad.t - pad.b;
+    var slot = innerW / n,
+      barW = Math.max(slot - 3, 2);
+    var top = Math.max.apply(null, posProb.concat([0.01]));
+    var s = svg("svg", {
+      class: "fd-odds-chart",
+      viewBox: "0 0 " + width + " " + height,
+      role: "img",
+      "aria-label": "Chance of each final position",
+    });
+    state.model.zones.forEach(function (z) {
+      if (z.from > n) return;
+      s.appendChild(
+        svg("rect", {
+          class: "fd-band fd-band--" + z.kind,
+          x: pad.l + (z.from - 1) * slot,
+          width: (Math.min(z.to, n) - z.from + 1) * slot,
+          y: pad.t,
+          height: innerH,
+        }),
+      );
+    });
+    posProb.forEach(function (p, i) {
+      var h = (p / top) * innerH;
+      var x = pad.l + i * slot + (slot - barW) / 2;
+      if (p > 0)
+        s.appendChild(
+          svg(
+            "rect",
+            {
+              class: "fd-odds-bar",
+              x: x,
+              width: barW,
+              y: pad.t + innerH - Math.max(h, 1.5),
+              height: Math.max(h, 1.5),
+              rx: Math.min(4, barW / 2),
+            },
+            svg("title", { text: ordinal(i + 1) + ": " + oddsText(p) }),
+          ),
+        );
+      if (p >= top * 0.25 && p >= 0.05)
+        s.appendChild(
+          svg("text", {
+            class: "fd-axis-label",
+            x: x + barW / 2,
+            y: pad.t + innerH - h - 3,
+            "text-anchor": "middle",
+            text: Math.round(p * 100) + "%",
+          }),
+        );
+      if (i === 0 || i === n - 1 || (i + 1) % 5 === 0)
+        s.appendChild(
+          svg("text", {
+            class: "fd-axis-label",
+            x: x + barW / 2,
+            y: height - 4,
+            "text-anchor": "middle",
+            text: ordinal(i + 1),
+          }),
+        );
+    });
+    return s;
+  }
+
+  // ---------------------------------------------------------------- Elo
+
+  function loadElo() {
+    var league = state.data.league.id;
+    if (state.elo && state.elo.league === league) {
+      renderElo();
+      renderTeamElo();
+      return;
+    }
+    state.elo = null;
+    renderElo();
+    if (!state.data.elo_url || !league) return;
+    fetch(state.data.elo_url + "?league=" + encodeURIComponent(league), {
+      headers: { Accept: "application/json" },
+    })
+      .then(function (r) {
+        return r.ok ? r.json() : Promise.reject(r.status);
+      })
+      .then(function (data) {
+        if (state.data.league.id !== league) return;
+        state.elo = { league: league, data: data };
+        renderElo();
+        renderTeamElo();
+      })
+      .catch(function () {
+        var list = clear(document.getElementById("fd-elo"));
+        list.appendChild(
+          el("li", {
+            class: "fd-muted",
+            text: "Couldn't load the ratings just now.",
+          }),
+        );
+      });
+  }
+
+  var EPOCH_DAY = 86400000;
+
+  /* A team's rating at the end of the shown season, and at its start. */
+  function eloForSeason(series, year) {
+    var start = null,
+      end = null;
+    for (var i = 0; i < series.length; i++) {
+      if (series[i][1] !== year) continue;
+      if (start === null) start = series[i][2];
+      end = series[i][2];
+    }
+    return start === null ? null : { start: start, end: end };
+  }
+
+  function renderElo() {
+    var list = clear(document.getElementById("fd-elo"));
+    var sub = document.getElementById("fd-elo-sub");
+    sub.textContent =
+      "Team strength from every stored result in this league. 1500 is average.";
+    if (!state.elo) {
+      list.appendChild(
+        el("li", { class: "fd-muted", text: "Loading ratings…" }),
+      );
+      return;
+    }
+    var data = state.elo.data;
+    var year = state.data.season.year;
+    var rows = [];
+    state.model.ids.forEach(function (id) {
+      var t = data.teams[String(id)];
+      var r = t && eloForSeason(t.series, year);
+      if (r) rows.push({ id: id, end: r.end, change: r.end - r.start });
+    });
+    if (!rows.length) {
+      list.appendChild(
+        el("li", {
+          class: "fd-muted",
+          text: "No ratings for this season yet.",
+        }),
+      );
+      return;
+    }
+    sub.textContent =
+      "Team strength from every result in this league since " +
+      data.seasons[0].label +
+      ", weighted by margin and opponent. 1500 is average; change is over this season.";
+    rows.sort(function (a, b) {
+      return b.end - a.end;
+    });
+    var hi = rows[0].end,
+      lo = rows[rows.length - 1].end;
+    rows.forEach(function (r, i) {
+      list.appendChild(
+        el(
+          "li",
+          { class: "fd-elo-row" },
+          el("span", { class: "fd-elo-rank", text: i + 1 }),
+          teamButton(state.model.teams.get(r.id)),
+          el(
+            "span",
+            { class: "fd-meter fd-elo-meter", "aria-hidden": "true" },
+            el("span", {
+              style: {
+                width:
+                  (hi > lo ? 15 + ((r.end - lo) / (hi - lo)) * 85 : 100) + "%",
+              },
+            }),
+          ),
+          el("strong", { class: "fd-elo-value", text: Math.round(r.end) }),
+          el("span", {
+            class:
+              "fd-elo-change" +
+              (r.change >= 1 ? " is-up" : r.change <= -1 ? " is-down" : ""),
+            text: (r.change >= 0 ? "+" : "−") + Math.abs(Math.round(r.change)),
+          }),
+        ),
+      );
+    });
+  }
+
+  /* Team tab: the team's rating across every stored season of this league. */
+  function renderTeamElo() {
+    var box = document.getElementById("fd-team-elo");
+    if (!box) return;
+    clear(box);
+    if (!state.elo) {
+      box.appendChild(el("p", { class: "fd-muted", text: "Loading ratings…" }));
+      return;
+    }
+    var data = state.elo.data;
+    var t = data.teams[String(state.team)];
+    if (!t || !t.series.length) {
+      box.appendChild(
+        el("p", {
+          class: "fd-muted",
+          text: "No rating history for this team.",
+        }),
+      );
+      return;
+    }
+    box.appendChild(eloChart(data, t));
+  }
+
+  function eloChart(data, t) {
+    var series = t.series;
+    var seasons = data.seasons;
+    var width = 900,
+      height = 220,
+      pad = { l: 40, r: 14, t: 12, b: 24 };
+    var innerW = width - pad.l - pad.r,
+      innerH = height - pad.t - pad.b;
+    var d0 = seasons[0].start,
+      d1 = seasons[seasons.length - 1].end;
+    var lo = 1500,
+      hi = 1500;
+    series.forEach(function (p) {
+      lo = Math.min(lo, p[2]);
+      hi = Math.max(hi, p[2]);
+    });
+    lo = Math.floor((lo - 20) / 50) * 50;
+    hi = Math.ceil((hi + 20) / 50) * 50;
+    var x = function (day) {
+      return pad.l + ((day - d0) / Math.max(d1 - d0, 1)) * innerW;
+    };
+    var y = function (r) {
+      return pad.t + (1 - (r - lo) / (hi - lo)) * innerH;
+    };
+    var s = svg("svg", {
+      class: "fd-elo-chart",
+      viewBox: "0 0 " + width + " " + height,
+      role: "img",
+      "aria-label": t.name + " Elo rating by date",
+    });
+    var shown = state.data.season.year;
+    seasons.forEach(function (season, i) {
+      if (season.year === shown)
+        s.appendChild(
+          svg("rect", {
+            class: "fd-elo-current",
+            x: x(season.start),
+            y: pad.t,
+            width: Math.max(x(season.end) - x(season.start), 2),
+            height: innerH,
+          }),
+        );
+      if (i > 0)
+        s.appendChild(
+          svg("line", {
+            class: "fd-elo-divider",
+            x1: x(season.start),
+            x2: x(season.start),
+            y1: pad.t,
+            y2: pad.t + innerH,
+          }),
+        );
+      s.appendChild(
+        svg("text", {
+          class: "fd-axis-label",
+          x: (x(season.start) + x(season.end)) / 2,
+          y: height - 6,
+          "text-anchor": "middle",
+          text: season.label,
+        }),
+      );
+    });
+    for (var g = lo; g <= hi; g += hi - lo > 300 ? 100 : 50) {
+      s.appendChild(
+        svg("line", {
+          class: g === 1500 ? "fd-elo-avg" : "fd-elo-gridline",
+          x1: pad.l,
+          x2: width - pad.r,
+          y1: y(g),
+          y2: y(g),
+        }),
+      );
+      s.appendChild(
+        svg("text", {
+          class: "fd-axis-label",
+          x: pad.l - 6,
+          y: y(g) + 4,
+          "text-anchor": "end",
+          text: g,
+        }),
+      );
+    }
+    // One path per unbroken run of seasons: a team out of the league leaves a gap.
+    var runs = [],
+      current = [];
+    series.forEach(function (p, i) {
+      var prev = series[i - 1];
+      if (prev && p[1] - prev[1] > 1) {
+        runs.push(current);
+        current = [];
+      }
+      current.push([x(p[0]), y(p[2])]);
+    });
+    runs.push(current);
+    runs.forEach(function (pts) {
+      if (pts.length > 1)
+        s.appendChild(
+          svg("path", { class: "fd-elo-line", d: pathFor(pts, false) }),
+        );
+    });
+    var peak = series.reduce(function (a, b) {
+      return b[2] > a[2] ? b : a;
+    });
+    var last = series[series.length - 1];
+    [peak, last].forEach(function (p, i) {
+      s.appendChild(
+        svg("circle", {
+          class: "fd-elo-dot",
+          cx: x(p[0]),
+          cy: y(p[2]),
+          r: i ? 4.5 : 3.5,
+        }),
+      );
+    });
+    s.appendChild(
+      svg("text", {
+        class: "fd-axis-label fd-elo-peak",
+        x: Math.min(Math.max(x(peak[0]), pad.l + 40), width - pad.r - 40),
+        y: Math.max(y(peak[2]) - 8, pad.t + 8),
+        "text-anchor": "middle",
+        text: "Peak " + Math.round(peak[2]),
+      }),
+    );
+    // Hover: the nearest rating to the pointer, by date.
+    var guide = svg("line", {
+      class: "fd-elo-guide",
+      y1: pad.t,
+      y2: pad.t + innerH,
+      visibility: "hidden",
+    });
+    var marker = svg("circle", {
+      class: "fd-elo-dot",
+      r: 4,
+      visibility: "hidden",
+    });
+    s.appendChild(guide);
+    s.appendChild(marker);
+    var hit = svg("rect", {
+      x: pad.l,
+      y: pad.t,
+      width: innerW,
+      height: innerH,
+      fill: "transparent",
+    });
+    hit.addEventListener("pointermove", function (event) {
+      var box = s.getBoundingClientRect();
+      var px = ((event.clientX - box.left) / box.width) * width;
+      var best = series[0];
+      series.forEach(function (p) {
+        if (Math.abs(x(p[0]) - px) < Math.abs(x(best[0]) - px)) best = p;
+      });
+      guide.setAttribute("x1", x(best[0]));
+      guide.setAttribute("x2", x(best[0]));
+      guide.setAttribute("visibility", "visible");
+      marker.setAttribute("cx", x(best[0]));
+      marker.setAttribute("cy", y(best[2]));
+      marker.setAttribute("visibility", "visible");
+      showTip(
+        el(
+          "div",
+          null,
+          el("strong", { text: Math.round(best[2]) }),
+          el("span", {
+            text: " · " + yearDateFmt.format(new Date(best[0] * EPOCH_DAY)),
+          }),
+        ),
+        event.clientX,
+        event.clientY,
+      );
+    });
+    hit.addEventListener("pointerleave", function () {
+      guide.setAttribute("visibility", "hidden");
+      marker.setAttribute("visibility", "hidden");
+      hideTip();
+    });
+    s.appendChild(hit);
+    return s;
+  }
+
   // ---------------------------------------------------------------- results grid
 
   function renderGrid() {
@@ -2671,6 +3669,16 @@
     if (!hasData) return;
 
     state.model = buildModel(data);
+    state.projection = null;
+    var htButton = document.querySelector('[data-table-view="ht"]');
+    htButton.hidden = !state.model.hasHt;
+    if (!state.model.hasHt && state.tableView === "ht") {
+      state.tableView = "overall";
+      pressed(
+        "[data-table-view]",
+        document.querySelector('[data-table-view="overall"]'),
+      );
+    }
     rowNodes = new Map();
     clear(document.querySelector("#fd-table tbody"));
     state.k = lastIndex();
@@ -2704,6 +3712,9 @@
     renderScatter();
     renderRecords();
     renderGrid();
+    renderGameState();
+    scheduleProjection();
+    loadElo();
     root.classList.add("is-ready");
   }
 

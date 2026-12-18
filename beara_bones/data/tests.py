@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC
 from io import StringIO
+from typing import Any
 from unittest.mock import patch
 
 from django.core.management import CommandError, call_command
@@ -312,6 +313,29 @@ class RebuildFootballFromStorageCommandTests(TestCase):
             call_command("rebuild_football_from_storage", stdout=StringIO())
         mock_transform.assert_called_once()
         mock_load_df.assert_called_once()
+        mock_upload.assert_called_once()
+
+    @patch("football.processed.upload_processed_parquet")
+    @patch("data.loading.load_fixtures")
+    @patch("football.transform.run_transform")
+    @patch("football.processed.load_processed_parquet")
+    def test_handle_from_raw_skips_processed(
+        self,
+        mock_load_parquet: unittest.mock.Mock,
+        mock_transform: unittest.mock.Mock,
+        mock_load_df: unittest.mock.Mock,
+        mock_upload: unittest.mock.Mock,
+    ) -> None:
+        mock_load_parquet.return_value = [{"fixture_id": 1}]
+        mock_transform.return_value = [{"fixture_id": 1, "halftime_home": 1}]
+        with patch(
+            "data.management.commands.rebuild_football_from_storage._object_exists",
+            return_value=True,
+        ):
+            call_command("rebuild_football_from_storage", from_raw=True, stdout=StringIO())
+        mock_load_parquet.assert_not_called()
+        mock_transform.assert_called_once()
+        mock_load_df.assert_called_once_with(mock_transform.return_value, 39, 2025)
         mock_upload.assert_called_once()
 
 
@@ -1141,6 +1165,80 @@ class SeedDemoFootballTests(TestCase):
         self.assertEqual(Fixture.objects.filter(league_id=DEMO_LEAGUE_ID).count(), 760)
 
 
+class HalfTimePayloadTests(TestCase):
+    """Half-time scores in the season payload."""
+
+    def setUp(self) -> None:
+        from django.core.cache import cache
+
+        cache.clear()
+        League.objects.update_or_create(id=39, defaults={"name": "Premier League", "order": 0})
+
+    def test_played_games_carry_the_half_time_score(self) -> None:
+        from data.season import season_payload
+
+        played = _fixture(1, 1, 1, 2, 3, 1)
+        Fixture.objects.filter(pk=played.pk).update(halftime_home=1, halftime_away=1)
+        _fixture(2, 2, 3, 4)  # not played yet
+        matches = {m["id"]: m for m in season_payload(39, 2025)["matches"]}
+        self.assertEqual((matches[1]["hth"], matches[1]["hta"]), (1, 1))
+        self.assertEqual((matches[2]["hth"], matches[2]["hta"]), (None, None))
+
+
+class EloTests(TestCase):
+    """Elo ratings across a league's seasons."""
+
+    def setUp(self) -> None:
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def test_update_moves_points_from_loser_to_winner(self) -> None:
+        from data.elo import margin_multiplier, update
+
+        home, away = update(1500, 1500, 2, 0)
+        self.assertGreater(home, 1500)
+        self.assertAlmostEqual(home + away, 3000)
+        # A home draw between equals costs the home side (it was expected to win).
+        self.assertLess(update(1500, 1500, 1, 1)[0], 1500)
+        self.assertEqual([margin_multiplier(n) for n in (0, 1, 2, 3)], [1.0, 1.0, 1.5, 1.75])
+
+    def test_history_covers_every_season_and_regresses_over_the_summer(self) -> None:
+        from data.elo import START, elo_history
+
+        _fixture(1, 1, 1, 2, 3, 0)
+        _fixture(2, 1, 3, 4, 0, 0)
+        _fixture(3, 1, 1, 2, 2, 0, season=2026, days=365)
+        _fixture(4, 1, 3, 4, None, None, season=2026, days=372)  # not played: ignored
+        history = elo_history(39)
+        self.assertEqual([s["year"] for s in history["seasons"]], [2025, 2026])
+        arsenal = history["teams"]["1"]["series"]
+        # Start, after game 1, start of 2026 (pulled back toward 1500), after game 3.
+        self.assertEqual([p[1] for p in arsenal], [2025, 2025, 2026, 2026])
+        self.assertEqual(arsenal[0][2], START)
+        self.assertLess(arsenal[2][2] - START, arsenal[1][2] - START)
+        # Chelsea's only 2026 game isn't played yet, so 2026 has no rating for it.
+        self.assertEqual([p[1] for p in history["teams"]["3"]["series"]], [2025, 2025])
+
+    def test_a_newcomer_starts_from_the_leavers_average(self) -> None:
+        from data.elo import elo_history
+
+        _fixture(1, 1, 1, 2, 4, 0)
+        _fixture(2, 1, 3, 2, 4, 0, days=7)
+        _fixture(3, 1, 1, 4, 1, 1, season=2026, days=365)  # Brighton and Chelsea left, Fulham came up
+        teams = elo_history(39)["teams"]
+        leavers = [teams[t]["series"][-1][2] for t in ("2", "3")]
+        expected = sum(1500 + 0.8 * (r - 1500) for r in leavers) / 2
+        self.assertAlmostEqual(teams["4"]["series"][0][2], expected, delta=1)
+
+    def test_api(self) -> None:
+        _fixture(1, 1, 1, 2, 1, 0)
+        response = self.client.get(reverse("data:elo_api"), {"league": 39})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("1", response.json()["teams"])
+        self.assertEqual(self.client.get(reverse("data:elo_api")).status_code, 400)
+
+
 class CurrentSeasonTests(TestCase):
     """Season.is_current: one current season; the pipeline refreshes only it by default."""
 
@@ -1348,6 +1446,15 @@ class PlayoffRoundTests(TestCase):
         load_fixtures(rows, league_id=39, season=2025)
         stages = dict(Fixture.objects.values_list("fixture_id", "stage"))
         self.assertEqual(stages, {1: "regular", 2: "playoff"})
+
+    def test_load_fixtures_stores_halftime_and_referee(self) -> None:
+        rows: list[dict[str, Any]] = [
+            _row(1, halftime_home=2, halftime_away=0, referee="Thomas Bramall, England"),
+            _row(2, halftime_home=float("nan"), halftime_away=None, referee=None),
+        ]
+        load_fixtures(rows, league_id=39, season=2025)
+        stored = {f.fixture_id: (f.halftime_home, f.halftime_away, f.referee) for f in Fixture.objects.all()}
+        self.assertEqual(stored, {1: (2, 0, "Thomas Bramall, England"), 2: (None, None, "")})
 
     def test_season_payload_leaves_out_playoff_fixtures(self) -> None:
         from data.season import season_payload, standings
