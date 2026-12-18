@@ -1724,7 +1724,12 @@
         var opp = opponentOf(r.match, id);
         return el(
           "li",
-          { class: "fd-list-row fd-list-row--" + r.r.toLowerCase() },
+          {
+            class:
+              "fd-list-row fd-list-row--h2h fd-list-row--" + r.r.toLowerCase(),
+            "data-row-h2h": opp.id,
+            title: "Head to head with " + opp.name,
+          },
           el("span", {
             class: "fd-list-date",
             text: dateFmt.format(r.match.when),
@@ -1740,11 +1745,13 @@
               type: "button",
               class: "fd-team-link fd-list-team",
               "data-team": opp.id,
+              title: "View " + opp.name,
             },
             crest(opp, 20),
             el("span", { text: opp.name }),
           ),
           el("strong", { class: "fd-list-score", text: r.gf + "–" + r.ga }),
+          h2hChip(opp),
         );
       }),
     );
@@ -1764,7 +1771,11 @@
         var diff = difficulty(opp.id);
         return el(
           "li",
-          { class: "fd-list-row" },
+          {
+            class: "fd-list-row fd-list-row--h2h",
+            "data-row-h2h": opp.id,
+            title: "Head to head with " + opp.name,
+          },
           el(
             "span",
             { class: "fd-list-date" },
@@ -1783,6 +1794,7 @@
               type: "button",
               class: "fd-team-link fd-list-team",
               "data-team": opp.id,
+              title: "View " + opp.name,
             },
             crest(opp, 20),
             el("span", { text: opp.name }),
@@ -1792,22 +1804,32 @@
             title: "Difficulty " + diff + " of 5 (opponent's league position)",
             text: diff,
           }),
-          el("button", {
-            type: "button",
-            class: "fd-mini-btn",
-            "data-h2h": opp.id,
-            "aria-label": "Head to head with " + opp.name,
-            text: "H2H",
-          }),
+          h2hChip(opp),
         );
       }),
     );
   }
 
+  function h2hChip(opp) {
+    return el("button", {
+      type: "button",
+      class: "fd-mini-btn",
+      "data-h2h": opp.id,
+      "aria-pressed": String(opp.id === state.h2hOpponent),
+      "aria-label": "Head to head with " + opp.name,
+      text: "H2H",
+    });
+  }
+
+  // A row in the results or fixtures lists opens head to head with that
+  // opponent; the team name inside it (a .fd-team-link) opens the spotlight
+  // instead. The row is a mouse shortcut: its H2H chip is the keyboard route.
   root.addEventListener("click", function (event) {
-    var btn = event.target.closest("[data-h2h]");
-    if (!btn) return;
-    state.h2hOpponent = Number(btn.dataset.h2h);
+    if (event.target.closest(".fd-team-link")) return;
+    var btn = event.target.closest("[data-h2h], [data-row-h2h]");
+    if (!btn || !root.contains(btn)) return;
+    if (btn.matches("[data-row-h2h]") && hasSelection()) return;
+    state.h2hOpponent = Number(btn.dataset.h2h || btn.dataset.rowH2h);
     var select = document.getElementById("fd-h2h-select");
     if (select) {
       select.value = state.h2hOpponent;
@@ -1871,9 +1893,24 @@
 
   var h2hRequest = 0;
 
+  function hasSelection() {
+    var sel = window.getSelection && window.getSelection();
+    return Boolean(sel && !sel.isCollapsed && sel.toString().trim());
+  }
+
+  function markH2hRows() {
+    root.querySelectorAll("[data-row-h2h]").forEach(function (row) {
+      var on = Number(row.dataset.rowH2h) === state.h2hOpponent;
+      row.classList.toggle("is-h2h", on);
+      var chip = row.querySelector("[data-h2h]");
+      if (chip) chip.setAttribute("aria-pressed", String(on));
+    });
+  }
+
   function loadH2h() {
     var body = document.getElementById("fd-h2h-body");
     if (!body || state.team === null || state.h2hOpponent === null) return;
+    markH2hRows();
     var a = state.team,
       b = state.h2hOpponent;
     var ticket = ++h2hRequest;
