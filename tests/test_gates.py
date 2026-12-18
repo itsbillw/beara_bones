@@ -147,6 +147,12 @@ def test_dbt_passes_valid_rows(tmp_path):
     assert _dbt(tmp_path, [_row(fixture_id=1), _row(fixture_id=2)]) == []
 
 
+def test_dbt_does_not_depend_on_the_file_name(tmp_path):
+    db = tmp_path / "f.duckdb"
+    stage_rows([_row(fixture_id=1), _row(fixture_id=2)], db)
+    assert run_dbt(db) == []
+
+
 def test_dbt_flags_duplicate_fixture_id(tmp_path):
     failures = _dbt(tmp_path, [_row(fixture_id=1), _row(fixture_id=1)])
     assert failures
