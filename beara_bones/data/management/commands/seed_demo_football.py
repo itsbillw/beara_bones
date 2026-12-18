@@ -3,8 +3,9 @@
     uv run python beara_bones/manage.py seed_demo_football
 
 The current season is part-played: results up to last weekend, fixtures to come after that,
-with a couple of postponed games played late. The previous season is complete, so head-to-head
-has history. Everything is generated from a fixed seed; nothing touches the network.
+with a couple of postponed games played late. Earlier seasons are complete, so head-to-head
+and the Elo ratings have history. Everything is generated from a fixed seed; nothing touches
+the network.
 """
 
 from __future__ import annotations
@@ -51,6 +52,7 @@ TEAMS = [
 VENUE_SUFFIX = ["Park", "Road", "Lane", "Ground", "Stadium"]
 HOME_ADVANTAGE = 1.18
 BASE_GOALS = 1.12
+FIRST_HALF_SHARE = 0.45  # a little under half of goals come before the break
 
 
 def _poisson(rng: random.Random, lam: float) -> int:
@@ -60,6 +62,11 @@ def _poisson(rng: random.Random, lam: float) -> int:
         if p <= threshold:
             return k
         k += 1
+
+
+def _first_half(rng: random.Random, goals: int) -> int:
+    """How many of a side's goals came before half time."""
+    return sum(rng.random() < FIRST_HALF_SHARE for _ in range(goals))
 
 
 def _round_robin(n: int) -> list[list[tuple[int, int]]]:
@@ -92,11 +99,12 @@ def _round_dates(year: int, played: int, last_played: date | None, rounds: int =
 
 
 class Command(BaseCommand):
-    help = "Seed a fictional 20-team league (two seasons) for local development."
+    help = "Seed a fictional 20-team league (two seasons by default) for local development."
 
     def add_arguments(self, parser):
         parser.add_argument("--played", type=int, default=24, help="Rounds played this season (default 24 of 38)")
         parser.add_argument("--seed", type=int, default=7)
+        parser.add_argument("--seasons", type=int, default=2, help="Seasons to seed, this one included (default 2)")
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -104,7 +112,8 @@ class Command(BaseCommand):
         this_season = current_season()
         played = max(0, min(38, options["played"]))
         League.objects.update_or_create(id=DEMO_LEAGUE_ID, defaults={"name": DEMO_LEAGUE_NAME, "order": 99})
-        for year in (this_season - 1, this_season):
+        seasons = max(1, options["seasons"])
+        for year in range(this_season - seasons + 1, this_season + 1):
             Season.objects.get_or_create(api_year=year, defaults={"display": season_label(year)})
 
         # The current season kicks off in August and round `played` finished last weekend;
@@ -112,8 +121,9 @@ class Command(BaseCommand):
         today = timezone.localdate()
         last_saturday = today - timedelta(days=(today.weekday() - 5) % 7 or 7)
         total = self._season(rng, this_season, _round_dates(this_season, played, last_saturday), played=played)
-        last_year = _round_dates(this_season - 1, 38, None)
-        total += self._season(rng, this_season - 1, last_year, played=38)
+        # Older seasons come after this one, so adding some leaves the newer ones unchanged.
+        for year in range(this_season - 1, this_season - seasons, -1):
+            total += self._season(rng, year, _round_dates(year, 38, None), played=38)
         invalidate_football_dashboard_cache()
         self.stdout.write(
             self.style.SUCCESS(f"Seeded {total} fixtures for {DEMO_LEAGUE_NAME} (league id {DEMO_LEAGUE_ID}).")
@@ -125,6 +135,9 @@ class Command(BaseCommand):
         postponed = (
             {(rng.randrange(3, max(4, played - 4)), rng.randrange(10)) for _ in range(2)} if played > 8 else set()
         )
+        # Half-time splits draw from their own stream, so the full-time results stay the same
+        # as before half-time scores existed.
+        ht_rng = random.Random(year)  # nosec B311 - demo data, not security
         fixtures = []
         for r, pairs in enumerate(_round_robin(len(TEAMS)), start=1):
             saturday = round_dates[r - 1]
@@ -138,10 +151,11 @@ class Command(BaseCommand):
                     is_played = r + 3 <= played
                 home_name, h_att, h_def = TEAMS[h]
                 away_name, a_att, a_def = TEAMS[a]
-                hg = ag = None
+                hg = ag = hth = hta = None
                 if is_played:
                     hg = _poisson(rng, BASE_GOALS * HOME_ADVANTAGE * h_att * a_def * form[h] / form[a])
                     ag = _poisson(rng, BASE_GOALS * a_att * h_def * form[a] / form[h])
+                    hth, hta = _first_half(ht_rng, hg), _first_half(ht_rng, ag)
                 fixtures.append(
                     Fixture(
                         fixture_id=int(f"{year % 100}{r:02d}{i:02d}") + 99000000,
@@ -160,6 +174,8 @@ class Command(BaseCommand):
                         away_team_name=away_name,
                         goals_home=hg,
                         goals_away=ag,
+                        halftime_home=hth,
+                        halftime_away=hta,
                     ),
                 )
         Fixture.objects.bulk_create(fixtures)
