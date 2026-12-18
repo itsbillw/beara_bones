@@ -1,7 +1,7 @@
 # beara_bones
 
 [![CI](https://github.com/itsbillw/beara_bones/actions/workflows/ci.yml/badge.svg)](https://github.com/itsbillw/beara_bones/actions/workflows/ci.yml)
-![Python 3.13](https://img.shields.io/badge/python-3.13-3776ab)
+![Python 3.14](https://img.shields.io/badge/python-3.14-3776ab)
 ![Django 6.1](https://img.shields.io/badge/django-6.1-0c4b33)
 [![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
@@ -35,7 +35,7 @@ The source for [itsbillw.eu](https://itsbillw.eu): a personal site and Django pl
 
 | Area        | Choices                                                                                       |
 | ----------- | --------------------------------------------------------------------------------------------- |
-| Web         | Django 6.1, Python 3.13, HTMX, Granian (WSGI) behind NGINX                                    |
+| Web         | Django 6.1, Python 3.14, HTMX, Granian (WSGI) behind NGINX                                    |
 | Data        | MariaDB in production, SQLite in development; Django Tasks for background jobs                |
 | Pipeline    | API-Football (via RapidAPI), DuckDB; S3 storage (Garage in production); dbt-duckdb, Soda Core |
 | Quality     | pytest and Django tests, Playwright browser tests, ruff, mypy, bandit, pre-commit, GitHub CI  |
@@ -43,7 +43,7 @@ The source for [itsbillw.eu](https://itsbillw.eu): a personal site and Django pl
 
 ## Getting started
 
-You need [uv](https://docs.astral.sh/uv/). It installs Python 3.13 itself if you don't have it.
+You need [uv](https://docs.astral.sh/uv/). It installs Python 3.14 itself if you don't have it.
 
 ```bash
 git clone https://github.com/itsbillw/beara_bones.git

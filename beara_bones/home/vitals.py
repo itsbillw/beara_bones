@@ -14,8 +14,6 @@ Results are cached briefly, so visitors never reach Netdata directly and a page 
 of polling tabs costs Netdata one request every few seconds at most.
 """
 
-from __future__ import annotations
-
 import logging
 import shutil
 from dataclasses import asdict, dataclass, replace
@@ -154,7 +152,7 @@ def _host_temperature() -> float | None:
         try:
             kind = (zone / "type").read_text().strip().casefold()
             celsius = int((zone / "temp").read_text().strip()) / 1000
-        except (OSError, ValueError):
+        except OSError, ValueError:
             continue
         if 0 < celsius < 150:
             zones.append((not any(word in kind for word in ("cpu", "soc")), celsius))
@@ -214,7 +212,7 @@ def get_vitals() -> Vitals | None:
         vitals = parse(response.json())
         if not vitals.empty:
             vitals = with_host_fallbacks(vitals)
-    except (requests.RequestException, ValueError, AttributeError, TypeError):
+    except requests.RequestException, ValueError, AttributeError, TypeError:
         logger.warning("Netdata vitals unavailable", exc_info=True)
     if vitals is not None and vitals.empty:
         vitals = None

@@ -1,7 +1,5 @@
 """Directory tree helpers for the learning vault sidebar."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 from uuid import UUID

@@ -7,8 +7,6 @@ and no fixture id appears twice. Goals, team ids and venue may be empty (unplaye
 fixtures, gaps in the API).
 """
 
-from __future__ import annotations
-
 import math
 from collections import Counter
 from collections.abc import Mapping, Sequence

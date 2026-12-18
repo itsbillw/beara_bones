@@ -1,7 +1,5 @@
 """Background tasks (Django's built-in Tasks framework; run by `manage.py db_worker`)."""
 
-from __future__ import annotations
-
 import logging
 
 from django.tasks import task

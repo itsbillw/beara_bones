@@ -10,8 +10,6 @@ Names are collected from ``{% icon "name" %}`` in templates, ``UI.icon("name")``
 icon field of ``SELF_HOSTED_SERVICES``. ``home/tests.py`` checks the sprite stays in step.
 """
 
-from __future__ import annotations
-
 import argparse
 import re
 import sys

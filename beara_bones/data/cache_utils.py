@@ -1,7 +1,5 @@
 """Football dashboard cache helpers."""
 
-from __future__ import annotations
-
 from django.core.cache import cache
 
 FOOTBALL_DASH_VERSION_KEY = "football:dash:version"

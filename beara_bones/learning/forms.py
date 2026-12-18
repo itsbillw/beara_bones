@@ -1,7 +1,5 @@
 """Forms for learning vault: invites, uploads, directory creation."""
 
-from __future__ import annotations
-
 from django import forms
 from django.conf import settings
 from django.contrib.auth import get_user_model

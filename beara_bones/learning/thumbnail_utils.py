@@ -1,7 +1,5 @@
 """PDF thumbnail generation using pypdfium2."""
 
-from __future__ import annotations
-
 import io
 import logging
 

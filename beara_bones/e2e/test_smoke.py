@@ -10,8 +10,6 @@ scripts and Content Security Policy violations.
 Skipped unless E2E=1, so `make test` and the main CI job don't need a browser.
 """
 
-from __future__ import annotations
-
 import os
 import tempfile
 import unittest

@@ -9,8 +9,6 @@ user could see it in the process list. Dumps are private (0600) and only the new
 Restore one with: ``gunzip -c backups/<file>.sql.gz | mariadb <database>``.
 """
 
-from __future__ import annotations
-
 import gzip
 import os
 import shutil

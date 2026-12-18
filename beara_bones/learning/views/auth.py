@@ -1,7 +1,5 @@
 """Sign-in, sign-out and invite sign-up."""
 
-from __future__ import annotations
-
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.views import LoginView, LogoutView

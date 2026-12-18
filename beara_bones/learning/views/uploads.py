@@ -1,7 +1,5 @@
 """Creating content: directories, file uploads and new notes."""
 
-from __future__ import annotations
-
 import io
 import json
 

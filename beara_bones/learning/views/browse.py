@@ -1,7 +1,5 @@
 """Vault browsing: home, directories, search and the note-titles API."""
 
-from __future__ import annotations
-
 import uuid
 
 from django.contrib.auth.decorators import login_required

@@ -1,7 +1,5 @@
 """Structured logging defaults for football pipeline modules."""
 
-from __future__ import annotations
-
 import logging
 import sys
 

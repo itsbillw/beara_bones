@@ -4,7 +4,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-requires-python = ">= 3.13"
+requires-python = ">= 3.14"
 name = "beara_bones"
 version = "0.1.0"
 description = "Django based playground"
@@ -69,14 +69,14 @@ fail_under = 70
 skips = ["B101", "B404", "B603", "B607"]
 
 [tool.mypy]
-python_version = "3.13"
+python_version = "3.14"
 warn_return_any = true
 warn_unused_ignores = true
 ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 120
-target-version = "py313"
+target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

@@ -1,7 +1,5 @@
 """Markdown rendering, wikilinks, backlinks, frontmatter, and caching."""
 
-from __future__ import annotations
-
 import hashlib
 import html
 import re
@@ -127,7 +125,7 @@ def find_backlinks(
             continue
         try:
             raw = open_file(doc.storage_key).decode("utf-8")
-        except (FileNotFoundError, UnicodeDecodeError):
+        except FileNotFoundError, UnicodeDecodeError:
             continue
         body = strip_frontmatter(raw)
         for match in WIKILINK_PATTERN.finditer(body):
@@ -150,7 +148,7 @@ def build_previews(documents: list[LearningDocument]) -> dict[str, str]:
             snippet = _preview_snippet(body)
             previews[doc.title.lower()] = snippet
             previews[doc.original_filename.rsplit(".", 1)[0].lower()] = snippet
-        except (FileNotFoundError, UnicodeDecodeError):
+        except FileNotFoundError, UnicodeDecodeError:
             continue
     return previews
 
@@ -268,7 +266,7 @@ def get_user_markdown_raw_contents(
     for doc in markdown_docs:
         try:
             raw_contents[str(doc.id)] = open_file(doc.storage_key).decode("utf-8")
-        except (FileNotFoundError, UnicodeDecodeError, S3Error):
+        except FileNotFoundError, UnicodeDecodeError, S3Error:
             continue
     cache.set(cache_key, raw_contents, timeout=3600)
     return raw_contents

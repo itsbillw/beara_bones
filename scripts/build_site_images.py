@@ -19,8 +19,6 @@ Needs the dev dependencies and a browser: ``uv run playwright install chromium``
 Re-run after changing the mascot image or the brand colours.
 """
 
-from __future__ import annotations
-
 import base64
 from pathlib import Path
 

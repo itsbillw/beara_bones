@@ -2,8 +2,6 @@
 Data app views: the football page, its JSON endpoints, crest images and the pipeline controls.
 """
 
-from __future__ import annotations
-
 import colorsys
 import logging
 import zlib
@@ -32,7 +30,7 @@ CREST_CACHE_SECONDS = 60 * 60 * 24
 def _int_param(request, name: str, default: int | None) -> int | None:
     try:
         return int(request.GET[name])
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         return default
 
 

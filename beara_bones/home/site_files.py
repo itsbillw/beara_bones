@@ -4,8 +4,6 @@ They're views rather than static files so absolute URLs follow the request's hos
 scheme, and static references keep their hashed (cache-busting) names.
 """
 
-from __future__ import annotations
-
 from datetime import timedelta
 
 from django.contrib.sitemaps import Sitemap

@@ -1,7 +1,5 @@
 """Viewing and managing a single document."""
 
-from __future__ import annotations
-
 import io
 import json
 import uuid
@@ -65,7 +63,7 @@ def _split_note(user, note_id: str | None) -> tuple[LearningDocument | None, str
             content_type=LearningDocument.ContentType.MARKDOWN,
         )
         raw = open_file(note.storage_key).decode("utf-8")
-    except (ValueError, LearningDocument.DoesNotExist, FileNotFoundError, UnicodeDecodeError):
+    except ValueError, LearningDocument.DoesNotExist, FileNotFoundError, UnicodeDecodeError:
         return None, ""
 
     all_docs = _all_user_documents(user)
@@ -120,7 +118,7 @@ def document_view(request, doc_id: uuid.UUID):
 
     try:
         raw = open_file(document.storage_key).decode("utf-8")
-    except (FileNotFoundError, UnicodeDecodeError):
+    except FileNotFoundError, UnicodeDecodeError:
         raise Http404("Document content not found") from None
 
     all_docs = _all_user_documents(request.user)
@@ -168,7 +166,7 @@ def document_edit(request, doc_id: uuid.UUID):
 
     try:
         raw = open_file(document.storage_key).decode("utf-8")
-    except (FileNotFoundError, UnicodeDecodeError):
+    except FileNotFoundError, UnicodeDecodeError:
         raise Http404("Document content not found") from None
 
     all_docs = _all_user_documents(request.user)
@@ -242,7 +240,7 @@ def document_progress(request, doc_id: uuid.UUID):
             page = int(json.loads(request.body).get("page", 1))
         else:
             page = int(request.POST.get("page", 1))
-    except (json.JSONDecodeError, AttributeError, TypeError, ValueError):
+    except json.JSONDecodeError, AttributeError, TypeError, ValueError:
         return JsonResponse({"error": "Invalid page"}, status=400)
 
     _record_activity(request.user, document, last_page=max(1, page))

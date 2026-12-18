@@ -8,8 +8,6 @@ and the Elo ratings have history. Everything is generated from a fixed seed; not
 the network.
 """
 
-from __future__ import annotations
-
 import math
 import random
 from datetime import date, datetime, timedelta

@@ -9,8 +9,6 @@ teams that left it.
 Ratings only count games in this league, so a team's history has gaps where it was away.
 """
 
-from __future__ import annotations
-
 from datetime import date
 from typing import Any
 

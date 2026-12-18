@@ -25,8 +25,6 @@ The client is the ``minio`` Python SDK, which speaks plain S3 to any server and
 uses path-style addressing for non-AWS endpoints, as Garage expects.
 """
 
-from __future__ import annotations
-
 import json
 import logging
 import os

@@ -6,8 +6,6 @@ count towards the league table. A blank round is treated as regular season: some
 leave it empty, and those fixtures are ordinary league games.
 """
 
-from __future__ import annotations
-
 REGULAR = "regular"
 PLAYOFF = "playoff"
 
