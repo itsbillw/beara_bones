@@ -1328,8 +1328,49 @@ tr.fd-zone--rel .fd-col-pos {
   text-align: center;
 }
 
+/* Only the crest and name open the spotlight; the rest of the row is the
+   head-to-head target, so the name shrinks to its content. */
 .fd-list-team {
-  flex: 1;
+  flex: 0 1 auto;
+  margin-right: auto;
+  border-radius: 6px;
+}
+
+.fd-list-team:hover span {
+  color: var(--color-brand);
+}
+
+.fd-list-team:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+.fd-list-row--h2h {
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.fd-list-row--h2h:hover {
+  background: var(--color-hover-bg-strong);
+}
+
+.fd-list-row--h2h:hover .fd-mini-btn {
+  color: var(--color-text);
+  border-color: var(--color-text-muted);
+}
+
+.fd-list-row.is-h2h {
+  box-shadow: inset 0 0 0 1px var(--color-brand);
+}
+
+.fd-list-row.is-h2h .fd-mini-btn,
+.fd-mini-btn[aria-pressed="true"] {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+  color: #fff;
 }
 
 .fd-list-score {
