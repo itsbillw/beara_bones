@@ -70,12 +70,18 @@ class BrowserSmokeTests(StaticLiveServerTestCase):
         super().tearDownClass()
 
     def setUp(self) -> None:
-        self.context = self.browser.new_context(viewport={"width": 1280, "height": 900})
+        self.context = self._new_context(viewport={"width": 1280, "height": 900})
         self.errors: list[str] = []
         self.page = self._new_page(self.context)
 
     def tearDown(self) -> None:
         self.context.close()
+
+    def _new_context(self, **options):
+        # Reduced motion turns off the cross-page view transitions (see base_style.css).
+        # While one runs, every click lands on <html>; Playwright's retries then scroll
+        # the page, which can move an anchored menu out from under the next click.
+        return self.browser.new_context(reduced_motion="reduce", **options)
 
     def _new_page(self, context):
         page = context.new_page()
@@ -131,7 +137,7 @@ class BrowserSmokeTests(StaticLiveServerTestCase):
         self.assertNoBrowserErrors()
 
     def test_mobile_navbar_toggles_without_horizontal_overflow(self) -> None:
-        context = self.browser.new_context(viewport={"width": 375, "height": 812}, is_mobile=True)
+        context = self._new_context(viewport={"width": 375, "height": 812}, is_mobile=True)
         page = self._new_page(context)
         try:
             page.goto(self.url("/"))
