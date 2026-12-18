@@ -26,7 +26,7 @@ def _row(fixture_id: int) -> dict:
 def _query(path: Path, sql: str) -> list:
     con = duckdb.connect(str(path))
     try:
-        return con.execute(sql).fetchall()
+        return list(con.execute(sql).fetchall())
     finally:
         con.close()
 
