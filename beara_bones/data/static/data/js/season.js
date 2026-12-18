@@ -1590,7 +1590,7 @@
     renderTeamProjection();
 
     var cols = el("div", { class: "fd-team-cols" });
-    var left = el("div", { class: "fd-team-col" });
+    var left = el("div", { class: "fd-team-col fd-team-col--fill" });
     left.appendChild(
       el("h4", { class: "fd-subhead", text: "League position" }),
     );
@@ -1770,7 +1770,7 @@
       return el("p", { class: "fd-muted", text: "No results yet." });
     return el(
       "ul",
-      { class: "fd-list fd-list--scroll" },
+      { class: "fd-list fd-list--scroll fd-list--fill" },
       results.map(function (r) {
         var opp = opponentOf(r.match, id);
         return el(

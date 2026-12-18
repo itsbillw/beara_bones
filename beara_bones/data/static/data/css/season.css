@@ -1284,6 +1284,24 @@ tr.fd-zone--rel .fd-col-pos {
   padding-right: 0.25rem;
 }
 
+/* Beside the fixtures and head to head, the results list runs down to the bottom of the
+   taller column and scrolls inside that, instead of stopping at 290px. contain: size
+   stops a long list from making the column taller. In one column it stays at 290px. */
+@media (min-width: 861px) {
+  .fd-team-col--fill {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fd-list--fill {
+    flex: 1 1 0;
+    min-height: 290px;
+    max-height: none;
+    contain: size;
+    align-content: start;
+  }
+}
+
 .fd-list-row {
   display: flex;
   align-items: center;
