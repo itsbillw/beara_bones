@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -706,7 +706,7 @@ sdist = { url = "https://files.pythonhosted.org/packages/7e/55/ad3a8c3645a57abdc
 
 [[package]]
 name = "dbt-duckdb"
-version = "1.11.1"
+version = "1.12.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "dbt-adapters" },
@@ -714,9 +714,9 @@ dependencies = [
     { name = "dbt-core" },
     { name = "duckdb" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f8/94/b72a93bf25812f69c1db2d69231a0f90597b2ac00e50686e837e3fab0efb/dbt_duckdb-1.11.1.tar.gz", hash = "sha256:4fe54c1aea840ccf4725a01851049be2bbe2d4c023faaad044c616505c780b45", size = 205777, upload-time = "2026-10-26T16:39:42.304Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/60/ad/fcdbf2068ed90b2e9f092b6dafc91a2d171cf535c3e60dfeb4d987047ec5/dbt_duckdb-1.12.0.tar.gz", hash = "sha256:9c036ce894c7018b292bf3b4ce8f966e063d876984259db55ff71f65df9a3137", size = 241147, upload-time = "2026-12-14T17:39:21.498Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/86/86/e03b77fe7c5298d89df933a541ddf530d462684626d4347e8132d4e8fb57/dbt_duckdb-1.11.1-py3-none-any.whl", hash = "sha256:81340c41a1bd0f8189109d3a61c394c08a636e482af0124a06765e9a41f44bcd", size = 109228, upload-time = "2026-10-26T16:39:40.776Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/cf/452edc5b5ec33af68d7be342f07f59f74f40fed293a3587b64de15da1363/dbt_duckdb-1.12.0-py3-none-any.whl", hash = "sha256:dec5ae86a5e87d0939a64d7725aa4a909c85f037f6d53dc4f0979bd3c7a41ed8", size = 132987, upload-time = "2026-12-14T17:39:19.965Z" },
 ]
 
 [[package]]
@@ -2436,7 +2436,7 @@ wheels = [
 
 [[package]]
 name = "soda-core"
-version = "4.34.0"
+version = "4.35.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "opentelemetry-api" },
@@ -2448,23 +2448,23 @@ dependencies = [
     { name = "sqlglot" },
     { name = "tabulate", extra = ["widechars"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/bb/27/b9de284a2ceae3e1ea42047301ba4f188c00abc917d317d855b078f2948d/soda_core-4.34.0.tar.gz", hash = "sha256:406a20d3aa07fe8ad8e6b7da651d66620ba8c7746dfa0898e146f271d4573751", size = 270283, upload-time = "2026-12-08T13:18:29.697Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/48/1c/94a157a33047fa4e1c5861551cef0292eb922e1746196cc299d166cd1cf2/soda_core-4.35.0.tar.gz", hash = "sha256:e92038e4e42a833968db4e6aa370abb38708bc35e251c568510de29d4d62ccb8", size = 276681, upload-time = "2026-12-15T08:55:58.849Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fc/b4/e858280f1344dab44f881fcf173059615dbfd42bd031d8c22fb1bf97e25e/soda_core-4.34.0-py3-none-any.whl", hash = "sha256:d7161860de16ebc8e7821a492c6f525467170f26037fecabf5d0ac05d3fb941e", size = 321186, upload-time = "2026-12-08T13:18:28.562Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/15/290a261c570fd8281fde5197db8833a5a509a02aceb5e0cf3413e62331a5/soda_core-4.35.0-py3-none-any.whl", hash = "sha256:eca7436ab8e7d643fe2027bef607f0a0b880b094a0759bdabf563baed514c315", size = 327844, upload-time = "2026-12-15T08:55:57.392Z" },
 ]
 
 [[package]]
 name = "soda-duckdb"
-version = "4.34.0"
+version = "4.35.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "duckdb" },
     { name = "pytz" },
     { name = "soda-core" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/80/c1/3fdb3c81165d086a3ddc0251218cf404a5c74c19ffd35180d04e893f9917/soda_duckdb-4.34.0.tar.gz", hash = "sha256:39ea7ec0bc3f52ef3d899d0824c502afccf8ecd4ffa5f8309d641a6f1e8fb970", size = 6673, upload-time = "2026-12-08T13:18:13.548Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/25/a6/f1c98a1efe429e7bc25382eb2412eb7479c49a57f783f729554458f4a68d/soda_duckdb-4.35.0.tar.gz", hash = "sha256:625f7074b4202370fe090fe45e91fe170edd3cc07a0f9af84085fc5df01913fc", size = 6671, upload-time = "2026-12-15T08:55:56.388Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5d/ae/3eca79a355aebeb9d08786d0a268c5c7213e399271a875f45052d4802e73/soda_duckdb-4.34.0-py3-none-any.whl", hash = "sha256:2f0404928574d28ba540ec9b5e10c1ab6c187c078f7f13553e3a664fa0f6276e", size = 7478, upload-time = "2026-12-08T13:18:12.896Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/48/0c8cbdbd3e1f65338294e69eb8f850388ba06c6ab74d8242fa01decba471/soda_duckdb-4.35.0-py3-none-any.whl", hash = "sha256:e5f5c76ee7a4cbd4de21489fd71af8b8757a4d90f75797d4a3a94e7c9e9d73f9", size = 7477, upload-time = "2026-12-15T08:55:55.685Z" },
 ]
 
 [[package]]
