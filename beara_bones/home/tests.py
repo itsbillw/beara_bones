@@ -770,7 +770,14 @@ class DatabaseBackupTests(TestCase):
     def test_command_reports_a_failed_backup_as_a_command_error(self) -> None:
         from django.core.management import CommandError, call_command
 
-        with self.assertRaisesMessage(CommandError, "MariaDB"):
+        from home.backup import BackupFailed
+
+        # Fail the backup itself, so the test doesn't depend on which database the tests use.
+        failure = BackupFailed("mariadb-dump failed: Access denied for user 'beara'")
+        with (
+            mock.patch("home.management.commands.backup_db.backup_database", side_effect=failure),
+            self.assertRaisesMessage(CommandError, "Access denied for user 'beara'"),
+        ):
             call_command("backup_db", dir=str(self.backups))
 
 

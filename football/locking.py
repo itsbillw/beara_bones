@@ -15,8 +15,6 @@ suites set it, so tests never take the lock a real run in the same checkout uses
 Every process that runs or watches the pipeline must agree on it.
 """
 
-from __future__ import annotations
-
 import fcntl
 import json
 import os

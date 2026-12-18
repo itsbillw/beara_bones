@@ -1,7 +1,5 @@
 """Storage abstraction for learning documents: S3 object store (Garage) in production, local media in dev."""
 
-from __future__ import annotations
-
 import logging
 from io import BytesIO
 from pathlib import Path

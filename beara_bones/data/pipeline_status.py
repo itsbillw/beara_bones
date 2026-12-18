@@ -1,7 +1,5 @@
 """Pipeline status aggregation for the Data dashboard UI."""
 
-from __future__ import annotations
-
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -43,7 +41,7 @@ def _started_at(info: dict[str, Any] | None) -> datetime | None:
         return None
     try:
         started = datetime.fromisoformat(str(info["started_at"]))
-    except (KeyError, ValueError):
+    except KeyError, ValueError:
         return None
     return started if started.tzinfo else started.replace(tzinfo=UTC)
 
@@ -54,7 +52,7 @@ def _batch_size(info: dict[str, Any] | None) -> int | None:
         return None
     try:
         return int(info["total_pairs"])
-    except (TypeError, KeyError, ValueError):
+    except TypeError, KeyError, ValueError:
         return None
 
 

@@ -3,8 +3,6 @@
 API-Football names a season by the year it starts: 2026 is the 2026/27 season.
 """
 
-from __future__ import annotations
-
 import argparse
 from datetime import date
 

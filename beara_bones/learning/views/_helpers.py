@@ -1,7 +1,5 @@
 """Shared helpers for the learning views (lookups, filtering, sorting, uploads)."""
 
-from __future__ import annotations
-
 import hashlib
 import io
 import uuid
@@ -37,7 +35,7 @@ def _uuid_or_404(value: uuid.UUID | str) -> uuid.UUID:
         return value
     try:
         return uuid.UUID(value)
-    except (TypeError, ValueError, AttributeError):
+    except TypeError, ValueError, AttributeError:
         raise Http404("No such folder or document.") from None
 
 

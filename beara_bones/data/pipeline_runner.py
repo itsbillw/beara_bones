@@ -6,8 +6,6 @@ delegating the actual work (ingest/transform/load) to callables passed in by
 management commands or other entrypoints.
 """
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from typing import Any, cast
 

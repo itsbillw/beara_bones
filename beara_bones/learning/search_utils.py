@@ -1,7 +1,5 @@
 """Document search helpers (MariaDB FULLTEXT in prod, icontains in dev)."""
 
-from __future__ import annotations
-
 from django.db import connection
 from django.db.models import Q, QuerySet
 

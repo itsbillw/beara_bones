@@ -1,7 +1,5 @@
 """Tests for the learning vault app."""
 
-from __future__ import annotations
-
 import io
 import json
 import tempfile

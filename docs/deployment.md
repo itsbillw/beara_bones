@@ -1,6 +1,6 @@
 # Deployment
 
-How to run beara_bones in production on a single Linux host. The reference deployment is a Raspberry Pi 4, but nothing here depends on ARM: any machine that runs Python 3.13 works the same way.
+How to run beara_bones in production on a single Linux host. The reference deployment is a Raspberry Pi 4, but nothing here depends on ARM: any machine that runs Python 3.14 works the same way.
 
 ```
 Browser ──HTTPS──▶ NGINX ──▶ Granian (WSGI) ──▶ Django ──▶ MariaDB
@@ -12,7 +12,7 @@ The examples assume the repo is cloned to `/srv/beara_bones`, runs as a user cal
 
 ## Requirements
 
-- Python 3.13 and [uv](https://docs.astral.sh/uv/). uv installs the right Python itself if the system's is older.
+- Python 3.14 and [uv](https://docs.astral.sh/uv/). uv installs the right Python itself if the system's is older.
 - MariaDB 10.11 or newer. The app uses the pure-Python PyMySQL driver, so no MySQL client libraries need compiling. Backups use `mariadb-dump`, from the `mariadb-client` package that comes with the server.
 - An S3-compatible object store for pipeline data and vault uploads. [Garage](https://garagehq.deuxfleurs.fr) is light enough for a Raspberry Pi; MinIO, Ceph or AWS S3 work too.
 - NGINX with a TLS certificate (for example from Let's Encrypt via Certbot).
@@ -264,7 +264,7 @@ make deploy
 
 It runs, stopping at the first step that fails:
 
-1. `uv sync --locked --no-dev`: installs exactly what `uv.lock` lists, and stops if the lockfile is out of step with `pyproject.toml`.
+1. `uv sync --locked --no-dev`: installs exactly what `uv.lock` lists, and stops if the lockfile is out of step with `pyproject.toml`. When `.python-version` changes, it downloads that Python and rebuilds `.venv` in place; the services pick it up at step 5.
 2. `manage.py check --deploy`: stops on any settings error, including a database it can't reach. Warnings are printed but don't stop it.
 3. `manage.py backup_db`: dumps the database to `backups/` before `migrate` can change it.
 4. `migrate`, then `collectstatic --noinput --clear`.

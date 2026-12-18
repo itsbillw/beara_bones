@@ -10,8 +10,6 @@ scripts and Content Security Policy violations.
 Skipped unless E2E=1, so `make test` and the main CI job don't need a browser.
 """
 
-from __future__ import annotations
-
 import os
 import tempfile
 import unittest
@@ -113,13 +111,14 @@ class BrowserSmokeTests(StaticLiveServerTestCase):
     def url(self, path: str) -> str:
         return f"{self.live_server_url}{path}"
 
-    def sign_in(self) -> None:
+    def sign_in(self):
         """Log a user in through Django's test client and hand the session to the browser."""
         user = get_user_model().objects.create_user("e2e", password=None)
         self.client.force_login(user)
         self.context.add_cookies(
             [{"name": "sessionid", "value": self.client.cookies["sessionid"].value, "url": self.live_server_url}]
         )
+        return user
 
     # --- Public pages -----------------------------------------------------------
 
@@ -442,3 +441,94 @@ class BrowserSmokeTests(StaticLiveServerTestCase):
         self.assertEqual(asked, ["Delete this document?"])
         self.assertEqual(page.url, source_url)
         self.assertNoBrowserErrors()
+
+    # --- PDF viewer (pdf.js) ------------------------------------------------------
+
+    def _pdf_halves(self, expected: dict[str, str]) -> None:
+        """Wait for the PDF canvas to show the expected colour in its left and right halves."""
+        sample = """() => {
+            const canvas = document.querySelector("#pdf-viewer canvas");
+            if (!canvas || !canvas.width) return null;
+            const ctx = canvas.getContext("2d");
+            const name = ([r, g, b]) =>
+                r > 200 && g < 80 && b < 80 ? "red"
+                : r < 80 && g > 120 && b < 80 ? "green"
+                : r < 80 && g < 80 && b > 200 ? "blue"
+                : r > 230 && g > 230 && b > 230 ? "white"
+                : `rgb(${r}, ${g}, ${b})`;
+            const at = (x) => name(ctx.getImageData(Math.floor(x), Math.floor(canvas.height / 2), 1, 1).data);
+            return { left: at(canvas.width / 4), right: at((canvas.width * 3) / 4) };
+        }"""
+        halves = None
+        for _ in range(50):
+            halves = self.page.evaluate(sample)
+            if halves == expected:
+                break
+            self.page.wait_for_timeout(100)
+        self.assertEqual(halves, expected)
+
+    def test_pdf_viewer_draws_pages_and_decodes_jpeg2000_images(self) -> None:
+        from io import BytesIO
+        from uuid import uuid4
+
+        from learning.models import LearningDirectory, LearningDocument
+        from learning.storage import save_file
+
+        user = self.sign_in()
+        folder = LearningDirectory.objects.create(owner=user, name="PDFs")
+        doc_id = uuid4()
+        pdf = _smoke_pdf()
+        LearningDocument.objects.create(
+            id=doc_id,
+            owner=user,
+            directory=folder,
+            title="Smoke PDF",
+            original_filename="smoke.pdf",
+            content_type=LearningDocument.ContentType.PDF,
+            storage_key=save_file(user.id, str(folder.id), str(doc_id), "smoke.pdf", BytesIO(pdf)),
+            size_bytes=len(pdf),
+        )
+
+        page = self.page
+        page.goto(self.url(f"/learning/doc/{doc_id}/"))
+        expect(page.locator("#pdf-page-count")).to_have_text("/ 2")
+        # Page 1: a vector rectangle, and a JPEG 2000 image that needs pdf.js's OpenJPEG decoder.
+        self._pdf_halves({"left": "red", "right": "green"})
+        page.locator("#pdf-next").click()
+        expect(page.locator("#pdf-page-input")).to_have_value("2")
+        self._pdf_halves({"left": "blue", "right": "blue"})
+        self.assertNoBrowserErrors()
+
+
+def _smoke_pdf() -> bytes:
+    """A 2-page PDF: a red rectangle beside a green JPEG 2000 image, then a blue page."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    jpx = BytesIO()
+    Image.new("RGB", (16, 16), (0, 160, 0)).save(jpx, "JPEG2000", irreversible=False)
+    page = b"/Type /Page /Parent 2 0 R /MediaBox [0 0 200 100]"
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+        b"<< " + page + b" /Resources << /XObject << /Im1 5 0 R >> >> /Contents 6 0 R >>",
+        b"<< " + page + b" /Contents 7 0 R >>",
+        _pdf_stream(b"/Type /XObject /Subtype /Image /Width 16 /Height 16 /Filter /JPXDecode", jpx.getvalue()),
+        _pdf_stream(b"", b"1 0 0 rg 0 0 100 100 re f q 100 0 0 100 100 0 cm /Im1 Do Q"),
+        _pdf_stream(b"", b"0 0 1 rg 0 0 200 100 re f"),
+    ]
+    out = bytearray(b"%PDF-1.7\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+    return bytes(out)
+
+
+def _pdf_stream(entries: bytes, data: bytes) -> bytes:
+    return b"<< %s /Length %d >>\nstream\n%s\nendstream" % (entries, len(data), data)

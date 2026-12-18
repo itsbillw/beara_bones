@@ -1,7 +1,5 @@
 """Renaming, moving and zip import/export of directories."""
 
-from __future__ import annotations
-
 import logging
 import uuid
 

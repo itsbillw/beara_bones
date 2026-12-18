@@ -150,6 +150,8 @@
   initPdfViewer({
     pdfjsUrl: "{% static 'learning/vendor/pdfjs/pdf.min.js' %}",
     workerUrl: "{% static 'learning/vendor/pdfjs/pdf.worker.min.js' %}",
+    {# A folder, so not {% static %}: the manifest storage only maps files. pdf.js adds the file names. #}
+    wasmUrl: "{% get_static_prefix %}learning/vendor/pdfjs/wasm/",
     url: "{{ raw_url|escapejs }}",
     containerId: "pdf-viewer",
     initialPage: {{ initial_page }},

@@ -6,8 +6,6 @@ what it must: defaults, the standings for the landing-page teaser, and head-to-h
 every stored season.
 """
 
-from __future__ import annotations
-
 import re
 import zlib
 from collections import defaultdict

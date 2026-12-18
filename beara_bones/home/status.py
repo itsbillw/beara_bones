@@ -6,8 +6,6 @@ up whenever its status page answers.
 Results are cached briefly so the landing page never waits on Uptime Kuma for long.
 """
 
-from __future__ import annotations
-
 import logging
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
@@ -71,7 +69,7 @@ def get_monitor_statuses() -> dict[str, MonitorStatus]:
         return {name: MonitorStatus(*value) for name, value in cached.items()}
     try:
         statuses = _fetch()
-    except (requests.RequestException, ValueError, KeyError, TypeError):
+    except requests.RequestException, ValueError, KeyError, TypeError:
         logger.warning("Uptime Kuma status unavailable", exc_info=True)
         statuses = {}
     # Cache failures too, so an outage doesn't add a timeout to every page load.

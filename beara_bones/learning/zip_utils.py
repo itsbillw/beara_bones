@@ -1,7 +1,5 @@
 """Zip import/export helpers for the learning vault."""
 
-from __future__ import annotations
-
 import io
 import zipfile
 from pathlib import PurePosixPath

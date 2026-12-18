@@ -1,7 +1,5 @@
 """Learning vault models: invites, directories, documents, activity, tags."""
 
-from __future__ import annotations
-
 import secrets
 import uuid
 from datetime import timedelta

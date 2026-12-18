@@ -1,7 +1,5 @@
 """Enqueue and track football pipeline jobs."""
 
-from __future__ import annotations
-
 import logging
 import subprocess  # nosec B404
 import sys

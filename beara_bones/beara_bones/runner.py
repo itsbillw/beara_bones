@@ -1,7 +1,5 @@
 """Django test runner that keeps the football pipeline lock out of the checkout."""
 
-from __future__ import annotations
-
 import os
 import tempfile
 from pathlib import Path

@@ -1,7 +1,5 @@
 """Readable times for the pipeline panel: "5m ago", with the full date on hover."""
 
-from __future__ import annotations
-
 from datetime import datetime
 
 from django import template
@@ -21,7 +19,7 @@ def _parse(value: str | datetime | None) -> datetime | None:
         return None
     try:
         return datetime.fromisoformat(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
