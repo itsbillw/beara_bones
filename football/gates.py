@@ -1,5 +1,6 @@
 """Blocking quality gates for the football pipeline: the Soda contract (and, later, dbt)."""
 
+import json
 import os
 import tempfile
 from dataclasses import dataclass
@@ -30,7 +31,7 @@ def run_soda(db_path: Path, league: int, season: int) -> list[GateFailure]:
     from soda_core.contracts import verify_contract_locally
 
     # Soda reads the data source from YAML; write one for this file so the cwd doesn't matter.
-    data_source = f"type: duckdb\nname: football\nconnection:\n  database: {str(db_path)!r}\n"
+    data_source = f"type: duckdb\nname: football\nconnection:\n  database: {json.dumps(str(db_path))}\n"
     with tempfile.TemporaryDirectory() as tmp:
         data_source_path = Path(tmp) / "ds.yml"
         data_source_path.write_text(data_source)
@@ -46,14 +47,19 @@ def run_soda(db_path: Path, league: int, season: int) -> list[GateFailure]:
     failures: list[GateFailure] = []
     if result.has_errors:
         failures.append(_soda_failure("soda error", result.get_errors_str()[:ERROR_DETAIL_LIMIT]))
-    for contract_result in result.contract_verification_results:
-        for check_result in contract_result.check_results:
-            if check_result.is_failed:
-                failures.append(
-                    _soda_failure(check_result.check.name or check_result.check.type, _detail(check_result))
-                )
-    if not failures and result.is_failed:
-        failures.append(_soda_failure("soda error", "verification failed without a failed check"))
+    check_results = [
+        cr for contract_result in result.contract_verification_results for cr in contract_result.check_results
+    ]
+    for check_result in check_results:
+        name = check_result.check.name or check_result.check.type
+        if check_result.is_failed:
+            failures.append(_soda_failure(name, _detail(check_result)))
+        elif not check_result.is_passed and not result.has_errors:  # not evaluated, excluded or warned: not a pass
+            failures.append(_soda_failure(name, f"check outcome {check_result.outcome.name}"))
+    if not check_results:
+        failures.append(_soda_failure("soda error", "no contract was verified"))
+    if not failures and not result.is_ok:
+        failures.append(_soda_failure("soda error", "verification did not pass"))
     return failures
 
 
