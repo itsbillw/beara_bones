@@ -11,6 +11,7 @@ export function initPdfViewer(options) {
     csrfToken,
     pdfjsUrl,
     workerUrl,
+    wasmUrl,
   } = options;
 
   const container = document.getElementById(containerId);
@@ -28,8 +29,8 @@ export function initPdfViewer(options) {
     // pdf.js is self-hosted (learning/vendor/pdfjs); URLs come from {% static %}.
     const mod = await import(pdfjsUrl);
     mod.GlobalWorkerOptions.workerSrc = workerUrl;
-    // isEvalSupported: false keeps pdf.js off new Function(), which the CSP forbids.
-    pdfDoc = await mod.getDocument({ url, isEvalSupported: false }).promise;
+    // wasmUrl: the folder of image decoders (JPEG 2000, JBIG2, ICC colour).
+    pdfDoc = await mod.getDocument({ url, wasmUrl }).promise;
     if (pageCountEl) pageCountEl.textContent = `/ ${pdfDoc.numPages}`;
     if (pageInput) {
       pageInput.max = pdfDoc.numPages;
@@ -66,8 +67,7 @@ export function initPdfViewer(options) {
     canvas.height = viewport.height;
     canvas.width = viewport.width;
     container.appendChild(canvas);
-    await page.render({ canvasContext: canvas.getContext("2d"), viewport })
-      .promise;
+    await page.render({ canvas, viewport }).promise;
     scheduleSave();
   }
 
