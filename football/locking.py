@@ -9,6 +9,10 @@ Deleting it while a run holds the lock would let a second run lock a new file.
 
 While a run holds the lock, the file carries JSON about it (pid, start time,
 batch size) for the status panel; read it with ``lock_info``.
+
+The ``PIPELINE_LOCK_FILE`` environment variable moves the lock elsewhere. The test
+suites set it, so tests never take the lock a real run in the same checkout uses.
+Every process that runs or watches the pipeline must agree on it.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = REPO_ROOT / "data" / "football"
 DEFAULT_LOCK_FILE = DATA_DIR / ".refresh.lock"
+LOCK_FILE_ENV = "PIPELINE_LOCK_FILE"
 
 _POLL_SECONDS = 0.05
 
@@ -34,8 +39,9 @@ class PipelineLocked(RuntimeError):
 
 
 def get_pipeline_lock_file() -> Path:
-    """Return the canonical lock file path for the football pipeline."""
-    return DEFAULT_LOCK_FILE
+    """Return the lock file path: ``$PIPELINE_LOCK_FILE`` if set, else ``DEFAULT_LOCK_FILE``."""
+    override = os.environ.get(LOCK_FILE_ENV)
+    return Path(override) if override else DEFAULT_LOCK_FILE
 
 
 class PipelineLock:
@@ -48,7 +54,7 @@ class PipelineLock:
     """
 
     def __init__(self, path: Path | None = None, wait: float = 0.0) -> None:
-        self.path = path or DEFAULT_LOCK_FILE
+        self.path = path or get_pipeline_lock_file()
         self.wait = wait
         self._fd: int | None = None
         self._info: dict[str, Any] = {}
@@ -113,7 +119,7 @@ def lock_info(path: Path | None = None) -> dict[str, Any] | None:
     The dict is what the holder wrote (``pid``, ``started_at`` and anything
     passed to ``update_info``); it is empty if the file could not be parsed.
     """
-    path = path or DEFAULT_LOCK_FILE
+    path = path or get_pipeline_lock_file()
     try:
         fd = os.open(path, os.O_RDONLY)
     except FileNotFoundError:

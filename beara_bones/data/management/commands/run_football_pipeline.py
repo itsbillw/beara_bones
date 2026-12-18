@@ -12,9 +12,7 @@ Only one pipeline run at a time: see football.locking.
 from django.core.management.base import BaseCommand, CommandError
 
 from data.pipeline_runner import fail_interrupted_runs, run_with_pipeline_run
-from football.locking import PipelineLock, get_pipeline_lock_file
-
-LOCK_FILE = get_pipeline_lock_file()
+from football.locking import PipelineLock
 
 
 class Command(BaseCommand):
@@ -83,7 +81,7 @@ class Command(BaseCommand):
         from football.processed import upload_processed_parquet
         from football.transform import run_transform
 
-        lock = PipelineLock(LOCK_FILE)
+        lock = PipelineLock()
         if not lock.acquire():
             raise CommandError("Another pipeline run is in progress; try again when it finishes.")
 

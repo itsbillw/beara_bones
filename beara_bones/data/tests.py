@@ -1,26 +1,34 @@
 """Tests for data app: views, loading, admin, dashboard logic."""
 
 import json
+import os
+import tempfile
 import unittest
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC
 from io import StringIO
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-from django.core.management import CommandError, call_command
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.core.management import BaseCommand, CommandError, call_command
+from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
 from data.loading import load_fixtures
 from data.models import Fixture, League, PipelineRun, Season
-from football.locking import PipelineLock, get_pipeline_lock_file
+from football.locking import DEFAULT_LOCK_FILE, LOCK_FILE_ENV, PipelineLock, get_pipeline_lock_file
 
 
 @contextmanager
 def _pipeline_running(**info) -> Iterator[PipelineLock]:
-    """Hold the real pipeline lock, as a run in another process would."""
+    """Hold the pipeline lock, as a run in another process would.
+
+    flock treats each open of the file as a separate holder, so the code under test is
+    refused just as it would be by another process. The test runner keeps the lock in a
+    temp directory (beara_bones.runner), away from real runs.
+    """
     with PipelineLock() as lock:
         if info:
             lock.update_info(**info)
@@ -49,6 +57,27 @@ def _leave_lock_file_behind() -> None:
     path = get_pipeline_lock_file()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('{"total_pairs": 99}')
+
+
+def _assert_refused_when_lock_moves_after_import(test: SimpleTestCase, command: BaseCommand) -> None:
+    """``command`` is already imported; it must still take the lock at the path set now."""
+    with tempfile.TemporaryDirectory() as tmp:
+        moved = Path(tmp) / "moved.lock"
+        with (
+            patch.dict(os.environ, {LOCK_FILE_ENV: str(moved)}),
+            PipelineLock(moved),
+            test.assertRaises(CommandError),
+        ):
+            call_command(command, stdout=StringIO())
+
+
+class PipelineLockPathTests(SimpleTestCase):
+    """Tests take the pipeline lock in a temp directory, never the one real runs use."""
+
+    def test_tests_never_use_the_real_lock_file(self) -> None:
+        path = get_pipeline_lock_file()
+        self.assertNotEqual(path, DEFAULT_LOCK_FILE)
+        self.assertFalse(path.is_relative_to(DEFAULT_LOCK_FILE.parent))
 
 
 class DataViewTests(TestCase):
@@ -177,6 +206,13 @@ class RunFootballPipelineCommandTests(TestCase):
         mock_ingest.assert_not_called()
         self.assertFalse(PipelineRun.objects.exists())
 
+    @patch("football.ingest.run_ingest")
+    def test_looks_up_the_lock_path_when_run(self, mock_ingest: unittest.mock.Mock) -> None:
+        from data.management.commands.run_football_pipeline import Command
+
+        _assert_refused_when_lock_moves_after_import(self, Command())
+        mock_ingest.assert_not_called()
+
     @patch("football.processed.upload_processed_parquet")
     @patch("data.loading.load_fixtures")
     @patch("football.transform.run_transform", return_value=[{"fixture_id": 1}])
@@ -257,6 +293,13 @@ class RebuildFootballFromStorageCommandTests(TestCase):
     def test_refuses_while_another_run_holds_the_lock(self, mock_load_parquet: unittest.mock.Mock) -> None:
         with _pipeline_running(), self.assertRaises(CommandError):
             call_command("rebuild_football_from_storage", stdout=StringIO())
+        mock_load_parquet.assert_not_called()
+
+    @patch("football.processed.load_processed_parquet")
+    def test_looks_up_the_lock_path_when_run(self, mock_load_parquet: unittest.mock.Mock) -> None:
+        from data.management.commands.rebuild_football_from_storage import Command
+
+        _assert_refused_when_lock_moves_after_import(self, Command())
         mock_load_parquet.assert_not_called()
 
     @patch("data.loading.load_fixtures")

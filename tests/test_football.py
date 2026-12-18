@@ -576,12 +576,15 @@ class TestPipeline:
         self,
         mock_ingest: MagicMock,
         tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         from football import pipeline as pl
-        from football.locking import PipelineLock
+        from football.locking import LOCK_FILE_ENV, PipelineLock
 
         lock = tmp_path / "lock"
-        with patch.object(pl, "LOCK_FILE", lock), patch.object(pl, "DATA_DIR", tmp_path), PipelineLock(lock):
+        # Set after football.pipeline is imported: run_pipeline must look the path up per call.
+        monkeypatch.setenv(LOCK_FILE_ENV, str(lock))
+        with patch.object(pl, "DATA_DIR", tmp_path), PipelineLock(lock):
             rc = pl.run_pipeline(league=39, season=2025)
         assert rc == 1
         mock_ingest.assert_not_called()
@@ -595,10 +598,11 @@ class TestPipeline:
         tmp_path: Path,
     ) -> None:
         from football import pipeline as pl
+        from football.locking import get_pipeline_lock_file
 
-        lock = tmp_path / "lock"
+        lock = get_pipeline_lock_file()
         lock.write_text("{}")
-        with patch.object(pl, "LOCK_FILE", lock), patch.object(pl, "DATA_DIR", tmp_path):
+        with patch.object(pl, "DATA_DIR", tmp_path):
             pl.run_pipeline(league=39, season=2025)
         mock_ingest.assert_called_once()
 
@@ -606,7 +610,6 @@ class TestPipeline:
         from football import pipeline as pl
 
         with (
-            patch.object(pl, "LOCK_FILE", tmp_path / "lock"),
             patch.object(pl, "DATA_DIR", tmp_path),
             patch("football.ingest.run_ingest") as mock_ingest,
             patch("football.transform.run_transform", return_value=rows) as mock_transform,
@@ -884,10 +887,72 @@ class TestLocking:
         assert info is not None
         assert info["total_pairs"] == 1
 
-    def test_get_pipeline_lock_file(self) -> None:
+    def test_get_pipeline_lock_file_defaults_to_the_data_dir(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from football.locking import DEFAULT_LOCK_FILE, LOCK_FILE_ENV, get_pipeline_lock_file
+
+        monkeypatch.delenv(LOCK_FILE_ENV)
+        assert get_pipeline_lock_file() == DEFAULT_LOCK_FILE
+
+    def test_lock_file_follows_the_env_var_at_call_time(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        from football.locking import LOCK_FILE_ENV, PipelineLock, get_pipeline_lock_file, is_locked, lock_info
+
+        path = tmp_path / "elsewhere.lock"
+        monkeypatch.setenv(LOCK_FILE_ENV, str(path))
+        assert get_pipeline_lock_file() == path
+        with PipelineLock() as lock:
+            assert lock.path == path
+            lock.update_info(total_pairs=2)
+            assert is_locked() is True
+            info = lock_info()
+            assert info is not None
+            assert info["total_pairs"] == 2
+        assert is_locked() is False
+
+    def test_tests_never_use_the_real_lock_file(self) -> None:
+        # tests/conftest.py points every test at a temp file. On the server the deploy
+        # checkout is where real runs lock data/football/.refresh.lock.
         from football.locking import DEFAULT_LOCK_FILE, get_pipeline_lock_file
 
-        assert get_pipeline_lock_file() == DEFAULT_LOCK_FILE
+        assert get_pipeline_lock_file() != DEFAULT_LOCK_FILE
+        assert not get_pipeline_lock_file().is_relative_to(DEFAULT_LOCK_FILE.parent)
+
+    def test_second_process_is_refused_while_first_holds(self) -> None:
+        # The child finds the lock through the env var it inherits, as a pipeline run
+        # started from a test (or by the web app) would.
+        import os
+        import subprocess
+        import sys
+
+        from football.locking import PipelineLock, get_pipeline_lock_file, is_locked
+
+        script = (
+            "import sys\n"
+            "from football.locking import PipelineLock\n"
+            "lock = PipelineLock()\n"
+            "assert lock.acquire(wait=0)\n"
+            "print(lock.path, flush=True)\n"
+            "sys.stdin.read()\n"
+        )
+        repo_root = Path(__file__).resolve().parents[1]
+        proc = subprocess.Popen(
+            [sys.executable, "-c", script],
+            cwd=repo_root,
+            env={**os.environ, "PYTHONPATH": str(repo_root)},
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            assert proc.stdout is not None
+            assert Path(proc.stdout.readline().strip()) == get_pipeline_lock_file()
+            assert is_locked() is True
+            assert PipelineLock().acquire(wait=0) is False
+        finally:
+            assert proc.stdin is not None
+            proc.stdin.close()
+            proc.wait(timeout=10)
+        assert proc.returncode == 0
+        assert is_locked() is False
 
 
 _S3_ENV_NAMES = (
