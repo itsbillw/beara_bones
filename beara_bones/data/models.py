@@ -93,6 +93,13 @@ class Fixture(models.Model):
     away_team_name = models.CharField(max_length=255, blank=True)
     goals_home = models.IntegerField(null=True, blank=True)
     goals_away = models.IntegerField(null=True, blank=True)
+    halftime_home = models.IntegerField("half-time home goals", null=True, blank=True)
+    halftime_away = models.IntegerField("half-time away goals", null=True, blank=True)
+    referee = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text="As the API gives it, e.g. 'Thomas Bramall, England'. Often blank for older seasons.",
+    )
     stage = models.CharField(
         max_length=10,
         choices=Stage.choices,

@@ -204,6 +204,25 @@ class TestFlattenFixtures:
         assert rows[0]["home_team_name"] is None
         assert rows[0]["date"] is None
         assert rows[0]["goals_home"] is None
+        assert rows[0]["halftime_home"] is None
+        assert rows[0]["referee"] is None
+
+    def test_halftime_score_and_referee(self) -> None:
+        raw = {
+            "response": [
+                {
+                    "fixture": {"id": 3, "referee": "Thomas Bramall, England"},
+                    "goals": {"home": 3, "away": 0},
+                    "score": {
+                        "halftime": {"home": 2, "away": 0},
+                        "fulltime": {"home": 3, "away": 0},
+                    },
+                },
+            ],
+        }
+        row = flatten_fixtures(raw)[0]
+        assert (row["halftime_home"], row["halftime_away"]) == (2, 0)
+        assert row["referee"] == "Thomas Bramall, England"
 
 
 class TestClean:
@@ -501,6 +520,9 @@ class TestProcessed:
             "away_team_name": "VARCHAR",
             "goals_home": "DOUBLE",
             "goals_away": "DOUBLE",
+            "halftime_home": "DOUBLE",
+            "halftime_away": "DOUBLE",
+            "referee": "VARCHAR",
         }
 
     @patch("football.processed.get_s3_client")

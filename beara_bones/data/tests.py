@@ -4,6 +4,7 @@ import json
 import unittest
 from datetime import UTC
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from django.test import TestCase, TransactionTestCase, override_settings
@@ -287,6 +288,34 @@ class RebuildFootballFromStorageCommandTests(TestCase):
                     LOCK_FILE.unlink(missing_ok=True)
         mock_transform.assert_called_once()
         mock_load_df.assert_called_once()
+        mock_upload.assert_called_once()
+
+    @patch("football.processed.upload_processed_parquet")
+    @patch("data.loading.load_fixtures")
+    @patch("football.transform.run_transform")
+    @patch("football.processed.load_processed_parquet")
+    def test_handle_from_raw_skips_processed(
+        self,
+        mock_load_parquet: unittest.mock.Mock,
+        mock_transform: unittest.mock.Mock,
+        mock_load_df: unittest.mock.Mock,
+        mock_upload: unittest.mock.Mock,
+    ) -> None:
+        from data.management.commands.rebuild_football_from_storage import LOCK_FILE, Command
+
+        mock_load_parquet.return_value = [{"fixture_id": 1}]
+        mock_transform.return_value = [{"fixture_id": 1, "halftime_home": 1}]
+        with patch(
+            "data.management.commands.rebuild_football_from_storage._object_exists",
+            return_value=True,
+        ):
+            try:
+                Command().handle(from_raw=True)
+            finally:
+                LOCK_FILE.unlink(missing_ok=True)
+        mock_load_parquet.assert_not_called()
+        mock_transform.assert_called_once()
+        mock_load_df.assert_called_once_with(mock_transform.return_value, 39, 2025)
         mock_upload.assert_called_once()
 
 
@@ -1254,6 +1283,15 @@ class PlayoffRoundTests(TestCase):
         load_fixtures(rows, league_id=39, season=2025)
         stages = dict(Fixture.objects.values_list("fixture_id", "stage"))
         self.assertEqual(stages, {1: "regular", 2: "playoff"})
+
+    def test_load_fixtures_stores_halftime_and_referee(self) -> None:
+        rows: list[dict[str, Any]] = [
+            {"fixture_id": 1, "halftime_home": 2, "halftime_away": 0, "referee": "Thomas Bramall, England"},
+            {"fixture_id": 2, "halftime_home": float("nan"), "halftime_away": None, "referee": None},
+        ]
+        load_fixtures(rows, league_id=39, season=2025)
+        stored = {f.fixture_id: (f.halftime_home, f.halftime_away, f.referee) for f in Fixture.objects.all()}
+        self.assertEqual(stored, {1: (2, 0, "Thomas Bramall, England"), 2: (None, None, "")})
 
     def test_season_payload_leaves_out_playoff_fixtures(self) -> None:
         from data.season import season_payload, standings

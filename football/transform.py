@@ -65,6 +65,7 @@ def flatten_fixtures(raw: dict) -> Rows:
         league = item.get("league") or {}
         teams = item.get("teams") or {}
         goals = item.get("goals") or {}
+        halftime = (item.get("score") or {}).get("halftime") or {}
         venue = fixture.get("venue") or {}
         status = fixture.get("status") or {}
         home = teams.get("home") or {}
@@ -88,6 +89,10 @@ def flatten_fixtures(raw: dict) -> Rows:
                 "away_team_name": away.get("name"),
                 "goals_home": _to_int(goals.get("home")),
                 "goals_away": _to_int(goals.get("away")),
+                "halftime_home": _to_int(halftime.get("home")),
+                "halftime_away": _to_int(halftime.get("away")),
+                # As the API gives it, e.g. "Thomas Bramall, England"; often null.
+                "referee": fixture.get("referee"),
             },
         )
     return records

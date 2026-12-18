@@ -32,6 +32,9 @@ COLUMNS: dict[str, str] = {
     "away_team_name": "VARCHAR",
     "goals_home": "BIGINT",
     "goals_away": "BIGINT",
+    "halftime_home": "BIGINT",
+    "halftime_away": "BIGINT",
+    "referee": "VARCHAR",
 }
 
 
