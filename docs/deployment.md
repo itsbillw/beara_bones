@@ -275,7 +275,7 @@ If uv says it can't read `uv.lock`, update it first with `uv self update`.
 ## Operations
 
 - **Cache:** Django's file-based cache in `beara_bones/cache/` holds season data, crests and service statuses, up to 1,000 entries for 10 minutes each. Deleting the folder is a safe way to clear it.
-- **Logs:** `journalctl -u beara-web` and `journalctl -u beara-worker`.
+- **Logs:** `journalctl -u beara-web` and `journalctl -u beara-worker`. Server errors appear there with their tracebacks; `LOG_LEVEL` in `.env` (default `INFO`) sets how much else does.
 - **Backups:** `make backup-db` writes `backups/<database>-<UTC time>.sql.gz`, readable only by the deploy user, and keeps the newest 10. `make deploy` makes one each time. The password reaches `mariadb-dump` through a private temporary file, so it never appears in the process list. To restore one, stop the services and run `gunzip -c backups/<file>.sql.gz | mariadb -u <user> -p <database>`. The dumps live on the same disk as the database, so copy them elsewhere too.
 - **Uptime monitoring (optional):** point `UPTIME_KUMA_URL` and `UPTIME_KUMA_STATUS_SLUG` at a public [Uptime Kuma](https://github.com/louislam/uptime-kuma) status page, and the homepage shows a live status dot for each service on it.
 - **Live vitals (optional):** with [Netdata](https://www.netdata.cloud) running on the same machine, set `NETDATA_URL=http://127.0.0.1:19999` and the About page shows CPU, temperature, memory, uptime, disk and network figures, refreshed every 30 seconds. The app reads Netdata server-side and caches it for 15 seconds, so Netdata doesn't need to be reachable from outside.

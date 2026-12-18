@@ -1,5 +1,6 @@
 """Smoke tests for home app: each view returns 200."""
 
+import io
 import json
 import os
 import subprocess  # nosec B404
@@ -16,6 +17,7 @@ from data.models import Fixture
 from data.season import league_season_defaults
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from django.urls import path as url_path
 from django.urls import resolve, reverse
 
 from home.services import SELF_HOSTED_SERVICES
@@ -734,3 +736,46 @@ class DatabaseBackupTests(TestCase):
 
         with self.assertRaisesMessage(CommandError, "MariaDB"):
             call_command("backup_db", dir=str(self.backups))
+
+
+def _broken_view(request):
+    raise RuntimeError("boom from a broken view")
+
+
+urlpatterns = [url_path("broken/", _broken_view)]
+
+
+class LoggingTests(TestCase):
+    """Production logging: errors reach stderr (journald) with DEBUG off."""
+
+    def _capture(self, logger_name: str) -> io.StringIO:
+        """Point the stream handlers that serve ``logger_name`` at a buffer for this test."""
+        import logging
+
+        out = io.StringIO()
+        logger: logging.Logger | None = logging.getLogger(logger_name)
+        handlers = []
+        while logger is not None:
+            handlers += [h for h in logger.handlers if isinstance(h, logging.StreamHandler)]
+            logger = logger.parent if logger.propagate else None
+        for handler in handlers:
+            old = handler.setStream(out)
+            self.addCleanup(handler.setStream, old)
+        return out
+
+    @override_settings(DEBUG=False, ROOT_URLCONF="home.tests")
+    def test_server_error_is_logged_with_its_traceback(self) -> None:
+        out = self._capture("django.request")
+        self.client.raise_request_exception = False
+        response = self.client.get("/broken/")
+        self.assertEqual(response.status_code, 500)
+        self.assertIn("Internal Server Error: /broken/", out.getvalue())
+        self.assertIn("RuntimeError: boom from a broken view", out.getvalue())
+        self.assertIn("Traceback", out.getvalue())
+
+    def test_app_info_messages_are_logged(self) -> None:
+        import logging
+
+        out = self._capture("data.tasks")
+        logging.getLogger("data.tasks").info("Starting football pipeline task")
+        self.assertIn("Starting football pipeline task", out.getvalue())
