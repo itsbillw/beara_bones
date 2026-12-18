@@ -154,6 +154,10 @@ LOGOUT_REDIRECT_URL = "/learning/"
 LEARNING_MAX_UPLOAD_MB = int(os.getenv("LEARNING_MAX_UPLOAD_MB", "25"))
 LEARNING_INVITE_EXPIRY_DAYS = int(os.getenv("LEARNING_INVITE_EXPIRY_DAYS", "7"))
 
+# Tests keep the football pipeline lock in a temp directory, so running them never
+# clashes with a real pipeline run in the same checkout.
+TEST_RUNNER = "beara_bones.runner.TestRunner"
+
 # Public Uptime Kuma status page used for live status dots on the landing page.
 # Content Security Policy (Django's built-in CSP middleware).
 # Scripts: same-origin files only, plus inline <script nonce="{{ csp_nonce }}"> blocks;

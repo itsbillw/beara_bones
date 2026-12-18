@@ -12,7 +12,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from football.fixtures_table import Rows
-from football.locking import PipelineLock, get_pipeline_lock_file
+from football.locking import PipelineLock
 from football.logging_config import configure_logging
 from football.quality import check_fixtures
 from football.seasons import DEFAULT_LEAGUE, league_season_parser, resolve_season, season_label
@@ -22,7 +22,6 @@ configure_logging()
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = REPO_ROOT / "data" / "football"
-LOCK_FILE = get_pipeline_lock_file()
 logger = logging.getLogger(__name__)
 
 
@@ -103,7 +102,7 @@ def run_pipeline(
     season = resolve_season(season)
     logger.info("Pipeline for league=%s season=%s", league, season)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    lock = PipelineLock(LOCK_FILE)
+    lock = PipelineLock()
     if not lock.acquire():
         logger.error("Another pipeline run is in progress; try again when it finishes.")
         return 1

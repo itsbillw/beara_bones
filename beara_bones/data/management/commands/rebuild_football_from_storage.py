@@ -9,9 +9,7 @@ Shares run_football_pipeline's lock: only one pipeline run at a time.
 from django.core.management.base import BaseCommand, CommandError
 
 from data.pipeline_runner import fail_interrupted_runs, run_with_pipeline_run
-from football.locking import PipelineLock, get_pipeline_lock_file
-
-LOCK_FILE = get_pipeline_lock_file()
+from football.locking import PipelineLock
 
 
 def _object_exists(bucket: str, key: str) -> bool:
@@ -44,7 +42,7 @@ class Command(BaseCommand):
 
         raw_bucket = football_bucket()
 
-        lock = PipelineLock(LOCK_FILE)
+        lock = PipelineLock()
         if not lock.acquire():
             raise CommandError("Another pipeline run is in progress; try again when it finishes.")
 
