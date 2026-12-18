@@ -743,6 +743,73 @@ class TestBuildViews:
         con.close()
 
 
+def _quality_row(fixture_id: float = 1, **overrides: object) -> dict[str, object]:
+    row: dict[str, object] = dict.fromkeys(COLUMNS)
+    row.update(
+        fixture_id=fixture_id,
+        date=datetime(2025, 8, 16, 15, tzinfo=UTC),
+        league_id=39,
+        league_season=2025,
+        home_team_name="Arsenal",
+        away_team_name="Chelsea",
+    )
+    row.update(overrides)
+    return row
+
+
+class TestQuality:
+    """football.quality: the fixtures contract checked before a load replaces anything."""
+
+    def test_complete_rows_pass(self) -> None:
+        from football.quality import check_fixtures
+
+        assert check_fixtures([_quality_row(1), _quality_row(2)]) == []
+
+    def test_unplayed_fixture_without_goals_or_team_ids_passes(self) -> None:
+        from football.quality import check_fixtures
+
+        row = _quality_row(goals_home=None, goals_away=None, home_team_id=None, venue_name=None)
+        assert check_fixtures([row]) == []
+
+    def test_no_rows_fails(self) -> None:
+        from football.quality import check_fixtures
+
+        assert check_fixtures([]) == ["no fixtures"]
+
+    def test_counts_rows_missing_each_required_column(self) -> None:
+        from football.quality import check_fixtures
+
+        rows = [
+            _quality_row(1, date=None, home_team_name=None),
+            _quality_row(2, date=None),
+            _quality_row(float("nan")),
+        ]
+        assert check_fixtures(rows) == [
+            "1 row missing fixture_id",
+            "2 rows missing date",
+            "1 row missing home_team_name",
+        ]
+
+    def test_duplicate_fixture_ids_fail(self) -> None:
+        from football.quality import check_fixtures
+
+        rows = [_quality_row(1), _quality_row(1), _quality_row(1), _quality_row(2)]
+        assert check_fixtures(rows) == ["2 duplicate fixture_id values"]
+
+    def test_require_fixtures_ok_names_every_failure(self) -> None:
+        from football.quality import QualityCheckFailed, require_fixtures_ok
+
+        with pytest.raises(QualityCheckFailed) as excinfo:
+            require_fixtures_ok([_quality_row(1, away_team_name=None), _quality_row(1)])
+        assert excinfo.value.failures == ["1 duplicate fixture_id value", "1 row missing away_team_name"]
+        assert "1 duplicate fixture_id value; 1 row missing away_team_name" in str(excinfo.value)
+
+    def test_require_fixtures_ok_accepts_good_rows(self) -> None:
+        from football.quality import require_fixtures_ok
+
+        require_fixtures_ok([_quality_row()])
+
+
 class TestLocking:
     """football.locking: one pipeline run at a time, released by the kernel on exit."""
 

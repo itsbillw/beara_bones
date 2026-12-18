@@ -8,6 +8,9 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from django.db import transaction
+
+from football.quality import require_fixtures_ok
 from football.rounds import round_stage
 
 logger = logging.getLogger(__name__)
@@ -29,14 +32,14 @@ def load_fixtures(rows: Sequence[Mapping[str, Any]], league_id: int, season: int
     """
     Replace fixtures for (league_id, season) with the given rows (dicts keyed by column name).
     Returns the number of rows inserted.
+
+    Raises QualityCheckFailed, before touching the database, if the rows fail the checks in
+    football.quality (no rows, missing ids/dates/teams, duplicate ids). The delete and insert
+    run in one transaction, so a failed insert leaves the old fixtures in place.
     """
     from .models import Fixture
 
-    Fixture.objects.filter(league_id=league_id, league_season=season).delete()
-    if not rows:
-        logger.info("No rows to load for league_id=%s season=%s", league_id, season)
-        return 0
-
+    require_fixtures_ok(rows)
     records = [
         Fixture(
             fixture_id=_int(row.get("fixture_id")),
@@ -60,7 +63,9 @@ def load_fixtures(rows: Sequence[Mapping[str, Any]], league_id: int, season: int
         )
         for row in rows
     ]
-    Fixture.objects.bulk_create(records)
+    with transaction.atomic():
+        Fixture.objects.filter(league_id=league_id, league_season=season).delete()
+        Fixture.objects.bulk_create(records)
     logger.info(
         "Loaded %d fixtures for league_id=%s season=%s",
         len(records),

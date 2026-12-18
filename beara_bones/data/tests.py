@@ -26,6 +26,23 @@ def _pipeline_running(**info) -> Iterator[PipelineLock]:
         yield lock
 
 
+def _row(fixture_id: int, **overrides) -> dict:
+    """A fixture row that passes the quality checks."""
+    from datetime import datetime
+
+    row = {
+        "fixture_id": fixture_id,
+        "date": datetime(2025, 8, 16, 15, tzinfo=UTC),
+        "league_id": 39,
+        "league_season": 2025,
+        "league_round": "Regular Season - 1",
+        "home_team_name": "Arsenal",
+        "away_team_name": "Chelsea",
+    }
+    row.update(overrides)
+    return row
+
+
 def _leave_lock_file_behind() -> None:
     """Put a lock file on disk with no run holding it, as a crashed run leaves."""
     path = get_pipeline_lock_file()
@@ -186,6 +203,22 @@ class RunFootballPipelineCommandTests(TestCase):
         self.assertEqual(orphan.status, PipelineRun.Status.FAILED)
         self.assertEqual(orphan.error_summary, INTERRUPTED_SUMMARY)
         self.assertTrue(PipelineRun.objects.filter(status=PipelineRun.Status.SUCCESS).exists())
+
+    @patch("football.processed.upload_processed_parquet")
+    @patch("football.ingest.run_ingest")
+    def test_rows_failing_quality_checks_are_not_loaded_or_uploaded(
+        self,
+        mock_ingest: unittest.mock.Mock,
+        mock_upload: unittest.mock.Mock,
+    ) -> None:
+        load_fixtures([_row(1), _row(2)], league_id=39, season=2025)
+        with patch("football.transform.run_transform", return_value=[_row(3), _row(3)]):
+            call_command("run_football_pipeline", leagues=[39], seasons=[2025], stdout=StringIO())
+        run = PipelineRun.objects.get()
+        self.assertEqual(run.status, PipelineRun.Status.FAILED)
+        self.assertIn("1 duplicate fixture_id value", run.error_summary)
+        mock_upload.assert_not_called()
+        self.assertEqual(sorted(Fixture.objects.values_list("fixture_id", flat=True)), [1, 2])
 
     @patch("football.processed.upload_processed_parquet")
     @patch("data.loading.load_fixtures")
@@ -372,9 +405,30 @@ class LoadingTests(TestCase):
             defaults={"display": "2025/26", "order": 0},
         )
 
-    def test_load_no_rows_returns_zero(self) -> None:
-        count = load_fixtures([], league_id=39, season=2025)
-        self.assertEqual(count, 0)
+    def _fixture_ids(self) -> list[int]:
+        return sorted(Fixture.objects.filter(league_id=39, league_season=2025).values_list("fixture_id", flat=True))
+
+    def test_empty_rows_keep_the_fixtures_already_loaded(self) -> None:
+        from football.quality import QualityCheckFailed
+
+        load_fixtures([_row(1), _row(2)], league_id=39, season=2025)
+        with self.assertRaises(QualityCheckFailed):
+            load_fixtures([], league_id=39, season=2025)
+        self.assertEqual(self._fixture_ids(), [1, 2])
+
+    def test_rows_failing_quality_checks_keep_the_fixtures_already_loaded(self) -> None:
+        from football.quality import QualityCheckFailed
+
+        load_fixtures([_row(1), _row(2)], league_id=39, season=2025)
+        with self.assertRaisesMessage(QualityCheckFailed, "1 row missing home_team_name"):
+            load_fixtures([_row(3), _row(4, home_team_name=None)], league_id=39, season=2025)
+        self.assertEqual(self._fixture_ids(), [1, 2])
+
+    def test_failed_insert_keeps_the_fixtures_already_loaded(self) -> None:
+        load_fixtures([_row(1), _row(2)], league_id=39, season=2025)
+        with self.assertRaises(Exception):  # noqa: B017 - the database's own error, which varies by backend
+            load_fixtures([_row(3), _row(4, goals_home=2**70)], league_id=39, season=2025)
+        self.assertEqual(self._fixture_ids(), [1, 2])
 
     def test_load_fixtures_replaces_existing(self) -> None:
         from django.utils import timezone
@@ -399,8 +453,8 @@ class LoadingTests(TestCase):
         self.assertEqual(fixture.goals_home, 2)
 
     def test_load_replaces_same_league_season(self) -> None:
-        load_fixtures([{"fixture_id": 1, "league_id": 39, "league_season": 2025}], league_id=39, season=2025)
-        load_fixtures([{"fixture_id": 2, "league_id": 39, "league_season": 2025}], league_id=39, season=2025)
+        load_fixtures([_row(1)], league_id=39, season=2025)
+        load_fixtures([_row(2)], league_id=39, season=2025)
         self.assertEqual(
             Fixture.objects.filter(league_id=39, league_season=2025).count(),
             1,
@@ -1290,10 +1344,7 @@ class PlayoffRoundTests(TestCase):
         self.assertEqual(round_stage("Relegation Round - 2"), "playoff")
 
     def test_load_fixtures_tags_the_stage(self) -> None:
-        rows = [
-            {"fixture_id": 1, "league_round": "Regular Season - 38"},
-            {"fixture_id": 2, "league_round": "Final"},
-        ]
+        rows = [_row(1, league_round="Regular Season - 38"), _row(2, league_round="Final")]
         load_fixtures(rows, league_id=39, season=2025)
         stages = dict(Fixture.objects.values_list("fixture_id", "stage"))
         self.assertEqual(stages, {1: "regular", 2: "playoff"})
