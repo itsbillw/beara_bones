@@ -1,10 +1,12 @@
 """
-Orchestrates ingest → transform → load to DuckDB → soda-check → dbt-build → load to MariaDB → upload processed Parquet.
-Only one pipeline run at a time (see football.locking). Clears dashboard cache on success.
+One league and season: ingest → transform → quality checks → load to MariaDB → upload processed Parquet.
+
+Also writes data/football/fixtures.csv and football.duckdb, which `make soda-check` and
+`make dbt-build` read. Only one pipeline run at a time (see football.locking). Clears the
+dashboard cache on success.
 """
 
 import logging
-import subprocess  # nosec B404
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -12,6 +14,7 @@ from dotenv import load_dotenv
 from football.fixtures_table import Rows
 from football.locking import PipelineLock, get_pipeline_lock_file
 from football.logging_config import configure_logging
+from football.quality import check_fixtures
 from football.seasons import DEFAULT_LEAGUE, league_season_parser, resolve_season, season_label
 
 load_dotenv()
@@ -21,12 +24,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = REPO_ROOT / "data" / "football"
 LOCK_FILE = get_pipeline_lock_file()
 logger = logging.getLogger(__name__)
-
-
-def _run(cmd: list[str], cwd: Path | None = None) -> int:
-    cwd = cwd or REPO_ROOT
-    logging.info("Running: %s", " ".join(cmd))
-    return subprocess.call(cmd, cwd=cwd)  # nosec B603
 
 
 def _load_to_mariadb_and_storage(rows: Rows, league: int, season: int) -> None:
@@ -119,47 +116,17 @@ def run_pipeline(
 
         rows = run_transform(league=league, season=season)
         load_csv_to_duckdb()
-        # Build dbt-equivalent views (avoids dbt-duckdb segfault on Python 3.13)
-        from football.build_views import run as build_views
-
-        build_views()
-        # Soda 4 contract verify (local; run from repo root)
-        soda_ds = REPO_ROOT / "football" / "soda" / "ds_config.yml"
-        soda_contract = REPO_ROOT / "football" / "soda" / "contracts" / "fixtures.yaml"
-        if soda_ds.exists() and soda_contract.exists():
-            rc = _run(
-                [
-                    "uv",
-                    "run",
-                    "soda",
-                    "contract",
-                    "verify",
-                    "--data-source",
-                    str(soda_ds),
-                    "--contract",
-                    str(soda_contract),
-                ],
-            )
-            if rc != 0:
-                logger.warning("Soda contract verify had failures (rc=%s)", rc)
-        # dbt (optional; often segfaults with dbt-duckdb + Python 3.13 – views already built above)
-        dbt_dir = REPO_ROOT / "data_modelling"
-        if (dbt_dir / "dbt_project.yml").exists():
-            rc = _run(["uv", "run", "dbt", "build"], cwd=dbt_dir)
-            if rc != 0:
-                logger.warning(
-                    "dbt build exited with %s (views were created by build_views)",
-                    rc,
-                )
-        # Load to MariaDB and upload processed Parquet (after Soda/dbt pass)
-        if rows:
-            _load_to_mariadb_and_storage(rows, league, season)
+        failures = check_fixtures(rows)
+        if failures:
+            logger.error("Quality checks failed, so nothing was loaded: %s", "; ".join(failures))
+            return 1
+        _load_to_mariadb_and_storage(rows, league, season)
         return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = league_season_parser(
-        "Ingest → transform → DuckDB → Soda → dbt → MariaDB → processed Parquet for one league and season.",
+        "Ingest → transform → quality checks → MariaDB → processed Parquet for one league and season.",
     )
     parser.add_argument(
         "--skip-ingest",

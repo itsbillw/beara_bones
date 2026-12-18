@@ -77,7 +77,7 @@ jobs:
         run: uv python install 3.13
 
       - name: Install dependencies
-        run: uv sync
+        run: uv sync --group analytics
 
       - name: Prepare fixture DuckDB
         run: uv run python scripts/ci_seed_football_duckdb.py
@@ -86,6 +86,8 @@ jobs:
         run: cd data_modelling && uv run dbt build
 
       - name: Soda contract verify
+        env:
+          SODA_CORE_TELEMETRY_ENABLED: "false"
         run: |
           uv run soda contract verify \
             --data-source football/soda/ds_config.yml \

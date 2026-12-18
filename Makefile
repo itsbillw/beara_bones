@@ -63,21 +63,20 @@ ingest:  ## Phase 1: Fetch fixtures from RapidAPI → object store (S3)
 transform:  ## Phase 2: Raw JSON → CSV/Parquet
 	uv run python -m football.transform $(FOOTBALL_ARGS)
 
+# Soda and dbt check and model the DuckDB copy that `make pipeline` writes. They are in the
+# optional `analytics` dependency group, so production doesn't install them. The pipeline
+# itself applies the same checks as the Soda contract (football/quality.py) before loading.
 .PHONY: soda-check
-soda-check:  ## Phase 3: Soda 4 contract verification (local, no cloud)
-	uv run soda contract verify --data-source football/soda/ds_config.yml --contract football/soda/contracts/fixtures.yaml
+soda-check:  ## Check data/football/football.duckdb against the Soda contract (analytics group)
+	SODA_CORE_TELEMETRY_ENABLED=false uv run --group analytics soda contract verify --data-source football/soda/ds_config.yml --contract football/soda/contracts/fixtures.yaml
 
 .PHONY: dbt-build
-dbt-build:  ## Phase 4: dbt-duckdb build
-	cd data_modelling && uv run dbt build
+dbt-build:  ## Build and test the dbt models in data_modelling/ (analytics group)
+	cd data_modelling && uv run --group analytics dbt build
 
 .PHONY: dbt-test
 dbt-test:  ## Alias for dbt-build
 	$(MAKE) dbt-build
-
-.PHONY: dbt-full
-dbt-full:  ## Run dbt with full data (requires data_modelling/)
-	cd data_modelling && uv run dbt build --vars '{"is_dev_run": false}'
 
 .PHONY: pipeline
 pipeline:  ## Full pipeline for one league/season (LEAGUE=39 SEASON=<current> by default)

@@ -577,76 +577,46 @@ class TestPipeline:
         lock = tmp_path / "lock"
         lock.write_text("{}")
         with patch.object(pl, "LOCK_FILE", lock), patch.object(pl, "DATA_DIR", tmp_path):
-            with patch.object(pl, "_run", return_value=0), patch.object(pl, "REPO_ROOT", tmp_path):
-                rc = pl.run_pipeline(league=39, season=2025)
-        assert rc == 0
+            pl.run_pipeline(league=39, season=2025)
         mock_ingest.assert_called_once()
 
-    @patch("football.pipeline._run")
-    @patch("football.pipeline._load_to_mariadb_and_storage")
-    @patch("football.build_views.run")
-    @patch("football.pipeline.load_csv_to_duckdb")
-    @patch("football.transform.run_transform")
-    @patch("football.ingest.run_ingest")
-    def test_run_pipeline_calls_soda_when_contract_files_exist(
-        self,
-        mock_ingest: MagicMock,
-        mock_transform: MagicMock,
-        mock_load_csv: MagicMock,
-        mock_build: MagicMock,
-        mock_load_mariadb: MagicMock,
-        mock_run: MagicMock,
-        tmp_path: Path,
-    ) -> None:
+    def _run_skipping_ingest(self, tmp_path: Path, rows: list[dict]) -> tuple[int, MagicMock]:
         from football import pipeline as pl
 
-        (tmp_path / "football" / "soda").mkdir(parents=True)
-        (tmp_path / "football" / "soda" / "ds_config.yml").write_text("x")
-        (tmp_path / "football" / "soda" / "contracts").mkdir(parents=True)
-        (tmp_path / "football" / "soda" / "contracts" / "fixtures.yaml").write_text("y")
-        mock_transform.return_value = [{"fixture_id": 1}]
-        mock_run.return_value = 0
-        with patch.object(pl, "LOCK_FILE", tmp_path / "lock"):
-            with patch.object(pl, "DATA_DIR", tmp_path):
-                with patch.object(pl, "REPO_ROOT", tmp_path):
-                    rc = pl.run_pipeline(league=39, season=2025, skip_ingest=True)
-        assert rc == 0
-        assert mock_run.called
-        call_args = [c[0][0] for c in mock_run.call_args_list if c[0]]
-        assert any("soda" in str(a) for a in call_args)
-
-    @patch("football.pipeline._load_to_mariadb_and_storage")
-    @patch("football.build_views.run")
-    @patch("football.pipeline.load_csv_to_duckdb")
-    @patch("football.transform.run_transform")
-    @patch("football.ingest.run_ingest")
-    def test_run_pipeline_skip_ingest_calls_transform_and_load(
-        self,
-        mock_ingest: MagicMock,
-        mock_transform: MagicMock,
-        mock_load_csv: MagicMock,
-        mock_build: MagicMock,
-        mock_load_mariadb: MagicMock,
-        tmp_path: Path,
-    ) -> None:
-        from football import pipeline as pl
-
-        mock_transform.return_value = [{"fixture_id": 1}]
-        with patch.object(pl, "LOCK_FILE", tmp_path / "lock"):
-            with patch.object(pl, "DATA_DIR", tmp_path):
-                with patch.object(pl, "_run", return_value=0):
-                    with patch.object(pl, "REPO_ROOT", tmp_path):
-                        rc = pl.run_pipeline(
-                            league=39,
-                            season=2025,
-                            skip_ingest=True,
-                        )
-        assert rc == 0
+        with (
+            patch.object(pl, "LOCK_FILE", tmp_path / "lock"),
+            patch.object(pl, "DATA_DIR", tmp_path),
+            patch("football.ingest.run_ingest") as mock_ingest,
+            patch("football.transform.run_transform", return_value=rows) as mock_transform,
+            patch.object(pl, "load_csv_to_duckdb") as mock_load_csv,
+            patch.object(pl, "_load_to_mariadb_and_storage") as mock_load,
+        ):
+            rc = pl.run_pipeline(league=39, season=2025, skip_ingest=True)
         mock_ingest.assert_not_called()
         mock_transform.assert_called_once()
         mock_load_csv.assert_called_once()
-        mock_build.assert_called_once()
-        mock_load_mariadb.assert_called_once()
+        return rc, mock_load
+
+    def test_run_pipeline_skip_ingest_transforms_and_loads(self, tmp_path: Path) -> None:
+        rows = [_quality_row(1), _quality_row(2)]
+        rc, mock_load = self._run_skipping_ingest(tmp_path, rows)
+        assert rc == 0
+        mock_load.assert_called_once_with(rows, 39, 2025)
+
+    def test_run_pipeline_does_not_load_rows_failing_quality_checks(
+        self,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        rc, mock_load = self._run_skipping_ingest(tmp_path, [_quality_row(1), _quality_row(1)])
+        assert rc == 1
+        mock_load.assert_not_called()
+        assert "1 duplicate fixture_id value" in caplog.text
+
+    def test_run_pipeline_does_not_load_when_no_rows(self, tmp_path: Path) -> None:
+        rc, mock_load = self._run_skipping_ingest(tmp_path, [])
+        assert rc == 1
+        mock_load.assert_not_called()
 
     def test_load_csv_to_duckdb_no_csv(self, tmp_path: Path) -> None:
         from football.pipeline import load_csv_to_duckdb
@@ -668,77 +638,6 @@ class TestPipeline:
         assert db_path.exists()
         con = duckdb.connect(str(db_path))
         out = con.execute("SELECT COUNT(*) FROM fixtures").fetchone()
-        assert out[0] == 1
-        con.close()
-
-    def test_run_returns_exit_code(self) -> None:
-        from football.pipeline import _run
-
-        rc = _run(["true"])
-        assert rc == 0
-
-    @patch("football.pipeline._load_to_mariadb_and_storage")
-    @patch("football.build_views.run")
-    @patch("football.pipeline.load_csv_to_duckdb")
-    @patch("football.transform.run_transform")
-    @patch("football.ingest.run_ingest")
-    def test_run_pipeline_skips_load_when_no_rows(
-        self,
-        mock_ingest: MagicMock,
-        mock_transform: MagicMock,
-        mock_load_csv: MagicMock,
-        mock_build: MagicMock,
-        mock_load_mariadb: MagicMock,
-        tmp_path: Path,
-    ) -> None:
-        from football import pipeline as pl
-
-        mock_transform.return_value = []
-        with patch.object(pl, "LOCK_FILE", tmp_path / "lock"):
-            with patch.object(pl, "DATA_DIR", tmp_path):
-                with patch.object(pl, "_run", return_value=0):
-                    with patch.object(pl, "REPO_ROOT", tmp_path):
-                        rc = pl.run_pipeline(league=39, season=2025, skip_ingest=True)
-        assert rc == 0
-        mock_load_mariadb.assert_not_called()
-
-
-class TestBuildViews:
-    """build_views creates DuckDB views. Uses temp fixtures table."""
-
-    def test_build_views_warns_when_db_missing(self, tmp_path: Path) -> None:
-        with patch("football.build_views.DB_PATH", tmp_path / "nonexistent.duckdb"):
-            from football.build_views import run
-
-            run()
-        assert not (tmp_path / "nonexistent.duckdb").exists()
-
-    def test_build_views_creates_views(self, tmp_path: Path) -> None:
-        import duckdb
-
-        db_path = tmp_path / "football.duckdb"
-        con = duckdb.connect(str(db_path))
-        con.execute(
-            """
-            CREATE TABLE fixtures (
-                fixture_id BIGINT, date DATE, timestamp BIGINT, venue_id INT,
-                venue_name VARCHAR, status_short VARCHAR, status_long VARCHAR,
-                league_id INT, league_name VARCHAR, league_season INT, league_round VARCHAR,
-                home_team_id INT, home_team_name VARCHAR, away_team_id INT, away_team_name VARCHAR,
-                goals_home INT, goals_away INT
-            )
-            """,
-        )
-        con.execute(
-            "INSERT INTO fixtures VALUES (1, '2025-01-15', 0, 1, '', 'FT', '', 39, '', 2025, '', 1, 'A', 2, 'B', 1, 0)",
-        )
-        con.close()
-        with patch("football.build_views.DB_PATH", db_path):
-            from football.build_views import run
-
-            run()
-        con = duckdb.connect(str(db_path))
-        out = con.execute("SELECT COUNT(*) FROM main.fct_fixtures").fetchone()
         assert out[0] == 1
         con.close()
 

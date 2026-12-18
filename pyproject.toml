@@ -12,7 +12,6 @@ license = "MIT"
 license-files = ["LICENSE"]
 readme = "README.md"
 dependencies = [
-    "dbt-duckdb>=1.9.0",
     "django-htmx>=1.27.0",
     "django-storages>=1.14.0",
     "django>=6.1",
@@ -24,9 +23,9 @@ dependencies = [
     "minio>=7.2.0",
     "PyMySQL>=1.1.0",
     "python-dotenv>=1.0.1",
+    # DuckDB needs pytz to return TIMESTAMPTZ values (fixture dates) as datetimes.
+    "pytz>=2024.1",
     "requests>=2.32.0",
-    "soda-core>=4.0.7",
-    "soda-duckdb>=4.0.7",
     "tzdata>=2024.1",
     "whitenoise>=6.8.2",
     "django-tasks-db>=0.13.0",
@@ -35,6 +34,13 @@ dependencies = [
 ]
 
 [dependency-groups]
+# dbt models and Soda contract checks of the fixtures data, for development and CI.
+# The site and the pipeline don't need them: `uv sync --group analytics` to install.
+analytics = [
+    "dbt-duckdb>=1.9.0",
+    "soda-core>=4.0.7",
+    "soda-duckdb>=4.0.7",
+]
 dev = [
     "bandit>=1.9.4",
     "coverage[toml]>=7.0.0",
