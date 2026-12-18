@@ -1,6 +1,6 @@
 """
 Orchestrates ingest → transform → load to DuckDB → soda-check → dbt-build → load to MariaDB → upload processed Parquet.
-Uses a lock file to prevent overlapping runs. Clears dashboard cache on success.
+Only one pipeline run at a time (see football.locking). Clears dashboard cache on success.
 """
 
 import logging
@@ -10,7 +10,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from football.fixtures_table import Rows
-from football.locking import acquire_lock, get_pipeline_lock_file, pipeline_lock
+from football.locking import PipelineLock, get_pipeline_lock_file
 from football.logging_config import configure_logging
 from football.seasons import DEFAULT_LEAGUE, league_season_parser, resolve_season, season_label
 
@@ -106,13 +106,11 @@ def run_pipeline(
     season = resolve_season(season)
     logger.info("Pipeline for league=%s season=%s", league, season)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    if not acquire_lock(LOCK_FILE, fail_if_exists=True):
-        logger.error(
-            "Lock file exists; another pipeline run may be in progress. Remove %s to force.",
-            LOCK_FILE,
-        )
+    lock = PipelineLock(LOCK_FILE)
+    if not lock.acquire():
+        logger.error("Another pipeline run is in progress; try again when it finishes.")
         return 1
-    with pipeline_lock(LOCK_FILE):
+    with lock:
         if not skip_ingest:
             from football.ingest import run_ingest
 

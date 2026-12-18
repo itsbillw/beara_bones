@@ -1,8 +1,8 @@
 {% extends "admin/base_site.html" %} {% load i18n %} {% block content %}
 <h1>Football pipeline</h1>
 <p class="help">
-  Trigger pipeline actions. Only one run at a time (lock file in
-  <code>data/football/.refresh.lock</code>).
+  Trigger pipeline actions. Only one run at a time: while one is running, new
+  requests are turned away.
 </p>
 
 <div class="module">

@@ -549,15 +549,38 @@ class TestProcessed:
 class TestPipeline:
     """football.pipeline: run_pipeline, load_csv_to_duckdb, _run."""
 
-    def test_run_pipeline_returns_1_when_lock_exists(self, tmp_path: Path) -> None:
+    @patch("football.ingest.run_ingest")
+    def test_run_pipeline_returns_1_while_another_run_holds_the_lock(
+        self,
+        mock_ingest: MagicMock,
+        tmp_path: Path,
+    ) -> None:
+        from football import pipeline as pl
+        from football.locking import PipelineLock
+
+        lock = tmp_path / "lock"
+        with patch.object(pl, "LOCK_FILE", lock), patch.object(pl, "DATA_DIR", tmp_path), PipelineLock(lock):
+            rc = pl.run_pipeline(league=39, season=2025)
+        assert rc == 1
+        mock_ingest.assert_not_called()
+
+    @patch("football.transform.run_transform", return_value=[])
+    @patch("football.ingest.run_ingest")
+    def test_run_pipeline_runs_despite_a_lock_file_left_by_a_dead_run(
+        self,
+        mock_ingest: MagicMock,
+        mock_transform: MagicMock,
+        tmp_path: Path,
+    ) -> None:
         from football import pipeline as pl
 
         lock = tmp_path / "lock"
-        lock.touch()
-        with patch.object(pl, "LOCK_FILE", lock):
-            with patch.object(pl, "DATA_DIR", tmp_path):
+        lock.write_text("{}")
+        with patch.object(pl, "LOCK_FILE", lock), patch.object(pl, "DATA_DIR", tmp_path):
+            with patch.object(pl, "_run", return_value=0), patch.object(pl, "REPO_ROOT", tmp_path):
                 rc = pl.run_pipeline(league=39, season=2025)
-        assert rc == 1
+        assert rc == 0
+        mock_ingest.assert_called_once()
 
     @patch("football.pipeline._run")
     @patch("football.pipeline._load_to_mariadb_and_storage")
@@ -721,58 +744,157 @@ class TestBuildViews:
 
 
 class TestLocking:
-    """football.locking helpers for pipeline lock files."""
+    """football.locking: one pipeline run at a time, released by the kernel on exit."""
 
-    def test_acquire_lock_creates_file(self, tmp_path: Path) -> None:
-        from football.locking import acquire_lock, release_lock
+    def test_second_holder_is_refused_while_first_holds(self, tmp_path: Path) -> None:
+        from football.locking import PipelineLock
 
-        lock = tmp_path / "test.lock"
-        assert acquire_lock(lock) is True
-        assert lock.exists()
-        release_lock(lock)
-        assert not lock.exists()
+        path = tmp_path / "test.lock"
+        first, second = PipelineLock(path), PipelineLock(path)
+        assert first.acquire(wait=0) is True
+        try:
+            assert second.acquire(wait=0) is False
+        finally:
+            first.release()
 
-    def test_acquire_lock_returns_false_when_exists(self, tmp_path: Path) -> None:
-        from football.locking import acquire_lock
+    def test_lock_is_free_again_after_release(self, tmp_path: Path) -> None:
+        from football.locking import PipelineLock
 
-        lock = tmp_path / "test.lock"
-        lock.touch()
-        assert acquire_lock(lock) is False
+        path = tmp_path / "test.lock"
+        first = PipelineLock(path)
+        assert first.acquire(wait=0)
+        first.release()
+        second = PipelineLock(path)
+        assert second.acquire(wait=0) is True
+        second.release()
 
-    def test_acquire_lock_touch_fails_when_file_already_exists(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        from football.locking import acquire_lock
+    def test_release_keeps_the_file(self, tmp_path: Path) -> None:
+        # Unlinking would let a waiter lock the old inode while a newcomer
+        # locks a fresh file: two runs at once.
+        from football.locking import PipelineLock
 
-        lock = tmp_path / "test.lock"
-        lock.touch()
-        assert acquire_lock(lock, fail_if_exists=False) is False
+        path = tmp_path / "test.lock"
+        lock = PipelineLock(path)
+        lock.acquire(wait=0)
+        lock.release()
+        assert path.exists()
 
-    def test_is_stale_lock(self, tmp_path: Path) -> None:
-        from datetime import timedelta
+    def test_leftover_file_from_a_dead_run_does_not_block(self, tmp_path: Path) -> None:
+        from football.locking import PipelineLock, is_locked
 
-        from football.locking import is_stale_lock
+        path = tmp_path / "test.lock"
+        path.write_text('{"pid": 999999}')
+        assert is_locked(path) is False
+        lock = PipelineLock(path)
+        assert lock.acquire(wait=0) is True
+        lock.release()
 
-        lock = tmp_path / "test.lock"
-        assert is_stale_lock(lock, timedelta(hours=1)) is False
-        lock.touch()
-        assert is_stale_lock(lock, timedelta(hours=1)) is False
-        old = lock.stat().st_mtime - 7200
+    def test_context_manager_raises_when_held(self, tmp_path: Path) -> None:
+        from football.locking import PipelineLock, PipelineLocked
+
+        path = tmp_path / "test.lock"
+        holder = PipelineLock(path)
+        holder.acquire(wait=0)
+        try:
+            with pytest.raises(PipelineLocked):
+                with PipelineLock(path, wait=0):
+                    pass
+        finally:
+            holder.release()
+
+    def test_context_manager_releases_on_error(self, tmp_path: Path) -> None:
+        from football.locking import PipelineLock, is_locked
+
+        path = tmp_path / "test.lock"
+        with pytest.raises(ValueError):
+            with PipelineLock(path):
+                assert is_locked(path)
+                raise ValueError("boom")
+        assert is_locked(path) is False
+
+    def test_acquire_waits_for_holder_to_release(self, tmp_path: Path) -> None:
+        import threading
+
+        from football.locking import PipelineLock
+
+        path = tmp_path / "test.lock"
+        holder = PipelineLock(path)
+        holder.acquire(wait=0)
+        threading.Timer(0.2, holder.release).start()
+        waiter = PipelineLock(path)
+        assert waiter.acquire(wait=5) is True
+        waiter.release()
+
+    def test_killed_holder_releases_lock(self, tmp_path: Path) -> None:
+        import os
+        import signal
+        import subprocess
+        import sys
+
+        from football.locking import PipelineLock, is_locked
+
+        path = tmp_path / "test.lock"
+        script = (
+            "import sys, time\n"
+            "from pathlib import Path\n"
+            "from football.locking import PipelineLock\n"
+            "lock = PipelineLock(Path(sys.argv[1]))\n"
+            "assert lock.acquire(wait=0)\n"
+            "print('held', flush=True)\n"
+            "time.sleep(60)\n"
+        )
+        repo_root = Path(__file__).resolve().parents[1]
+        proc = subprocess.Popen(
+            [sys.executable, "-c", script, str(path)],
+            cwd=repo_root,
+            env={**os.environ, "PYTHONPATH": str(repo_root)},
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            assert proc.stdout is not None
+            assert proc.stdout.readline().strip() == "held"
+            assert is_locked(path) is True
+        finally:
+            proc.send_signal(signal.SIGKILL)
+            proc.wait(timeout=10)
+        assert is_locked(path) is False
+        lock = PipelineLock(path)
+        assert lock.acquire(wait=0) is True
+        lock.release()
+
+    def test_lock_info_is_none_when_free(self, tmp_path: Path) -> None:
+        from football.locking import lock_info
+
+        assert lock_info(tmp_path / "missing.lock") is None
+        stale = tmp_path / "stale.lock"
+        stale.write_text('{"total_pairs": 3}')
+        assert lock_info(stale) is None
+
+    def test_lock_info_reads_what_the_holder_wrote(self, tmp_path: Path) -> None:
         import os
 
-        os.utime(lock, (old, old))
-        assert is_stale_lock(lock, timedelta(hours=1)) is True
+        from football.locking import PipelineLock, lock_info
 
-    def test_pipeline_lock_context_manager(self, tmp_path: Path) -> None:
-        from football.locking import acquire_lock, pipeline_lock, release_lock
+        path = tmp_path / "test.lock"
+        with PipelineLock(path) as lock:
+            lock.update_info(total_pairs=3)
+            info = lock_info(path)
+        assert info is not None
+        assert info["total_pairs"] == 3
+        assert info["pid"] == os.getpid()
+        assert datetime.fromisoformat(info["started_at"]).tzinfo is not None
 
-        lock = tmp_path / "test.lock"
-        acquire_lock(lock)
-        with pipeline_lock(lock):
-            assert lock.exists()
-        assert not lock.exists()
-        release_lock(lock)
+    def test_update_info_replaces_longer_earlier_content(self, tmp_path: Path) -> None:
+        from football.locking import PipelineLock, lock_info
+
+        path = tmp_path / "test.lock"
+        path.write_text("x" * 500)
+        with PipelineLock(path) as lock:
+            lock.update_info(total_pairs=1)
+            info = lock_info(path)
+        assert info is not None
+        assert info["total_pairs"] == 1
 
     def test_get_pipeline_lock_file(self) -> None:
         from football.locking import DEFAULT_LOCK_FILE, get_pipeline_lock_file

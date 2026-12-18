@@ -1,13 +1,13 @@
 """
 Rebuild football data in MariaDB from the object store (no API calls).
 For each League×Season: try processed Parquet first (load only); else try raw JSON.
-Uses same lock file as run_football_pipeline.
+Shares run_football_pipeline's lock: only one pipeline run at a time.
 """
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
-from data.pipeline_runner import run_with_pipeline_run
-from football.locking import acquire_lock, get_pipeline_lock_file, pipeline_lock
+from data.pipeline_runner import fail_interrupted_runs, run_with_pipeline_run
+from football.locking import PipelineLock, get_pipeline_lock_file
 
 LOCK_FILE = get_pipeline_lock_file()
 
@@ -33,16 +33,14 @@ class Command(BaseCommand):
 
         raw_bucket = football_bucket()
 
-        LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
-        if not acquire_lock(LOCK_FILE, fail_if_exists=True):
-            self.stdout.write(
-                self.style.ERROR(
-                    f"Lock file exists; another run may be in progress. Remove {LOCK_FILE} to force.",
-                ),
-            )
-            raise SystemExit(1)
+        lock = PipelineLock(LOCK_FILE)
+        if not lock.acquire():
+            raise CommandError("Another pipeline run is in progress; try again when it finishes.")
 
-        with pipeline_lock(LOCK_FILE):
+        with lock:
+            interrupted = fail_interrupted_runs()
+            if interrupted:
+                self.stdout.write(self.style.WARNING(f"Marked {interrupted} interrupted run(s) as failed."))
             leagues = list(League.objects.all())
             seasons = list(Season.objects.all())
             if not leagues or not seasons:
