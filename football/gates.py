@@ -16,6 +16,7 @@ CURRENT_SELECT = "fixtures_current+ league_zones"
 SERVING_MARTS = (
     "fct_matches",
     "dim_team",
+    "dim_team_season",
     "dim_league_season",
     "fct_matchweeks",
     "fct_standings_by_round",

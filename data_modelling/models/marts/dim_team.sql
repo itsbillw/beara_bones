@@ -1,14 +1,12 @@
--- One row per team key on the page. Ports team_key and short_name from the old data/season.py.
+-- One row per team key on any fixture, of any stage (a playoff-only team has a row). Ports team_key and short_name from the old data/season.py.
 {{ config(materialized='table') }}
 
 with sides as (
     select home_key as team_key, home_team_id as team_id, home_team_name as name, date, fixture_id
     from {{ ref('int_matches') }}
-    where in_page
     union all
     select away_key, away_team_id, away_team_name, date, fixture_id
     from {{ ref('int_matches') }}
-    where in_page
 ),
 
 latest as (

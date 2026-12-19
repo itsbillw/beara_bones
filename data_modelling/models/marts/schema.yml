@@ -118,7 +118,7 @@ models:
 
   - name: dim_team
     description: >
-      One row per team key on the page. A team with no API id has a negative key and no crest. Name is the most recent by date.
+      One row per team key on any fixture, of any stage (a playoff-only team has a row). A team with no API id has a negative key and no crest. Name is the most recent by date.
     config:
       tags: [serving]
       contract: { enforced: true }
@@ -137,6 +137,40 @@ models:
         data_type: varchar
       - name: has_crest
         data_type: boolean
+
+  - name: dim_team_season
+    description: >
+      One row per team on the page per league-season. name is the first name seen among the page's fixtures
+      (date, fixture_id order), short_name is that name's code, and team_order is the 1-based order of the
+      names by code point (as Python sorted), exact ties by team_key.
+    config:
+      tags: [serving]
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || team_key"
+    columns:
+      - name: league
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: team_key
+        data_type: bigint
+        constraints: [{ type: not_null }]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_team')
+                field: team_key
+      - name: name
+        data_type: varchar
+      - name: short_name
+        data_type: varchar
+      - name: team_order
+        data_type: integer
 
   - name: dim_league_season
     description: >
@@ -498,6 +532,9 @@ models:
       - name: team_key
         data_type: bigint
         constraints: [{ type: not_null }]
+      - name: name
+        data_type: varchar
+        description: The last name seen for the team in the league's played games, any stage
       - name: seq
         data_type: bigint
         constraints: [{ type: not_null }]

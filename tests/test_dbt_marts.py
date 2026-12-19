@@ -336,8 +336,8 @@ def test_every_serving_mart_has_enforced_contract(tmp_path):
 
 
 def test_serving_marts_are_in_publish_order():
-    assert SERVING_MARTS[:3] == ("fct_matches", "dim_team", "dim_league_season")
-    assert len(SERVING_MARTS) == len(set(SERVING_MARTS)) == 11
+    assert SERVING_MARTS[:4] == ("fct_matches", "dim_team", "dim_team_season", "dim_league_season")
+    assert len(SERVING_MARTS) == len(set(SERVING_MARTS)) == 12
 
 
 def test_exposure_depends_on_every_serving_mart(tmp_path):
@@ -347,3 +347,31 @@ def test_exposure_depends_on_every_serving_mart(tmp_path):
     depends = {n.split(".")[-1] for n in exposure["depends_on"]["nodes"]}
     assert depends == set(SERVING_MARTS)
     assert exposure["type"] == "application"
+
+
+def test_playoff_only_team_is_in_dim_team_but_not_dim_team_season(tmp_path):
+    db = build_marts(tmp_path, {(993, 2025): _page("playoff_only_team")})  # the build runs the relationships tests
+    assert _query(db, "select team_key from main.dim_team order by team_key") == [(1,), (2,), (3,)]
+    assert _query(db, "select team_key from main.dim_team_season order by team_key") == [(1,), (2,)]
+
+
+def test_dim_team_season_names_are_first_seen_with_a_code_point_order(tmp_path):
+    db = build_marts(tmp_path, {(993, 2025): _page("playoff_only_team"), (998, 2025): _page("league998_ten_teams")})
+    rows = _query(
+        db,
+        "select team_key, name, short_name, team_order from main.dim_team_season where league = 993 order by team_key",
+    )
+    assert rows == [
+        (1, "Alpha Old", "AOL", 1),
+        (2, "Beta", "BET", 2),
+    ]  # first name in the league-season, not the latest
+    assert _query(db, "select name from main.dim_team where team_key = 1") == [("Alpha",)]
+    names = _query(db, "select name, team_order from main.dim_team_season where league = 998 order by team_order")
+    assert [n for n, _ in names] == sorted(n for n, _ in names)
+    assert [o for _, o in names] == list(range(1, len(names) + 1))
+
+
+def test_elo_name_is_the_last_name_seen_for_the_team_in_the_league(tmp_path):
+    db = build_marts(tmp_path, {(993, 2025): _page("playoff_only_team")})
+    rows = _query(db, "select distinct team_key, name from main.fct_elo_ratings order by team_key")
+    assert rows == [(1, "Alpha"), (2, "Beta"), (3, "Gamma")]
