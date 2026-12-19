@@ -6,9 +6,12 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.postgres.indexes import GinIndex
 from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
+
+from .search import search_vector
 
 User = get_user_model()
 
@@ -216,6 +219,7 @@ class LearningDocument(models.Model):
 
     class Meta:
         ordering = ["title"]
+        indexes = [GinIndex(search_vector(), name="learning_document_search")]
 
     def __str__(self) -> str:
         return str(self.title)
