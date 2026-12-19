@@ -287,3 +287,22 @@ def test_read_under_test_filters_to_the_pull(tmp_path):
         con.close()
     assert [r["fixture_id"] for r in read_under_test(path, "b")] == [2]
     assert read_under_test(path, "c") == []
+
+
+def test_drop_under_test_drops_the_table_and_tolerates_absence(tmp_path):
+    import duckdb
+
+    from football.warehouse import drop_under_test
+
+    db = tmp_path / "w.duckdb"
+    drop_under_test(db)  # no file
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE main.fixtures_under_test AS SELECT 1 AS x")
+    con.close()
+    drop_under_test(db)
+    drop_under_test(db)
+    con = duckdb.connect(str(db))
+    assert con.execute(
+        "SELECT count(*) FROM information_schema.tables WHERE table_name='fixtures_under_test'"
+    ).fetchone() == (0,)
+    con.close()

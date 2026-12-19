@@ -14,7 +14,7 @@ from football import extract, raw_store, stages
 from football.extract import Pull
 from football.gates import GateFailure
 from football.stages import GatesFailed, Source, run_league_season, run_or_raise
-from football.warehouse import pull_outcome
+from football.warehouse import pull_outcome, record_outcome
 from tests.fakes import FakeMinio
 
 LEAGUE, SEASON = 39, 2025
@@ -66,7 +66,8 @@ class Harness:
         monkeypatch.setattr(stages, "football_bucket", lambda: BUCKET)
         monkeypatch.setattr(stages, "pull_fixtures", self._pull)
         monkeypatch.setattr(stages, "load_pull", self._load_pull(dlt))
-        self.gate_failures = {None: dbt, "fixtures_current+": current}
+        self.gate_failures = {"+fixtures_under_test": dbt, "fixtures_current+": current}
+        monkeypatch.setattr(stages, "drop_under_test", lambda db: self.calls.append("drop under test"))
         monkeypatch.setattr(stages, "run_dbt", self._dbt)
         monkeypatch.setattr(stages, "run_soda", lambda db, league, season: self._gate("soda", soda))
         monkeypatch.setattr(stages, "read_under_test", lambda db, pull_id: list(ROWS))
@@ -120,7 +121,8 @@ def test_passing_writes_passed_outcome_then_crests_then_load(monkeypatch, tmp_pa
     assert h.calls == [
         "pull run-7",
         "dlt",
-        f"dbt {h.pull_id}",
+        "drop under test",
+        f"dbt {h.pull_id} select +fixtures_under_test",
         "soda",
         "record passed",
         "bucket outcome passed",
@@ -193,7 +195,7 @@ def test_no_current_build_for_check_only_or_failed_runs(monkeypatch, tmp_path):
     h.run(load=None)
     failing = Harness(monkeypatch, tmp_path, soda=[SODA_FAIL])
     failing.run()
-    assert not any("select" in c for c in h.calls + failing.calls)
+    assert not any("fixtures_current+" in c for c in h.calls + failing.calls)
 
 
 def test_dlt_refusal_skips_dbt_and_soda_and_fails(monkeypatch, tmp_path):
@@ -238,7 +240,8 @@ def test_raw_pass_reads_latest_passed_pull_and_writes_no_outcome(monkeypatch, tm
     assert h.dlt_args == (older, LEAGUE, SEASON, T0 - timedelta(days=2), pages)
     assert h.calls == [
         "dlt",
-        f"dbt {older}",
+        "drop under test",
+        f"dbt {older} select +fixtures_under_test",
         "soda",
         "record passed",
         "bucket outcome passed",
@@ -457,3 +460,33 @@ def test_rebuild_into_deleted_warehouse_refills_without_duplicates(monkeypatch, 
     # The rebuild wrote nothing to the bucket: one outcome, from the API run.
     outcomes = [k for k in chain.client.objects if k.endswith("_outcome.json")]
     assert outcomes == [raw_store.outcome_key(first.pull_id)]
+
+
+def test_broken_fixtures_current_does_not_fail_the_gate_for_a_clean_pull(monkeypatch, tmp_path):
+    chain = Chain(monkeypatch, tmp_path)
+    bad = chain.run(items=[*_four(), _item(1, "FT", 3, 3, (1, 1), "Someone Else, England")])
+    assert not bad.passed
+    # A bad passed outcome (as if decided by mistake) makes fixtures_current hold duplicate fixture ids.
+    record_outcome(chain.db, bad.pull_id, "passed")
+    # The gate for a clean new pull builds only +fixtures_under_test, so the broken current state
+    # does not fail it; the post-load build then makes the clean pull current.
+    result = chain.run(items=_four())
+    assert result.failures == []
+    assert result.loaded
+    assert chain.query("SELECT DISTINCT pull_id FROM main.fixtures_current") == [(result.pull_id,)]
+
+
+def test_dbt_failure_leaves_no_stale_under_test_for_soda(monkeypatch, tmp_path):
+    chain = Chain(monkeypatch, tmp_path)
+    first = chain.run()
+    assert first.passed
+    assert chain.query("SELECT count(*) FROM main.fixtures_under_test") == [(4,)]
+    monkeypatch.setattr(stages, "run_dbt", lambda db, pull_id, *, select=None: [DBT_FAIL])
+    result = chain.run()
+    assert not result.passed
+    assert not result.loaded
+    assert DBT_FAIL in result.failures
+    assert any(f.tool == "soda" for f in result.failures)  # an error, not a report on the old rows
+    assert chain.query("SELECT count(*) FROM information_schema.tables WHERE table_name = 'fixtures_under_test'") == [
+        (0,)
+    ]

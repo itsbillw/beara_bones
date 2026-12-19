@@ -1,1 +1,1 @@
-# Football data pipeline: ingest → transform → quality → modelling.
+# Football data pipeline: raw pull → dlt → dbt → Soda gates → database.

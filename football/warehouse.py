@@ -154,6 +154,17 @@ def pull_outcome(db_path: Path, pull_id: str) -> str | None:
         con.close()
 
 
+def drop_under_test(db_path: Path) -> None:
+    """Drop main.fixtures_under_test if present, so a failed gate build leaves no earlier pull's rows."""
+    if not db_path.exists():
+        return
+    con = _connect(db_path)
+    try:
+        con.execute("DROP TABLE IF EXISTS main.fixtures_under_test")
+    finally:
+        con.close()
+
+
 def delete_pulls(db_path: Path, pull_ids: list[str]) -> None:
     """Delete these pulls' rows from fixtures, pulls and pull_outcomes (any that exist)."""
     if not pull_ids:

@@ -388,7 +388,7 @@ raw/api_football/fixtures/league=<L>/season=<S>/pulled_at=<YYYYMMDDTHHMMSSZ>/
 
 A key is never written twice. dlt loads each pull into the DuckDB warehouse (`data/football/football.duckdb`, with dlt's state in `data/football/dlt/`), which `rebuild_football_from_storage` can rebuild from the pulls if the file is lost.
 
-**Retention.** `make prune-raw` deletes whole pulls older than `FOOTBALL_RAW_RETENTION_DAYS` (default 90), and always keeps the newest passed pull of every league-season. `make prune-raw DRY_RUN=1` lists what it would delete. `run_football_pipeline` runs retention at the end of every run that is not check-only; a prune failure is logged and alerted but does not fail the run. `make prune-raw` is the manual form, and `DRY_RUN=1` the dry-run form.
+**Retention.** `make prune-raw` deletes whole pulls older than `FOOTBALL_RAW_RETENTION_DAYS` (default 90), and always keeps the newest passed pull of every league-season. `make prune-raw DRY_RUN=1` lists what it would delete. `run_football_pipeline` runs retention at the end of every run that is not check-only; a prune failure is logged and alerted but does not fail the run.
 
 ### Rolling out the raw layer (Project C)
 
@@ -397,9 +397,9 @@ On the Pi (`bill@itsbillw.eu`, repo `~/website/beara_bones`):
 ```bash
 cd ~/website/beara_bones && git pull && make deploy
 cd beara_bones
-uv run python manage.py import_legacy_raw
-uv run python manage.py rebuild_football_from_storage --check-only   # every line: added=0 removed=0 changed=0
-uv run python manage.py rebuild_football_from_storage
+uv run --no-dev python manage.py import_legacy_raw
+uv run --no-dev python manage.py rebuild_football_from_storage --check-only   # every line: added=0 removed=0 changed=0
+uv run --no-dev python manage.py rebuild_football_from_storage
 cd .. && make prune-raw DRY_RUN=1                                     # expect nothing to delete
 ```
 

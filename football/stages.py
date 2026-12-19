@@ -2,7 +2,7 @@
 The one stage function every football load path calls.
 
 A league-season goes: get a raw pull (a new API pull, or the latest passed one) → dlt loads it
-into the warehouse → dbt builds staging and tests the pull under test → Soda checks it → decide.
+into the warehouse → dbt builds staging and tests the pull under test (+fixtures_under_test) → Soda checks it → decide.
 dlt, dbt and Soda are blocking gates; only a pull that passes them all reaches the site.
 """
 
@@ -22,7 +22,7 @@ from football.fixtures_table import Rows
 from football.gates import GateFailure, run_dbt, run_soda
 from football.object_store import ensure_bucket, football_bucket, get_s3_client
 from football.raw_store import latest_passed_pull, parse_pull_id, read_pages, write_outcome
-from football.warehouse import duckdb_path, load_pull, pull_outcome, read_under_test, record_outcome
+from football.warehouse import drop_under_test, duckdb_path, load_pull, pull_outcome, read_under_test, record_outcome
 
 logger = logging.getLogger(__name__)
 
@@ -125,7 +125,10 @@ def run_league_season(
     rows: Rows = []
     if not failures:  # a dlt refusal skips straight to the decision
         started = time.monotonic()
-        failures += run_dbt(db_path, pull.pull_id)
+        # Only the pull-under-test chain; fixtures_current and its tests run in the post-load build.
+        # Dropping the table first means a dbt failure can't leave an earlier pull's rows for Soda.
+        drop_under_test(db_path)
+        failures += run_dbt(db_path, pull.pull_id, select="+fixtures_under_test")
         timings["dbt"] = time.monotonic() - started
 
         started = time.monotonic()
