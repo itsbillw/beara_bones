@@ -216,6 +216,13 @@ class RunFootballPipelineCommandTests(TestCase):
             api_year=2025,
             defaults={"display": "2025/26", "order": 0},
         )
+        # Retention runs after every real run; keep it away from S3 unless a test looks at it.
+        client_patcher = patch("football.object_store.get_s3_client")
+        prune_patcher = patch("football.retention.prune_raw", return_value=[])
+        client_patcher.start()
+        self.prune = prune_patcher.start()
+        self.addCleanup(client_patcher.stop)
+        self.addCleanup(prune_patcher.stop)
 
     @patch("football.stages.run_or_raise")
     def test_refuses_while_another_run_holds_the_lock(self, mock_stage: unittest.mock.Mock) -> None:
@@ -261,6 +268,35 @@ class RunFootballPipelineCommandTests(TestCase):
         call_command("run_football_pipeline", stdout=StringIO())
         run = PipelineRun.objects.get()
         mock_stage.assert_called_once_with(39, 2025, source=Source.API, load=load_fixtures, run_id=str(run.pk))
+
+    @patch("football.stages.run_or_raise")
+    def test_prunes_raw_once_after_a_successful_run(self, _stage) -> None:
+        call_command("run_football_pipeline", stdout=StringIO())
+        self.prune.assert_called_once()
+
+    @patch("data.fixture_diff.diff_against_db", return_value="same")
+    @patch("football.stages.run_league_season")
+    def test_check_only_never_prunes(self, mock_stage, _diff) -> None:
+        mock_stage.return_value = unittest.mock.Mock(failures=[], rows_under_test=[])
+        call_command("run_football_pipeline", "--check-only", stdout=StringIO())
+        self.prune.assert_not_called()
+
+    @patch("football.notify.notify")
+    @patch("football.stages.run_or_raise")
+    def test_prune_failure_alerts_once_and_the_command_still_succeeds(self, _stage, mock_notify) -> None:
+        self.prune.side_effect = RuntimeError("s3 down")
+        with self.assertLogs("data.management.commands.run_football_pipeline", level="ERROR"):
+            call_command("run_football_pipeline", stdout=StringIO())
+        mock_notify.assert_called_once()
+        self.assertIn("s3 down", mock_notify.call_args.args[0])
+
+    @patch("football.notify.notify")
+    @patch("football.stages.run_or_raise")
+    def test_prunes_even_when_a_pair_failed(self, mock_stage, _notify) -> None:
+        mock_stage.side_effect = _gates_failed("soda: no_rows: 0 fixtures")
+        with self.assertRaises(CommandError):
+            call_command("run_football_pipeline", stdout=StringIO())
+        self.prune.assert_called_once()
 
     @patch("football.notify.notify")
     @patch("football.stages.run_or_raise")
@@ -1858,3 +1894,27 @@ class ImportLegacyRawCommandTests(TestCase):
 
         with self.assertRaises(CommandError):
             self._run(ImportReport(errors=[(1, 2024, "bad")]))
+
+
+@patch("football.object_store.get_s3_client")
+class PruneRawCommandTests(SimpleTestCase):
+    @patch("football.retention.prune_raw", return_value=["league=39/season=2025/pulled_at=20250101T000000Z"])
+    def test_dry_run_passes_the_flag_and_prints_would_delete(self, mock_prune: unittest.mock.Mock, _client) -> None:
+        out = StringIO()
+        call_command("prune_raw", "--dry-run", stdout=out)
+        self.assertTrue(mock_prune.call_args.kwargs["dry_run"])
+        self.assertIn("would delete league=39/season=2025/pulled_at=20250101T000000Z", out.getvalue())
+        self.assertIn("would delete 1 pull(s)", out.getvalue())
+
+    @patch("football.retention.prune_raw", return_value=["a"])
+    def test_real_run_prints_deleted(self, mock_prune: unittest.mock.Mock, _client) -> None:
+        out = StringIO()
+        call_command("prune_raw", stdout=out)
+        self.assertFalse(mock_prune.call_args.kwargs["dry_run"])
+        self.assertIn("deleted a", out.getvalue())
+
+    @patch("football.retention.prune_raw")
+    def test_refuses_while_another_run_holds_the_lock(self, mock_prune: unittest.mock.Mock, _client) -> None:
+        with _pipeline_running(), self.assertRaises(CommandError):
+            call_command("prune_raw", stdout=StringIO())
+        mock_prune.assert_not_called()

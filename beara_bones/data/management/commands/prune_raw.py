@@ -1,0 +1,33 @@
+"""
+Delete raw pulls past retention (FOOTBALL_RAW_RETENTION_DAYS, default 90), keeping the newest
+passed pull of every league-season. --dry-run lists what would go. Takes the pipeline lock.
+"""
+
+from django.core.management.base import BaseCommand, CommandError
+
+from football import retention
+from football.locking import PipelineLock
+from football.object_store import football_bucket, get_s3_client
+from football.warehouse import duckdb_path
+
+
+class Command(BaseCommand):
+    help = "Delete raw pulls older than the retention period (keeps each league-season's newest passed pull)"
+
+    def add_arguments(self, parser):
+        parser.add_argument("--dry-run", action="store_true", help="List the pulls that would be deleted; delete nothing.")
+
+    def handle(self, *args, **options):
+        dry_run = options["dry_run"]
+        lock = PipelineLock()
+        if not lock.acquire():
+            raise CommandError("Another pipeline run is in progress; try again when it finishes.")
+        with lock:
+            try:
+                ids = retention.prune_raw(get_s3_client(), football_bucket(), duckdb_path(), dry_run=dry_run)
+            except ValueError as exc:
+                raise CommandError(str(exc)) from exc
+        verb = "would delete" if dry_run else "deleted"
+        for pull_id in ids:
+            self.stdout.write(f"{verb} {pull_id}")
+        self.stdout.write(f"{verb} {len(ids)} pull(s) in total")

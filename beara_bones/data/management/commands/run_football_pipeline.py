@@ -12,11 +12,15 @@ a run to some leagues (e.g. backfilling a newly added one:
 runs the gates and loads nothing. Only one pipeline run at a time: see football.locking.
 """
 
+import logging
+
 from django.core.management.base import BaseCommand, CommandError
 
 from data.pipeline_runner import alert_text, fail_interrupted_runs, run_with_pipeline_run
 from football import notify, stages
 from football.locking import PipelineLock
+
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
@@ -88,6 +92,20 @@ class Command(BaseCommand):
             )
         return leagues
 
+    def _prune_raw(self) -> None:
+        """Retention, under the lock already held. A failure is logged and alerted, never raised."""
+        try:
+            from football import retention
+            from football.object_store import football_bucket, get_s3_client
+            from football.warehouse import duckdb_path
+
+            deleted = retention.prune_raw(get_s3_client(), football_bucket(), duckdb_path())
+            if deleted:
+                self.stdout.write(f"Retention removed {len(deleted)} raw pull(s).")
+        except Exception as exc:
+            logger.exception("Raw-pull retention failed")
+            notify.notify(f"Football pipeline: raw-pull retention failed: {exc}")
+
     def handle(self, *args, **options):
         trigger = options.get("source", "mgmt_cmd_run_football_pipeline")
         check_only = options.get("check_only", False)
@@ -153,6 +171,8 @@ class Command(BaseCommand):
                     invalidate_football_dashboard_cache()
                 except Exception:  # nosec B110
                     pass
+            if not check_only:
+                self._prune_raw()
             if failed:
                 if not check_only:
                     notify.notify(alert_text(trigger, failed, total))

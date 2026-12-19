@@ -111,6 +111,10 @@ pipeline-all:  ## Pipeline for leagues/seasons in Admin (all leagues, current se
 rebuild-football:  ## Rebuild the database from the object store (no API; raw or processed)
 	cd beara_bones && $(RUN) python manage.py rebuild_football_from_storage
 
+.PHONY: prune-raw
+prune-raw:  ## Delete raw pulls past retention (DRY_RUN=1 to list only)
+	cd beara_bones && $(RUN) python manage.py prune_raw $(if $(DRY_RUN),--dry-run)
+
 # --- Production server (Granian, WSGI) ---
 # The same options the beara-web systemd unit uses (see README). The site is all sync Django,
 # so Granian runs it through WSGI directly: no ASGI layer, no gunicorn/uvicorn.
