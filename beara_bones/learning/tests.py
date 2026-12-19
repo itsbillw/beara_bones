@@ -323,6 +323,12 @@ class DirectoryNameCaseTests(TestCase):
         self._make("notes", second)
         self.assertEqual(LearningDirectory.objects.filter(name__iexact="notes").count(), 2)
 
+    def test_name_taken_compares_lowered_names_like_the_constraint(self) -> None:
+        # The Kelvin sign lower-cases to "k": the constraint, name_taken and zip imports must agree.
+        self._make("Kilo")
+        self.assertTrue(LearningDirectory.name_taken(self.user, None, "KILO"))
+        self.assertTrue(LearningDirectory.name_taken(self.user, None, "\u212ailo"))
+
     def test_signup_refuses_username_differing_only_by_case(self) -> None:
         User.objects.create_user("bill", "b@example.com", "pass")
         form = InviteSignupForm(

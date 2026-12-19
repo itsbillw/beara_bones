@@ -6,19 +6,23 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('learning', '0004_learningdocument_search_index'),
+        ("learning", "0004_learningdocument_search_index"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.RemoveConstraint(
-            model_name='learningdirectory',
-            name='learning_unique_directory_name_per_parent',
+            model_name="learningdirectory",
+            name="learning_unique_directory_name_per_parent",
         ),
         migrations.AddConstraint(
-            model_name='learningdirectory',
-            constraint=models.UniqueConstraint(models.F('owner'), models.F('parent'), django.db.models.functions.text.Lower('name'), name='learning_unique_directory_name_per_parent'),
+            model_name="learningdirectory",
+            constraint=models.UniqueConstraint(
+                models.F("owner"),
+                models.F("parent"),
+                django.db.models.functions.text.Lower("name"),
+                name="learning_unique_directory_name_per_parent",
+            ),
         ),
     ]

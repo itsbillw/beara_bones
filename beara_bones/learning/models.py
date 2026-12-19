@@ -114,10 +114,12 @@ class LearningDirectory(models.Model):
     ) -> bool:
         """Whether ``owner`` has a folder called ``name`` directly in ``parent`` (None: the top level).
 
-        Ignores case, as the unique constraint does (it compares lower-cased names). The constraint
-        can't catch duplicates at the top level, though: NULL parents never clash in SQL.
+        Ignores case exactly as the unique constraint does, by comparing ``Lower(name)``. The
+        constraint can't catch duplicates at the top level, though: NULL parents never clash in SQL.
         """
-        folders = cls.objects.filter(owner=owner, parent=parent, name__iexact=name)
+        folders = cls.objects.annotate(lowered_name=Lower("name")).filter(
+            owner=owner, parent=parent, lowered_name=name.lower()
+        )
         if exclude is not None:
             folders = folders.exclude(pk=exclude.pk)
         return bool(folders.exists())
