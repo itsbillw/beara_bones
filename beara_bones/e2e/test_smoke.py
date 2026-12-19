@@ -18,9 +18,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
-from django.core.servers.basehttp import WSGIServer
 from django.test import override_settings, tag
-from django.test.testcases import LiveServerThread, QuietWSGIRequestHandler
 from playwright.sync_api import expect
 
 E2E_ENABLED = os.environ.get("E2E", "").strip().lower() in {"1", "true", "yes"}
@@ -39,25 +37,11 @@ _NO_OBJECT_STORE = {
 }
 
 
-class _OneRequestAtATime(LiveServerThread):
-    """Serve requests one by one, on the thread that holds the test database connection.
-
-    The test database is an in-memory SQLite database whose one connection the server
-    shares. Django's default threaded server would use it from several threads at once,
-    which SQLite refuses (InterfaceError) when a page fetches many crests together.
-    """
-
-    def _create_server(self, connections_override=None):
-        return WSGIServer((self.host, self.port), QuietWSGIRequestHandler, allow_reuse_address=False)
-
-
 @tag("e2e")
 @unittest.skipUnless(E2E_ENABLED, "browser tests: set E2E=1 (see make test-e2e)")
 @override_settings(UPTIME_KUMA_URL="", TASK_WORKER=False)
 class BrowserSmokeTests(StaticLiveServerTestCase):
     """One browser for the class; a fresh page (and error log) per test."""
-
-    server_thread_class = _OneRequestAtATime
 
     @classmethod
     def setUpClass(cls) -> None:
