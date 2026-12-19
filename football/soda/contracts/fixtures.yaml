@@ -24,7 +24,9 @@ checks:
   - failed_rows:
       name: Half-time goals do not exceed full-time
       qualifier: halftime_scores
-      expression: halftime_home > goals_home OR halftime_away > goals_away
+      # Awarded results (AWD, WO) replace the full-time score but keep the half-time one, e.g.
+      # Ligue 1 2013 Nantes v Bastia: 1-0 at half-time, awarded 0-3.
+      expression: status_short NOT IN ('AWD','WO') AND (halftime_home > goals_home OR halftime_away > goals_away)
       threshold:
         must_be: 0
 

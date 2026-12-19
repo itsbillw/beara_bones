@@ -55,14 +55,23 @@ def _row(fixture_id: int, **overrides) -> dict:
     return row
 
 
-def _stage_result(*failures: str, league: int = 39, season: int = 2025, rows_under_test: list | None = None):
+def _stage_result(
+    *failures: str, league: int = 39, season: int = 2025, rows_under_test: list | None = None, empty: bool = False
+):
     """A StageResult whose failures are 'tool: check: detail' strings."""
     from football.gates import GateFailure
     from football.stages import Source, StageResult
 
     parsed = [GateFailure(*text.split(": ", 2)) for text in failures]
     return StageResult(
-        league, season, Source.API, rows=1, loaded=not parsed, failures=parsed, rows_under_test=rows_under_test or []
+        league,
+        season,
+        Source.API,
+        rows=0 if empty else 1,
+        loaded=not parsed and not empty,
+        failures=parsed,
+        rows_under_test=rows_under_test or [],
+        empty=empty,
     )
 
 
@@ -1956,7 +1965,7 @@ class CommandSummaryOutputTests(TestCase):
         self.assertIn("league=39 season=2024: ok db=0 new=1 added=1 removed=0 changed=0", text)
         self.assertNotIn("league=39 season=2025: ok", text)
         self.assertNotIn("Rebuilding from raw", text)
-        self.assertIn("4 league-season(s): 2 identical, 1 differ, 1 skipped (no passed pull), 0 failed", text)
+        self.assertIn("4 league-season(s): 2 identical, 1 differ, 0 empty, 1 skipped (no passed pull), 0 failed", text)
         self.assertIn("No passed raw pull:\n  league=40: 2024", text)
         self.assertLessEqual(len(text.strip().splitlines()), 5)
 
@@ -1968,7 +1977,7 @@ class CommandSummaryOutputTests(TestCase):
     def test_rebuild_load_prints_a_summary(self) -> None:
         text = self._rebuild()
         self.assertNotIn("loaded from raw", text)
-        self.assertIn("4 league-season(s): 3 loaded, 1 skipped (no passed pull), 0 failed", text)
+        self.assertIn("4 league-season(s): 3 loaded, 0 empty, 1 skipped (no passed pull), 0 failed", text)
 
     def test_rebuild_failures_are_always_printed(self) -> None:
         def fail(league, season, **kwargs):
@@ -1995,13 +2004,13 @@ class CommandSummaryOutputTests(TestCase):
         self.assertNotIn("Processing league=", text)
         self.assertIn("league=39 season=2024: ok db=0 new=1", text)
         self.assertNotIn("league=40 season=2025: ok", text)
-        self.assertIn("4 league-season(s): 3 identical, 1 differ, 0 skipped (no passed pull), 0 failed", text)
+        self.assertIn("4 league-season(s): 3 identical, 1 differ, 0 empty, 0 skipped (no passed pull), 0 failed", text)
 
     def test_pipeline_load_prints_a_summary(self) -> None:
         out = StringIO()
         with patch("football.stages.run_or_raise"):
             call_command("run_football_pipeline", "--all-seasons", stdout=out)
-        self.assertIn("4 league-season(s): 4 loaded, 0 skipped (no passed pull), 0 failed", out.getvalue())
+        self.assertIn("4 league-season(s): 4 loaded, 0 empty, 0 skipped (no passed pull), 0 failed", out.getvalue())
         self.assertNotIn("Processing league=", out.getvalue())
 
     def _import(self, report, **kwargs) -> str:
@@ -2097,3 +2106,63 @@ class CommandLogNoiseTests(TestCase):
             call_command("run_football_pipeline", check_only=True, stdout=StringIO())
         names = [f"{r.levelname} {r.name}" for r in self.handler.records]
         self.assertEqual(names, ["WARNING football.stages"])
+
+
+class EmptyLeagueSeasonCommandTests(TestCase):
+    """A league-season the API has no data for is counted as empty: not failed, no alert, nothing loaded."""
+
+    def setUp(self) -> None:
+        League.objects.exclude(id=357).delete()
+        Season.objects.exclude(api_year__in=(2018, 2019)).delete()
+        League.objects.get_or_create(id=357, defaults={"name": "L357", "order": 0})
+        for year in (2018, 2019):
+            Season.objects.get_or_create(api_year=year, defaults={"display": str(year), "order": 0})
+        for target in ("football.object_store.get_s3_client",):
+            patcher = patch(target)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        prune = patch("football.retention.prune_raw", return_value=[])
+        prune.start()
+        self.addCleanup(prune.stop)
+
+    def _stage(self, league, season, **kwargs):
+        if season == 2018:
+            return _stage_result(league=league, season=season, empty=True)
+        return _stage_result(league=league, season=season)
+
+    def test_rebuild_check_only_counts_empty_and_succeeds(self) -> None:
+        out = StringIO()
+        with (
+            patch("data.management.commands.rebuild_football_from_storage._has_passed_pull", return_value=True),
+            patch("football.stages.run_league_season", side_effect=self._stage),
+        ):
+            call_command("rebuild_football_from_storage", check_only=True, stdout=out)
+        text = out.getvalue()
+        self.assertIn("No data from the API:\n  league=357: 2018", text)
+        self.assertIn("2 league-season(s): 1 identical, 0 differ, 1 empty, 0 skipped (no passed pull), 0 failed", text)
+        self.assertNotIn("failed for", text)
+
+    @patch("football.notify.notify")
+    def test_rebuild_load_counts_empty_and_sends_no_alert(self, mock_notify) -> None:
+        out = StringIO()
+        with (
+            patch("data.management.commands.rebuild_football_from_storage._has_passed_pull", return_value=True),
+            patch("football.stages.run_or_raise", side_effect=self._stage),
+        ):
+            call_command("rebuild_football_from_storage", stdout=out)
+        self.assertIn("2 league-season(s): 1 loaded, 1 empty, 0 skipped (no passed pull), 0 failed", out.getvalue())
+        mock_notify.assert_not_called()
+
+    @patch("football.notify.notify")
+    def test_pipeline_counts_empty_and_sends_no_alert(self, mock_notify) -> None:
+        out = StringIO()
+        with patch("football.stages.run_or_raise", side_effect=self._stage):
+            call_command("run_football_pipeline", "--all-seasons", stdout=out)
+        self.assertIn("2 league-season(s): 1 loaded, 1 empty, 0 skipped (no passed pull), 0 failed", out.getvalue())
+        mock_notify.assert_not_called()
+
+    def test_pipeline_check_only_counts_empty(self) -> None:
+        out = StringIO()
+        with patch("football.stages.run_league_season", side_effect=self._stage):
+            call_command("run_football_pipeline", "--all-seasons", check_only=True, stdout=out)
+        self.assertIn("1 identical, 0 differ, 1 empty", out.getvalue())

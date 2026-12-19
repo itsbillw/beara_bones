@@ -45,6 +45,7 @@ class StageResult:
     timings: dict[str, float] = field(default_factory=dict)
     pull_id: str | None = None
     rows_under_test: Rows = field(default_factory=list, repr=False)
+    empty: bool = False  # the API returned no fixtures (and no errors): nothing to check or load
 
     @property
     def passed(self) -> bool:
@@ -102,7 +103,8 @@ def run_league_season(
     Get the pull, load it with dlt, run dbt then Soda; decide. Gate failures are returned, not raised.
 
     With load=None this is a check-only run: nothing is decided or written. Otherwise an API pull gets
-    an `_outcome.json` (passed or failed); a RAW re-check never changes an old pull's outcome.
+    an `_outcome.json` (passed, failed, or empty when the API returned no fixtures); a RAW re-check
+    never changes an old pull's outcome. An empty pull skips dlt and the gates and loads nothing.
     On a pass the outcome is written first, then the warehouse outcome, crests, the load, and a
     dbt build of fixtures_current+ (raising CurrentBuildFailed if it fails; the load stands).
     """
@@ -115,6 +117,15 @@ def run_league_season(
     started = time.monotonic()
     pull = _get_pull(league, season, source, run_id, client, bucket)
     timings["pull"] = time.monotonic() - started
+
+    if not any(page.get("response") for page in pull.pages):
+        # No fixtures and no API errors (the extractor fails on those): the API has no data for this
+        # league-season, e.g. seasons before a league's coverage starts, or before fixtures are out.
+        # Not a failure: nothing to check, load or alert on. A RAW re-check leaves the old outcome.
+        if load is not None and source is Source.API:
+            write_outcome(client, bucket, pull.pull_id, status="empty", run_id=run_id, rows=0, failures=[])
+        logger.info("Pull %s has no fixtures; nothing to check or load", pull.pull_id)
+        return StageResult(league, season, source, 0, False, [], timings, pull_id=pull.pull_id, empty=True)
 
     started = time.monotonic()
     failures = load_pull(

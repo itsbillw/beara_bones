@@ -415,17 +415,61 @@ def test_finished_without_score_fails_soda_only(monkeypatch, tmp_path):
     assert _outcome(chain.client, result.pull_id)["status"] == "failed"
 
 
-def test_empty_api_response_blocked_and_marked_failed(monkeypatch, tmp_path):
+def test_empty_api_response_is_saved_and_marked_empty_not_failed(monkeypatch, tmp_path):
     chain = Chain(monkeypatch, tmp_path)
     result = chain.run(items=[])
-    assert [f.check for f in result.failures] == ["Fixtures table must not be empty"]
+    assert result.empty
+    assert result.failures == []
     assert not result.loaded
     assert chain.loaded == []
     assert chain.crests == 0
     assert result.rows == 0
-    # The pull is saved, and marked failed.
+    # The pull is saved, and marked empty: no gates ran, nothing was loaded into the warehouse.
     assert raw_store.page_key(result.pull_id, 1) in chain.client.objects
-    assert _outcome(chain.client, result.pull_id)["status"] == "failed"
+    assert _outcome(chain.client, result.pull_id)["status"] == "empty"
+    assert raw_store.latest_passed_pull(chain.client, BUCKET, LEAGUE, SEASON) is None
+    assert not chain.db.exists() or chain.query(
+        "SELECT count(*) FROM information_schema.tables WHERE table_name = 'fixtures_under_test'"
+    ) == [(0,)]
+
+
+def test_empty_api_response_does_not_raise_from_run_or_raise(monkeypatch, tmp_path):
+    chain = Chain(monkeypatch, tmp_path)
+    chain.body = _body([])
+    result = run_or_raise(LEAGUE, SEASON, source=Source.API, load=chain.loader, run_id="r")
+    assert result.empty and not result.loaded
+
+
+def test_empty_legacy_pull_on_rebuild_is_empty_not_failed(monkeypatch, tmp_path):
+    chain = Chain(monkeypatch, tmp_path)
+    pull_id = _seed_pull(chain.client, T0, [{"errors": [], "results": 0, "response": []}], status="passed")
+    before = dict(chain.client.objects)
+    result = chain.run(source=Source.RAW)
+    assert result.empty and result.failures == [] and not result.loaded
+    assert result.pull_id == pull_id
+    assert chain.client.objects == before  # a rebuild never rewrites an old pull's outcome
+
+
+def test_empty_check_only_writes_nothing(monkeypatch, tmp_path):
+    chain = Chain(monkeypatch, tmp_path)
+    chain.body = _body([])
+    result = run_league_season(LEAGUE, SEASON, source=Source.API, load=None, run_id="r")
+    assert result.empty and result.failures == []
+    assert _outcome(chain.client, result.pull_id) is None
+
+
+def test_awarded_match_with_half_time_above_full_time_passes(monkeypatch, tmp_path):
+    # Ligue 1 2013, Nantes v Bastia: awarded 0-3 (AWD, "Technical Loss") after a 1-0 half-time.
+    chain = Chain(monkeypatch, tmp_path)
+    result = chain.run(items=[*_four()[1:], _item(1, "AWD", 0, 3, (1, 0))])
+    assert result.failures == []
+    assert result.loaded
+
+
+def test_played_match_with_half_time_above_full_time_still_fails(monkeypatch, tmp_path):
+    chain = Chain(monkeypatch, tmp_path)
+    result = chain.run(items=[*_four()[1:], _item(1, "FT", 0, 3, (1, 0))])
+    assert [f.check for f in result.failures] == ["Half-time goals do not exceed full-time"]
 
 
 def test_failed_api_pull_never_becomes_latest_passed(monkeypatch, tmp_path):
