@@ -76,7 +76,7 @@ def extract_zip_to_directory(
                 path_key = f"{path_key}/{part}" if path_key else part
                 if path_key not in dir_cache:
                     # Add to a folder that already exists (names ignore case, as the
-                    # database's unique constraint does on MariaDB) rather than clash with it.
+                    # database's unique constraint does) rather than clash with it.
                     subdir = LearningDirectory.objects.filter(owner=user, parent=current, name__iexact=part).first()
                     if subdir is None:
                         subdir = LearningDirectory.objects.create(

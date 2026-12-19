@@ -65,6 +65,8 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "beara_bones.wsgi.application"
 
+AUTHENTICATION_BACKENDS = ["home.auth_backends.CaseInsensitiveModelBackend"]
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",

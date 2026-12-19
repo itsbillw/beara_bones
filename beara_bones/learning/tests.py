@@ -11,11 +11,12 @@ from unittest.mock import MagicMock, patch
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from learning.forms import InviteSignupForm
 from learning.models import (
     LearningActivity,
     LearningDirectory,
@@ -295,6 +296,45 @@ class LearningSearchTests(TransactionTestCase):
         )
         response = self.client.get(reverse("learning:search"), {"q": "Unique"})
         self.assertContains(response, "Unique Title XYZ")
+
+
+class DirectoryNameCaseTests(TestCase):
+    """The database refuses folder names that differ only by case, as MariaDB did."""
+
+    def setUp(self) -> None:
+        self.user = User.objects.create_user("casey", "case@example.com", "pass")
+
+    def _make(self, name: str, parent: LearningDirectory | None = None) -> LearningDirectory:
+        folder: LearningDirectory = LearningDirectory.objects.create(
+            owner=self.user, name=name, slug=name.lower(), parent=parent
+        )
+        return folder
+
+    def test_directory_names_unique_ignoring_case(self) -> None:
+        parent = self._make("Docs")
+        self._make("Notes", parent)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self._make("notes", parent)
+
+    def test_same_name_different_case_allowed_in_other_parent(self) -> None:
+        first = self._make("Docs")
+        second = self._make("More")
+        self._make("Notes", first)
+        self._make("notes", second)
+        self.assertEqual(LearningDirectory.objects.filter(name__iexact="notes").count(), 2)
+
+    def test_signup_refuses_username_differing_only_by_case(self) -> None:
+        User.objects.create_user("bill", "b@example.com", "pass")
+        form = InviteSignupForm(
+            {
+                "username": "Bill",
+                "email": "x@example.com",
+                "password1": "a-long-Pass-phrase-93",  # pragma: allowlist secret
+                "password2": "a-long-Pass-phrase-93",  # pragma: allowlist secret
+            }
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("username", form.errors)
 
 
 class LearningVaultTests(TestCase):

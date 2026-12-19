@@ -17,6 +17,7 @@ import requests
 from data.models import Fixture
 from data.season import league_season_defaults
 from django.conf import settings
+from django.contrib.auth import authenticate, get_user_model
 from django.core.cache import cache
 from django.db import connection
 from django.test import TestCase, override_settings
@@ -852,3 +853,28 @@ class LoggingTests(TestCase):
         out = self._capture("data.tasks")
         logging.getLogger("data.tasks").info("Starting football pipeline task")
         self.assertIn("Starting football pipeline task", out.getvalue())
+
+
+class CaseInsensitiveLoginTests(TestCase):
+    password = "s3cret-pass"  # pragma: allowlist secret
+
+    def test_login_ignores_username_case(self) -> None:
+        user = get_user_model().objects.create_user("bill", "b@example.com", self.password)
+        self.assertEqual(authenticate(username="Bill", password=self.password), user)
+        self.assertEqual(authenticate(username="bill", password=self.password), user)
+        self.assertIsNone(authenticate(username="Bill", password="wrong"))  # pragma: allowlist secret
+
+    def test_login_refuses_ambiguous_case_duplicates(self) -> None:
+        User = get_user_model()
+        User.objects.create_user("bill", "b@example.com", self.password)
+        User.objects.create_user("BILL", "b2@example.com", self.password)
+        self.assertIsNone(authenticate(username="Bill", password=self.password))
+
+    def test_login_refuses_inactive_user(self) -> None:
+        get_user_model().objects.create_user("gone", "g@example.com", self.password, is_active=False)
+        self.assertIsNone(authenticate(username="Gone", password=self.password))
+
+    def test_unknown_user_still_runs_the_password_hasher(self) -> None:
+        with mock.patch("home.auth_backends.UserModel.set_password") as hasher:
+            self.assertIsNone(authenticate(username="nobody", password=self.password))
+        hasher.assert_called_once()
