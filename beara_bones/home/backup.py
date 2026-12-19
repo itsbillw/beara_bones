@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from django.db import connections
+from django.db import DatabaseError, connections
 
 POSTGRES_ENGINE = "django.db.backends.postgresql"
 
@@ -39,12 +39,17 @@ def _passfile_field(value: Any) -> str:
 def _passfile(db: Mapping[str, Any]) -> Path:
     fields = (db.get("HOST") or "*", db.get("PORT") or "*", db["NAME"], db.get("USER") or "*", db.get("PASSWORD", ""))
     fd, name = tempfile.mkstemp(prefix="backup-", suffix=".pgpass")  # mode 0600
-    with os.fdopen(fd, "w") as f:
-        f.write(":".join(_passfile_field(v) for v in fields) + "\n")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(":".join(_passfile_field(v) for v in fields) + "\n")
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
     return Path(name)
 
 
 def _server_version_num() -> int:
+    """The server's version number, read from the default connection (the one ``backup_db`` backs up)."""
     with connections["default"].cursor() as cursor:
         cursor.execute("SHOW server_version_num")
         return int(cursor.fetchone()[0])
@@ -52,7 +57,10 @@ def _server_version_num() -> int:
 
 def _client_major(dump: str) -> tuple[int, str]:
     """The major version of ``pg_dump``, and the version line it printed."""
-    result = subprocess.run([dump, "--version"], capture_output=True, text=True, check=False)  # nosec B603
+    try:
+        result = subprocess.run([dump, "--version"], capture_output=True, text=True, check=False)  # nosec B603
+    except OSError as exc:
+        raise BackupFailed(f"could not run {dump}: {exc}") from exc
     line = result.stdout.strip()
     found = re.search(r"\)\s*(\d+)", line)
     if result.returncode != 0 or not found:
@@ -80,14 +88,20 @@ def backup_database(
     if not dump:
         raise BackupFailed("pg_dump not found: install the Postgres client (apt install postgresql-client-17)")
     client, version_line = _client_major(dump)
-    server = _server_version_num() // 10000
+    try:
+        server = _server_version_num() // 10000
+    except DatabaseError as exc:
+        raise BackupFailed(f"could not read the Postgres server version: {exc}") from exc
     if client < server:
         raise BackupFailed(
             f"pg_dump is older than the server ({version_line}, server is Postgres {server}): "
             "install postgresql-client-17 from the PGDG repository"
         )
 
-    dest_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        dest_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError as exc:
+        raise BackupFailed(f"could not create {dest_dir}: {exc}") from exc
     name = str(db["NAME"])
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
     final = dest_dir / f"{name}-{stamp}.sql.gz"
@@ -99,19 +113,22 @@ def backup_database(
                 os.fdopen(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as raw,
                 gzip.GzipFile(fileobj=raw, mode="wb") as out,
             ):
-                proc = subprocess.Popen(  # nosec B603
-                    [
-                        dump,
-                        "--no-password",
-                        *(["--host", str(db["HOST"])] if db.get("HOST") else []),
-                        *(["--port", str(db["PORT"])] if db.get("PORT") else []),
-                        *(["--username", str(db["USER"])] if db.get("USER") else []),
-                        name,
-                    ],
-                    env={**os.environ, "PGPASSFILE": str(passfile)},
-                    stdout=subprocess.PIPE,
-                    stderr=errors,
-                )
+                try:
+                    proc = subprocess.Popen(  # nosec B603
+                        [
+                            dump,
+                            "--no-password",
+                            *(["--host", str(db["HOST"])] if db.get("HOST") else []),
+                            *(["--port", str(db["PORT"])] if db.get("PORT") else []),
+                            *(["--username", str(db["USER"])] if db.get("USER") else []),
+                            name,
+                        ],
+                        env={**os.environ, "PGPASSFILE": str(passfile)},
+                        stdout=subprocess.PIPE,
+                        stderr=errors,
+                    )
+                except OSError as exc:
+                    raise BackupFailed(f"could not run {dump}: {exc}") from exc
                 assert proc.stdout is not None
                 try:
                     shutil.copyfileobj(proc.stdout, out)

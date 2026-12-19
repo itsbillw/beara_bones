@@ -757,6 +757,11 @@ class DatabaseBackupTests(TestCase):
         fake.write_text(_FAKE_DUMP.format(python=sys.executable))
         fake.chmod(0o755)
         self.record = self.tmp / "record.json"
+        self.scratch = self.tmp / "scratch"  # where the passfile is made
+        self.scratch.mkdir()
+        scratch = mock.patch("tempfile.tempdir", str(self.scratch))
+        scratch.start()
+        self.addCleanup(scratch.stop)
         env = mock.patch.dict(
             os.environ,
             {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_DUMP_RECORD": str(self.record)},
@@ -810,6 +815,8 @@ class DatabaseBackupTests(TestCase):
             with self.assertRaisesMessage(BackupFailed, "password authentication failed"):
                 self._backup()
         self.assertEqual(list(self.backups.iterdir()), [])
+        self.assertFalse(Path(json.loads(self.record.read_text())["passfile"]).exists())
+        self.assertEqual(list(self.scratch.iterdir()), [])
 
     def test_keeps_newest_ten(self) -> None:
         self.backups.mkdir()
@@ -852,6 +859,37 @@ class DatabaseBackupTests(TestCase):
         self.assertFalse(self.record.exists())  # no dump ran
         self.assertFalse(self.backups.exists() and list(self.backups.iterdir()))
 
+    def _assert_failed_cleanly(self) -> None:
+        self.assertFalse(self.backups.exists() and list(self.backups.iterdir()))
+        self.assertEqual(list(self.scratch.iterdir()), [])  # no passfile left behind
+
+    def test_database_down_is_a_backup_failure(self) -> None:
+        from django.db import OperationalError
+
+        from home.backup import BackupFailed
+
+        with mock.patch("home.backup._server_version_num", side_effect=OperationalError("down")):
+            with self.assertRaisesMessage(BackupFailed, "down"):
+                self._backup()
+        self._assert_failed_cleanly()
+
+    def test_pg_dump_that_cannot_run_is_a_backup_failure(self) -> None:
+        from home.backup import BackupFailed
+
+        (self.tmp / "bin" / "pg_dump").chmod(0o644)  # no exec bit, so which() skips it...
+        with mock.patch("home.backup.shutil.which", return_value=str(self.tmp / "bin" / "pg_dump")):
+            with self.assertRaisesMessage(BackupFailed, "could not run"):  # ...but the path is given anyway
+                self._backup()
+        self._assert_failed_cleanly()
+
+    def test_pg_dump_that_cannot_start_the_dump_is_a_backup_failure(self) -> None:
+        from home.backup import BackupFailed
+
+        with mock.patch("home.backup.subprocess.Popen", side_effect=PermissionError("denied")):
+            with self.assertRaisesMessage(BackupFailed, "denied"):
+                self._backup()
+        self._assert_failed_cleanly()
+
     def test_accepts_pg_dump_newer_than_server(self) -> None:
         with (
             mock.patch.dict(os.environ, {"FAKE_PG_DUMP_VERSION": "pg_dump (PostgreSQL) 18.1"}),
@@ -865,8 +903,8 @@ class DatabaseBackupTests(TestCase):
         real = shutil.which("pg_dump", path=self._original_path)
         if not real:
             self.skipTest("pg_dump is not installed")
-            return
-        server_major = connection.cursor().connection.info.server_version // 10000
+        with connection.cursor() as cursor:
+            server_major = cursor.connection.info.server_version // 10000
         client_major = _pg_dump_major(real)
         if client_major is None or client_major < server_major:
             self.skipTest(f"local pg_dump {client_major} is older than the Postgres {server_major} server")
