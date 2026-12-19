@@ -1,0 +1,37 @@
+"""Elo ratings per league: the rating-series points and the season spans, as one long table.
+
+kind 'point' rows carry (league, season, team_key, seq, day, rating); kind 'season' rows carry
+(league, season, start_day, end_day). The maths is football.elo.rate, ported from data/elo.py.
+Every played, dated game of the league counts, on the page or not, in date, fixture_id order.
+"""
+
+from football.elo import EloGame, rate
+
+COLUMNS = (
+    "league bigint, kind varchar, season bigint, team_key bigint, seq bigint, day bigint, rating bigint, "
+    "start_day bigint, end_day bigint"
+)
+
+def model(dbt, session):
+    dbt.config(materialized="table")
+    games = dbt.ref("fct_matches").filter("state = 'played' and date is not null and home_key is not null and away_key is not null")
+    rows = games.project(
+        "league, season, fixture_id, home_key, away_key, goals_home, goals_away, "
+        "cast(floor(epoch(date) / 86400) as bigint) as day, date"
+    ).order("league, date, fixture_id").fetchall()
+
+    by_league: dict[int, list[EloGame]] = {}
+    for league, season, fixture_id, home, away, goals_home, goals_away, day, _date in rows:
+        by_league.setdefault(league, []).append(EloGame(season, day, fixture_id, home, away, goals_home, goals_away))
+
+    out = []
+    for league in sorted(by_league):
+        points, seasons = rate(by_league[league])
+        out.extend((league, "point", p.season, p.team, p.seq, p.day, p.rating, None, None) for p in points)
+        out.extend((league, "season", s.season, None, None, None, None, s.start_day, s.end_day) for s in seasons)
+
+    session.execute("drop table if exists elo_rows_tmp")
+    session.execute(f"create temp table elo_rows_tmp ({COLUMNS})")
+    if out:
+        session.executemany("insert into elo_rows_tmp values (?, ?, ?, ?, ?, ?, ?, ?, ?)", out)
+    return session.sql("select * from elo_rows_tmp")

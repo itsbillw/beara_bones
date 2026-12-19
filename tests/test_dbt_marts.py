@@ -3,12 +3,14 @@ built from hand-made fixture pages."""
 
 import json
 import zlib
+from datetime import date, datetime
 from pathlib import Path
 
 import duckdb
 
 from football.team_keys import team_key
 from football.testing import build_marts
+from tests.test_elo import _fixture_games
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "marts"
 
@@ -252,3 +254,67 @@ def test_game_state_has_a_league_row_and_a_row_per_team(tmp_path):
         (some_fc, 2, 0, 1, 1, None, None, None),
         (1, 2, 1, 1, 0, None, None, None),
     ]
+
+
+def test_elo_marts_equal_the_legacy_series_with_every_stage_and_negative_keys(tmp_path):
+    from football.elo import EloGame, rate  # noqa: PLC0415
+    from tests.test_elo import _series_of, legacy_series  # noqa: PLC0415
+
+    db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages"), (39, 2025): _page("league39_six_teams")})
+    some_fc = team_key(None, "Some FC")
+    # League 995: the playoff "Final" (402) counts, and Some FC keeps its negative key.
+    day = lambda iso: (datetime.fromisoformat(iso).date() - date(1970, 1, 1)).days  # noqa: E731
+    games = [
+        EloGame(2025, day("2025-08-16"), 400, 1, some_fc, 2, 1),
+        EloGame(2025, day("2025-08-23"), 401, some_fc, 1, 0, 0),
+        EloGame(2025, day("2025-08-30"), 402, 1, some_fc, 1, 0),
+    ]
+    expected = legacy_series(games)
+    rows = _query(db, "select team_key, seq, day, season, rating from main.fct_elo_ratings where league = 995")
+    got: dict[int, list[list[int]]] = {}
+    for team, _seq, d, season, rating in sorted(rows, key=lambda r: (r[0], r[1])):
+        got.setdefault(team, []).append([d, season, rating])
+    assert got == expected
+    assert {1, some_fc} == set(got)
+    assert _query(db, "select start_day, end_day from main.fct_elo_seasons where league = 995") == [
+        (day("2025-08-16"), day("2025-08-30"))
+    ]
+    # And league 39 equals rate() over its played games.
+    points, _ = rate(_fixture_games("league39_six_teams"))
+    rows39 = _query(db, "select team_key, seq, day, season, rating from main.fct_elo_ratings where league = 39")
+    assert _series_of(
+        [type("P", (), {"team": t, "seq": s, "day": d, "season": y, "rating": r}) for t, s, d, y, r in rows39]
+    ) == _series_of(points)
+
+
+def test_elo_models_build_with_no_games(tmp_path):
+    db = build_marts(tmp_path, {(357, 2010): _page("empty")})
+    assert _query(db, "select count(*) from main.fct_elo_ratings") == [(0,)]
+    assert _query(db, "select count(*) from main.fct_elo_seasons") == [(0,)]
+    assert _query(db, "select count(*) from main.fct_head_to_head") == [(0,)]
+
+
+def test_head_to_head_spans_leagues_and_stages_with_a_lower_id_first(tmp_path):
+    db = build_marts(
+        tmp_path,
+        {
+            (39, 2025): _page("league39_six_teams"),
+            (997, 2025): _page("league997_six_teams"),
+            (994, 2025): _page("cup_only"),
+        },
+    )
+    # Teams 1 and 2 drew 0-0 twice (leagues 39 and 997) and 1 beat 2 1-0 in the cup final.
+    assert _query(db, "select * from main.fct_head_to_head where team_a = 1 and team_b = 2") == [
+        (1, 2, 3, 1, 0, 2, 1, 0)
+    ]
+    # 3 hosts 4 and loses 0-1 in both leagues: the higher id wins from the lower id's side.
+    assert _query(db, "select * from main.fct_head_to_head where team_a = 3 and team_b = 4") == [
+        (3, 4, 2, 0, 2, 0, 0, 2)
+    ]
+    assert _query(db, "select count(*) from main.fct_head_to_head where team_a >= team_b") == [(0,)]
+
+
+def test_h2h_ignores_teams_without_ids(tmp_path):
+    db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages")})
+    # Alpha (1) meets only "Some FC", which has no API id: no pair row, and a negative key never appears.
+    assert _query(db, "select count(*) from main.fct_head_to_head") == [(0,)]

@@ -94,3 +94,80 @@ models:
           - accepted_values:
               arguments:
                 values: ["overall", "home", "away", "form", "ht"]
+
+  - name: fct_elo_ratings
+    description: >
+      Every team's Elo rating after each game of its league (every played, dated game, any stage), plus each
+      season's start point, in series order (seq, from 0). day is days since 1970-01-01 of the UTC date.
+    config:
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || team_key || '-' || seq"
+    columns:
+      - name: league
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: team_key
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: seq
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: day
+        data_type: bigint
+      - name: season
+        data_type: bigint
+      - name: rating
+        data_type: bigint
+
+  - name: fct_elo_seasons
+    description: First and last game day (days since 1970-01-01, UTC) of each league-season that has Elo games.
+    config:
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season"
+    columns:
+      - name: league
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: start_day
+        data_type: bigint
+      - name: end_day
+        data_type: bigint
+
+  - name: fct_head_to_head
+    description: >
+      One row per unordered pair of API team ids (team_a < team_b) over every played fixture in any league,
+      stage and season. Sides with no API id are excluded.
+    config:
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "team_a || '-' || team_b"
+    columns:
+      - name: team_a
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: team_b
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: played
+        data_type: bigint
+      - name: a_wins
+        data_type: bigint
+      - name: b_wins
+        data_type: bigint
+      - name: draws
+        data_type: bigint
+      - name: a_goals
+        data_type: bigint
+      - name: b_goals
+        data_type: bigint
