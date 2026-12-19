@@ -1,4 +1,4 @@
-"""Production settings (MariaDB, HTTPS). Used on Raspberry Pi behind NGINX."""
+"""Production settings (Postgres, HTTPS). Used on Raspberry Pi behind NGINX."""
 
 import os
 
@@ -16,16 +16,10 @@ ALLOWED_HOSTS = [h.strip() for h in _allowed.split(",") if h.strip()]
 if not ALLOWED_HOSTS:
     raise ValueError("ALLOWED_HOSTS must contain at least one host (e.g. itsbillw.eu)")
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.mysql",
-        "NAME": os.getenv("DB_NAME"),
-        "USER": os.getenv("DB_USER"),
-        "PASSWORD": os.getenv("DB_PASSWORD"),
-        "HOST": os.getenv("DB_HOST"),
-        "PORT": os.getenv("DB_PORT"),
-    },
-}
+# base.py falls back to local defaults for these; production must never use them.
+for _name in ("DB_NAME", "DB_USER", "DB_PASSWORD"):
+    if not os.getenv(_name, "").strip():
+        raise ValueError(f"{_name} environment variable must be set in production")
 
 SECURE_SSL_REDIRECT = True
 SESSION_COOKIE_SECURE = True

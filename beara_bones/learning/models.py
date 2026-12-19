@@ -6,9 +6,14 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.postgres.indexes import GinIndex
 from django.db import models
+from django.db.models import F
+from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.text import slugify
+
+from .search import search_vector
 
 User = get_user_model()
 
@@ -83,7 +88,9 @@ class LearningDirectory(models.Model):
         ordering = ["name"]
         constraints = [
             models.UniqueConstraint(
-                fields=["owner", "parent", "name"],
+                F("owner"),
+                F("parent"),
+                Lower("name"),
                 name="learning_unique_directory_name_per_parent",
             ),
         ]
@@ -107,10 +114,12 @@ class LearningDirectory(models.Model):
     ) -> bool:
         """Whether ``owner`` has a folder called ``name`` directly in ``parent`` (None: the top level).
 
-        Ignores case, as MariaDB's collation does for the unique constraint. The constraint
-        itself can't catch duplicates at the top level: NULL parents never clash in SQL.
+        Ignores case exactly as the unique constraint does, by comparing ``Lower(name)``. The
+        constraint can't catch duplicates at the top level, though: NULL parents never clash in SQL.
         """
-        folders = cls.objects.filter(owner=owner, parent=parent, name__iexact=name)
+        folders = cls.objects.annotate(lowered_name=Lower("name")).filter(
+            owner=owner, parent=parent, lowered_name=name.lower()
+        )
         if exclude is not None:
             folders = folders.exclude(pk=exclude.pk)
         return bool(folders.exists())
@@ -216,6 +225,7 @@ class LearningDocument(models.Model):
 
     class Meta:
         ordering = ["title"]
+        indexes = [GinIndex(search_vector(), name="learning_document_search")]
 
     def __str__(self) -> str:
         return str(self.title)

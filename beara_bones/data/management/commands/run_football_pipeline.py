@@ -1,6 +1,6 @@
 """
 Run the football pipeline: every league-season goes through football.stages, where the Soda
-contract and dbt are blocking gates, then loads to MariaDB and uploads processed Parquet.
+contract and dbt are blocking gates, then loads to the database and uploads processed Parquet.
 
 By default it refreshes only the current season (Season.is_current) for every league:
 finished seasons are static, so fetching them again wastes API calls. Pass --season

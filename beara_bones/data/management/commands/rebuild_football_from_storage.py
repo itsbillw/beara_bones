@@ -1,5 +1,5 @@
 """
-Rebuild football data in MariaDB from the object store (no API calls).
+Rebuild football data in the database from the object store (no API calls).
 For each League×Season: try processed Parquet first (load only); if it is missing or fails the
 gates, fall back to the raw JSON. With --from-raw, skip processed Parquet: re-run the raw JSON
 through the gates and rewrite the Parquet. Use that after the transform gains columns (older
@@ -31,7 +31,7 @@ def _processed_exists(league: int, season: int) -> bool:
 
 
 class Command(BaseCommand):
-    help = "Rebuild MariaDB from the object store (processed Parquet or raw JSON) for all League×Season"
+    help = "Rebuild the database from the object store (processed Parquet or raw JSON) for all League×Season"
 
     def add_arguments(self, parser):
         parser.add_argument(

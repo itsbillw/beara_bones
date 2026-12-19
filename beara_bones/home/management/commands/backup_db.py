@@ -10,7 +10,7 @@ from home.backup import BackupFailed, backup_database
 
 
 class Command(BaseCommand):
-    help = "Dump the MariaDB database to backups/<name>-<UTC time>.sql.gz and prune old dumps"
+    help = "Dump the Postgres database to backups/<name>-<UTC time>.sql.gz and prune old dumps"
 
     def add_arguments(self, parser):
         parser.add_argument(

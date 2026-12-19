@@ -6,6 +6,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, BinaryIO
 
 from django.core.exceptions import ValidationError
+from django.db.models.functions import Lower
 from django.utils.text import slugify
 
 from .forms import ALLOWED_EXTENSIONS, validate_upload_file
@@ -76,8 +77,12 @@ def extract_zip_to_directory(
                 path_key = f"{path_key}/{part}" if path_key else part
                 if path_key not in dir_cache:
                     # Add to a folder that already exists (names ignore case, as the
-                    # database's unique constraint does on MariaDB) rather than clash with it.
-                    subdir = LearningDirectory.objects.filter(owner=user, parent=current, name__iexact=part).first()
+                    # database's unique constraint does) rather than clash with it.
+                    subdir = (
+                        LearningDirectory.objects.annotate(lowered_name=Lower("name"))
+                        .filter(owner=user, parent=current, lowered_name=part.lower())
+                        .first()
+                    )
                     if subdir is None:
                         subdir = LearningDirectory.objects.create(
                             owner=user,

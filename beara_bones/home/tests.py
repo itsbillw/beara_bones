@@ -3,10 +3,13 @@
 import io
 import json
 import os
+import re
 import secrets
+import shutil
 import subprocess  # nosec B404
 import sys
 import tempfile
+import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -14,13 +17,21 @@ from unittest import mock
 
 import manage
 import requests
-from data.models import Fixture
+from asgiref.sync import async_to_sync
+from data.models import Fixture, PipelineRun
 from data.season import league_season_defaults
+from django.conf import settings
+from django.contrib.auth import authenticate, get_user_model
 from django.core.cache import cache
-from django.test import TestCase, override_settings
+from django.core.management import call_command
+from django.db import IntegrityError, connection, transaction
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import path as url_path
 from django.urls import resolve, reverse
+from django.views.decorators.debug import coroutine_functions_to_sensitive_variables
 
+from home.auth_backends import CaseInsensitiveModelBackend
+from home.db_counts import CUTOVER_EXCLUDES, model_counts
 from home.services import SELF_HOSTED_SERVICES
 from home.vitals import Vitals, get_vitals, parse, with_host_fallbacks
 
@@ -172,15 +183,40 @@ class SitePulseTests(TestCase):
             resolve(pathname)  # every allowed page exists
 
 
-class MySQLDriverCompatibilityTests(TestCase):
-    """Production uses PyMySQL as MySQLdb; Django's MySQL backend must accept it."""
+class DatabaseSettingsTests(TestCase):
+    """The site runs on Postgres everywhere, and production refuses to start without credentials."""
 
-    def test_mysql_backend_imports_with_pymysql(self) -> None:
-        import importlib
+    def test_uses_postgres(self) -> None:
+        self.assertEqual(settings.DATABASES["default"]["ENGINE"], "django.db.backends.postgresql")
+        self.assertEqual(connection.vendor, "postgresql")
 
-        # Raises ImproperlyConfigured at import if the driver version is too old.
-        base = importlib.import_module("django.db.backends.mysql.base")
-        self.assertGreaterEqual(base.Database.version_info[:3], (2, 2, 1))
+    def test_prod_refuses_missing_db_credentials(self) -> None:
+        project_dir = Path(__file__).resolve().parents[1]
+        credentials = {
+            "DB_NAME": "beara",
+            "DB_USER": "beara",
+            "DB_PASSWORD": "not-a-real-password",  # pragma: allowlist secret
+        }
+        for name in credentials:
+            with self.subTest(name):
+                env = {
+                    **os.environ,
+                    **credentials,
+                    "DJANGO_SETTINGS_MODULE": "beara_bones.settings.prod",
+                    "DJANGO_SECRET_KEY": secrets.token_urlsafe(50),
+                    "ALLOWED_HOSTS": "example.com",
+                    name: "",
+                }
+                result = subprocess.run(  # nosec B603
+                    [sys.executable, "-c", "import beara_bones.settings.prod"],
+                    cwd=project_dir,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(name, result.stderr)
 
 
 def _kuma_response(payload: dict) -> mock.Mock:
@@ -335,8 +371,11 @@ class DeployCheckTests(TestCase):
             "DJANGO_SETTINGS_MODULE": "beara_bones.settings.prod",
             "DJANGO_SECRET_KEY": secrets.token_urlsafe(50),
             "ALLOWED_HOSTS": "example.com",
+            "DB_NAME": "beara",
+            "DB_USER": "beara",
+            "DB_PASSWORD": "not-a-real-password",  # pragma: allowlist secret
         }
-        # The models and database checks connect to MariaDB; the deploy warnings are in the others.
+        # The models and database checks connect to the database; the deploy warnings are in the others.
         tags = sorted(registry.tags_available(deployment_checks=True) - {"models", "database"})
         result = subprocess.run(  # nosec B603
             [
@@ -669,31 +708,44 @@ _FAKE_DUMP = """#!{python}
 import json, os, stat, sys
 from pathlib import Path
 
-defaults = sys.argv[1].split("=", 1)[1]
+if sys.argv[1:] == ["--version"]:
+    print(os.environ.get("FAKE_PG_DUMP_VERSION", "pg_dump (PostgreSQL) 17.2"))
+    sys.exit(0)
+
+passfile = os.environ.get("PGPASSFILE", "")
 Path(os.environ["FAKE_DUMP_RECORD"]).write_text(json.dumps({{
     "argv": sys.argv[1:],
-    "defaults_mode": stat.S_IMODE(os.stat(defaults).st_mode),
-    "defaults": Path(defaults).read_text(),
+    "env": dict(os.environ),
+    "passfile": passfile,
+    "passfile_mode": stat.S_IMODE(os.stat(passfile).st_mode) if passfile else None,
+    "passfile_text": Path(passfile).read_text() if passfile else None,
 }}))
 code = int(os.environ.get("FAKE_DUMP_EXIT", "0"))
 if code:
-    sys.stderr.write("Access denied for user 'beara'\\n")
+    sys.stderr.write('FATAL:  password authentication failed for user "beara"\\n')
 else:
     sys.stdout.write("-- dump of " + sys.argv[-1] + "\\n")
 sys.exit(code)
 """
 
 
-class DatabaseBackupTests(TestCase):
-    """home.backup: a gzipped mariadb-dump that keeps the password off the command line."""
+def _pg_dump_major(path: str) -> int | None:
+    out = subprocess.run([path, "--version"], capture_output=True, text=True, check=False).stdout  # nosec B603
+    found = re.search(r"\)\s*(\d+)", out)
+    return int(found.group(1)) if found else None
 
+
+class DatabaseBackupTests(TestCase):
+    """home.backup: a gzipped pg_dump that keeps the password off the command line and out of the env."""
+
+    PASSWORD = "p:ss\\zq9"  # pragma: allowlist secret
     DB = {
-        "ENGINE": "django.db.backends.mysql",
+        "ENGINE": "django.db.backends.postgresql",
         "NAME": "beara",
         "USER": "beara",
-        "PASSWORD": 'p#ss "word"',  # pragma: allowlist secret
+        "PASSWORD": PASSWORD,
         "HOST": "127.0.0.1",
-        "PORT": "3306",
+        "PORT": "5432",
     }
 
     def setUp(self) -> None:
@@ -701,12 +753,18 @@ class DatabaseBackupTests(TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         self.backups = self.tmp / "backups"
+        self._original_path = os.environ["PATH"]
         bin_dir = self.tmp / "bin"
         bin_dir.mkdir()
-        fake = bin_dir / "mariadb-dump"
+        fake = bin_dir / "pg_dump"
         fake.write_text(_FAKE_DUMP.format(python=sys.executable))
         fake.chmod(0o755)
         self.record = self.tmp / "record.json"
+        self.scratch = self.tmp / "scratch"  # where the passfile is made
+        self.scratch.mkdir()
+        scratch = mock.patch("tempfile.tempdir", str(self.scratch))
+        scratch.start()
+        self.addCleanup(scratch.stop)
         env = mock.patch.dict(
             os.environ,
             {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_DUMP_RECORD": str(self.record)},
@@ -719,64 +777,155 @@ class DatabaseBackupTests(TestCase):
 
         return backup_database(self.DB, self.backups, **kwargs)
 
-    def test_writes_the_dump_gzipped_and_private(self) -> None:
+    def test_writes_gzipped_dump_with_private_mode(self) -> None:
         import gzip
         import stat
 
-        path = self._backup(now=datetime(2026, 12, 18, 9, 30, tzinfo=UTC))
-        self.assertEqual(path, self.backups / "beara-20261218T093000Z.sql.gz")
+        path = self._backup(now=datetime(2026, 12, 19, 12, 0, tzinfo=UTC))
+        self.assertEqual(path, self.backups / "beara-20261219T120000Z.sql.gz")
         self.assertEqual(gzip.decompress(path.read_bytes()).decode(), "-- dump of beara\n")
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(self.backups.stat().st_mode), 0o700)
 
-    def test_password_goes_in_a_private_defaults_file_not_the_command_line(self) -> None:
+    def test_password_never_on_command_line_or_env(self) -> None:
         self._backup()
         record = json.loads(self.record.read_text())
-        self.assertNotIn("p#ss", " ".join(record["argv"]))
-        self.assertTrue(record["argv"][0].startswith("--defaults-extra-file="))
-        self.assertIn("--single-transaction", record["argv"])
-        self.assertEqual(record["argv"][-1], "beara")
-        self.assertEqual(record["defaults_mode"], 0o600)
-        self.assertIn('password="p#ss \\"word\\""', record["defaults"])  # pragma: allowlist secret
-        self.assertIn('user="beara"', record["defaults"])
-        defaults_file = record["argv"][0].split("=", 1)[1]
-        self.assertFalse(Path(defaults_file).exists())
+        self.assertNotIn(self.PASSWORD, " ".join(record["argv"]))
+        self.assertNotIn("zq9", " ".join(record["argv"]))
+        self.assertFalse([k for k, v in record["env"].items() if "zq9" in v and k != "PGPASSFILE"])
+        self.assertNotIn("PGPASSWORD", record["env"])
+        self.assertTrue(record["passfile"])
+        self.assertEqual(record["passfile_mode"], 0o600)
+        self.assertFalse(Path(record["passfile"]).exists())
 
-    def test_failed_dump_raises_and_leaves_no_file(self) -> None:
+    def test_passfile_escapes_colon_and_backslash(self) -> None:
+        self._backup()
+        record = json.loads(self.record.read_text())
+        self.assertEqual(record["passfile_text"], "127.0.0.1:5432:beara:beara:p\\:ss\\\\zq9\n")
+
+    def test_passes_host_port_user_and_dbname(self) -> None:
+        self._backup()
+        argv = json.loads(self.record.read_text())["argv"]
+        for flag, value in (("--host", "127.0.0.1"), ("--port", "5432"), ("--username", "beara")):
+            self.assertEqual(argv[argv.index(flag) + 1], value)
+        self.assertIn("--no-password", argv)
+        self.assertEqual(argv[-1], "beara")
+
+    def test_failed_dump_leaves_nothing(self) -> None:
         from home.backup import BackupFailed
 
-        with mock.patch.dict(os.environ, {"FAKE_DUMP_EXIT": "2"}):
-            with self.assertRaisesMessage(BackupFailed, "Access denied for user 'beara'"):
+        with mock.patch.dict(os.environ, {"FAKE_DUMP_EXIT": "1"}):
+            with self.assertRaisesMessage(BackupFailed, "password authentication failed"):
                 self._backup()
         self.assertEqual(list(self.backups.iterdir()), [])
+        self.assertFalse(Path(json.loads(self.record.read_text())["passfile"]).exists())
+        self.assertEqual(list(self.scratch.iterdir()), [])
 
-    def test_keeps_only_the_newest_backups(self) -> None:
+    def test_keeps_newest_ten(self) -> None:
         self.backups.mkdir()
-        for day in range(1, 5):
+        for day in range(1, 13):
             (self.backups / f"beara-202612{day:02d}T000000Z.sql.gz").write_bytes(b"old")
         (self.backups / "notes.txt").write_text("keep me")
-        newest = self._backup(keep=3, now=datetime(2026, 12, 18, tzinfo=UTC))
-        self.assertEqual(
-            sorted(p.name for p in self.backups.iterdir()),
-            ["beara-20261203T000000Z.sql.gz", "beara-20261204T000000Z.sql.gz", newest.name, "notes.txt"],
-        )
+        newest = self._backup(now=datetime(2026, 12, 18, tzinfo=UTC))
+        names = sorted(p.name for p in self.backups.iterdir())
+        self.assertEqual(len(names), 11)  # ten dumps and notes.txt
+        self.assertIn(newest.name, names)
+        self.assertIn("notes.txt", names)
+        self.assertNotIn("beara-20261201T000000Z.sql.gz", names)
+        self.assertNotIn("beara-20261203T000000Z.sql.gz", names)
+        self.assertIn("beara-20261204T000000Z.sql.gz", names)
 
-    def test_refuses_databases_other_than_mariadb(self) -> None:
+    def test_refuses_non_postgres_engine(self) -> None:
         from home.backup import BackupFailed, backup_database
 
-        with self.assertRaisesMessage(BackupFailed, "MariaDB"):
-            backup_database({"ENGINE": "django.db.backends.sqlite3", "NAME": "db.sqlite3"}, self.backups)
+        with self.assertRaisesMessage(BackupFailed, "Postgres"):
+            backup_database({"ENGINE": "django.db.backends.oracle", "NAME": "beara"}, self.backups)
+
+    def test_missing_pg_dump(self) -> None:
+        from home.backup import BackupFailed
+
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            with self.assertRaisesMessage(BackupFailed, "postgresql-client-17"):
+                self._backup()
+
+    def test_refuses_pg_dump_older_than_server(self) -> None:
+        from home.backup import BackupFailed
+
+        with (
+            mock.patch.dict(os.environ, {"FAKE_PG_DUMP_VERSION": "pg_dump (PostgreSQL) 15.10"}),
+            mock.patch("home.backup._server_version_num", return_value=170002),
+        ):
+            with self.assertRaises(BackupFailed) as caught:
+                self._backup()
+        self.assertIn("15", str(caught.exception))
+        self.assertIn("17", str(caught.exception))
+        self.assertFalse(self.record.exists())  # no dump ran
+        self.assertFalse(self.backups.exists() and list(self.backups.iterdir()))
+
+    def _assert_failed_cleanly(self) -> None:
+        self.assertFalse(self.backups.exists() and list(self.backups.iterdir()))
+        self.assertEqual(list(self.scratch.iterdir()), [])  # no passfile left behind
+
+    def test_database_down_is_a_backup_failure(self) -> None:
+        from django.db import OperationalError
+
+        from home.backup import BackupFailed
+
+        with mock.patch("home.backup._server_version_num", side_effect=OperationalError("down")):
+            with self.assertRaisesMessage(BackupFailed, "down"):
+                self._backup()
+        self._assert_failed_cleanly()
+
+    def test_pg_dump_that_cannot_run_is_a_backup_failure(self) -> None:
+        from home.backup import BackupFailed
+
+        (self.tmp / "bin" / "pg_dump").chmod(0o644)  # no exec bit, so which() skips it...
+        with mock.patch("home.backup.shutil.which", return_value=str(self.tmp / "bin" / "pg_dump")):
+            with self.assertRaisesMessage(BackupFailed, "could not run"):  # ...but the path is given anyway
+                self._backup()
+        self._assert_failed_cleanly()
+
+    def test_pg_dump_that_cannot_start_the_dump_is_a_backup_failure(self) -> None:
+        from home.backup import BackupFailed
+
+        with mock.patch("home.backup.subprocess.Popen", side_effect=PermissionError("denied")):
+            with self.assertRaisesMessage(BackupFailed, "denied"):
+                self._backup()
+        self._assert_failed_cleanly()
+
+    def test_accepts_pg_dump_newer_than_server(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"FAKE_PG_DUMP_VERSION": "pg_dump (PostgreSQL) 18.1"}),
+            mock.patch("home.backup._server_version_num", return_value=170002),
+        ):
+            self.assertTrue(self._backup().exists())
+
+    def test_real_dump_of_test_database(self) -> None:
+        import gzip
+
+        real = shutil.which("pg_dump", path=self._original_path)
+        if not real:
+            raise unittest.SkipTest("pg_dump is not installed")
+        with connection.cursor() as cursor:
+            server_major = cursor.connection.info.server_version // 10000
+        client_major = _pg_dump_major(real)
+        if client_major is None or client_major < server_major:
+            self.skipTest(f"local pg_dump {client_major} is older than the Postgres {server_major} server")
+        from home.backup import backup_database
+
+        with mock.patch.dict(os.environ, {"PATH": self._original_path}):
+            path = backup_database(dict(connection.settings_dict), self.backups)
+        self.assertIn("CREATE TABLE public.learning_learningdocument", gzip.decompress(path.read_bytes()).decode())
 
     def test_command_reports_a_failed_backup_as_a_command_error(self) -> None:
         from django.core.management import CommandError, call_command
 
         from home.backup import BackupFailed
 
-        # Fail the backup itself, so the test doesn't depend on which database the tests use.
-        failure = BackupFailed("mariadb-dump failed: Access denied for user 'beara'")
+        failure = BackupFailed("pg_dump exited with 1: password authentication failed")
         with (
             mock.patch("home.management.commands.backup_db.backup_database", side_effect=failure),
-            self.assertRaisesMessage(CommandError, "Access denied for user 'beara'"),
+            self.assertRaisesMessage(CommandError, "password authentication failed"),
         ):
             call_command("backup_db", dir=str(self.backups))
 
@@ -822,3 +971,175 @@ class LoggingTests(TestCase):
         out = self._capture("data.tasks")
         logging.getLogger("data.tasks").info("Starting football pipeline task")
         self.assertIn("Starting football pipeline task", out.getvalue())
+
+
+class CaseInsensitiveLoginTests(TestCase):
+    password = "s3cret-pass"  # pragma: allowlist secret
+
+    def test_login_ignores_username_case(self) -> None:
+        user = get_user_model().objects.create_user("bill", "b@example.com", self.password)
+        self.assertEqual(authenticate(username="Bill", password=self.password), user)
+        self.assertEqual(authenticate(username="bill", password=self.password), user)
+        self.assertIsNone(authenticate(username="Bill", password="wrong"))  # pragma: allowlist secret
+
+    def test_login_refuses_ambiguous_case_duplicates(self) -> None:
+        User = get_user_model()
+        # The unique index makes such duplicates impossible; drop it (DDL rolls back with the test)
+        # to check the backend's own refusal, kept as defence in depth.
+        with connection.cursor() as cursor:
+            cursor.execute("DROP INDEX auth_user_username_lower_uniq")
+        User.objects.create_user("bill", "b@example.com", self.password)
+        User.objects.create_user("BILL", "b2@example.com", self.password)
+        with mock.patch("home.auth_backends.UserModel.set_password") as hasher:
+            self.assertIsNone(authenticate(username="Bill", password=self.password))
+        hasher.assert_called_once()
+
+    def test_usernames_unique_ignoring_case_in_database(self) -> None:
+        User = get_user_model()
+        User.objects.create_user("bill", "b@example.com", self.password)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            User.objects.create_user("Bill", "b2@example.com", self.password)
+
+    def test_backend_hides_password_from_error_reports(self) -> None:
+        # Django's wrapper sets the marker when the method runs; coroutines are registered by code location.
+        backend = CaseInsensitiveModelBackend()
+        backend.authenticate(None, username="nobody", password=self.password)
+        self.assertEqual(CaseInsensitiveModelBackend.authenticate.sensitive_variables, ("password",))
+        code = CaseInsensitiveModelBackend.aauthenticate.__code__
+        key = hash(f"{code.co_filename}:{code.co_firstlineno}")
+        self.assertEqual(coroutine_functions_to_sensitive_variables.get(key), ("password",))
+
+    def test_async_login_ignores_username_case(self) -> None:
+        user = get_user_model().objects.create_user("bill", "b@example.com", self.password)
+        found = async_to_sync(CaseInsensitiveModelBackend().aauthenticate)(
+            None, username="Bill", password=self.password
+        )
+        self.assertEqual(found, user)
+
+    def test_login_refuses_inactive_user(self) -> None:
+        get_user_model().objects.create_user("gone", "g@example.com", self.password, is_active=False)
+        self.assertIsNone(authenticate(username="Gone", password=self.password))
+
+    def test_unknown_user_still_runs_the_password_hasher(self) -> None:
+        with mock.patch("home.auth_backends.UserModel.set_password") as hasher:
+            self.assertIsNone(authenticate(username="nobody", password=self.password))
+        hasher.assert_called_once()
+
+
+class DbCountsTests(TestCase):
+    def test_counts_every_concrete_model(self) -> None:
+        User = get_user_model()
+        before = model_counts()
+        User.objects.create_user("alice", "a@example.com", "pw-1")
+        User.objects.create_user("bob", "b@example.com", "pw-2")
+        after = model_counts()
+        for label in ("auth.User", "learning.LearningDocument", "data.Fixture", "auth.User_groups"):
+            self.assertIn(label, after)
+        self.assertTrue(all(isinstance(n, int) for n in after.values()))
+        self.assertEqual(after["auth.User"], User.objects.count())
+        self.assertEqual(after["auth.User"], before["auth.User"] + 2)
+
+    def test_command_prints_sorted_json(self) -> None:
+        out = io.StringIO()
+        call_command("db_counts", stdout=out)
+        parsed = json.loads(out.getvalue())
+        self.assertEqual(list(parsed), sorted(parsed))
+        self.assertEqual(parsed, model_counts())
+
+
+class CutoverRoundTripTests(TransactionTestCase):
+    def test_dump_and_load_round_trip_keeps_counts_and_sequences(self) -> None:
+        from django.contrib.admin.models import ADDITION, LogEntry
+        from django.contrib.auth.models import Group, Permission
+        from django.contrib.contenttypes.models import ContentType
+        from learning.models import (
+            LearningActivity,
+            LearningDirectory,
+            LearningDocument,
+            LearningInvite,
+            LearningStarred,
+            LearningTag,
+        )
+
+        User = get_user_model()
+        call_command("seed_demo_football", stdout=io.StringIO())
+        # A deleted user leaves a gap, so ids on the live site are not 1, 2, 3...
+        User.objects.create_user("gone", "g@example.com", "pw-0").delete()
+        user = User.objects.create_user("bill", "b@example.com", "pw-1")
+        self.assertGreater(user.pk, 1)
+        folder = LearningDirectory.objects.create(owner=user, name="Notes")
+        tag = LearningTag.objects.create(owner=user, name="Spanish")
+        doc = LearningDocument.objects.create(
+            owner=user,
+            directory=folder,
+            title="Verbs",
+            original_filename="verbs.md",
+            content_type=LearningDocument.ContentType.MARKDOWN,
+            storage_key="docs/verbs.md",
+        )
+        doc.tags.add(tag)
+        LearningInvite.objects.create(email="x@example.com", created_by=user)
+        PipelineRun.objects.create(league_id=1, season_year=2025, source="cli")
+        LearningActivity.objects.create(user=user, document=doc, last_page=3)
+        LearningStarred.objects.create(user=user, document=doc)
+        permission = Permission.objects.get(codename="view_user")
+        group = Group.objects.create(name="Learners")
+        group.permissions.add(permission)
+        user.groups.add(group)
+        user.user_permissions.add(permission)
+        LogEntry.objects.create(
+            user=user,
+            content_type=ContentType.objects.get_for_model(User),
+            object_id=str(user.pk),
+            object_repr="bill",
+            action_flag=ADDITION,
+        )
+
+        user_pk_before = user.pk
+        through = LearningDocument.tags.through
+        before = model_counts()
+        before_links = through.objects.count()
+        self.assertEqual(before_links, 1)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dump = Path(tmp) / "cutover.json"
+            args = ["--natural-foreign"]
+            for name in CUTOVER_EXCLUDES:
+                args += ["--exclude", name]
+            call_command("dumpdata", *args, output=str(dump), verbosity=0)
+            call_command("flush", interactive=False, verbosity=0)
+            self.assertEqual(User.objects.count(), 0)
+            call_command("loaddata", str(dump), verbosity=0)
+
+        # The cutover keeps ids: admin log object_ids, users/<id>/ upload paths and cache keys use them
+        self.assertEqual(User.objects.get(username=user.username).pk, user_pk_before)
+
+        after = model_counts()
+        excluded_apps = {n for n in CUTOVER_EXCLUDES if "." not in n}
+        excluded_models = {n.lower() for n in CUTOVER_EXCLUDES if "." in n}
+        compared = [
+            label
+            for label in before
+            if label.split(".")[0] not in excluded_apps and label.lower() not in excluded_models
+        ]
+        self.assertIn("data.Fixture", compared)
+        self.assertIn("learning.LearningDocument", compared)
+        for link in ("auth.User_groups", "auth.User_user_permissions", "auth.Group_permissions"):
+            self.assertIn(link, compared)
+        # Every compared model must hold rows, so a model added later and left unseeded fails here
+        # instead of passing as 0 == 0. Add a label to EXPECTED_EMPTY only if it can't be seeded.
+        expected_empty: set[str] = set()
+        for label in compared:
+            if label not in expected_empty:
+                self.assertGreater(before[label], 0, f"{label} is not seeded")
+            self.assertEqual(after[label], before[label], label)
+        self.assertEqual(through.objects.count(), before_links)
+
+        # Sequences were reset by loaddata: new rows must not collide with loaded ones.
+        PipelineRun.objects.create(league_id=2, season_year=2025, source="cli")
+        template = Fixture.objects.first()
+        assert template is not None
+        template.pk = None
+        template.fixture_id = 999_999_999
+        template.save()
+        self.assertEqual(Fixture.objects.filter(fixture_id=999_999_999).count(), 1)

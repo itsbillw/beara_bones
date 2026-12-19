@@ -19,6 +19,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
     "django.contrib.sitemaps",
     "django_htmx",
     "django_tasks_db",
@@ -64,6 +65,8 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "beara_bones.wsgi.application"
 
+AUTHENTICATION_BACKENDS = ["home.auth_backends.CaseInsensitiveModelBackend"]
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
@@ -83,6 +86,22 @@ LANGUAGE_CODE = "en-us"
 TIME_ZONE = "Europe/Madrid"
 USE_I18N = True
 USE_TZ = True
+
+# One database for development, CI and production: Postgres over TCP with a password.
+# The defaults match compose.yaml (`make db-up`); production sets all five in .env.
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.getenv("DB_NAME", "beara"),
+        "USER": os.getenv("DB_USER", "beara"),
+        "PASSWORD": os.getenv("DB_PASSWORD", "beara"),
+        "HOST": os.getenv("DB_HOST", "127.0.0.1"),
+        "PORT": os.getenv("DB_PORT", "5432"),
+        "CONN_MAX_AGE": 60,
+        "CONN_HEALTH_CHECKS": True,
+        "TEST": {"NAME": "test_beara"},
+    },
+}
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "static"

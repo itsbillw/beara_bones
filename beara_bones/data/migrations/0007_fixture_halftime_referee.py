@@ -8,14 +8,12 @@ from importlib import import_module
 
 from django.db import migrations, models
 
-# SQLite adds columns by rebuilding data_fixture, which breaks the views on it, so they are
-# dropped first and recreated afterwards (unchanged) with 0004's helpers, as in 0006.
+# The views are dropped around the column changes and recreated afterwards (unchanged) with
+# 0004's helpers, as in 0006: Postgres's CREATE OR REPLACE VIEW cannot change a view's columns.
 _views = import_module("data.migrations.0004_fixture_result_and_team_game_views")
 
 
 class Migration(migrations.Migration):
-    atomic = False  # MariaDB/MySQL cannot roll back DDL (views); as in 0004
-
     dependencies = [
         ("data", "0006_fixture_stage"),
     ]

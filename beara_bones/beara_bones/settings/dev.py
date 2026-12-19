@@ -1,4 +1,4 @@
-"""Local development settings (SQLite, DEBUG=True)."""
+"""Local development settings (Postgres from compose.yaml, DEBUG=True)."""
 
 import os
 
@@ -7,13 +7,6 @@ from .base import *  # noqa: F403
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-secret-key-not-for-production")
 DEBUG = True
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
-
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",  # noqa: F405
-    },
-}
 
 STATIC_ROOT.mkdir(parents=True, exist_ok=True)  # noqa: F405
 

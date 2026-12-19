@@ -1,7 +1,8 @@
 # Migration: create data_fixture_result and data_team_game views for Metabase/dashboards.
 # Views are read-only; no Django models. Reverse drops views in dependency order.
-# Uses RunPython so we can branch: SQLite has no "CREATE OR REPLACE VIEW", so we
-# use DROP VIEW IF EXISTS then CREATE VIEW for SQLite; MariaDB/MySQL use CREATE OR REPLACE.
+# The views are created by RunPython (not RunSQL) so that 0006 and 0007 can import
+# create_views and drop_views and reuse them. Postgres runs DDL in transactions, so the
+# migration is atomic and a failure rolls the whole thing back.
 
 from django.db import migrations
 
@@ -112,22 +113,12 @@ FROM (
 
 
 def create_views(apps, schema_editor):
-    vendor = schema_editor.connection.vendor
-    if vendor == "sqlite":
-        schema_editor.execute("DROP VIEW IF EXISTS data_fixture_result")
-        schema_editor.execute(
-            "CREATE VIEW data_fixture_result AS" + VIEW_FIXTURE_RESULT_BODY,
-        )
-        schema_editor.execute("DROP VIEW IF EXISTS data_team_game")
-        schema_editor.execute("CREATE VIEW data_team_game AS" + VIEW_TEAM_GAME_BODY)
-    else:
-        # mysql, mariadb
-        schema_editor.execute(
-            "CREATE OR REPLACE VIEW data_fixture_result AS" + VIEW_FIXTURE_RESULT_BODY,
-        )
-        schema_editor.execute(
-            "CREATE OR REPLACE VIEW data_team_game AS" + VIEW_TEAM_GAME_BODY,
-        )
+    schema_editor.execute(
+        "CREATE OR REPLACE VIEW data_fixture_result AS" + VIEW_FIXTURE_RESULT_BODY,
+    )
+    schema_editor.execute(
+        "CREATE OR REPLACE VIEW data_team_game AS" + VIEW_TEAM_GAME_BODY,
+    )
 
 
 def drop_views(apps, schema_editor):
@@ -136,8 +127,6 @@ def drop_views(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    atomic = False  # MariaDB/MySQL cannot roll back DDL (CREATE VIEW); run without transaction
-
     dependencies = [
         ("data", "0003_pipelinerun"),
     ]

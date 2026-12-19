@@ -11,8 +11,16 @@ help:  ## Show this help message
 	@echo ""
 
 .PHONY: run-dev
-run-dev:  ## Run Django dev server (SQLite, settings_dev)
+run-dev:  ## Run Django dev server (needs make db-up)
 	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run python manage.py runserver
+
+.PHONY: db-up
+db-up:  ## Start local Postgres (compose.yaml) and wait until it is healthy
+	docker compose up -d --wait db
+
+.PHONY: db-down
+db-down:  ## Stop local Postgres (data stays in the pgdata volume)
+	docker compose down
 
 .PHONY: test
 test:  ## Run Django tests (home + data + learning apps)
@@ -100,7 +108,7 @@ pipeline-all:  ## Pipeline for leagues/seasons in Admin (all leagues, current se
 	cd beara_bones && $(RUN) python manage.py run_football_pipeline $(PIPELINE_ALL_ARGS)
 
 .PHONY: rebuild-football
-rebuild-football:  ## Rebuild MariaDB from the object store (no API; raw or processed)
+rebuild-football:  ## Rebuild the database from the object store (no API; raw or processed)
 	cd beara_bones && $(RUN) python manage.py rebuild_football_from_storage
 
 # --- Production server (Granian, WSGI) ---

@@ -9,8 +9,9 @@ from importlib import import_module
 from django.db import migrations, models
 from django.db.models import Q
 
-# SQLite adds this column by rebuilding data_fixture, which breaks the views on it, so
-# they are dropped first and recreated afterwards (unchanged) with 0004's helpers.
+# The views are dropped around the column change and recreated afterwards (unchanged) with
+# 0004's helpers: Postgres's CREATE OR REPLACE VIEW cannot change a view's columns, so
+# dropping first keeps both directions of the migration working.
 _views = import_module("data.migrations.0004_fixture_result_and_team_game_views")
 
 
@@ -22,8 +23,6 @@ def tag_playoffs(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    atomic = False  # MariaDB/MySQL cannot roll back DDL (views); as in 0004
-
     dependencies = [
         ("data", "0005_season_is_current"),
     ]

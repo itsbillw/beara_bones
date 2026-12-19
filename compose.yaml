@@ -1,0 +1,22 @@
+# Local Postgres for development and tests: `make db-up`.
+# Port 5432 is taken on your machine? Export DB_PORT (e.g. DB_PORT=5433) before `make db-up`
+# and before running Django: settings read the same variable.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: beara
+      POSTGRES_PASSWORD: beara # pragma: allowlist secret
+      POSTGRES_DB: beara
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U beara -d beara"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
