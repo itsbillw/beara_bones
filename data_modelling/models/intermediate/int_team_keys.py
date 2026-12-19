@@ -16,7 +16,9 @@ def model(dbt, session):
         return session.sql("select cast(null as varchar) as name, cast(null as bigint) as team_key where false")
     values = ", ".join("(?, ?)" for _ in names)
     params = [value for name in names for value in (name, team_key(None, name))]
-    return session.sql(
-        f"select cast(name as varchar) as name, cast(team_key as bigint) as team_key from (values {values}) as t(name, team_key)",
-        params=params,
+    # Only "(?, ?)" placeholders are interpolated; the names travel as parameters.
+    sql = (
+        "select cast(name as varchar) as name, cast(team_key as bigint) as team_key "
+        f"from (values {values}) as t(name, team_key)"  # nosec B608
     )
+    return session.sql(sql, params=params)

@@ -1,660 +1,660 @@
 {
- "get": "fixtures",
- "parameters": {
-  "league": "39",
-  "season": "2025"
- },
- "errors": [],
- "results": 15,
- "paging": {
-  "current": 1,
-  "total": 1
- },
- "response": [
-  {
-   "fixture": {
-    "id": 1,
-    "referee": null,
-    "timezone": "UTC",
-    "date": "2025-08-16T14:00:00+00:00",
-    "timestamp": 1755352800,
-    "venue": {
-     "id": null,
-     "name": null
-    },
-    "status": {
-     "long": "x",
-     "short": "FT"
-    }
-   },
-   "league": {
-    "id": 39,
-    "name": "Test League",
-    "season": 2025,
-    "round": "Regular Season - 1"
-   },
-   "teams": {
-    "home": {
-     "id": 1,
-     "name": "Team A"
-    },
-    "away": {
-     "id": 2,
-     "name": "Team B"
-    }
-   },
-   "goals": {
-    "home": 0,
-    "away": 0
-   },
-   "score": {
-    "halftime": {
-     "home": 0,
-     "away": 0
-    }
-   }
+  "get": "fixtures",
+  "parameters": {
+    "league": "39",
+    "season": "2025"
   },
-  {
-   "fixture": {
-    "id": 2,
-    "referee": null,
-    "timezone": "UTC",
-    "date": "2025-08-17T14:00:00+00:00",
-    "timestamp": 1755439200,
-    "venue": {
-     "id": null,
-     "name": null
-    },
-    "status": {
-     "long": "x",
-     "short": "FT"
-    }
-   },
-   "league": {
-    "id": 39,
-    "name": "Test League",
-    "season": 2025,
-    "round": "Regular Season - 1"
-   },
-   "teams": {
-    "home": {
-     "id": 1,
-     "name": "Team A"
-    },
-    "away": {
-     "id": 3,
-     "name": "Team C"
-    }
-   },
-   "goals": {
-    "home": 1,
-    "away": 1
-   },
-   "score": {
-    "halftime": {
-     "home": 0,
-     "away": 0
-    }
-   }
+  "errors": [],
+  "results": 15,
+  "paging": {
+    "current": 1,
+    "total": 1
   },
-  {
-   "fixture": {
-    "id": 3,
-    "referee": null,
-    "timezone": "UTC",
-    "date": "2025-08-18T14:00:00+00:00",
-    "timestamp": 1755525600,
-    "venue": {
-     "id": null,
-     "name": null
+  "response": [
+    {
+      "fixture": {
+        "id": 1,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-16T14:00:00+00:00",
+        "timestamp": 1755352800,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 39,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 1"
+      },
+      "teams": {
+        "home": {
+          "id": 1,
+          "name": "Team A"
+        },
+        "away": {
+          "id": 2,
+          "name": "Team B"
+        }
+      },
+      "goals": {
+        "home": 0,
+        "away": 0
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
     },
-    "status": {
-     "long": "x",
-     "short": "FT"
-    }
-   },
-   "league": {
-    "id": 39,
-    "name": "Test League",
-    "season": 2025,
-    "round": "Regular Season - 2"
-   },
-   "teams": {
-    "home": {
-     "id": 1,
-     "name": "Team A"
+    {
+      "fixture": {
+        "id": 2,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-17T14:00:00+00:00",
+        "timestamp": 1755439200,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 39,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 1"
+      },
+      "teams": {
+        "home": {
+          "id": 1,
+          "name": "Team A"
+        },
+        "away": {
+          "id": 3,
+          "name": "Team C"
+        }
+      },
+      "goals": {
+        "home": 1,
+        "away": 1
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
     },
-    "away": {
-     "id": 4,
-     "name": "Team D"
-    }
-   },
-   "goals": {
-    "home": 2,
-    "away": 0
-   },
-   "score": {
-    "halftime": {
-     "home": 0,
-     "away": 0
-    }
-   }
-  },
-  {
-   "fixture": {
-    "id": 4,
-    "referee": null,
-    "timezone": "UTC",
-    "date": "2025-08-19T14:00:00+00:00",
-    "timestamp": 1755612000,
-    "venue": {
-     "id": null,
-     "name": null
+    {
+      "fixture": {
+        "id": 3,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-18T14:00:00+00:00",
+        "timestamp": 1755525600,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 39,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 2"
+      },
+      "teams": {
+        "home": {
+          "id": 1,
+          "name": "Team A"
+        },
+        "away": {
+          "id": 4,
+          "name": "Team D"
+        }
+      },
+      "goals": {
+        "home": 2,
+        "away": 0
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
     },
-    "status": {
-     "long": "x",
-     "short": "FT"
-    }
-   },
-   "league": {
-    "id": 39,
-    "name": "Test League",
-    "season": 2025,
-    "round": "Regular Season - 2"
-   },
-   "teams": {
-    "home": {
-     "id": 1,
-     "name": "Team A"
+    {
+      "fixture": {
+        "id": 4,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-19T14:00:00+00:00",
+        "timestamp": 1755612000,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 39,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 2"
+      },
+      "teams": {
+        "home": {
+          "id": 1,
+          "name": "Team A"
+        },
+        "away": {
+          "id": 5,
+          "name": "Team E"
+        }
+      },
+      "goals": {
+        "home": 0,
+        "away": 1
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
     },
-    "away": {
-     "id": 5,
-     "name": "Team E"
-    }
-   },
-   "goals": {
-    "home": 0,
-    "away": 1
-   },
-   "score": {
-    "halftime": {
-     "home": 0,
-     "away": 0
-    }
-   }
-  },
-  {
-   "fixture": {
-    "id": 5,
-    "referee": null,
-    "timezone": "UTC",
-    "date": "2025-08-20T14:00:00+00:00",
-    "timestamp": 1755698400,
-    "venue": {
-     "id": null,
-     "name": null
+    {
+      "fixture": {
+        "id": 5,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-20T14:00:00+00:00",
+        "timestamp": 1755698400,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 39,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 3"
+      },
+      "teams": {
+        "home": {
+          "id": 1,
+          "name": "Team A"
+        },
+        "away": {
+          "id": 6,
+          "name": "Team F"
+        }
+      },
+      "goals": {
+        "home": 1,
+        "away": 0
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
     },
-    "status": {
-     "long": "x",
-     "short": "FT"
-    }
-   },
-   "league": {
-    "id": 39,
-    "name": "Test League",
-    "season": 2025,
-    "round": "Regular Season - 3"
-   },
-   "teams": {
-    "home": {
-     "id": 1,
-     "name": "Team A"
+    {
+      "fixture": {
+        "id": 6,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-21T14:00:00+00:00",
+        "timestamp": 1755784800,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 39,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 3"
+      },
+      "teams": {
+        "home": {
+          "id": 2,
+          "name": "Team B"
+        },
+        "away": {
+          "id": 3,
+          "name": "Team C"
+        }
+      },
+      "goals": {
+        "home": 2,
+        "away": 1
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
     },
-    "away": {
-     "id": 6,
-     "name": "Team F"
-    }
-   },
-   "goals": {
-    "home": 1,
-    "away": 0
-   },
-   "score": {
-    "halftime": {
-     "home": 0,
-     "away": 0
-    }
-   }
-  },
-  {
-   "fixture": {
-    "id": 6,
-    "referee": null,
-    "timezone": "UTC",
-    "date": "2025-08-21T14:00:00+00:00",
-    "timestamp": 1755784800,
-    "venue": {
-     "id": null,
-     "name": null
+    {
+      "fixture": {
+        "id": 7,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-22T14:00:00+00:00",
+        "timestamp": 1755871200,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 39,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 4"
+      },
+      "teams": {
+        "home": {
+          "id": 2,
+          "name": "Team B"
+        },
+        "away": {
+          "id": 4,
+          "name": "Team D"
+        }
+      },
+      "goals": {
+        "home": 0,
+        "away": 0
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
     },
-    "status": {
-     "long": "x",
-     "short": "FT"
-    }
-   },
-   "league": {
-    "id": 39,
-    "name": "Test League",
-    "season": 2025,
-    "round": "Regular Season - 3"
-   },
-   "teams": {
-    "home": {
-     "id": 2,
-     "name": "Team B"
+    {
+      "fixture": {
+        "id": 8,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-23T14:00:00+00:00",
+        "timestamp": 1755957600,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 39,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 4"
+      },
+      "teams": {
+        "home": {
+          "id": 2,
+          "name": "Team B"
+        },
+        "away": {
+          "id": 5,
+          "name": "Team E"
+        }
+      },
+      "goals": {
+        "home": 1,
+        "away": 1
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
     },
-    "away": {
-     "id": 3,
-     "name": "Team C"
-    }
-   },
-   "goals": {
-    "home": 2,
-    "away": 1
-   },
-   "score": {
-    "halftime": {
-     "home": 0,
-     "away": 0
-    }
-   }
-  },
-  {
-   "fixture": {
-    "id": 7,
-    "referee": null,
-    "timezone": "UTC",
-    "date": "2025-08-22T14:00:00+00:00",
-    "timestamp": 1755871200,
-    "venue": {
-     "id": null,
-     "name": null
+    {
+      "fixture": {
+        "id": 9,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-24T14:00:00+00:00",
+        "timestamp": 1756044000,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 39,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 5"
+      },
+      "teams": {
+        "home": {
+          "id": 2,
+          "name": "Team B"
+        },
+        "away": {
+          "id": 6,
+          "name": "Team F"
+        }
+      },
+      "goals": {
+        "home": 2,
+        "away": 0
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
     },
-    "status": {
-     "long": "x",
-     "short": "FT"
-    }
-   },
-   "league": {
-    "id": 39,
-    "name": "Test League",
-    "season": 2025,
-    "round": "Regular Season - 4"
-   },
-   "teams": {
-    "home": {
-     "id": 2,
-     "name": "Team B"
+    {
+      "fixture": {
+        "id": 10,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-25T14:00:00+00:00",
+        "timestamp": 1756130400,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 39,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 5"
+      },
+      "teams": {
+        "home": {
+          "id": 3,
+          "name": "Team C"
+        },
+        "away": {
+          "id": 4,
+          "name": "Team D"
+        }
+      },
+      "goals": {
+        "home": 0,
+        "away": 1
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
     },
-    "away": {
-     "id": 4,
-     "name": "Team D"
-    }
-   },
-   "goals": {
-    "home": 0,
-    "away": 0
-   },
-   "score": {
-    "halftime": {
-     "home": 0,
-     "away": 0
-    }
-   }
-  },
-  {
-   "fixture": {
-    "id": 8,
-    "referee": null,
-    "timezone": "UTC",
-    "date": "2025-08-23T14:00:00+00:00",
-    "timestamp": 1755957600,
-    "venue": {
-     "id": null,
-     "name": null
+    {
+      "fixture": {
+        "id": 11,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-26T14:00:00+00:00",
+        "timestamp": 1756216800,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 39,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 6"
+      },
+      "teams": {
+        "home": {
+          "id": 3,
+          "name": "Team C"
+        },
+        "away": {
+          "id": 5,
+          "name": "Team E"
+        }
+      },
+      "goals": {
+        "home": 1,
+        "away": 0
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
     },
-    "status": {
-     "long": "x",
-     "short": "FT"
-    }
-   },
-   "league": {
-    "id": 39,
-    "name": "Test League",
-    "season": 2025,
-    "round": "Regular Season - 4"
-   },
-   "teams": {
-    "home": {
-     "id": 2,
-     "name": "Team B"
+    {
+      "fixture": {
+        "id": 12,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-27T14:00:00+00:00",
+        "timestamp": 1756303200,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 39,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 6"
+      },
+      "teams": {
+        "home": {
+          "id": 3,
+          "name": "Team C"
+        },
+        "away": {
+          "id": 6,
+          "name": "Team F"
+        }
+      },
+      "goals": {
+        "home": 2,
+        "away": 1
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
     },
-    "away": {
-     "id": 5,
-     "name": "Team E"
-    }
-   },
-   "goals": {
-    "home": 1,
-    "away": 1
-   },
-   "score": {
-    "halftime": {
-     "home": 0,
-     "away": 0
-    }
-   }
-  },
-  {
-   "fixture": {
-    "id": 9,
-    "referee": null,
-    "timezone": "UTC",
-    "date": "2025-08-24T14:00:00+00:00",
-    "timestamp": 1756044000,
-    "venue": {
-     "id": null,
-     "name": null
+    {
+      "fixture": {
+        "id": 13,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-28T14:00:00+00:00",
+        "timestamp": 1756389600,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 39,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 7"
+      },
+      "teams": {
+        "home": {
+          "id": 4,
+          "name": "Team D"
+        },
+        "away": {
+          "id": 5,
+          "name": "Team E"
+        }
+      },
+      "goals": {
+        "home": 0,
+        "away": 0
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
     },
-    "status": {
-     "long": "x",
-     "short": "FT"
-    }
-   },
-   "league": {
-    "id": 39,
-    "name": "Test League",
-    "season": 2025,
-    "round": "Regular Season - 5"
-   },
-   "teams": {
-    "home": {
-     "id": 2,
-     "name": "Team B"
+    {
+      "fixture": {
+        "id": 14,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-29T14:00:00+00:00",
+        "timestamp": 1756476000,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 39,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 7"
+      },
+      "teams": {
+        "home": {
+          "id": 4,
+          "name": "Team D"
+        },
+        "away": {
+          "id": 6,
+          "name": "Team F"
+        }
+      },
+      "goals": {
+        "home": 1,
+        "away": 1
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
     },
-    "away": {
-     "id": 6,
-     "name": "Team F"
+    {
+      "fixture": {
+        "id": 15,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-30T14:00:00+00:00",
+        "timestamp": 1756562400,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 39,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 8"
+      },
+      "teams": {
+        "home": {
+          "id": 5,
+          "name": "Team E"
+        },
+        "away": {
+          "id": 6,
+          "name": "Team F"
+        }
+      },
+      "goals": {
+        "home": 2,
+        "away": 0
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
     }
-   },
-   "goals": {
-    "home": 2,
-    "away": 0
-   },
-   "score": {
-    "halftime": {
-     "home": 0,
-     "away": 0
-    }
-   }
-  },
-  {
-   "fixture": {
-    "id": 10,
-    "referee": null,
-    "timezone": "UTC",
-    "date": "2025-08-25T14:00:00+00:00",
-    "timestamp": 1756130400,
-    "venue": {
-     "id": null,
-     "name": null
-    },
-    "status": {
-     "long": "x",
-     "short": "FT"
-    }
-   },
-   "league": {
-    "id": 39,
-    "name": "Test League",
-    "season": 2025,
-    "round": "Regular Season - 5"
-   },
-   "teams": {
-    "home": {
-     "id": 3,
-     "name": "Team C"
-    },
-    "away": {
-     "id": 4,
-     "name": "Team D"
-    }
-   },
-   "goals": {
-    "home": 0,
-    "away": 1
-   },
-   "score": {
-    "halftime": {
-     "home": 0,
-     "away": 0
-    }
-   }
-  },
-  {
-   "fixture": {
-    "id": 11,
-    "referee": null,
-    "timezone": "UTC",
-    "date": "2025-08-26T14:00:00+00:00",
-    "timestamp": 1756216800,
-    "venue": {
-     "id": null,
-     "name": null
-    },
-    "status": {
-     "long": "x",
-     "short": "FT"
-    }
-   },
-   "league": {
-    "id": 39,
-    "name": "Test League",
-    "season": 2025,
-    "round": "Regular Season - 6"
-   },
-   "teams": {
-    "home": {
-     "id": 3,
-     "name": "Team C"
-    },
-    "away": {
-     "id": 5,
-     "name": "Team E"
-    }
-   },
-   "goals": {
-    "home": 1,
-    "away": 0
-   },
-   "score": {
-    "halftime": {
-     "home": 0,
-     "away": 0
-    }
-   }
-  },
-  {
-   "fixture": {
-    "id": 12,
-    "referee": null,
-    "timezone": "UTC",
-    "date": "2025-08-27T14:00:00+00:00",
-    "timestamp": 1756303200,
-    "venue": {
-     "id": null,
-     "name": null
-    },
-    "status": {
-     "long": "x",
-     "short": "FT"
-    }
-   },
-   "league": {
-    "id": 39,
-    "name": "Test League",
-    "season": 2025,
-    "round": "Regular Season - 6"
-   },
-   "teams": {
-    "home": {
-     "id": 3,
-     "name": "Team C"
-    },
-    "away": {
-     "id": 6,
-     "name": "Team F"
-    }
-   },
-   "goals": {
-    "home": 2,
-    "away": 1
-   },
-   "score": {
-    "halftime": {
-     "home": 0,
-     "away": 0
-    }
-   }
-  },
-  {
-   "fixture": {
-    "id": 13,
-    "referee": null,
-    "timezone": "UTC",
-    "date": "2025-08-28T14:00:00+00:00",
-    "timestamp": 1756389600,
-    "venue": {
-     "id": null,
-     "name": null
-    },
-    "status": {
-     "long": "x",
-     "short": "FT"
-    }
-   },
-   "league": {
-    "id": 39,
-    "name": "Test League",
-    "season": 2025,
-    "round": "Regular Season - 7"
-   },
-   "teams": {
-    "home": {
-     "id": 4,
-     "name": "Team D"
-    },
-    "away": {
-     "id": 5,
-     "name": "Team E"
-    }
-   },
-   "goals": {
-    "home": 0,
-    "away": 0
-   },
-   "score": {
-    "halftime": {
-     "home": 0,
-     "away": 0
-    }
-   }
-  },
-  {
-   "fixture": {
-    "id": 14,
-    "referee": null,
-    "timezone": "UTC",
-    "date": "2025-08-29T14:00:00+00:00",
-    "timestamp": 1756476000,
-    "venue": {
-     "id": null,
-     "name": null
-    },
-    "status": {
-     "long": "x",
-     "short": "FT"
-    }
-   },
-   "league": {
-    "id": 39,
-    "name": "Test League",
-    "season": 2025,
-    "round": "Regular Season - 7"
-   },
-   "teams": {
-    "home": {
-     "id": 4,
-     "name": "Team D"
-    },
-    "away": {
-     "id": 6,
-     "name": "Team F"
-    }
-   },
-   "goals": {
-    "home": 1,
-    "away": 1
-   },
-   "score": {
-    "halftime": {
-     "home": 0,
-     "away": 0
-    }
-   }
-  },
-  {
-   "fixture": {
-    "id": 15,
-    "referee": null,
-    "timezone": "UTC",
-    "date": "2025-08-30T14:00:00+00:00",
-    "timestamp": 1756562400,
-    "venue": {
-     "id": null,
-     "name": null
-    },
-    "status": {
-     "long": "x",
-     "short": "FT"
-    }
-   },
-   "league": {
-    "id": 39,
-    "name": "Test League",
-    "season": 2025,
-    "round": "Regular Season - 8"
-   },
-   "teams": {
-    "home": {
-     "id": 5,
-     "name": "Team E"
-    },
-    "away": {
-     "id": 6,
-     "name": "Team F"
-    }
-   },
-   "goals": {
-    "home": 2,
-    "away": 0
-   },
-   "score": {
-    "halftime": {
-     "home": 0,
-     "away": 0
-    }
-   }
-  }
- ]
+  ]
 }

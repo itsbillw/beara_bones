@@ -6,15 +6,15 @@ _Design, 19 December 2026. Rebased on `main` at `d909c27` (after PR #61). Backgr
 
 After Project C, the data reaching the site is checked and flattened in dbt. But the football itself is still worked out three times, outside the modelling layer:
 
-| Fact                                                                 | Where it is computed today                                                         |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Match state, round number, regular season or playoff, team identity  | `data/season.py`, `football/rounds.py`, `data/loading.py`                          |
-| The league table and its tie-breaks                                  | `data/season.py` (`standings`, for the landing-page teaser) **and** `season.js`    |
-| Matchweeks, the table at every matchweek (overall, home, away, form, half time), the race series | `season.js` (`buildSnapshots`, `buildModel`, `tableAt`), on every page load |
-| Per-team stats, streaks, season records                              | `season.js` (`teamStats`, `currentStreak`, `renderRecords`)                        |
-| Half-time game state                                                 | `football_models.js` (`teamGameState`, `leagueGameState`)                          |
-| Elo across seasons                                                   | `data/elo.py`                                                                      |
-| Head-to-head                                                         | `data/season.py`                                                                   |
+| Fact                                                                                             | Where it is computed today                                                      |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Match state, round number, regular season or playoff, team identity                              | `data/season.py`, `football/rounds.py`, `data/loading.py`                       |
+| The league table and its tie-breaks                                                              | `data/season.py` (`standings`, for the landing-page teaser) **and** `season.js` |
+| Matchweeks, the table at every matchweek (overall, home, away, form, half time), the race series | `season.js` (`buildSnapshots`, `buildModel`, `tableAt`), on every page load     |
+| Per-team stats, streaks, season records                                                          | `season.js` (`teamStats`, `currentStreak`, `renderRecords`)                     |
+| Half-time game state                                                                             | `football_models.js` (`teamGameState`, `leagueGameState`)                       |
+| Elo across seasons                                                                               | `data/elo.py`                                                                   |
+| Head-to-head                                                                                     | `data/season.py`                                                                |
 
 Project D makes the README's claim literally true: **dbt marts hold the football logic, once, with tests, and the site reads the marts.** The browser keeps only interactive work: the attack-and-defence fit and the Monte Carlo projection, plus drawing and interaction.
 
@@ -93,19 +93,19 @@ Model names below are the design's; the builder may rename within the `stg_` / `
 
 **Marts** (all `table`; every one the site reads has `contract: enforced: true`)
 
-| Mart                     | Grain                                                          | Replaces                                                                  |
-| ------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `fct_matches`            | one row per fixture, every stage, every league-season          | `data_fixture` (the `Fixture` table), and the payload's `matches`         |
-| `dim_team`               | one row per `team_key`: name, short name, has a real id        | `short_name`, `_team`, the monogram's name lookup                        |
-| `dim_league_season`      | league × season: league name from the data, team count, total rounds, zones | `total_rounds`, zones, `league_season_defaults`'s fixture lookup |
-| `fct_matchweeks`         | league × season × snapshot k (0 = Start): label, short label, round, cutoff, games counted | `buildSnapshots`                                |
-| `fct_standings_by_round` | league × season × k × view (overall, home, away, form, ht) × team: pos, p, w, d, l, gf, ga, gd, pts, and the form entries (fixture ids, oldest first) | `tableAt`, `buildModel`'s series, `standings` |
-| `fct_team_season`        | league × season × team: ppg, home and away ppg, form ppg (last six), clean sheets, failed to score, goals for and against, longest winning and unbeaten runs, current streak (kind and length) | `teamStats`, `currentStreak`, the records' per-team pass |
-| `fct_season_records`     | league × season × record: the fixture or team, and its value   | `renderRecords`'s selection, including its tie order                     |
-| `fct_game_state`         | league × season × team (plus a league row): W/D/L after leading, level and behind at half time, points won from losing positions and dropped from winning ones, goals by half | `teamGameState`, `leagueGameState` |
-| `fct_elo_ratings`        | league × team × game: day, season, rating (rounded as today)   | `elo_history`'s series                                                    |
-| `fct_elo_seasons`        | league × season: label input, start day, end day               | `elo_history`'s seasons                                                   |
-| `fct_head_to_head`       | team pair (lower key first): played, wins each side, draws, goals each side | `head_to_head`'s summary                                     |
+| Mart                     | Grain                                                                                                                                                                                          | Replaces                                                          |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `fct_matches`            | one row per fixture, every stage, every league-season                                                                                                                                          | `data_fixture` (the `Fixture` table), and the payload's `matches` |
+| `dim_team`               | one row per `team_key`: name, short name, has a real id                                                                                                                                        | `short_name`, `_team`, the monogram's name lookup                 |
+| `dim_league_season`      | league × season: league name from the data, team count, total rounds, zones                                                                                                                    | `total_rounds`, zones, `league_season_defaults`'s fixture lookup  |
+| `fct_matchweeks`         | league × season × snapshot k (0 = Start): label, short label, round, cutoff, games counted                                                                                                     | `buildSnapshots`                                                  |
+| `fct_standings_by_round` | league × season × k × view (overall, home, away, form, ht) × team: pos, p, w, d, l, gf, ga, gd, pts, and the form entries (fixture ids, oldest first)                                          | `tableAt`, `buildModel`'s series, `standings`                     |
+| `fct_team_season`        | league × season × team: ppg, home and away ppg, form ppg (last six), clean sheets, failed to score, goals for and against, longest winning and unbeaten runs, current streak (kind and length) | `teamStats`, `currentStreak`, the records' per-team pass          |
+| `fct_season_records`     | league × season × record: the fixture or team, and its value                                                                                                                                   | `renderRecords`'s selection, including its tie order              |
+| `fct_game_state`         | league × season × team (plus a league row): W/D/L after leading, level and behind at half time, points won from losing positions and dropped from winning ones, goals by half                  | `teamGameState`, `leagueGameState`                                |
+| `fct_elo_ratings`        | league × team × game: day, season, rating (rounded as today)                                                                                                                                   | `elo_history`'s series                                            |
+| `fct_elo_seasons`        | league × season: label input, start day, end day                                                                                                                                               | `elo_history`'s seasons                                           |
+| `fct_head_to_head`       | team pair (lower key first): played, wins each side, draws, goals each side                                                                                                                    | `head_to_head`'s summary                                          |
 
 Notes on the rules each must keep:
 
@@ -166,7 +166,7 @@ Rules:
   - `tables`: the **overall** view, per k, rows in position order, as compact arrays (`[team, p, w, d, l, gf, ga, pts, [form]]`). Form is the last five entries the page shows (`r.form.slice(-5)`), as indexes into `matches`. The race series is read from these rows;
   - `team_stats`, `records` and `game_state` (per team and league);
   - each match's `k` (its snapshot).
-  The exact array layout is the builder's call; it's documented in a comment at the top of the payload builder and of `season.js`. **Budget**: the embedded payload stays under 2× today's gzipped size, measured by the parity check for every league-season.
+    The exact array layout is the builder's call; it's documented in a comment at the top of the payload builder and of `season.js`. **Budget**: the embedded payload stays under 2× today's gzipped size, measured by the parity check for every league-season.
 - **The other four views (home, away, form, ht) come from a new endpoint, prefetched (my call).** Five views at every matchweek won't fit the budget embedded. So `/data/api/season/tables?league=&season=` returns them in the same layout, cached like the payload, and `season.js` fetches it once, right after the first render, not when a view is opened. Switching views then needs no wait, as today. If a view is opened before the fetch has finished, it shows when the fetch lands.
 - **The teaser** reads the top rows of the overall view at the last k.
 - **The h2h and Elo endpoints** return exactly today's JSON, built from `fct_matches`, `fct_head_to_head`, `fct_elo_ratings` and `fct_elo_seasons`. Their caching stays as it is.

@@ -10,10 +10,31 @@ unit_tests:
         rows: select cast(null as varchar) as name, cast(null as bigint) as team_key where false
       - input: ref('fixtures_current')
         rows:
-          - { fixture_id: 1, league: 39, season: 2025, status_short: HT, goals_home: 1, goals_away: 0 }
+          - {
+              fixture_id: 1,
+              league: 39,
+              season: 2025,
+              status_short: HT,
+              goals_home: 1,
+              goals_away: 0,
+            }
           - { fixture_id: 2, league: 39, season: 2025, status_short: CANC }
-          - { fixture_id: 3, league: 39, season: 2025, status_short: FT, goals_home: 2, goals_away: 2 }
-          - { fixture_id: 4, league: 39, season: 2025, status_short: "", goals_home: 0, goals_away: 1 }
+          - {
+              fixture_id: 3,
+              league: 39,
+              season: 2025,
+              status_short: FT,
+              goals_home: 2,
+              goals_away: 2,
+            }
+          - {
+              fixture_id: 4,
+              league: 39,
+              season: 2025,
+              status_short: "",
+              goals_home: 0,
+              goals_away: 1,
+            }
           - { fixture_id: 5, league: 39, season: 2025, status_short: NS }
           - { fixture_id: 6, league: 39, season: 2025, status_short: FT }
     expect:
@@ -33,7 +54,12 @@ unit_tests:
         rows: select cast(null as varchar) as name, cast(null as bigint) as team_key where false
       - input: ref('fixtures_current')
         rows:
-          - { fixture_id: 1, league: 39, season: 2025, league_round: "Regular Season - 12" }
+          - {
+              fixture_id: 1,
+              league: 39,
+              season: 2025,
+              league_round: "Regular Season - 12",
+            }
           - { fixture_id: 2, league: 39, season: 2025, league_round: "Final" }
           - { fixture_id: 3, league: 39, season: 2025, league_round: "" }
     expect:
@@ -50,7 +76,12 @@ unit_tests:
         rows: select cast(null as varchar) as name, cast(null as bigint) as team_key where false
       - input: ref('fixtures_current')
         rows:
-          - { fixture_id: 1, league: 1, season: 2025, league_round: "Semi-finals" }
+          - {
+              fixture_id: 1,
+              league: 1,
+              season: 2025,
+              league_round: "Semi-finals",
+            }
           - { fixture_id: 2, league: 1, season: 2025, league_round: "Final" }
     expect:
       rows:
@@ -65,8 +96,18 @@ unit_tests:
         rows: select cast(null as varchar) as name, cast(null as bigint) as team_key where false
       - input: ref('fixtures_current')
         rows:
-          - { fixture_id: 1, league: 2, season: 2025, league_round: "Regular Season - 1" }
-          - { fixture_id: 2, league: 2, season: 2025, league_round: "Promotion Play-offs" }
+          - {
+              fixture_id: 1,
+              league: 2,
+              season: 2025,
+              league_round: "Regular Season - 1",
+            }
+          - {
+              fixture_id: 2,
+              league: 2,
+              season: 2025,
+              league_round: "Promotion Play-offs",
+            }
           - { fixture_id: 3, league: 3, season: 2025, league_round: "Final" }
     expect:
       rows:
@@ -82,9 +123,36 @@ unit_tests:
         rows: select cast(null as varchar) as name, cast(null as bigint) as team_key where false
       - input: ref('fixtures_current')
         rows:
-          - { fixture_id: 1, league: 39, season: 2025, status_short: FT, goals_home: 2, goals_away: 1, halftime_home: 1, halftime_away: 0 }
-          - { fixture_id: 2, league: 39, season: 2025, status_short: FT, goals_home: 2, goals_away: 1, halftime_home: 1, halftime_away: null }
-          - { fixture_id: 3, league: 39, season: 2025, status_short: 2H, goals_home: 2, goals_away: 1, halftime_home: 1, halftime_away: 0 }
+          - {
+              fixture_id: 1,
+              league: 39,
+              season: 2025,
+              status_short: FT,
+              goals_home: 2,
+              goals_away: 1,
+              halftime_home: 1,
+              halftime_away: 0,
+            }
+          - {
+              fixture_id: 2,
+              league: 39,
+              season: 2025,
+              status_short: FT,
+              goals_home: 2,
+              goals_away: 1,
+              halftime_home: 1,
+              halftime_away: null,
+            }
+          - {
+              fixture_id: 3,
+              league: 39,
+              season: 2025,
+              status_short: 2H,
+              goals_home: 2,
+              goals_away: 1,
+              halftime_home: 1,
+              halftime_away: 0,
+            }
     expect:
       rows:
         - { fixture_id: 1, shown_hth: 1, shown_hta: 0 }
@@ -99,7 +167,15 @@ unit_tests:
           - { name: Some FC, team_key: -12345 }
       - input: ref('fixtures_current')
         rows:
-          - { fixture_id: 1, league: 39, season: 2025, home_team_id: 40, home_team_name: Liverpool, away_team_id: null, away_team_name: Some FC }
+          - {
+              fixture_id: 1,
+              league: 39,
+              season: 2025,
+              home_team_id: 40,
+              home_team_name: Liverpool,
+              away_team_id: null,
+              away_team_name: Some FC,
+            }
     expect:
       rows:
         - { fixture_id: 1, home_key: 40, away_key: -12345 }
