@@ -243,3 +243,8 @@ The PR description must include these steps, written for `bill@itsbillw.eu` and 
 - The parity test proved the SQL flattening matches the Python one before the Python was deleted.
 - `make check` and CI pass, including the real-chain test.
 - The README pipeline section and diagram, `docs/deployment.md` (rollout and retention) and `.env.example` describe the new behaviour.
+
+## Amendments after the rollout (19 December 2026)
+
+- **Empty pulls.** A pull whose pages hold no fixtures, with no API errors, is the API saying it has no data for that league-season (for example league 357 before 2019, or a season before its fixtures are published). It gets an `empty` outcome, skips dlt and the gates, loads nothing and sends no alert. The commands count it as `empty`. This replaces the original rule that an empty response fails the "not empty" check (Review Focus 4 in the plan). Legacy pulls imported as `passed` with no fixtures are reported as empty on a rebuild; their outcome files are not rewritten.
+- **Awarded results.** The Soda rule "half-time goals do not exceed full-time" skips matches with status `AWD` or `WO`, whose full-time score is awarded rather than played (Ligue 1 2013, Nantes v Bastia: 1–0 at half-time, awarded 0–3).

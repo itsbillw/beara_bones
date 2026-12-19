@@ -398,7 +398,7 @@ On the Pi (`bill@itsbillw.eu`, repo `~/website/beara_bones`):
 cd ~/website/beara_bones && git pull && make deploy
 cd beara_bones
 uv run --no-dev python manage.py import_legacy_raw
-uv run --no-dev python manage.py rebuild_football_from_storage --check-only   # summary: 0 differ, 0 failed
+uv run --no-dev python manage.py rebuild_football_from_storage --check-only   # summary: 0 differ, 0 failed (empty is fine)
 uv run --no-dev python manage.py rebuild_football_from_storage
 cd .. && make prune-raw DRY_RUN=1                                     # expect nothing to delete
 ```

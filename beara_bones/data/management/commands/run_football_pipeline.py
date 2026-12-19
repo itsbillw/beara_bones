@@ -147,28 +147,36 @@ class Command(BaseCommand):
                             result = stages.run_league_season(lid, sy, source=stage_source, load=None)
                             if result.failures:
                                 raise stages.GatesFailed(result)
+                            if result.empty:
+                                report.count(lid, sy, "empty")
+                                if verbose:
+                                    self.stdout.write(f"league={lid} season={sy}: empty (no data from the API)")
+                                continue
                             diff = diff_against_db(result.rows_under_test, lid, sy)
-                            if diff.identical:
-                                report.ok += 1
-                            else:
-                                report.differ += 1
+                            report.count(lid, sy, "identical" if diff.identical else "differ")
                             if verbose or not diff.identical:
                                 self.stdout.write(f"league={lid} season={sy}: ok {diff}")
                         else:
+                            results: list[stages.StageResult] = []
                             run_with_pipeline_run(
                                 league_id=lid,
                                 season_year=sy,
                                 source=trigger,
-                                execute=lambda run_id, lid=lid, sy=sy: stages.run_or_raise(
-                                    lid,
-                                    sy,
-                                    source=stage_source,
-                                    load=load_fixtures,
-                                    run_id=str(run_id),
+                                execute=lambda run_id, lid=lid, sy=sy, results=results: results.append(
+                                    stages.run_or_raise(
+                                        lid,
+                                        sy,
+                                        source=stage_source,
+                                        load=load_fixtures,
+                                        run_id=str(run_id),
+                                    )
                                 ),
                             )
-                            loaded_any = True
-                            report.loaded += 1
+                            if results and getattr(results[0], "empty", False) is True:
+                                report.count(lid, sy, "empty")
+                            else:
+                                loaded_any = True
+                                report.count(lid, sy, "loaded")
                     except Exception as exc:
                         failed[(lid, sy)] = str(exc)
                         report.failed.append((lid, sy))
@@ -184,6 +192,10 @@ class Command(BaseCommand):
                     pass
             if not check_only:
                 self._prune_raw()
+            for heading, lines in report.grouped():
+                self.stdout.write(self.style.WARNING(heading))
+                for line in lines:
+                    self.stdout.write(line)
             self.stdout.write(report.summary(check_only=check_only))
             if failed:
                 if not check_only:

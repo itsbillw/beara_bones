@@ -43,12 +43,24 @@ class BatchReport:
     ok: int = 0
     differ: int = 0
     loaded: int = 0
+    empty: list[tuple[int, int]] = field(default_factory=list)  # the API has no data for these
     skipped: list[tuple[int, int]] = field(default_factory=list)
     failed: list[tuple[int, int]] = field(default_factory=list)
 
     @property
     def total(self) -> int:
-        return self.ok + self.differ + self.loaded + len(self.skipped) + len(self.failed)
+        return self.ok + self.differ + self.loaded + len(self.empty) + len(self.skipped) + len(self.failed)
+
+    def count(self, league: int, season: int, outcome: str) -> None:
+        """outcome: "identical", "differ", "loaded" or "empty"."""
+        if outcome == "empty":
+            self.empty.append((league, season))
+        elif outcome == "identical":
+            self.ok += 1
+        elif outcome == "differ":
+            self.differ += 1
+        else:
+            self.loaded += 1
 
     def summary(self, *, check_only: bool) -> str:
         if check_only:
@@ -56,9 +68,11 @@ class BatchReport:
         else:
             done = f"{self.loaded} loaded"
         return (
-            f"{self.total} league-season(s): {done}, {len(self.skipped)} skipped (no passed pull), "
-            f"{len(self.failed)} failed"
+            f"{self.total} league-season(s): {done}, {len(self.empty)} empty, "
+            f"{len(self.skipped)} skipped (no passed pull), {len(self.failed)} failed"
         )
 
-    def skipped_lines(self) -> list[str]:
-        return [f"  {line}" for line in group_by_league(self.skipped)]
+    def grouped(self) -> list[tuple[str, list[str]]]:
+        """(heading, lines) for the empty and skipped league-seasons, grouped by league; only non-empty groups."""
+        groups = [("No data from the API:", self.empty), ("No passed raw pull:", self.skipped)]
+        return [(heading, [f"  {line}" for line in group_by_league(pairs)]) for heading, pairs in groups if pairs]

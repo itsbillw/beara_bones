@@ -34,25 +34,32 @@ class Command(BaseCommand):
             help="Run the Soda and dbt gates and report; load nothing and record no runs.",
         )
 
-    def _attempt(self, lid: int, say: int, *, check_only: bool, load) -> tuple[str, bool]:
-        """(line, identical) on success; identical is always True for a load.
+    def _attempt(self, lid: int, say: int, *, check_only: bool, load) -> tuple[str, str]:
+        """(line, outcome) on success; outcome is "identical", "differ", "loaded" or "empty".
         Raises on any failure (GatesFailed for gate failures, FileNotFoundError for no passed pull)."""
         source = stages.Source.RAW
         if check_only:
             result = stages.run_league_season(lid, say, source=source, load=None)
             if result.failures:
                 raise stages.GatesFailed(result)
+            if result.empty:
+                return f"league={lid} season={say}: empty (no data from the API)", "empty"
             from data.fixture_diff import diff_against_db
 
             diff = diff_against_db(result.rows_under_test, lid, say)
-            return f"league={lid} season={say}: ok {diff}", diff.identical
+            return f"league={lid} season={say}: ok {diff}", "identical" if diff.identical else "differ"
+        results: list[stages.StageResult] = []
         run_with_pipeline_run(
             league_id=lid,
             season_year=say,
             source=f"{TRIGGER}_{source.value}",
-            execute=lambda run_id: stages.run_or_raise(lid, say, source=source, load=load, run_id=str(run_id)),
+            execute=lambda run_id: results.append(
+                stages.run_or_raise(lid, say, source=source, load=load, run_id=str(run_id))
+            ),
         )
-        return f"league={lid} season={say}: loaded from raw", True
+        if results and getattr(results[0], "empty", False) is True:
+            return f"league={lid} season={say}: empty (no data from the API)", "empty"
+        return f"league={lid} season={say}: loaded from raw", "loaded"
 
     def handle(self, *args, **options):
         check_only = options.get("check_only", False)
@@ -86,7 +93,7 @@ class Command(BaseCommand):
                         report.skipped.append((lid, say))
                         continue
                     try:
-                        line, identical = self._attempt(lid, say, check_only=check_only, load=load_fixtures)
+                        line, outcome = self._attempt(lid, say, check_only=check_only, load=load_fixtures)
                     except FileNotFoundError:
                         report.skipped.append((lid, say))
                     except Exception as exc:
@@ -96,14 +103,9 @@ class Command(BaseCommand):
                             self.style.ERROR(f"Rebuild from raw failed for league={lid} season={say}:\n{exc}")
                         )
                     else:
-                        if not check_only:
-                            report.loaded += 1
-                            loaded_any = True
-                        elif identical:
-                            report.ok += 1
-                        else:
-                            report.differ += 1
-                        if verbose or not identical:
+                        report.count(lid, say, outcome)
+                        loaded_any = loaded_any or outcome == "loaded"
+                        if verbose or outcome == "differ":
                             self.stdout.write(line)
             if loaded_any:
                 try:
@@ -112,9 +114,9 @@ class Command(BaseCommand):
                     invalidate_football_dashboard_cache()
                 except Exception:  # nosec B110
                     pass
-            if report.skipped:
-                self.stdout.write(self.style.WARNING("No passed raw pull:"))
-                for line in report.skipped_lines():
+            for heading, lines in report.grouped():
+                self.stdout.write(self.style.WARNING(heading))
+                for line in lines:
                     self.stdout.write(line)
             self.stdout.write(report.summary(check_only=check_only))
             if failed:

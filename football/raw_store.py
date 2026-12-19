@@ -30,7 +30,7 @@ RAW_PREFIX = "raw/api_football/fixtures"
 _PULL_ID_RE = re.compile(r"^league=(\d+)/season=(\d+)/pulled_at=(\d{8}T\d{6}Z)$")
 _TS_FORMAT = "%Y%m%dT%H%M%SZ"
 
-PullState = Literal["passed", "failed", "unchecked", "unfinished"]
+PullState = Literal["passed", "failed", "empty", "unchecked", "unfinished"]
 
 
 def make_pull_id(league: int, season: int, pulled_at: datetime) -> str:
@@ -107,7 +107,8 @@ class PullInfo:
             return "unfinished"
         if self.outcome is None:
             return "unchecked"
-        return "passed" if self.outcome.get("status") == "passed" else "failed"
+        status = self.outcome.get("status")
+        return status if status in ("passed", "empty") else "failed"
 
 
 def _pull_id_of_key(key: str) -> str | None:
@@ -171,7 +172,7 @@ def write_outcome(
     bucket: str,
     pull_id: str,
     *,
-    status: Literal["passed", "failed"],
+    status: Literal["passed", "failed", "empty"],
     run_id: str,
     rows: int,
     failures: list[str],
