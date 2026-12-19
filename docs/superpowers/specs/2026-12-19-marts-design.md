@@ -229,7 +229,7 @@ Each PR's description carries its steps, written for `bill@itsbillw.eu` and `~/w
 ```
 cd ~/website/beara_bones && git pull && make deploy
 cd beara_bones && uv run --no-dev python manage.py rebuild_football_from_storage   # good: "... 0 failed"; site rows and marts now come from the same pulls, and it publishes at the end
-uv run --no-dev python manage.py publish_marts                       # good: "published 13 tables, N rows in Xs", X under 30 (a timed rerun of the publish)
+uv run --no-dev python manage.py publish_marts                       # good: "published 11 tables, N rows in Xs", X under 30 (a timed rerun of the publish)
 sudo apt install -y nodejs                                           # temporary, for the next line only
 uv run --no-dev python manage.py check_marts_parity                  # good: "102 league-season(s): 93 identical, 0 differ, 0 inputs differ, 9 empty" and Elo/h2h identical
 sudo apt purge -y nodejs && sudo apt autoremove -y                   # Node off the Pi again
