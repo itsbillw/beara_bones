@@ -11,8 +11,16 @@ help:  ## Show this help message
 	@echo ""
 
 .PHONY: run-dev
-run-dev:  ## Run Django dev server (SQLite, settings_dev)
+run-dev:  ## Run Django dev server (needs make db-up)
 	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run python manage.py runserver
+
+.PHONY: db-up
+db-up:  ## Start local Postgres (compose.yaml) and wait until it is healthy
+	docker compose up -d --wait db
+
+.PHONY: db-down
+db-down:  ## Stop local Postgres (data stays in the pgdata volume)
+	docker compose down
 
 .PHONY: test
 test:  ## Run Django tests (home + data + learning apps)

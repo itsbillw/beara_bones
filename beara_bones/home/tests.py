@@ -16,7 +16,9 @@ import manage
 import requests
 from data.models import Fixture
 from data.season import league_season_defaults
+from django.conf import settings
 from django.core.cache import cache
+from django.db import connection
 from django.test import TestCase, override_settings
 from django.urls import path as url_path
 from django.urls import resolve, reverse
@@ -172,15 +174,40 @@ class SitePulseTests(TestCase):
             resolve(pathname)  # every allowed page exists
 
 
-class MySQLDriverCompatibilityTests(TestCase):
-    """Production uses PyMySQL as MySQLdb; Django's MySQL backend must accept it."""
+class DatabaseSettingsTests(TestCase):
+    """The site runs on Postgres everywhere, and production refuses to start without credentials."""
 
-    def test_mysql_backend_imports_with_pymysql(self) -> None:
-        import importlib
+    def test_uses_postgres(self) -> None:
+        self.assertEqual(settings.DATABASES["default"]["ENGINE"], "django.db.backends.postgresql")
+        self.assertEqual(connection.vendor, "postgresql")
 
-        # Raises ImproperlyConfigured at import if the driver version is too old.
-        base = importlib.import_module("django.db.backends.mysql.base")
-        self.assertGreaterEqual(base.Database.version_info[:3], (2, 2, 1))
+    def test_prod_refuses_missing_db_credentials(self) -> None:
+        project_dir = Path(__file__).resolve().parents[1]
+        credentials = {
+            "DB_NAME": "beara",
+            "DB_USER": "beara",
+            "DB_PASSWORD": "not-a-real-password",  # pragma: allowlist secret
+        }
+        for name in credentials:
+            with self.subTest(name):
+                env = {
+                    **os.environ,
+                    **credentials,
+                    "DJANGO_SETTINGS_MODULE": "beara_bones.settings.prod",
+                    "DJANGO_SECRET_KEY": secrets.token_urlsafe(50),
+                    "ALLOWED_HOSTS": "example.com",
+                    name: "",
+                }
+                result = subprocess.run(  # nosec B603
+                    [sys.executable, "-c", "import beara_bones.settings.prod"],
+                    cwd=project_dir,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(name, result.stderr)
 
 
 def _kuma_response(payload: dict) -> mock.Mock:
@@ -335,8 +362,11 @@ class DeployCheckTests(TestCase):
             "DJANGO_SETTINGS_MODULE": "beara_bones.settings.prod",
             "DJANGO_SECRET_KEY": secrets.token_urlsafe(50),
             "ALLOWED_HOSTS": "example.com",
+            "DB_NAME": "beara",
+            "DB_USER": "beara",
+            "DB_PASSWORD": "not-a-real-password",  # pragma: allowlist secret
         }
-        # The models and database checks connect to MariaDB; the deploy warnings are in the others.
+        # The models and database checks connect to the database; the deploy warnings are in the others.
         tags = sorted(registry.tags_available(deployment_checks=True) - {"models", "database"})
         result = subprocess.run(  # nosec B603
             [

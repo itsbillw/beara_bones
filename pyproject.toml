@@ -1,4 +1,4 @@
-# beara_bones: Django site (itsbillw). Production: DietPi + MariaDB; dev: SQLite.
+# beara_bones: Django site (itsbillw). Postgres 17 in development, CI and production (DietPi).
 [build-system]
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
@@ -21,7 +21,7 @@ dependencies = [
     "python-frontmatter>=1.1.0",
     "pypdfium2>=4.30.0",
     "minio>=7.2.0",
-    "PyMySQL>=1.1.0",
+    "psycopg[binary]>=3.3",
     "python-dotenv>=1.0.1",
     # DuckDB needs pytz to return TIMESTAMPTZ values (fixture dates) as datetimes.
     "pytz>=2024.1",
@@ -44,7 +44,6 @@ dev = [
     "pytest>=8.0.0",
     "ruff>=0.17.7",
     "mypy>=2.4.1",
-    "types-PyMySQL>=1.1.0",
     "types-requests>=2.32.0",
     "playwright>=1.50",
 ]

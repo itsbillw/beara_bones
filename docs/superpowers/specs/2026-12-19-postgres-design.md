@@ -78,7 +78,7 @@ The user's other decision: **Postgres everywhere**, including local development,
 ### Settings
 
 - `base.py` defines `DATABASES` once with the `django.db.backends.postgresql` engine.
-  - It reads `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` and `DB_PORT`; these names are unchanged, and `.env.example` gets Postgres values.
+  - It reads `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` and `DB_PORT`; these names are unchanged, and `.env.example` gets Postgres values. <!-- pragma: allowlist secret -->
   - Defaults match the local compose service: database, user and password `beara`, host `127.0.0.1`, port `5432`.
   - `prod.py` refuses to start with an unset `DB_NAME`, `DB_USER` or `DB_PASSWORD`, with a clear error, the same way it already treats `DJANGO_SECRET_KEY`.
 - `CONN_MAX_AGE` is set to a modest value with `CONN_HEALTH_CHECKS = True` (builder's call on the value).
