@@ -1,5 +1,6 @@
 """Football fixture ingest adapters (RapidAPI, optional FOSS sources)."""
 
+import io
 import json
 import logging
 import os
@@ -9,7 +10,6 @@ from typing import Any
 import requests
 from minio import Minio
 
-from football.crests import sync_crests_from_response
 from football.object_store import ensure_bucket, football_bucket, get_s3_client
 from football.seasons import DEFAULT_LEAGUE, resolve_season
 
@@ -65,7 +65,7 @@ class ManualUploadIngest(IngestAdapter):
         self.bucket = bucket or football_bucket()
 
     def fetch_fixtures(self, league: int, season: int) -> dict[str, Any]:
-        key = f"raw/league_{league}_season_{season}.json"
+        key = raw_key(league, season)
         response = self.client.get_object(self.bucket, key)
         try:
             payload = json.loads(response.read())
@@ -87,20 +87,39 @@ def get_ingest_adapter(source: str | None = None) -> IngestAdapter:
     if resolved == "auto":
         if os.environ.get("RAPIDAPI_KEY"):
             return RapidAPIIngest()
-        return ManualUploadIngest()
+        raise ValueError(
+            "RAPIDAPI_KEY is not set; set it, or set FOOTBALL_INGEST_SOURCE=storage to reuse stored raw data",
+        )
     raise ValueError(f"Unknown FOOTBALL_INGEST_SOURCE: {resolved}")
 
 
-def upload_raw(client: Minio, bucket: str, data: dict, league: int, season: int) -> str:
-    key = f"raw/league_{league}_season_{season}.json"
+def raw_key(league: int, season: int, *, pending: bool = False) -> str:
+    """Object key of the raw API response. Pending pulls wait under raw/_pending/ until they pass the gates."""
+    prefix = "raw/_pending" if pending else "raw"
+    return f"{prefix}/league_{league}_season_{season}.json"
+
+
+def fetch_raw(league: int, season: int, source: str | None = None) -> dict[str, Any]:
+    """Pull the raw response from the configured adapter. Touches no storage and syncs no crests."""
+    adapter = get_ingest_adapter(source)
+    logger.info(
+        "Fetching via %s for league=%s season=%s",
+        adapter.__class__.__name__,
+        league,
+        season,
+    )
+    return adapter.fetch_fixtures(league=league, season=season)
+
+
+def put_raw(client: Minio, bucket: str, data: dict, key: str) -> str:
     body = json.dumps(data).encode("utf-8")
     client.put_object(
         bucket,
         key,
-        data=__import__("io").BytesIO(body),
+        data=io.BytesIO(body),
         length=len(body),
     )
-    logger.info("Uploaded %s to %s/%s", key, bucket, key)
+    logger.info("Uploaded %s/%s", bucket, key)
     return key
 
 
@@ -110,17 +129,10 @@ def run_ingest(
     bucket: str | None = None,
     source: str | None = None,
 ) -> str:
+    """Pull the raw response into the pending key and return that key. The real key is promoted later."""
     season = resolve_season(season)
     resolved_bucket = bucket or football_bucket()
-    adapter = get_ingest_adapter(source)
-    logger.info(
-        "Running ingest via %s for league=%s season=%s",
-        adapter.__class__.__name__,
-        league,
-        season,
-    )
-    data = adapter.fetch_fixtures(league=league, season=season)
+    data = fetch_raw(league, season, source)
     client = get_s3_client()
     ensure_bucket(client, resolved_bucket)
-    sync_crests_from_response(data, bucket=resolved_bucket, client=client)
-    return upload_raw(client, resolved_bucket, data, league, season)
+    return put_raw(client, resolved_bucket, data, raw_key(league, season, pending=True))

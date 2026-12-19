@@ -1,17 +1,20 @@
 """
-Run the football pipeline: ingest → transform → load to MariaDB → upload processed Parquet.
+Run the football pipeline: every league-season goes through football.stages, where the Soda
+contract and dbt are blocking gates, then loads to MariaDB and uploads processed Parquet.
 
 By default it refreshes only the current season (Season.is_current) for every league:
 finished seasons are static, so fetching them again wastes API calls. Pass --season
 to backfill particular seasons, or --all-seasons for everything, and --league to limit
 a run to some leagues (e.g. backfilling a newly added one:
 `run_football_pipeline --league 357 --all-seasons`).
-Only one pipeline run at a time: see football.locking.
+--from-storage re-runs from the raw JSON already stored, without calling the API; --check-only
+runs the gates and loads nothing. Only one pipeline run at a time: see football.locking.
 """
 
 from django.core.management.base import BaseCommand, CommandError
 
-from data.pipeline_runner import fail_interrupted_runs, run_with_pipeline_run
+from data.pipeline_runner import alert_text, fail_interrupted_runs, run_with_pipeline_run
+from football import notify, stages
 from football.locking import PipelineLock
 
 
@@ -31,6 +34,16 @@ class Command(BaseCommand):
             dest="leagues",
             metavar="ID",
             help="API league id to refresh (repeatable), e.g. --league 357. Default: every league in Admin.",
+        )
+        parser.add_argument(
+            "--from-storage",
+            action="store_true",
+            help="Use the raw JSON in the object store instead of calling the API.",
+        )
+        parser.add_argument(
+            "--check-only",
+            action="store_true",
+            help="Run the Soda and dbt gates and report; load nothing and record no runs.",
         )
         scope = parser.add_mutually_exclusive_group()
         scope.add_argument(
@@ -75,11 +88,10 @@ class Command(BaseCommand):
         return leagues
 
     def handle(self, *args, **options):
-        source = options.get("source", "mgmt_cmd_run_football_pipeline")
+        trigger = options.get("source", "mgmt_cmd_run_football_pipeline")
+        check_only = options.get("check_only", False)
+        stage_source = stages.Source.RAW if options.get("from_storage") else stages.Source.API
         from data.loading import load_fixtures
-        from football.ingest import run_ingest
-        from football.processed import upload_processed_parquet
-        from football.transform import run_transform
 
         lock = PipelineLock()
         if not lock.acquire():
@@ -96,43 +108,49 @@ class Command(BaseCommand):
                     self.style.WARNING("No League or Season to refresh. Add them in Admin."),
                 )
                 return
+            total = len(leagues) * len(seasons)
             # The status panel reads the batch size from the lock.
-            lock.update_info(seasons=[s.api_year for s in seasons], total_pairs=len(leagues) * len(seasons))
+            lock.update_info(seasons=[s.api_year for s in seasons], total_pairs=total)
+            failed: dict[tuple[int, int], str] = {}
+            loaded_any = False
             for league in leagues:
                 for season in seasons:
                     lid = league.id
                     sy = season.api_year
-                    self.stdout.write(
-                        f"Processing league={lid} season={sy} ...",
-                    )
-
-                    def _execute() -> None:
-                        run_ingest(league=lid, season=sy)
-                        rows = run_transform(
-                            league=lid,
-                            season=sy,
-                            write_files=False,
-                        )
-                        load_fixtures(rows, lid, sy)
-                        upload_processed_parquet(rows, lid, sy)
-
+                    self.stdout.write(f"Processing league={lid} season={sy} ...")
                     try:
-                        run_with_pipeline_run(
-                            league_id=lid,
-                            season_year=sy,
-                            source=source,
-                            execute=_execute,
-                        )
+                        if check_only:
+                            result = stages.run_league_season(lid, sy, source=stage_source, load=None)
+                            if result.failures:
+                                raise stages.GatesFailed(result)
+                            self.stdout.write(f"league={lid} season={sy}: ok")
+                        else:
+                            run_with_pipeline_run(
+                                league_id=lid,
+                                season_year=sy,
+                                source=trigger,
+                                execute=lambda lid=lid, sy=sy: stages.run_or_raise(
+                                    lid,
+                                    sy,
+                                    source=stage_source,
+                                    load=load_fixtures,
+                                ),
+                            )
+                            loaded_any = True
                     except Exception as exc:
+                        failed[(lid, sy)] = str(exc)
                         self.stdout.write(
-                            self.style.ERROR(
-                                f"Pipeline failed for league={lid} season={sy}: {exc}",
-                            ),
+                            self.style.ERROR(f"Pipeline failed for league={lid} season={sy}:\n{exc}"),
                         )
-            try:
-                from data.cache_utils import invalidate_football_dashboard_cache
+            if loaded_any:
+                try:
+                    from data.cache_utils import invalidate_football_dashboard_cache
 
-                invalidate_football_dashboard_cache()
-            except Exception:  # nosec B110
-                pass
+                    invalidate_football_dashboard_cache()
+                except Exception:  # nosec B110
+                    pass
+            if failed:
+                if not check_only:
+                    notify.notify(alert_text(trigger, failed, total))
+                raise CommandError(f"{len(failed)} league-season(s) failed")
             self.stdout.write(self.style.SUCCESS("Pipeline completed."))

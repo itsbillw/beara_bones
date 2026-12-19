@@ -2,11 +2,31 @@
 # Ensures fixtures used by dashboard and loading have required fields and no duplicates.
 dataset: football/main/fixtures
 
+# The league and season being loaded; the pipeline passes both, `make soda-check` sets them.
+variables:
+  league:
+    type: number
+  season:
+    type: number
+
 checks:
   - row_count:
       name: Fixtures table must not be empty
       threshold:
         must_be_greater_than: 0
+  # Finished fixtures (FT, AET, PEN) have a score; unplayed ones may not.
+  - failed_rows:
+      name: Finished fixtures have both scores
+      qualifier: finished_scores
+      expression: status_short IN ('FT','AET','PEN') AND (goals_home IS NULL OR goals_away IS NULL)
+      threshold:
+        must_be: 0
+  - failed_rows:
+      name: Half-time goals do not exceed full-time
+      qualifier: halftime_scores
+      expression: halftime_home > goals_home OR halftime_away > goals_away
+      threshold:
+        must_be: 0
 
 columns:
   - name: fixture_id
@@ -31,12 +51,18 @@ columns:
           name: No missing league_id
           threshold:
             must_be: 0
+      - invalid:
+          name: league_id is the league being loaded
+          valid_values: ["${var.league}"]
   - name: league_season
     checks:
       - missing:
           name: No missing league_season
           threshold:
             must_be: 0
+      - invalid:
+          name: league_season is the season being loaded
+          valid_values: ["${var.season}"]
   - name: home_team_name
     checks:
       - missing:
@@ -49,4 +75,50 @@ columns:
           name: No missing away_team_name
           threshold:
             must_be: 0
+  - name: status_short
+    checks:
+      - invalid:
+          name: status_short is a known API-Football status
+          valid_values:
+            [
+              TBD,
+              NS,
+              1H,
+              HT,
+              2H,
+              ET,
+              BT,
+              P,
+              SUSP,
+              INT,
+              FT,
+              AET,
+              PEN,
+              PST,
+              CANC,
+              ABD,
+              AWD,
+              WO,
+              LIVE,
+            ]
+  - name: goals_home
+    checks:
+      - invalid:
+          name: goals_home is not negative
+          valid_min: 0
+  - name: goals_away
+    checks:
+      - invalid:
+          name: goals_away is not negative
+          valid_min: 0
+  - name: halftime_home
+    checks:
+      - invalid:
+          name: halftime_home is not negative
+          valid_min: 0
+  - name: halftime_away
+    checks:
+      - invalid:
+          name: halftime_away is not negative
+          valid_min: 0
   # goals_home / goals_away may be null for unplayed fixtures; team ids may be missing in some API responses

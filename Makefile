@@ -19,8 +19,8 @@ test:  ## Run Django tests (home + data + learning apps)
 	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run python manage.py test
 
 .PHONY: test-football
-test-football:  ## Run football package unit tests (from repo root)
-	uv run pytest tests/test_football.py -v
+test-football:  ## Run pipeline tests incl. the real Soda and dbt chain (from repo root)
+	uv run pytest tests/ -v
 
 .PHONY: test-e2e
 test-e2e:  ## Run browser smoke tests (Playwright; once: uv run playwright install chromium)
@@ -67,23 +67,25 @@ PIPELINE_ALL_ARGS = $(PIPELINE_LEAGUES) $(if $(filter all,$(SEASON)),--all-seaso
 RUN = uv run --no-dev
 
 .PHONY: ingest
-ingest:  ## Phase 1: Fetch fixtures from RapidAPI → object store (S3)
+ingest:  ## Fetch fixtures from RapidAPI into raw/_pending/ as a diagnostic; nothing promotes it (use make pipeline to load)
 	$(RUN) python -m football.ingest $(FOOTBALL_ARGS)
 
 .PHONY: transform
-transform:  ## Phase 2: Raw JSON → CSV/Parquet
+transform:  ## Phase 2: Raw JSON → Parquet
 	$(RUN) python -m football.transform $(FOOTBALL_ARGS)
 
-# Soda and dbt check and model the DuckDB copy that `make pipeline` writes. They are in the
-# optional `analytics` dependency group, so production doesn't install them. The pipeline
-# itself applies the same checks as the Soda contract (football/quality.py) before loading.
+# Soda and dbt check and model the DuckDB copy that `make pipeline` writes. The pipeline
+# runs both as blocking gates before loading; these targets run them by hand.
+# League and season the contract expects; override on the command line, e.g. make soda-check SODA_SEASON=2024
+SODA_LEAGUE ?= 39
+SODA_SEASON ?= $(shell $(RUN) python -c "from football.seasons import current_season; print(current_season())")
 .PHONY: soda-check
-soda-check:  ## Check data/football/football.duckdb against the Soda contract (analytics group)
-	SODA_CORE_TELEMETRY_ENABLED=false uv run --group analytics soda contract verify --data-source football/soda/ds_config.yml --contract football/soda/contracts/fixtures.yaml
+soda-check:  ## Check data/football/football.duckdb against the Soda contract (SODA_LEAGUE, SODA_SEASON)
+	SODA_CORE_TELEMETRY_ENABLED=false $(RUN) soda contract verify --data-source football/soda/ds_config.yml --contract football/soda/contracts/fixtures.yaml --set league=$(SODA_LEAGUE) --set season=$(SODA_SEASON)
 
 .PHONY: dbt-build
-dbt-build:  ## Build and test the dbt models in data_modelling/ (analytics group)
-	cd data_modelling && uv run --group analytics dbt build
+dbt-build:  ## Build and test the dbt models in data_modelling/
+	cd data_modelling && $(RUN) dbt build
 
 .PHONY: dbt-test
 dbt-test:  ## Alias for dbt-build
@@ -91,7 +93,7 @@ dbt-test:  ## Alias for dbt-build
 
 .PHONY: pipeline
 pipeline:  ## Full pipeline for one league/season (LEAGUE=39 SEASON=<current> by default)
-	$(RUN) python -m football.pipeline $(FOOTBALL_ARGS)
+	cd beara_bones && $(RUN) python manage.py run_football_pipeline --league $(or $(LEAGUE),39) $(if $(SEASON),--season $(SEASON))
 
 .PHONY: pipeline-all
 pipeline-all:  ## Pipeline for leagues/seasons in Admin (all leagues, current season; LEAGUE=, SEASON=2016 or all)

@@ -57,3 +57,39 @@ def enqueue_pipeline_refresh(source: str = "web", seasons: list[int] | None = No
             logger.exception("Task enqueue failed; falling back to subprocess refresh")
 
     return _subprocess_refresh(source, seasons)
+
+
+def _subprocess_rebuild() -> dict[str, str]:
+    """Run the rebuild in a detached process (when no task worker is running)."""
+    if is_locked():
+        return {"status": "already_running", "message": "Pipeline already in progress"}
+    repo_root = Path(settings.BASE_DIR).parent
+    subprocess.Popen(  # nosec B603
+        [sys.executable, "beara_bones/manage.py", "rebuild_football_from_storage"],
+        cwd=str(repo_root),
+        start_new_session=True,
+    )
+    return {"status": "started", "message": "Rebuild started"}
+
+
+def _task_rebuild() -> dict[str, str]:
+    from data.tasks import rebuild_football_task
+
+    if is_locked():
+        return {"status": "already_running", "message": "Pipeline already in progress"}
+    result = rebuild_football_task.enqueue()
+    return {"status": "started", "message": "Rebuild queued", "task_id": result.id}
+
+
+def enqueue_football_rebuild(source: str = "web") -> dict[str, str]:
+    """Queue a rebuild from storage for the task worker, or start a subprocess without one.
+
+    A rebuild runs Soda and dbt per league-season, so it takes minutes: never run it in a request.
+    """
+    if settings.TASK_WORKER:
+        try:
+            return _task_rebuild()
+        except Exception:
+            logger.exception("Task enqueue failed; falling back to subprocess rebuild (source=%s)", source)
+
+    return _subprocess_rebuild()

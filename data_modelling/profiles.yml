@@ -6,5 +6,5 @@ football:
   outputs:
     dev:
       type: duckdb
-      path: "../data/football/football.duckdb"
+      path: "{{ env_var('FOOTBALL_DUCKDB_PATH', '../data/football/football.duckdb') }}"
       schema: main

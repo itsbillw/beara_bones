@@ -31,16 +31,12 @@ dependencies = [
     "django-tasks-db>=0.13.0",
     "granian>=2.8.10",
     "pillow>=13.0.0",
-]
-
-[dependency-groups]
-# dbt models and Soda contract checks of the fixtures data, for development and CI.
-# The site and the pipeline don't need them: `uv sync --group analytics` to install.
-analytics = [
     "dbt-duckdb>=1.9.0",
     "soda-core>=4.0.7",
     "soda-duckdb>=4.0.7",
 ]
+
+[dependency-groups]
 dev = [
     "bandit>=1.9.4",
     "coverage[toml]>=7.0.0",
@@ -56,6 +52,12 @@ dev = [
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["beara_bones*", "football*"]
+
+[tool.pytest.ini_options]
+filterwarnings = [
+    # Soda 4 declares UNION_ALL "not fully supported"; noise at import time.
+    "ignore:Not fully supported for all datasources yet:DeprecationWarning",
+]
 
 [tool.coverage.run]
 source = ["beara_bones", "football"]

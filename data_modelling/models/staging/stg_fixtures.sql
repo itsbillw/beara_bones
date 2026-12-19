@@ -19,5 +19,8 @@ select
     away_team_id,
     away_team_name,
     goals_home::int as goals_home,
-    goals_away::int as goals_away
+    goals_away::int as goals_away,
+    halftime_home::int as halftime_home,
+    halftime_away::int as halftime_away,
+    referee
 from source

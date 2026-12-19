@@ -199,6 +199,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "bleach" },
+    { name = "dbt-duckdb" },
     { name = "django" },
     { name = "django-htmx" },
     { name = "django-storages" },
@@ -214,16 +215,13 @@ dependencies = [
     { name = "python-frontmatter" },
     { name = "pytz" },
     { name = "requests" },
+    { name = "soda-core" },
+    { name = "soda-duckdb" },
     { name = "tzdata" },
     { name = "whitenoise" },
 ]
 
 [package.dev-dependencies]
-analytics = [
-    { name = "dbt-duckdb" },
-    { name = "soda-core" },
-    { name = "soda-duckdb" },
-]
 dev = [
     { name = "bandit" },
     { name = "coverage" },
@@ -239,6 +237,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "bleach", specifier = ">=6.2.0" },
+    { name = "dbt-duckdb", specifier = ">=1.9.0" },
     { name = "django", specifier = ">=6.1" },
     { name = "django-htmx", specifier = ">=1.27.0" },
     { name = "django-storages", specifier = ">=1.14.0" },
@@ -254,16 +253,13 @@ requires-dist = [
     { name = "python-frontmatter", specifier = ">=1.1.0" },
     { name = "pytz", specifier = ">=2024.1" },
     { name = "requests", specifier = ">=2.32.0" },
+    { name = "soda-core", specifier = ">=4.0.7" },
+    { name = "soda-duckdb", specifier = ">=4.0.7" },
     { name = "tzdata", specifier = ">=2024.1" },
     { name = "whitenoise", specifier = ">=6.8.2" },
 ]
 
 [package.metadata.requires-dev]
-analytics = [
-    { name = "dbt-duckdb", specifier = ">=1.9.0" },
-    { name = "soda-core", specifier = ">=4.0.7" },
-    { name = "soda-duckdb", specifier = ">=4.0.7" },
-]
 dev = [
     { name = "bandit", specifier = ">=1.9.4" },
     { name = "coverage", extras = ["toml"], specifier = ">=7.0.0" },

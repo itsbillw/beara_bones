@@ -1,11 +1,10 @@
-# Raw fixtures table loaded by pipeline from CSV into football.duckdb.
+# Raw fixtures table loaded by pipeline from Parquet into football.duckdb.
 
 version: 2
 
 sources:
   - name: raw
     description: Pipeline-loaded raw data in DuckDB
-    database: football
     schema: main
     tables:
       - name: fixtures
