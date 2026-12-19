@@ -1,9 +1,23 @@
 version: 2
 models:
   - name: stg_fixtures
-    description: Staged fixtures with consistent types
+    description: >
+      Raw fixture items flattened to typed columns (the fixtures_table.COLUMNS names and types),
+      plus the pull they came from. Null fixture ids dropped; full duplicates within a pull collapsed.
+    config:
+      materialized: view
+
+  - name: fixtures_under_test
+    description: The stg_fixtures rows of the pull named by var `pull_id` (empty when unset); the gates check these
     columns:
       - name: fixture_id
         data_tests:
           - unique
           - not_null
+
+  - name: fixtures_current
+    description: The stg_fixtures rows of the newest passed pull per (league, season)
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league_season || '-' || fixture_id"

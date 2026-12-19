@@ -1,13 +1,16 @@
-"""Tests for the Soda gate, against real DuckDB and the real contract."""
+"""Tests for the Soda and dbt gates, against real DuckDB, the real contract and the real dbt project."""
 
+import itertools
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import duckdb
 
+from football.fixtures_table import COLUMNS
 from football.gates import GateFailure, run_dbt, run_soda
-from football.warehouse import stage_rows
+from football.raw_store import make_pull_id
+from football.warehouse import SOURCE_FIELDS, load_pull
 
 
 def _row(**overrides) -> dict:
@@ -28,9 +31,26 @@ def _row(**overrides) -> dict:
     return row
 
 
+def _write_under_test(rows: list[dict], db: Path) -> None:
+    """Replace main.fixtures_under_test (the table dbt builds and Soda reads) with `rows`."""
+    con = duckdb.connect(str(db))
+    try:
+        con.execute("DROP TABLE IF EXISTS main.fixtures_under_test")
+        columns = ", ".join(f'"{name}" {sql_type}' for name, sql_type in COLUMNS.items())
+        con.execute(f"CREATE TABLE main.fixtures_under_test ({columns})")
+        if rows:
+            placeholders = ", ".join("?" for _ in COLUMNS)
+            con.executemany(
+                f"INSERT INTO main.fixtures_under_test VALUES ({placeholders})",
+                [[row.get(name) for name in COLUMNS] for row in rows],
+            )
+    finally:
+        con.close()
+
+
 def _soda(tmp_path: Path, rows: list[dict], league: int = 39, season: int = 2025) -> list[GateFailure]:
     db = tmp_path / "football.duckdb"
-    stage_rows(rows, db)
+    _write_under_test(rows, db)
     return run_soda(db, league, season)
 
 
@@ -132,11 +152,35 @@ def test_soda_empty_result_is_a_failure(tmp_path, monkeypatch):
 # --- dbt gate ---
 
 
-def _dbt(tmp_path: Path, rows: list[dict] | None) -> list[GateFailure]:
-    db = tmp_path / "football.duckdb"
-    if rows is not None:
-        stage_rows(rows, db)
-    return run_dbt(db)
+_PULL_TIMES = (datetime(2025, 8, 18, tzinfo=UTC) + timedelta(seconds=n) for n in itertools.count())
+
+
+def _api_item(row: dict) -> dict:
+    """An API fixture item holding the row's values at the paths staging reads."""
+    item: dict = {}
+    for name, path in SOURCE_FIELDS.items():
+        value = row.get(name)
+        if isinstance(value, datetime):
+            value = value.isoformat()
+        parent = item
+        for key in path[:-1]:
+            parent = parent.setdefault(key, {})
+        parent[path[-1]] = value
+    return item
+
+
+def _load(db: Path, rows: list[dict]) -> str:
+    """Load the rows as a new raw pull; returns its pull id."""
+    pulled_at = next(_PULL_TIMES)
+    pull_id = make_pull_id(39, 2025, pulled_at)
+    assert load_pull(db, pull_id, 39, 2025, pulled_at, [{"response": [_api_item(r) for r in rows]}]) == []
+    return pull_id
+
+
+def _dbt(tmp_path: Path, rows: list[dict] | None, name: str = "football.duckdb") -> list[GateFailure]:
+    db = tmp_path / name
+    pull_id = None if rows is None else _load(db, rows)
+    return run_dbt(db, pull_id)
 
 
 def _snapshot(directory: Path) -> set[Path]:
@@ -148,27 +192,26 @@ def test_dbt_passes_valid_rows(tmp_path):
 
 
 def test_dbt_does_not_depend_on_the_file_name(tmp_path):
-    db = tmp_path / "f.duckdb"
-    stage_rows([_row(fixture_id=1), _row(fixture_id=2)], db)
-    assert run_dbt(db) == []
+    assert _dbt(tmp_path, [_row(fixture_id=1), _row(fixture_id=2)], name="f.duckdb") == []
 
 
 def test_dbt_flags_duplicate_fixture_id(tmp_path):
-    failures = _dbt(tmp_path, [_row(fixture_id=1), _row(fixture_id=1)])
+    # Not a full duplicate: staging collapses those, as the Python flatten did.
+    failures = _dbt(tmp_path, [_row(fixture_id=1), _row(fixture_id=1, goals_home=3)])
     assert failures
     assert all(f.tool == "dbt" for f in failures)
     assert any("unique" in f.check for f in failures)
 
 
 def test_dbt_error_is_a_failure(tmp_path):
-    failures = _dbt(tmp_path, None)  # no fixtures table at all
+    failures = _dbt(tmp_path, None)  # no raw tables at all
     assert failures
     assert all(f.tool == "dbt" for f in failures)
 
 
 def test_dbt_runs_twice_in_one_process(tmp_path):
     good = [_row(fixture_id=1), _row(fixture_id=2)]
-    bad = [_row(fixture_id=1), _row(fixture_id=1)]
+    bad = [_row(fixture_id=1), _row(fixture_id=1, goals_home=3)]
     assert _dbt(tmp_path, good) == []
     assert any("unique" in f.check for f in _dbt(tmp_path, bad))
     assert _dbt(tmp_path, good) == []

@@ -94,7 +94,7 @@ def run_league_season(
     timings["soda"] = time.monotonic() - started
 
     started = time.monotonic()
-    failures += run_dbt(db_path)  # runs even if Soda failed, so the report is complete
+    failures += run_dbt(db_path, None)  # runs even if Soda failed, so the report is complete
     timings["dbt"] = time.monotonic() - started
 
     result = StageResult(league, season, source, len(rows), False, failures, timings)

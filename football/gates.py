@@ -1,4 +1,4 @@
-"""Blocking quality gates for the football pipeline: the Soda contract (and, later, dbt)."""
+"""Blocking quality gates for the football pipeline: the Soda contract and the dbt build."""
 
 import json
 import os
@@ -74,8 +74,11 @@ def _dbt_failure(check: str, detail: str) -> GateFailure:
     return GateFailure("dbt", check, detail[:ERROR_DETAIL_LIMIT])
 
 
-def run_dbt(db_path: Path) -> list[GateFailure]:
-    """Run `dbt build` against the DuckDB file; an empty list means models and tests passed."""
+def run_dbt(db_path: Path, pull_id: str | None) -> list[GateFailure]:
+    """
+    Run `dbt build` against the DuckDB file; an empty list means models and tests passed.
+    `pull_id` selects the rows of fixtures_under_test; with None that table is empty.
+    """
     from dbt.cli.main import dbtRunner
 
     dbt_dir = db_path.parent / "dbt"
@@ -87,6 +90,8 @@ def run_dbt(db_path: Path) -> list[GateFailure]:
         "--log-path", str(dbt_dir / "logs"),
         "--quiet",
     ]  # fmt: skip
+    if pull_id is not None:
+        args += ["--vars", json.dumps({"pull_id": pull_id})]
     previous = os.environ.get("FOOTBALL_DUCKDB_PATH")
     os.environ["FOOTBALL_DUCKDB_PATH"] = str(db_path.resolve())  # profiles.yml reads this
     try:

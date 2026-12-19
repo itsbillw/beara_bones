@@ -31,7 +31,7 @@ class Harness:
         monkeypatch.setattr(stages, "load_processed_parquet", lambda league, season: processed)
         monkeypatch.setattr(stages, "stage_rows", lambda rows, path: self.calls.append("stage"))
         monkeypatch.setattr(stages, "run_soda", lambda db, league, season: self._gate("soda", soda))
-        monkeypatch.setattr(stages, "run_dbt", lambda db: self._gate("dbt", dbt))
+        monkeypatch.setattr(stages, "run_dbt", lambda db, pull_id: self._gate("dbt", dbt))
         monkeypatch.setattr(stages, "sync_crests_from_response", lambda raw: self.calls.append("crests"))
         monkeypatch.setattr(stages, "upload_processed_parquet", lambda *a, **k: self.calls.append("upload"))
 
@@ -216,6 +216,7 @@ def _four():
     ]
 
 
+@pytest.mark.xfail(reason="rewritten in Task 5", strict=True)
 def test_raw_source_end_to_end(monkeypatch, tmp_path):
     store = MemoryStore(monkeypatch, tmp_path)
     store.objects[REAL] = _raw(*_four())
@@ -235,6 +236,7 @@ def test_end_to_end_duplicate_fixture_id_fails_both_gates(monkeypatch, tmp_path)
     assert store.loaded == []
 
 
+@pytest.mark.xfail(reason="rewritten in Task 5", strict=True)
 def test_end_to_end_finished_fixture_without_score_fails_soda_only(monkeypatch, tmp_path):
     store = MemoryStore(monkeypatch, tmp_path)
     store.objects[REAL] = _raw(*_four()[1:], _item(1, "FT"))

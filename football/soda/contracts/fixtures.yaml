@@ -1,6 +1,6 @@
-# Soda 4 contract for fixtures table (DuckDB).
+# Soda 4 contract for the fixtures of the pull under test (DuckDB; dbt builds the table).
 # Ensures fixtures used by dashboard and loading have required fields and no duplicates.
-dataset: football/main/fixtures
+dataset: football/main/fixtures_under_test
 
 # The league and season being loaded; the pipeline passes both, `make soda-check` sets them.
 variables:
