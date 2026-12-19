@@ -1,20 +1,28 @@
-"""The one stage function every football load path calls, with Soda and dbt as blocking gates."""
+"""
+The one stage function every football load path calls.
 
+A league-season goes: get a raw pull (a new API pull, or the latest passed one) → dlt loads it
+into the warehouse → dbt builds staging and tests the pull under test (+fixtures_under_test) → Soda checks it → decide.
+dlt, dbt and Soda are blocking gates; only a pull that passes them all reaches the site.
+"""
+
+import json
 import logging
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
 from football.crests import sync_crests_from_response
+from football.extract import pages_response, pull_fixtures
 from football.fixtures_table import Rows
 from football.gates import GateFailure, run_dbt, run_soda
-from football.ingest_adapters import fetch_raw, put_raw, raw_key
-from football.object_store import ensure_bucket, football_bucket, get_json_object, get_s3_client
-from football.processed import load_processed_parquet, upload_processed_parquet
-from football.transform import transform_raw
-from football.warehouse import duckdb_path, stage_rows
+from football.object_store import ensure_bucket, football_bucket, get_s3_client
+from football.raw_store import latest_passed_pull, parse_pull_id, read_pages, write_outcome
+from football.warehouse import drop_under_test, duckdb_path, load_pull, pull_outcome, read_under_test, record_outcome
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +32,6 @@ Loader = Callable[[Rows, int, int], int]
 class Source(StrEnum):
     API = "api"
     RAW = "raw"
-    PROCESSED = "processed"
 
 
 @dataclass
@@ -36,6 +43,8 @@ class StageResult:
     loaded: bool
     failures: list[GateFailure] = field(default_factory=list)
     timings: dict[str, float] = field(default_factory=dict)
+    pull_id: str | None = None
+    rows_under_test: Rows = field(default_factory=list, repr=False)
 
     @property
     def passed(self) -> bool:
@@ -50,22 +59,35 @@ class GatesFailed(RuntimeError):
         self.result = result
 
 
-def _get_rows(league: int, season: int, source: Source) -> tuple[Rows, dict[str, Any] | None]:
-    """Rows to check, plus the raw response they came from (None for processed Parquet)."""
+class CurrentBuildFailed(RuntimeError):
+    """The dbt build of fixtures_current and its dependants failed after the site load."""
+
+    def __init__(self, pull_id: str, failures: list[GateFailure]) -> None:
+        lines = "\n".join(str(failure) for failure in failures)
+        super().__init__(f"Pull {pull_id} loaded, but rebuilding fixtures_current failed:\n{lines}")
+        self.failures = failures
+
+
+@dataclass
+class _Pull:
+    pull_id: str
+    pulled_at: datetime
+    pages: list[dict[str, Any]]
+    legacy_import: bool
+
+
+def _get_pull(league: int, season: int, source: Source, run_id: str, client: Any, bucket: str) -> _Pull:
+    """A new pull from the API, or the league-season's latest passed pull (FileNotFoundError if none)."""
     if source is Source.API:
-        raw = fetch_raw(league, season)
-        client = get_s3_client()
-        bucket = football_bucket()
         ensure_bucket(client, bucket)
-        put_raw(client, bucket, raw, raw_key(league, season, pending=True))
-        return transform_raw(raw), raw
-    if source is Source.RAW:
-        raw = get_json_object(get_s3_client(), football_bucket(), raw_key(league, season))
-        return transform_raw(raw), raw
-    rows = load_processed_parquet(league, season)
-    if rows is None:
-        raise FileNotFoundError(f"No processed Parquet for league={league} season={season}")
-    return rows, None
+        pull = pull_fixtures(league, season, run_id=run_id, client=client, bucket=bucket)
+        return _Pull(pull.pull_id, parse_pull_id(pull.pull_id)[2], pull.pages, False)
+    info = latest_passed_pull(client, bucket, league, season)
+    if info is None:
+        raise FileNotFoundError(f"No passed raw pull for league={league} season={season}")
+    pages = [json.loads(page) for page in read_pages(client, bucket, info)]
+    legacy = bool((info.manifest or {}).get("legacy_import"))
+    return _Pull(info.pull_id, info.pulled_at, pages, legacy)
 
 
 def run_league_season(
@@ -74,44 +96,92 @@ def run_league_season(
     *,
     source: Source,
     load: Loader | None,
-    upload_processed: bool = True,
+    run_id: str | None = None,
 ) -> StageResult:
-    """Get rows, stage them, run Soda then dbt; only if both pass, promote, sync crests, load and upload.
-
-    Gate failures are returned, not raised. With load=None this is a check-only run.
     """
+    Get the pull, load it with dlt, run dbt then Soda; decide. Gate failures are returned, not raised.
+
+    With load=None this is a check-only run: nothing is decided or written. Otherwise an API pull gets
+    an `_outcome.json` (passed or failed); a RAW re-check never changes an old pull's outcome.
+    On a pass the outcome is written first, then the warehouse outcome, crests, the load, and a
+    dbt build of fixtures_current+ (raising CurrentBuildFailed if it fails; the load stands).
+    """
+    run_id = run_id or str(uuid.uuid4())
+    client = get_s3_client()
+    bucket = football_bucket()
+    db_path = duckdb_path()
     timings: dict[str, float] = {}
 
     started = time.monotonic()
-    rows, raw = _get_rows(league, season, source)
-    timings["rows"] = time.monotonic() - started
-
-    db_path = duckdb_path()
-    stage_rows(rows, db_path)
+    pull = _get_pull(league, season, source, run_id, client, bucket)
+    timings["pull"] = time.monotonic() - started
 
     started = time.monotonic()
-    failures = run_soda(db_path, league, season)
-    timings["soda"] = time.monotonic() - started
+    failures = load_pull(
+        db_path, pull.pull_id, league, season, pull.pulled_at, pull.pages, legacy_import=pull.legacy_import
+    )
+    timings["dlt"] = time.monotonic() - started
 
-    started = time.monotonic()
-    failures += run_dbt(db_path)  # runs even if Soda failed, so the report is complete
-    timings["dbt"] = time.monotonic() - started
+    rows: Rows = []
+    if not failures:  # a dlt refusal skips straight to the decision
+        started = time.monotonic()
+        # Only the pull-under-test chain; fixtures_current and its tests run in the post-load build.
+        # Dropping the table first means a dbt failure can't leave an earlier pull's rows for Soda.
+        drop_under_test(db_path)
+        failures += run_dbt(db_path, pull.pull_id, select="+fixtures_under_test")
+        timings["dbt"] = time.monotonic() - started
 
-    result = StageResult(league, season, source, len(rows), False, failures, timings)
-    if failures or load is None:
+        started = time.monotonic()
+        failures += run_soda(db_path, league, season)  # runs even if dbt failed, so the report is complete
+        timings["soda"] = time.monotonic() - started
+
+        try:
+            rows = read_under_test(db_path, pull.pull_id)
+        except Exception:  # dbt failed to build fixtures_under_test: the run already has failures
+            if not failures:
+                raise
+            logger.warning("Could not read fixtures_under_test for pull %s", pull.pull_id, exc_info=True)
+
+    result = StageResult(league, season, source, len(rows), False, failures, timings, pull_id=pull.pull_id)
+    if load is None:
+        if not failures:
+            result.rows_under_test = rows
         return result
 
-    started = time.monotonic()
-    if raw is not None:
+    if failures:
         if source is Source.API:
-            put_raw(get_s3_client(), football_bucket(), raw, raw_key(league, season))
-        sync_crests_from_response(raw)
+            write_outcome(
+                client,
+                bucket,
+                pull.pull_id,
+                status="failed",
+                run_id=run_id,
+                rows=len(rows),
+                failures=[str(f) for f in failures],
+            )
+        logger.warning("Pull %s failed the gates: %s", pull.pull_id, "; ".join(map(str, failures)))
+        return result
+
+    result.rows_under_test = rows
+    started = time.monotonic()
+    if source is Source.API:
+        write_outcome(client, bucket, pull.pull_id, status="passed", run_id=run_id, rows=len(rows), failures=[])
+    if source is Source.API or pull_outcome(db_path, pull.pull_id) is None:
+        # A rebuild into an empty warehouse restores the outcome, so the build below makes it current.
+        record_outcome(db_path, pull.pull_id, "passed")
+    sync_crests_from_response(pages_response(pull.pages))
     load(rows, league, season)
     result.loaded = True
-    if source is not Source.PROCESSED and upload_processed:
-        upload_processed_parquet(rows, league, season)
     timings["load"] = time.monotonic() - started
-    logger.info("Loaded %s rows for league=%s season=%s from %s", len(rows), league, season, source.value)
+
+    # The gate build ran before the outcome was recorded; rebuild fixtures_current and what
+    # depends on it now that this pull has passed. The site rows are loaded either way.
+    started = time.monotonic()
+    current_failures = run_dbt(db_path, pull.pull_id, select="fixtures_current+")
+    timings["current"] = time.monotonic() - started
+    if current_failures:
+        raise CurrentBuildFailed(pull.pull_id, current_failures)
+    logger.info("Loaded %s rows for league=%s season=%s from pull %s", len(rows), league, season, pull.pull_id)
     return result
 
 
@@ -121,10 +191,10 @@ def run_or_raise(
     *,
     source: Source,
     load: Loader | None,
-    upload_processed: bool = True,
+    run_id: str | None = None,
 ) -> StageResult:
     """Like run_league_season, but raise GatesFailed when a gate failed."""
-    result = run_league_season(league, season, source=source, load=load, upload_processed=upload_processed)
+    result = run_league_season(league, season, source=source, load=load, run_id=run_id)
     if result.failures:
         raise GatesFailed(result)
     return result

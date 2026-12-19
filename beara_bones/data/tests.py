@@ -53,13 +53,15 @@ def _row(fixture_id: int, **overrides) -> dict:
     return row
 
 
-def _stage_result(*failures: str, league: int = 39, season: int = 2025):
+def _stage_result(*failures: str, league: int = 39, season: int = 2025, rows_under_test: list | None = None):
     """A StageResult whose failures are 'tool: check: detail' strings."""
     from football.gates import GateFailure
     from football.stages import Source, StageResult
 
     parsed = [GateFailure(*text.split(": ", 2)) for text in failures]
-    return StageResult(league, season, Source.API, rows=1, loaded=not parsed, failures=parsed)
+    return StageResult(
+        league, season, Source.API, rows=1, loaded=not parsed, failures=parsed, rows_under_test=rows_under_test or []
+    )
 
 
 def _gates_failed(*failures: str):
@@ -214,6 +216,13 @@ class RunFootballPipelineCommandTests(TestCase):
             api_year=2025,
             defaults={"display": "2025/26", "order": 0},
         )
+        # Retention runs after every real run; keep it away from S3 unless a test looks at it.
+        client_patcher = patch("football.object_store.get_s3_client")
+        prune_patcher = patch("football.retention.prune_raw", return_value=[])
+        client_patcher.start()
+        self.prune = prune_patcher.start()
+        self.addCleanup(client_patcher.stop)
+        self.addCleanup(prune_patcher.stop)
 
     @patch("football.stages.run_or_raise")
     def test_refuses_while_another_run_holds_the_lock(self, mock_stage: unittest.mock.Mock) -> None:
@@ -257,7 +266,37 @@ class RunFootballPipelineCommandTests(TestCase):
         mock_stage: unittest.mock.Mock,
     ) -> None:
         call_command("run_football_pipeline", stdout=StringIO())
-        mock_stage.assert_called_once_with(39, 2025, source=Source.API, load=load_fixtures)
+        run = PipelineRun.objects.get()
+        mock_stage.assert_called_once_with(39, 2025, source=Source.API, load=load_fixtures, run_id=str(run.pk))
+
+    @patch("football.stages.run_or_raise")
+    def test_prunes_raw_once_after_a_successful_run(self, _stage) -> None:
+        call_command("run_football_pipeline", stdout=StringIO())
+        self.prune.assert_called_once()
+
+    @patch("data.fixture_diff.diff_against_db", return_value="same")
+    @patch("football.stages.run_league_season")
+    def test_check_only_never_prunes(self, mock_stage, _diff) -> None:
+        mock_stage.return_value = unittest.mock.Mock(failures=[], rows_under_test=[])
+        call_command("run_football_pipeline", "--check-only", stdout=StringIO())
+        self.prune.assert_not_called()
+
+    @patch("football.notify.notify")
+    @patch("football.stages.run_or_raise")
+    def test_prune_failure_alerts_once_and_the_command_still_succeeds(self, _stage, mock_notify) -> None:
+        self.prune.side_effect = RuntimeError("s3 down")
+        with self.assertLogs("data.management.commands.run_football_pipeline", level="ERROR"):
+            call_command("run_football_pipeline", stdout=StringIO())
+        mock_notify.assert_called_once()
+        self.assertIn("s3 down", mock_notify.call_args.args[0])
+
+    @patch("football.notify.notify")
+    @patch("football.stages.run_or_raise")
+    def test_prunes_even_when_a_pair_failed(self, mock_stage, _notify) -> None:
+        mock_stage.side_effect = _gates_failed("soda: no_rows: 0 fixtures")
+        with self.assertRaises(CommandError):
+            call_command("run_football_pipeline", stdout=StringIO())
+        self.prune.assert_called_once()
 
     @patch("football.notify.notify")
     @patch("football.stages.run_or_raise")
@@ -351,8 +390,22 @@ class RunFootballPipelineCommandTests(TestCase):
         mock_check.return_value = _stage_result()
         out = StringIO()
         call_command("run_football_pipeline", check_only=True, stdout=out)
-        self.assertIn("league=39 season=2025: ok", out.getvalue())
+        self.assertIn("league=39 season=2025: ok db=0 new=0 added=0 removed=0 changed=0", out.getvalue())
         self.assertFalse(PipelineRun.objects.exists())
+
+    @patch("football.notify.notify")
+    @patch("football.stages.run_league_season")
+    def test_check_only_prints_the_diff_against_the_database(
+        self, mock_check: unittest.mock.Mock, mock_notify: unittest.mock.Mock
+    ) -> None:
+        load_fixtures([_row(1), _row(2)], 39, 2025)
+        mock_check.return_value = _stage_result(rows_under_test=[_row(1), _row(2, goals_home=3), _row(3)])
+        out = StringIO()
+        call_command("run_football_pipeline", check_only=True, stdout=out)
+        self.assertIn("league=39 season=2025: ok db=2 new=3 added=1 removed=0 changed=1", out.getvalue())
+        self.assertEqual(Fixture.objects.count(), 2)
+        self.assertFalse(PipelineRun.objects.exists())
+        mock_notify.assert_not_called()
 
     @patch("football.stages.run_or_raise")
     def test_from_storage_uses_raw_source(self, mock_stage: unittest.mock.Mock) -> None:
@@ -376,14 +429,14 @@ class RunFootballPipelineCommandTests(TestCase):
 
 
 class RebuildFootballFromStorageCommandTests(TestCase):
-    """Management command rebuild_football_from_storage."""
+    """Management command rebuild_football_from_storage: the latest passed raw pull of each pair."""
 
     def setUp(self) -> None:
         patcher = patch(
-            "data.management.commands.rebuild_football_from_storage._processed_exists",
+            "data.management.commands.rebuild_football_from_storage._has_passed_pull",
             return_value=True,
         )
-        self.processed_exists = patcher.start()
+        self.has_passed_pull = patcher.start()
         self.addCleanup(patcher.stop)
         League.objects.get_or_create(
             id=39,
@@ -416,10 +469,11 @@ class RebuildFootballFromStorageCommandTests(TestCase):
         self.assertEqual(orphan.status, PipelineRun.Status.FAILED)
 
     @patch("football.stages.run_or_raise")
-    def test_loads_from_processed_first(self, mock_stage: unittest.mock.Mock) -> None:
+    def test_loads_from_raw_with_the_run_id(self, mock_stage: unittest.mock.Mock) -> None:
         call_command("rebuild_football_from_storage", stdout=StringIO())
-        mock_stage.assert_called_once_with(39, 2025, source=Source.PROCESSED, load=load_fixtures)
-        self.assertEqual(PipelineRun.objects.get().source, "mgmt_cmd_rebuild_processed")
+        run = PipelineRun.objects.get()
+        mock_stage.assert_called_once_with(39, 2025, source=Source.RAW, load=load_fixtures, run_id=str(run.pk))
+        self.assertEqual((run.source, run.status), ("mgmt_cmd_rebuild_raw", PipelineRun.Status.SUCCESS))
 
     def test_handle_no_leagues_or_seasons_returns_early(self) -> None:
         League.objects.all().delete()
@@ -428,108 +482,54 @@ class RebuildFootballFromStorageCommandTests(TestCase):
         call_command("rebuild_football_from_storage", stdout=out)
         self.assertIn("League", out.getvalue())
 
-    @patch("data.management.commands.rebuild_football_from_storage._raw_exists", return_value=True)
-    @patch("football.stages.run_or_raise")
-    def test_rebuild_falls_back_to_raw_when_processed_fails_gates(
-        self,
-        mock_stage: unittest.mock.Mock,
-        _exists: unittest.mock.Mock,
-    ) -> None:
-        mock_stage.side_effect = [_gates_failed("soda: no_rows: 0 fixtures"), None]
-        call_command("rebuild_football_from_storage", stdout=StringIO())
-        self.assertEqual([c.kwargs["source"] for c in mock_stage.call_args_list], [Source.PROCESSED, Source.RAW])
-        runs = {r.source: r.status for r in PipelineRun.objects.all()}
-        self.assertEqual(
-            runs,
-            {
-                "mgmt_cmd_rebuild_processed": PipelineRun.Status.FAILED,
-                "mgmt_cmd_rebuild_raw": PipelineRun.Status.SUCCESS,
-            },
-        )
-
-    @patch("data.management.commands.rebuild_football_from_storage._raw_exists", return_value=True)
-    @patch("football.stages.run_or_raise")
-    def test_rebuild_falls_back_to_raw_when_processed_missing(
-        self,
-        mock_stage: unittest.mock.Mock,
-        _exists: unittest.mock.Mock,
-    ) -> None:
-        mock_stage.side_effect = [FileNotFoundError("no parquet"), None]
-        call_command("rebuild_football_from_storage", stdout=StringIO())
-        self.assertEqual([c.kwargs["source"] for c in mock_stage.call_args_list], [Source.PROCESSED, Source.RAW])
-
-    @patch("data.management.commands.rebuild_football_from_storage._raw_exists", return_value=True)
-    @patch("football.stages.run_or_raise")
-    def test_rebuild_with_no_parquet_goes_straight_to_raw_with_one_run(
-        self,
-        mock_stage: unittest.mock.Mock,
-        _exists: unittest.mock.Mock,
-    ) -> None:
-        self.processed_exists.return_value = False
-        call_command("rebuild_football_from_storage", stdout=StringIO())
-        mock_stage.assert_called_once_with(39, 2025, source=Source.RAW, load=load_fixtures)
-        run = PipelineRun.objects.get()
-        self.assertEqual((run.source, run.status), ("mgmt_cmd_rebuild_raw", PipelineRun.Status.SUCCESS))
-
     @patch("football.notify.notify")
-    @patch("data.management.commands.rebuild_football_from_storage._raw_exists", return_value=True)
     @patch("football.stages.run_or_raise")
-    def test_rebuild_fails_and_alerts_when_raw_fails_too(
+    def test_rebuild_fails_and_alerts_when_gates_fail(
         self,
         mock_stage: unittest.mock.Mock,
-        _exists: unittest.mock.Mock,
         mock_notify: unittest.mock.Mock,
     ) -> None:
-        mock_stage.side_effect = [FileNotFoundError("no parquet"), _gates_failed("dbt: not_null_x: 2 rows")]
+        mock_stage.side_effect = _gates_failed("dbt: not_null_x: 2 rows")
         with self.assertRaisesMessage(CommandError, "1 league-season(s) failed"):
             call_command("rebuild_football_from_storage", stdout=StringIO())
         mock_notify.assert_called_once()
         self.assertIn("dbt: not_null_x: 2 rows", mock_notify.call_args.args[0])
+        self.assertEqual(PipelineRun.objects.get().status, PipelineRun.Status.FAILED)
 
     @patch("football.notify.notify")
-    @patch("data.management.commands.rebuild_football_from_storage._raw_exists", return_value=False)
     @patch("football.stages.run_or_raise")
-    def test_rebuild_skips_a_pair_with_no_data_without_alerting(
+    def test_rebuild_skips_a_pair_with_no_passed_pull_without_alerting(
         self,
         mock_stage: unittest.mock.Mock,
-        _exists: unittest.mock.Mock,
         mock_notify: unittest.mock.Mock,
     ) -> None:
-        self.processed_exists.return_value = False
+        self.has_passed_pull.return_value = False
         out = StringIO()
         call_command("rebuild_football_from_storage", stdout=out)
-        self.assertIn("No raw or processed data", out.getvalue())
+        self.assertIn("No passed raw pull", out.getvalue())
         mock_stage.assert_not_called()
         self.assertFalse(PipelineRun.objects.exists())
         mock_notify.assert_not_called()
 
     @patch("football.notify.notify")
-    @patch("data.management.commands.rebuild_football_from_storage._raw_exists", return_value=False)
     @patch("football.stages.run_or_raise")
-    def test_rebuild_fails_when_processed_fails_gates_and_no_raw(
+    def test_rebuild_skips_when_the_stage_finds_no_passed_pull(
         self,
         mock_stage: unittest.mock.Mock,
-        _exists: unittest.mock.Mock,
         mock_notify: unittest.mock.Mock,
     ) -> None:
-        mock_stage.side_effect = _gates_failed("soda: no_rows: 0 fixtures")
-        with self.assertRaises(CommandError):
-            call_command("rebuild_football_from_storage", stdout=StringIO())
-        mock_notify.assert_called_once()
+        mock_stage.side_effect = FileNotFoundError("No passed raw pull for league=39 season=2025")
+        out = StringIO()
+        call_command("rebuild_football_from_storage", stdout=out)
+        self.assertIn("No passed raw pull", out.getvalue())
+        mock_notify.assert_not_called()
 
-    @patch("football.processed.load_processed_parquet")
-    @patch("data.management.commands.rebuild_football_from_storage._raw_exists", return_value=True)
-    @patch("football.stages.run_or_raise")
-    def test_from_raw_skips_processed(
-        self,
-        mock_stage: unittest.mock.Mock,
-        _exists: unittest.mock.Mock,
-        mock_load_parquet: unittest.mock.Mock,
-    ) -> None:
-        call_command("rebuild_football_from_storage", from_raw=True, stdout=StringIO())
-        mock_stage.assert_called_once_with(39, 2025, source=Source.RAW, load=load_fixtures)
-        mock_load_parquet.assert_not_called()
-        self.assertEqual(PipelineRun.objects.get().source, "mgmt_cmd_rebuild_raw")
+    @patch("football.stages.run_league_season")
+    def test_rebuild_check_only_skips_a_pair_with_no_passed_pull(self, mock_check: unittest.mock.Mock) -> None:
+        mock_check.side_effect = FileNotFoundError("No passed raw pull for league=39 season=2025")
+        out = StringIO()
+        call_command("rebuild_football_from_storage", check_only=True, stdout=out)
+        self.assertIn("No passed raw pull", out.getvalue())
 
     @patch("football.notify.notify")
     @patch("football.stages.run_or_raise")
@@ -545,9 +545,22 @@ class RebuildFootballFromStorageCommandTests(TestCase):
         call_command("rebuild_football_from_storage", check_only=True, stdout=out)
         mock_stage.assert_not_called()
         self.assertEqual(mock_check.call_args.kwargs["load"], None)
+        self.assertEqual(mock_check.call_args.kwargs["source"], Source.RAW)
         self.assertFalse(PipelineRun.objects.exists())
         mock_notify.assert_not_called()
-        self.assertIn("league=39 season=2025: ok", out.getvalue())
+        self.assertIn("league=39 season=2025: ok db=0 new=0 added=0 removed=0 changed=0", out.getvalue())
+
+    @patch("football.stages.run_league_season")
+    def test_rebuild_check_only_prints_the_diff(self, mock_check: unittest.mock.Mock) -> None:
+        load_fixtures([_row(1)], 39, 2025)
+        mock_check.return_value = _stage_result(rows_under_test=[_row(1), _row(2)])
+        out = StringIO()
+        call_command("rebuild_football_from_storage", check_only=True, stdout=out)
+        self.assertIn("league=39 season=2025: ok db=1 new=2 added=1 removed=0 changed=0", out.getvalue())
+
+    def test_from_raw_option_is_gone(self) -> None:
+        with self.assertRaises(CommandError):
+            call_command("rebuild_football_from_storage", "--from-raw", stdout=StringIO())
 
     @patch("data.cache_utils.invalidate_football_dashboard_cache")
     @patch("football.stages.run_or_raise")
@@ -560,6 +573,21 @@ class RebuildFootballFromStorageCommandTests(TestCase):
         mock_invalidate.assert_called_once()
 
 
+class RebuildHasPassedPullTests(SimpleTestCase):
+    """rebuild_football_from_storage._has_passed_pull asks the raw store."""
+
+    def test_has_passed_pull_reads_the_raw_store(self) -> None:
+        from data.management.commands.rebuild_football_from_storage import _has_passed_pull
+
+        with (
+            patch("football.object_store.get_s3_client", return_value="client"),
+            patch("football.object_store.football_bucket", return_value="bucket"),
+            patch("football.raw_store.latest_passed_pull", return_value=None) as latest,
+        ):
+            self.assertFalse(_has_passed_pull(39, 2025))
+        latest.assert_called_once_with("client", "bucket", 39, 2025)
+
+
 class IngestFootballCommandTests(TestCase):
     """Management command ingest_football (data app)."""
 
@@ -569,10 +597,10 @@ class IngestFootballCommandTests(TestCase):
 
         from django.core.management import call_command
 
-        mock_run_data.return_value = "raw/league_39_season_2025.json"
+        mock_run_data.return_value = "league=39/season=2025/pulled_at=20261219T060000Z"
         out = StringIO()
         call_command("ingest_football", league=39, season=2025, stdout=out)
-        self.assertIn("raw/league_39_season_2025.json", out.getvalue())
+        self.assertIn("league=39/season=2025/pulled_at=20261219T060000Z", out.getvalue())
         mock_run_data.assert_called_once_with(league=39, season=2025)
 
     @patch("data.management.commands.ingest_football.run_ingest")
@@ -582,12 +610,12 @@ class IngestFootballCommandTests(TestCase):
 
         from data.management.commands.ingest_football import Command
 
-        mock_run.return_value = "raw/league_40_season_2024.json"
+        mock_run.return_value = "league=40/season=2024/pulled_at=20261219T060000Z"
         out = StringIO()
         cmd = Command()
         cmd.stdout = out
         cmd.handle(league=40, season=2024)
-        self.assertIn("raw/league_40_season_2024.json", out.getvalue())
+        self.assertIn("league=40/season=2024/pulled_at=20261219T060000Z", out.getvalue())
         mock_run.assert_called_once_with(league=40, season=2024)
 
     def test_data_command_add_arguments(self) -> None:
@@ -617,6 +645,45 @@ class IngestFootballCommandTests(TestCase):
         with self.assertRaises(SystemExit):
             call_command("ingest_football", stdout=out)
         self.assertIn("RAPIDAPI_KEY", out.getvalue())
+
+    @patch("football.ingest.pull_fixtures")
+    def test_refuses_while_another_run_holds_the_lock(self, mock_pull: unittest.mock.Mock) -> None:
+        out = StringIO()
+        with _pipeline_running(), self.assertRaises(SystemExit):
+            call_command("ingest_football", league=39, season=2025, stdout=out)
+        mock_pull.assert_not_called()
+        self.assertIn("Another pipeline run is in progress", out.getvalue())
+
+
+class FixtureDiffTests(TestCase):
+    """data.fixture_diff.diff_against_db compares pull rows with the database."""
+
+    def setUp(self) -> None:
+        load_fixtures([_row(1), _row(2)], 39, 2025)
+
+    def _diff(self, rows: list) -> str:
+        from data.fixture_diff import diff_against_db
+
+        return str(diff_against_db(rows, 39, 2025))
+
+    def test_identical_rows_change_nothing(self) -> None:
+        self.assertEqual(self._diff([_row(1), _row(2)]), "db=2 new=2 added=0 removed=0 changed=0")
+
+    def test_score_change_is_changed(self) -> None:
+        self.assertEqual(self._diff([_row(1), _row(2, goals_home=2)]), "db=2 new=2 added=0 removed=0 changed=1")
+
+    def test_extra_row_is_added(self) -> None:
+        self.assertEqual(self._diff([_row(1), _row(2), _row(3)]), "db=2 new=3 added=1 removed=0 changed=0")
+
+    def test_missing_row_is_removed(self) -> None:
+        self.assertEqual(self._diff([_row(1)]), "db=2 new=1 added=0 removed=1 changed=0")
+
+    def test_none_referee_against_stored_blank_is_not_a_change(self) -> None:
+        self.assertEqual(self._diff([_row(1, referee=None), _row(2)]), "db=2 new=2 added=0 removed=0 changed=0")
+
+    def test_other_leagues_rows_are_ignored(self) -> None:
+        load_fixtures([_row(9, league_id=40)], 40, 2025)
+        self.assertEqual(self._diff([_row(1), _row(2)]), "db=2 new=2 added=0 removed=0 changed=0")
 
 
 class LoadingTests(TestCase):
@@ -848,7 +915,7 @@ class PipelineRunnerTests(TestCase):
             league_id=39,
             season_year=2025,
             source="test",
-            execute=lambda: None,
+            execute=lambda run_id: None,
         )
         self.assertEqual(run.status, PipelineRun.Status.SUCCESS)
         self.assertIsNotNone(run.finished_at)
@@ -861,7 +928,7 @@ class PipelineRunnerTests(TestCase):
         from data.models import PipelineRun
         from data.pipeline_runner import run_with_pipeline_run
 
-        def boom() -> None:
+        def boom(run_id: int) -> None:
             raise ValueError("pipeline broke")
 
         with self.assertRaises(ValueError):
@@ -875,6 +942,13 @@ class PipelineRunnerTests(TestCase):
             "id",
         )
         self.assertIn("pipeline broke", failed.error_summary or "")
+
+    def test_run_with_pipeline_run_passes_the_run_id(self) -> None:
+        from data.pipeline_runner import run_with_pipeline_run
+
+        seen: list[int] = []
+        run = run_with_pipeline_run(league_id=39, season_year=2025, source="test", execute=seen.append)
+        self.assertEqual(seen, [run.pk])
 
     def test_fail_interrupted_runs_fails_only_running_rows(self) -> None:
         from data.pipeline_runner import INTERRUPTED_SUMMARY, fail_interrupted_runs
@@ -896,7 +970,7 @@ class PipelineRunnerTests(TestCase):
             league_id=None,
             season_year=None,
             source="global",
-            execute=lambda: None,
+            execute=lambda run_id: None,
         )
         latest = latest_successful_run()
         self.assertIsNotNone(latest)
@@ -1178,7 +1252,7 @@ class PipelineStatusApiTests(TestCase):
             league_id=39,
             season_year=2025,
             source="test",
-            execute=lambda: None,
+            execute=lambda run_id: None,
         )
         PipelineRun.objects.filter(status=PipelineRun.Status.SUCCESS).update(
             finished_at=timezone.now(),
@@ -1794,3 +1868,53 @@ class ViewMigrationTests(TransactionTestCase):
             call_command("migrate", verbosity=0)
         self.assertEqual(_view_columns("data_fixture_result"), FIXTURE_RESULT_COLUMNS)
         self.assertEqual(_view_columns("data_team_game"), TEAM_GAME_COLUMNS)
+
+
+class ImportLegacyRawCommandTests(TestCase):
+    def _run(self, report):
+        out = StringIO()
+        with (
+            patch("football.object_store.get_s3_client", return_value=object()),
+            patch("football.object_store.football_bucket", return_value="football"),
+            patch("data.management.commands.import_legacy_raw.import_legacy_raw", return_value=report),
+        ):
+            call_command("import_legacy_raw", stdout=out)
+        return out.getvalue()
+
+    def test_prints_lists(self):
+        from football.legacy_import import ImportReport
+
+        text = self._run(ImportReport(imported=["p1"], skipped=[(1, 2024)], processed_only=[(78, 2023)]))
+        self.assertIn("Imported (1)", text)
+        self.assertIn("league=1 season=2024", text)
+        self.assertIn("league=78 season=2023", text)
+
+    def test_errors_exit_non_zero(self):
+        from football.legacy_import import ImportReport
+
+        with self.assertRaises(CommandError):
+            self._run(ImportReport(errors=[(1, 2024, "bad")]))
+
+
+@patch("football.object_store.get_s3_client")
+class PruneRawCommandTests(SimpleTestCase):
+    @patch("football.retention.prune_raw", return_value=["league=39/season=2025/pulled_at=20250101T000000Z"])
+    def test_dry_run_passes_the_flag_and_prints_would_delete(self, mock_prune: unittest.mock.Mock, _client) -> None:
+        out = StringIO()
+        call_command("prune_raw", "--dry-run", stdout=out)
+        self.assertTrue(mock_prune.call_args.kwargs["dry_run"])
+        self.assertIn("would delete league=39/season=2025/pulled_at=20250101T000000Z", out.getvalue())
+        self.assertIn("would delete 1 pull(s)", out.getvalue())
+
+    @patch("football.retention.prune_raw", return_value=["a"])
+    def test_real_run_prints_deleted(self, mock_prune: unittest.mock.Mock, _client) -> None:
+        out = StringIO()
+        call_command("prune_raw", stdout=out)
+        self.assertFalse(mock_prune.call_args.kwargs["dry_run"])
+        self.assertIn("deleted a", out.getvalue())
+
+    @patch("football.retention.prune_raw")
+    def test_refuses_while_another_run_holds_the_lock(self, mock_prune: unittest.mock.Mock, _client) -> None:
+        with _pipeline_running(), self.assertRaises(CommandError):
+            call_command("prune_raw", stdout=StringIO())
+        mock_prune.assert_not_called()

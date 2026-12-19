@@ -1,4 +1,4 @@
-"""Blocking quality gates for the football pipeline: the Soda contract (and, later, dbt)."""
+"""Blocking quality gates for the football pipeline: the Soda contract and the dbt build."""
 
 import json
 import os
@@ -74,8 +74,22 @@ def _dbt_failure(check: str, detail: str) -> GateFailure:
     return GateFailure("dbt", check, detail[:ERROR_DETAIL_LIMIT])
 
 
-def run_dbt(db_path: Path) -> list[GateFailure]:
-    """Run `dbt build` against the DuckDB file; an empty list means models and tests passed."""
+def _close_dbt_duckdb() -> None:
+    """
+    Close the DuckDB connection dbt-duckdb keeps open between invocations. Left open it holds
+    the warehouse file's lock for the life of the process, and outlives the file being deleted.
+    """
+    from dbt.adapters.duckdb.connections import DuckDBConnectionManager
+
+    DuckDBConnectionManager.close_all_connections()
+
+
+def run_dbt(db_path: Path, pull_id: str | None, *, select: str | None = None) -> list[GateFailure]:
+    """
+    Run `dbt build` against the DuckDB file; an empty list means models and tests passed.
+    `pull_id` selects the rows of fixtures_under_test; with None that table is empty.
+    `select` limits the build to a dbt selector (e.g. "fixtures_current+"); None builds everything.
+    """
     from dbt.cli.main import dbtRunner
 
     dbt_dir = db_path.parent / "dbt"
@@ -87,6 +101,10 @@ def run_dbt(db_path: Path) -> list[GateFailure]:
         "--log-path", str(dbt_dir / "logs"),
         "--quiet",
     ]  # fmt: skip
+    if pull_id is not None:
+        args += ["--vars", json.dumps({"pull_id": pull_id})]
+    if select is not None:
+        args += ["--select", select]
     previous = os.environ.get("FOOTBALL_DUCKDB_PATH")
     os.environ["FOOTBALL_DUCKDB_PATH"] = str(db_path.resolve())  # profiles.yml reads this
     try:
@@ -94,6 +112,7 @@ def run_dbt(db_path: Path) -> list[GateFailure]:
     except Exception as exc:  # a crash is a failure, never a pass
         return [_dbt_failure("dbt error", f"{type(exc).__name__}: {exc}")]
     finally:
+        _close_dbt_duckdb()
         if previous is None:
             os.environ.pop("FOOTBALL_DUCKDB_PATH", None)
         else:

@@ -1,15 +1,18 @@
 """
-Run the football pipeline: every league-season goes through football.stages, where the Soda
-contract and dbt are blocking gates, then loads to the database and uploads processed Parquet.
+Run the football pipeline: every league-season goes through football.stages, which saves a raw
+pull, loads it into the warehouse and runs dbt and the Soda contract as blocking gates, then loads
+the database.
 
 By default it refreshes only the current season (Season.is_current) for every league:
 finished seasons are static, so fetching them again wastes API calls. Pass --season
 to backfill particular seasons, or --all-seasons for everything, and --league to limit
 a run to some leagues (e.g. backfilling a newly added one:
 `run_football_pipeline --league 357 --all-seasons`).
---from-storage re-runs from the raw JSON already stored, without calling the API; --check-only
+--from-storage re-runs the latest passed raw pull already stored, without calling the API; --check-only
 runs the gates and loads nothing. Only one pipeline run at a time: see football.locking.
 """
+
+import logging
 
 from django.core.management.base import BaseCommand, CommandError
 
@@ -17,9 +20,11 @@ from data.pipeline_runner import alert_text, fail_interrupted_runs, run_with_pip
 from football import notify, stages
 from football.locking import PipelineLock
 
+logger = logging.getLogger(__name__)
+
 
 class Command(BaseCommand):
-    help = "Ingest → transform → load → upload processed Parquet, for every league in the current season"
+    help = "Pull → warehouse → dbt and Soda gates → load, for every league in the current season"
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -38,7 +43,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--from-storage",
             action="store_true",
-            help="Use the raw JSON in the object store instead of calling the API.",
+            help="Use the latest passed raw pull in the object store instead of calling the API.",
         )
         parser.add_argument(
             "--check-only",
@@ -87,10 +92,25 @@ class Command(BaseCommand):
             )
         return leagues
 
+    def _prune_raw(self) -> None:
+        """Retention, under the lock already held. A failure is logged and alerted, never raised."""
+        try:
+            from football import retention
+            from football.object_store import football_bucket, get_s3_client
+            from football.warehouse import duckdb_path
+
+            deleted = retention.prune_raw(get_s3_client(), football_bucket(), duckdb_path())
+            if deleted:
+                self.stdout.write(f"Retention removed {len(deleted)} raw pull(s).")
+        except Exception as exc:
+            logger.exception("Raw-pull retention failed")
+            notify.notify(f"Football pipeline: raw-pull retention failed: {exc}")
+
     def handle(self, *args, **options):
         trigger = options.get("source", "mgmt_cmd_run_football_pipeline")
         check_only = options.get("check_only", False)
         stage_source = stages.Source.RAW if options.get("from_storage") else stages.Source.API
+        from data.fixture_diff import diff_against_db
         from data.loading import load_fixtures
 
         lock = PipelineLock()
@@ -123,17 +143,19 @@ class Command(BaseCommand):
                             result = stages.run_league_season(lid, sy, source=stage_source, load=None)
                             if result.failures:
                                 raise stages.GatesFailed(result)
-                            self.stdout.write(f"league={lid} season={sy}: ok")
+                            diff = diff_against_db(result.rows_under_test, lid, sy)
+                            self.stdout.write(f"league={lid} season={sy}: ok {diff}")
                         else:
                             run_with_pipeline_run(
                                 league_id=lid,
                                 season_year=sy,
                                 source=trigger,
-                                execute=lambda lid=lid, sy=sy: stages.run_or_raise(
+                                execute=lambda run_id, lid=lid, sy=sy: stages.run_or_raise(
                                     lid,
                                     sy,
                                     source=stage_source,
                                     load=load_fixtures,
+                                    run_id=str(run_id),
                                 ),
                             )
                             loaded_any = True
@@ -149,6 +171,8 @@ class Command(BaseCommand):
                     invalidate_football_dashboard_cache()
                 except Exception:  # nosec B110
                     pass
+            if not check_only:
+                self._prune_raw()
             if failed:
                 if not check_only:
                     notify.notify(alert_text(trigger, failed, total))

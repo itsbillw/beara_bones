@@ -1,0 +1,129 @@
+version: 2
+
+# Inputs are raw dlt rows: every fixture field arrives as text.
+unit_tests:
+  - name: stg_fixtures_reads_offset_dates_as_utc
+    model: stg_fixtures
+    given:
+      - input: source('raw_api_football', 'pulls')
+        rows:
+          - { pull_id: p1, league: 39, season: 2025 }
+      - input: source('raw_api_football', 'fixtures')
+        rows:
+          - {
+              _pull_id: p1,
+              fixture__id: "1",
+              fixture__date: "2025-08-15T20:00:00+01:00",
+            }
+          - {
+              _pull_id: p1,
+              fixture__id: "2",
+              fixture__date: "2025-08-16T14:00:00",
+            }
+    expect:
+      rows:
+        - { fixture_id: 1, date: "2025-08-15 19:00:00+00" }
+        - { fixture_id: 2, date: "2025-08-16 14:00:00+00" }
+
+  - name: stg_fixtures_keeps_a_missing_referee_null
+    model: stg_fixtures
+    given:
+      - input: source('raw_api_football', 'pulls')
+        rows:
+          - { pull_id: p1, league: 39, season: 2025 }
+      - input: source('raw_api_football', 'fixtures')
+        rows:
+          - { _pull_id: p1, fixture__id: "1", fixture__referee: null }
+          - {
+              _pull_id: p1,
+              fixture__id: "2",
+              fixture__referee: "Michael Oliver, England",
+            }
+    expect:
+      rows:
+        - { fixture_id: 1, referee: null }
+        - { fixture_id: 2, referee: "Michael Oliver, England" }
+
+  - name: stg_fixtures_drops_a_null_fixture_id
+    model: stg_fixtures
+    given:
+      - input: source('raw_api_football', 'pulls')
+        rows:
+          - { pull_id: p1, league: 39, season: 2025 }
+      - input: source('raw_api_football', 'fixtures')
+        rows:
+          - { _pull_id: p1, fixture__id: "1" }
+          - { _pull_id: p1, fixture__id: null }
+    expect:
+      rows:
+        - { fixture_id: 1 }
+
+  - name: stg_fixtures_collapses_a_full_duplicate
+    model: stg_fixtures
+    given:
+      - input: source('raw_api_football', 'pulls')
+        rows:
+          - { pull_id: p1, league: 39, season: 2025 }
+      - input: source('raw_api_football', 'fixtures')
+        rows:
+          - {
+              _pull_id: p1,
+              _page: 1,
+              _dlt_id: a,
+              fixture__id: "1",
+              goals__home: "2",
+            }
+          - {
+              _pull_id: p1,
+              _page: 1,
+              _dlt_id: b,
+              fixture__id: "1",
+              goals__home: "2",
+            }
+          - {
+              _pull_id: p1,
+              _page: 1,
+              _dlt_id: c,
+              fixture__id: "1",
+              goals__home: "3",
+            }
+    expect:
+      rows:
+        - { fixture_id: 1, goals_home: 2 }
+        - { fixture_id: 1, goals_home: 3 }
+
+  - name: stg_fixtures_reads_half_time_scores
+    model: stg_fixtures
+    given:
+      - input: source('raw_api_football', 'pulls')
+        rows:
+          - { pull_id: p1, league: 39, season: 2025 }
+      - input: source('raw_api_football', 'fixtures')
+        rows:
+          - {
+              _pull_id: p1,
+              fixture__id: "1",
+              score__halftime__home: "1",
+              score__halftime__away: "0",
+            }
+    expect:
+      rows:
+        - { fixture_id: 1, halftime_home: 1, halftime_away: 0 }
+
+  - name: stg_fixtures_nulls_a_non_numeric_goal
+    model: stg_fixtures
+    given:
+      - input: source('raw_api_football', 'pulls')
+        rows:
+          - { pull_id: p1, league: 39, season: 2025 }
+      - input: source('raw_api_football', 'fixtures')
+        rows:
+          - {
+              _pull_id: p1,
+              fixture__id: "1",
+              goals__home: "two",
+              goals__away: "1",
+            }
+    expect:
+      rows:
+        - { fixture_id: 1, goals_home: null, goals_away: 1 }

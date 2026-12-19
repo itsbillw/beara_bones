@@ -1,16 +1,19 @@
 """
-Phase 1: Fetch fixtures and store raw JSON in the object store.
+A diagnostic pull: fetch a league-season from API-Football and store it as a new raw pull.
 
-Uses ingest adapters (RapidAPI, or raw JSON already in the object store). See football/ingest_adapters.py.
+It writes no outcome, so nothing loads it and retention removes it. Use the pipeline
+(`run_football_pipeline`) to check and load data. Takes the pipeline lock, like every writer.
 """
 
 import logging
+import uuid
 
 from dotenv import load_dotenv
 from minio import Minio
 
-from football.ingest_adapters import run_ingest
-from football.object_store import get_s3_client
+from football.extract import pull_fixtures
+from football.locking import PipelineLock, PipelineLocked
+from football.object_store import ensure_bucket, football_bucket, get_s3_client
 from football.seasons import DEFAULT_LEAGUE, league_season_parser, resolve_season
 
 load_dotenv()
@@ -19,20 +22,30 @@ logger = logging.getLogger(__name__)
 
 
 def get_client() -> Minio:
-    """Backwards-compatible alias for tests that import football.ingest.get_client."""
+    """The object-store client (data.views imports it from here)."""
     return get_s3_client()
 
 
-def fetch_fixtures(league: int = DEFAULT_LEAGUE, season: int | None = None) -> dict:
-    """Call configured ingest adapter. Returns full API response dict."""
-    from football.ingest_adapters import get_ingest_adapter
-
-    return get_ingest_adapter().fetch_fixtures(league=league, season=resolve_season(season))
+def run_ingest(league: int = DEFAULT_LEAGUE, season: int | None = None) -> str:
+    """Write a new pull for the league-season (default: current season) and return its pull id."""
+    lock = PipelineLock()
+    if not lock.acquire():
+        raise PipelineLocked("Another pipeline run is in progress; try again when it finishes.")
+    with lock:
+        client = get_s3_client()
+        bucket = football_bucket()
+        ensure_bucket(client, bucket)
+        pull = pull_fixtures(league, resolve_season(season), run_id=str(uuid.uuid4()), client=client, bucket=bucket)
+    logger.info("Wrote diagnostic pull %s", pull.pull_id)
+    return pull.pull_id
 
 
 if __name__ == "__main__":
     from football.logging_config import configure_logging
 
-    args = league_season_parser("Fetch fixtures and store raw JSON in the object store.").parse_args()
+    args = league_season_parser("Fetch fixtures from API-Football and store them as a new raw pull.").parse_args()
     configure_logging()
-    run_ingest(league=args.league, season=args.season)
+    try:
+        print(run_ingest(league=args.league, season=args.season))
+    except PipelineLocked as exc:
+        raise SystemExit(str(exc)) from exc

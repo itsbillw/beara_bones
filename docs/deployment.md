@@ -151,7 +151,7 @@ uv run python manage.py createsuperuser
 
 ## 2. Object storage
 
-The app needs two buckets: `football` for raw API responses, processed Parquet and team crests, and `learning` for vault uploads. Both names can be changed with `S3_FOOTBALL_BUCKET` and `S3_LEARNING_BUCKET`. The code talks to the store with the `minio` SDK as a plain S3 client, so any S3 server works.
+The app needs two buckets: `football` for raw API pulls and team crests, and `learning` for vault uploads. Both names can be changed with `S3_FOOTBALL_BUCKET` and `S3_LEARNING_BUCKET`. The code talks to the store with the `minio` SDK as a plain S3 client, so any S3 server works.
 
 With Garage, create a key and the buckets, then give the key access to both:
 
@@ -371,9 +371,41 @@ Without them, failures are only logged.
 ## First deploy of the pipeline gates
 
 1. Deploy (`git pull && make deploy`). `uv sync` installs dbt and Soda.
-2. Run `cd beara_bones && uv run --no-dev python manage.py rebuild_football_from_storage --check-only`. Every stored league-season must pass; a run that prints "No League or Season" checked nothing. If real history fails a check, change the rule in a follow-up commit, with the failing data in view (for example, exclude awarded matches, AWD and WO, from a score rule). There is no allowlist: a rule that real data breaks is the wrong rule.
+2. Run `cd beara_bones && uv run --no-dev python manage.py rebuild_football_from_storage --check-only`. Every league-season with a passed pull must pass; a run that prints "No League or Season" checked nothing. If real history fails a check, change the rule in a follow-up commit, with the failing data in view (for example, exclude awarded matches, AWD and WO, from a score rule). There is no allowlist: a rule that real data breaks is the wrong rule.
 3. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env` (see Alerts), and restart the worker.
 4. Trigger one refresh from the admin, and confirm it succeeds and the site is unchanged.
+
+## Raw layer
+
+Every API pull is saved once, under its own prefix in the `football` bucket:
+
+```
+raw/api_football/fixtures/league=<L>/season=<S>/pulled_at=<YYYYMMDDTHHMMSSZ>/
+    page-001.json, page-002.json, ...   the API pages, exactly as received
+    _manifest.json                      written when the pull is complete
+    _outcome.json                       passed or failed, written after the gates
+```
+
+A key is never written twice. dlt loads each pull into the DuckDB warehouse (`data/football/football.duckdb`, with dlt's state in `data/football/dlt/`), which `rebuild_football_from_storage` can rebuild from the pulls if the file is lost.
+
+**Retention.** `make prune-raw` deletes whole pulls older than `FOOTBALL_RAW_RETENTION_DAYS` (default 90), and always keeps the newest passed pull of every league-season. `make prune-raw DRY_RUN=1` lists what it would delete. `run_football_pipeline` runs retention at the end of every run that is not check-only; a prune failure is logged and alerted but does not fail the run.
+
+### Rolling out the raw layer (Project C)
+
+On the Pi (`bill@itsbillw.eu`, repo `~/website/beara_bones`):
+
+```bash
+cd ~/website/beara_bones && git pull && make deploy
+cd beara_bones
+uv run --no-dev python manage.py import_legacy_raw
+uv run --no-dev python manage.py rebuild_football_from_storage --check-only   # every line: added=0 removed=0 changed=0
+uv run --no-dev python manage.py rebuild_football_from_storage
+cd .. && make prune-raw DRY_RUN=1                                     # expect nothing to delete
+```
+
+Then trigger one refresh from the admin. A new pull with a `passed` outcome appears, and the site is unchanged.
+
+`import_legacy_raw` leaves the old objects alone. The old `raw/league_*_season_*.json`, `raw/_pending/` and `processed/` objects stay in the bucket, and removing them is a later decision. Remove `FOOTBALL_INGEST_SOURCE` from `.env` if it is set; nothing reads it now.
 
 ## Operations
 

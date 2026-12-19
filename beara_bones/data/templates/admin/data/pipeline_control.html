@@ -8,8 +8,8 @@
 <div class="module">
   <h2>Refresh pipeline</h2>
   <p>
-    Fetch from API → object store → transform → load to the database → upload processed
-    Parquet, for every league in the current season. Finished seasons are skipped:
+    Fetch from API → raw pull in the object store → warehouse → dbt and Soda checks →
+    load to the database, for every league in the current season. Finished seasons are skipped:
     to backfill one, select it under Seasons and run “Fetch data for the selected
     seasons”. Set the current season there too.
   </p>
@@ -27,8 +27,8 @@
   <h2>Rebuild from storage</h2>
   <p>
     No API calls. Runs in the background. For each League×Season: check
-    processed Parquet (else raw JSON) with Soda and dbt, and load it only if
-    both pass. Any failure sends an alert.
+    the latest passed raw pull with dbt and Soda, and load it only if both
+    pass. Any failure sends an alert.
   </p>
   <form
     method="post"

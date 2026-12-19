@@ -75,21 +75,20 @@ PIPELINE_ALL_ARGS = $(PIPELINE_LEAGUES) $(if $(filter all,$(SEASON)),--all-seaso
 RUN = uv run --no-dev
 
 .PHONY: ingest
-ingest:  ## Fetch fixtures from RapidAPI into raw/_pending/ as a diagnostic; nothing promotes it (use make pipeline to load)
+ingest:  ## Diagnostic pull: saves a raw pull, takes the lock, writes no outcome; nothing loads it and retention removes it (use make pipeline to load)
 	$(RUN) python -m football.ingest $(FOOTBALL_ARGS)
 
-.PHONY: transform
-transform:  ## Phase 2: Raw JSON → Parquet
-	$(RUN) python -m football.transform $(FOOTBALL_ARGS)
-
-# Soda and dbt check and model the DuckDB copy that `make pipeline` writes. The pipeline
-# runs both as blocking gates before loading; these targets run them by hand.
-# League and season the contract expects; override on the command line, e.g. make soda-check SODA_SEASON=2024
-SODA_LEAGUE ?= 39
-SODA_SEASON ?= $(shell $(RUN) python -c "from football.seasons import current_season; print(current_season())")
+# Soda and dbt check the pull under test in the DuckDB warehouse that `make pipeline` writes.
+# soda-check builds fixtures_under_test for one pull, then verifies the Soda contract on it.
+# League and season come from the pull id (league=39/season=2025/pulled_at=...).
+# Example: make soda-check PULL_ID=league=39/season=2025/pulled_at=20251201T060000Z
 .PHONY: soda-check
-soda-check:  ## Check data/football/football.duckdb against the Soda contract (SODA_LEAGUE, SODA_SEASON)
-	SODA_CORE_TELEMETRY_ENABLED=false $(RUN) soda contract verify --data-source football/soda/ds_config.yml --contract football/soda/contracts/fixtures.yaml --set league=$(SODA_LEAGUE) --set season=$(SODA_SEASON)
+soda-check:  ## Build and check one pull's rows in the warehouse (PULL_ID=league=39/season=2025/pulled_at=...)
+	@test -n "$(PULL_ID)" || { echo "soda-check needs PULL_ID, e.g. make soda-check PULL_ID=league=39/season=2025/pulled_at=20251201T060000Z"; exit 2; }
+	@PULL_ID='$(PULL_ID)' $(RUN) python -c "import os, sys; from football import gates, warehouse; from football.raw_store import parse_pull_id; parse_pull_id(os.environ['PULL_ID']); failures = gates.run_dbt(warehouse.duckdb_path(), os.environ['PULL_ID'], select='fixtures_under_test'); [print(f) for f in failures]; sys.exit(1 if failures else 0)"
+	@set -e; \
+	pair=$$(PULL_ID='$(PULL_ID)' $(RUN) python -c "import os; from football.raw_store import parse_pull_id; l, s, _ = parse_pull_id(os.environ['PULL_ID']); print(l, s)"); \
+	SODA_CORE_TELEMETRY_ENABLED=false $(RUN) soda contract verify --data-source football/soda/ds_config.yml --contract football/soda/contracts/fixtures.yaml --set league=$${pair% *} --set season=$${pair#* }
 
 .PHONY: dbt-build
 dbt-build:  ## Build and test the dbt models in data_modelling/
@@ -108,8 +107,12 @@ pipeline-all:  ## Pipeline for leagues/seasons in Admin (all leagues, current se
 	cd beara_bones && $(RUN) python manage.py run_football_pipeline $(PIPELINE_ALL_ARGS)
 
 .PHONY: rebuild-football
-rebuild-football:  ## Rebuild the database from the object store (no API; raw or processed)
-	cd beara_bones && $(RUN) python manage.py rebuild_football_from_storage
+rebuild-football:  ## Rebuild the warehouse and database from the raw pulls (no API; CHECK_ONLY=1 to gate only)
+	cd beara_bones && $(RUN) python manage.py rebuild_football_from_storage $(if $(CHECK_ONLY),--check-only)
+
+.PHONY: prune-raw
+prune-raw:  ## Delete raw pulls past retention (DRY_RUN=1 to list only)
+	cd beara_bones && $(RUN) python manage.py prune_raw $(if $(DRY_RUN),--dry-run)
 
 # --- Production server (Granian, WSGI) ---
 # The same options the beara-web systemd unit uses (see README). The site is all sync Django,

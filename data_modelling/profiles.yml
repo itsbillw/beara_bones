@@ -1,4 +1,4 @@
-# dbt-duckdb – local FOSS. Database created by legacy pipeline (make pipeline).
+# dbt-duckdb – local FOSS. The warehouse dlt loads raw pulls into (football/warehouse.py).
 # Run from repo root: uv run dbt build (or make dbt-build from data_modelling).
 
 football:
@@ -8,3 +8,6 @@ football:
       type: duckdb
       path: "{{ env_var('FOOTBALL_DUCKDB_PATH', '../data/football/football.duckdb') }}"
       schema: main
+      # Naive kick-off times are read as UTC, as the Python flatten did.
+      settings:
+        TimeZone: UTC

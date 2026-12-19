@@ -1,7 +1,9 @@
 -- Mart: completed fixtures with result and goal difference (for dashboard).
+{{ config(materialized='table') }}
+
 select
     fixture_id,
-    fixture_date,
+    date::date as fixture_date,
     league_name,
     league_season,
     home_team_name,
@@ -14,7 +16,7 @@ select
         when goals_home < goals_away then 'A'
         else 'D'
     end as result
-from {{ ref('stg_fixtures') }}
+from {{ ref('fixtures_current') }}
 where status_short in ('FT', 'AET', 'PEN')  -- completed
   and goals_home is not null
   and goals_away is not null

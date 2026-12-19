@@ -68,7 +68,7 @@ class Season(models.Model):
 
 
 class Fixture(models.Model):
-    """One row per fixture; matches transform output. Filter by league_id + league_season."""
+    """One row per fixture; holds the rows the football gates pass. Filter by league_id + league_season."""
 
     class Stage(models.TextChoices):
         REGULAR = REGULAR, "Regular season"

@@ -1,11 +1,15 @@
-# Raw fixtures table loaded by pipeline from Parquet into football.duckdb.
+# Raw API-Football pulls, appended by dlt (football/warehouse.py). Fixture fields are text.
 
 version: 2
 
 sources:
-  - name: raw
-    description: Pipeline-loaded raw data in DuckDB
-    schema: main
+  - name: raw_api_football
+    description: Raw pulls loaded by dlt into the DuckDB warehouse
+    schema: raw_api_football
     tables:
       - name: fixtures
-        description: Fixtures from API-Football v3 (flattened, cleaned)
+        description: One row per API fixture item; nested fields flattened to `a__b` text columns
+      - name: pulls
+        description: One row per pull (pull_id, league, season, pulled_at, legacy_import)
+      - name: pull_outcomes
+        description: Gate decisions per pull (passed or failed); the latest decided_at wins

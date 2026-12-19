@@ -1,9 +1,11 @@
 """
-Django management command: ingest football fixtures from RapidAPI to the object store.
+Django management command: a diagnostic pull of football fixtures from API-Football.
 
 Usage: python manage.py ingest_football [--league 39] [--season 2026]
 
 Season is the API start year (2026 = 2026/27) and defaults to the current season.
+The pull is saved as a new raw pull with no outcome: nothing loads it, and retention
+removes it. It takes the pipeline lock, and fails if another run holds it.
 """
 
 from django.core.management.base import BaseCommand
@@ -13,7 +15,7 @@ from football.seasons import DEFAULT_LEAGUE, current_season
 
 
 class Command(BaseCommand):
-    help = "Fetch fixtures from RapidAPI and store raw JSON in the object store"
+    help = "Fetch fixtures from API-Football and save them as a new raw pull (diagnostic; loads nothing)"
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -33,8 +35,8 @@ class Command(BaseCommand):
         league = options["league"]
         season = options["season"]
         try:
-            key = run_ingest(league=league, season=season)
-            self.stdout.write(self.style.SUCCESS(f"Ingested to object store: {key}"))
+            pull_id = run_ingest(league=league, season=season)
+            self.stdout.write(self.style.SUCCESS(f"Saved raw pull: {pull_id}"))
         except Exception as e:
             self.stdout.write(self.style.ERROR(str(e)))
             raise SystemExit(1) from e
