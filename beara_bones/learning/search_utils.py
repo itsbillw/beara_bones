@@ -8,22 +8,17 @@ from django.db.models import QuerySet
 from .models import LearningDocument
 from .search import search_vector
 
-_FILENAME_LIKE = re.compile(r"\w+(?:[.-]\w+)+")
-
 
 def _term_query(term: str) -> str:
     """One whitespace-separated term as a raw tsquery clause, or "" if it has no word characters.
 
-    Only word characters (plus the quoted dotted or dashed name below) reach the tsquery, so the
-    user cannot inject tsquery syntax.
+    Only letters and digits reach the tsquery (underscores and punctuation split a term into
+    separate words, as in the index), so the user cannot inject tsquery syntax.
     """
-    tokens = re.findall(r"\w+", term)
+    tokens = re.findall(r"[^\W_]+", term)
     if not tokens:
         return ""
     clause = " & ".join(f"{token}:*" for token in tokens)
-    if _FILENAME_LIKE.fullmatch(term):
-        # The simple config indexes "joins.pdf" as a single lexeme, so match it whole as well.
-        return f"({clause} | '{term}':*)"
     return f"({clause})" if len(tokens) > 1 else clause
 
 

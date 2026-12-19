@@ -223,8 +223,11 @@ class LearningSearchTests(TransactionTestCase):
         self.assertEqual(self._titles("pyth"), ["Python Basics"])
 
     def test_filename_match(self) -> None:
-        self.assertEqual(self._titles("joins"), ["SQL Joins Explained"])
         self.assertEqual(self._titles("joins.pdf"), ["SQL Joins Explained"])
+        self._doc(self.user, "Week One", "lecture-notes_2024.md")
+        for query in ("notes", "2024", "lecture-notes", "lecture_notes", "lect"):
+            with self.subTest(query=query):
+                self.assertEqual(self._titles(query), ["Week One"])
 
     def test_never_returns_other_users_documents(self) -> None:
         self.assertEqual(self._titles("advanced"), [])
