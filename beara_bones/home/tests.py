@@ -9,6 +9,7 @@ import shutil
 import subprocess  # nosec B404
 import sys
 import tempfile
+import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -902,7 +903,7 @@ class DatabaseBackupTests(TestCase):
 
         real = shutil.which("pg_dump", path=self._original_path)
         if not real:
-            self.skipTest("pg_dump is not installed")
+            raise unittest.SkipTest("pg_dump is not installed")
         with connection.cursor() as cursor:
             server_major = cursor.connection.info.server_version // 10000
         client_major = _pg_dump_major(real)
