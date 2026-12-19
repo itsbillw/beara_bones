@@ -1701,3 +1701,96 @@ class PlayoffRoundTests(TestCase):
         _fixture(1, 1, 1, 2, 2, 0)
         Fixture.objects.update(league_round="Final", stage="playoff")
         self.assertEqual(len(season_payload(39, 2025)["matches"]), 1)
+
+
+FIXTURE_RESULT_COLUMNS = [
+    "fixture_id",
+    "date",
+    "timestamp",
+    "venue_id",
+    "venue_name",
+    "status_short",
+    "status_long",
+    "league_id",
+    "league_name",
+    "league_season",
+    "league_round",
+    "home_team_id",
+    "home_team_name",
+    "away_team_id",
+    "away_team_name",
+    "goals_home",
+    "goals_away",
+    "goal_diff_home",
+    "result",
+    "pts_home",
+    "pts_away",
+]
+
+TEAM_GAME_COLUMNS = [
+    "league_id",
+    "league_season",
+    "fixture_id",
+    "fixture_date",
+    "team_id",
+    "team_name",
+    "opponent_id",
+    "opponent_name",
+    "venue",
+    "goals_for",
+    "goals_against",
+    "pts",
+    "result_letter",
+    "game_number",
+    "cumulative_pts",
+]
+
+
+def _view_columns(view: str) -> list[str]:
+    from django.db import connection
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = %s ORDER BY ordinal_position",
+            [view],
+        )
+        return [row[0] for row in cursor.fetchall()]
+
+
+class ViewMigrationTests(TransactionTestCase):
+    def test_views_exist_with_expected_columns(self) -> None:
+        self.assertEqual(_view_columns("data_fixture_result"), FIXTURE_RESULT_COLUMNS)
+        self.assertEqual(_view_columns("data_team_game"), TEAM_GAME_COLUMNS)
+
+    def test_team_game_view_gives_two_rows_per_finished_fixture(self) -> None:
+        from datetime import datetime
+
+        from django.db import connection
+
+        for fixture_id, status, goals in ((1, "FT", (2, 1)), (2, "NS", (None, None))):
+            Fixture.objects.create(
+                fixture_id=fixture_id,
+                date=datetime(2025, 8, 16, 15, tzinfo=UTC),
+                status_short=status,
+                league_id=39,
+                league_season=2025,
+                home_team_id=1,
+                home_team_name="Home FC",
+                away_team_id=2,
+                away_team_name="Away FC",
+                goals_home=goals[0],
+                goals_away=goals[1],
+            )
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT venue, pts, result_letter FROM data_team_game ORDER BY venue DESC")
+            rows = cursor.fetchall()
+        self.assertEqual(rows, [("Home", 3, "W"), ("Away", 0, "L")])
+
+    def test_views_survive_migrating_back_and_forth(self) -> None:
+        try:
+            call_command("migrate", "data", "0005", verbosity=0)
+            call_command("migrate", "data", verbosity=0)
+        finally:
+            call_command("migrate", verbosity=0)
+        self.assertEqual(_view_columns("data_fixture_result"), FIXTURE_RESULT_COLUMNS)
+        self.assertEqual(_view_columns("data_team_game"), TEAM_GAME_COLUMNS)
