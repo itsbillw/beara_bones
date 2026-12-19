@@ -108,9 +108,9 @@ def publish_marts(db_path: Path, conninfo: str, *, run_id: str) -> PublishResult
             _swap(cur, SERVING_MARTS)
             seconds = time.perf_counter() - started
             cur.execute(
-                sql.SQL("INSERT INTO {}.publish_log (run_id, finished_at, rows, seconds) VALUES (%s, now(), %s, %s)").format(
-                    sql.Identifier(SCHEMA)
-                ),
+                sql.SQL(
+                    "INSERT INTO {}.publish_log (run_id, finished_at, rows, seconds) VALUES (%s, now(), %s, %s)"
+                ).format(sql.Identifier(SCHEMA)),
                 (run_id, json.dumps(rows), seconds),
             )
     finally:
@@ -156,9 +156,7 @@ def _copy_mart(cur: psycopg.Cursor, duck: duckdb.DuckDBPyConnection, mart: str) 
         )
     )
     column_list = sql.SQL(", ").join(sql.Identifier(n) for n in names)
-    result = duck.execute(
-        sql.SQL("SELECT {} FROM main.{}").format(column_list, sql.Identifier(mart)).as_string()
-    )
+    result = duck.execute(sql.SQL("SELECT {} FROM main.{}").format(column_list, sql.Identifier(mart)).as_string())
     count = 0
     with cur.copy(sql.SQL("COPY {} ({}) FROM STDIN").format(next_table, column_list)) as copy:
         while batch := result.fetchmany(FETCH_ROWS):

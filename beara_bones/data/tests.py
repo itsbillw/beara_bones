@@ -20,6 +20,7 @@ from django.urls import reverse
 from data.fixture_diff import FixtureDiff
 from data.loading import load_fixtures
 from data.models import Fixture, League, PipelineRun, Season
+from football.gates import GateFailure
 from football.locking import DEFAULT_LOCK_FILE, LOCK_FILE_ENV, PipelineLock, get_pipeline_lock_file
 from football.stages import Source
 
@@ -59,7 +60,6 @@ def _stage_result(
     *failures: str, league: int = 39, season: int = 2025, rows_under_test: list | None = None, empty: bool = False
 ):
     """A StageResult whose failures are 'tool: check: detail' strings."""
-    from football.gates import GateFailure
     from football.stages import Source, StageResult
 
     parsed = [GateFailure(*text.split(": ", 2)) for text in failures]
@@ -79,6 +79,13 @@ def _gates_failed(*failures: str):
     from football.stages import GatesFailed
 
     return GatesFailed(_stage_result(*failures))
+
+
+def _published(failures=()):
+    """A PublishResult for tests: published unless failures are given."""
+    from football.serving import PublishResult
+
+    return PublishResult(rows={"fct_matches": 3}, seconds=0.1, failures=list(failures))
 
 
 def _leave_lock_file_behind() -> None:
@@ -234,6 +241,10 @@ class RunFootballPipelineCommandTests(TestCase):
         self.prune = prune_patcher.start()
         self.addCleanup(client_patcher.stop)
         self.addCleanup(prune_patcher.stop)
+        # Publishing runs after every loading run; keep it away from dbt and Postgres unless a test looks at it.
+        publish_patcher = patch("data.publishing.publish", return_value=_published())
+        self.publish = publish_patcher.start()
+        self.addCleanup(publish_patcher.stop)
 
     @patch("football.stages.run_or_raise")
     def test_refuses_while_another_run_holds_the_lock(self, mock_stage: unittest.mock.Mock) -> None:
@@ -449,6 +460,10 @@ class RebuildFootballFromStorageCommandTests(TestCase):
         )
         self.has_passed_pull = patcher.start()
         self.addCleanup(patcher.stop)
+        # Publishing runs after every loading run; keep it away from dbt and Postgres unless a test looks at it.
+        publish_patcher = patch("data.publishing.publish", return_value=_published())
+        self.publish = publish_patcher.start()
+        self.addCleanup(publish_patcher.stop)
         League.objects.get_or_create(
             id=39,
             defaults={"name": "Premier League", "order": 0},
@@ -1564,6 +1579,9 @@ class CurrentSeasonTests(TestCase):
         self.old = Season.objects.create(api_year=2024, display="2024/25")
         self.last = Season.objects.create(api_year=2025, display="2025/26")
         self.now = Season.objects.create(api_year=2026, display="2026/27")
+        publish = patch("data.publishing.publish", return_value=_published())
+        publish.start()
+        self.addCleanup(publish.stop)
 
     def test_current_falls_back_to_newest_when_none_flagged(self) -> None:
         self.assertEqual(Season.objects.current(), self.now)
@@ -1944,6 +1962,9 @@ class CommandSummaryOutputTests(TestCase):
         prune = patch("football.retention.prune_raw", return_value=[])
         prune.start()
         self.addCleanup(prune.stop)
+        publish = patch("data.publishing.publish", return_value=_published())
+        publish.start()
+        self.addCleanup(publish.stop)
 
     def _check(self, league, season, *, source, load, run_id=None):
         # 39/2024 differs from the (empty) database; everything else is identical.
@@ -2124,6 +2145,9 @@ class EmptyLeagueSeasonCommandTests(TestCase):
         prune = patch("football.retention.prune_raw", return_value=[])
         prune.start()
         self.addCleanup(prune.stop)
+        publish = patch("data.publishing.publish", return_value=_published())
+        publish.start()
+        self.addCleanup(publish.stop)
 
     def _stage(self, league, season, **kwargs):
         if season == 2018:
@@ -2166,3 +2190,166 @@ class EmptyLeagueSeasonCommandTests(TestCase):
         with patch("football.stages.run_league_season", side_effect=self._stage):
             call_command("run_football_pipeline", "--all-seasons", check_only=True, stdout=out)
         self.assertIn("1 identical, 0 differ, 1 empty", out.getvalue())
+
+
+class PublishingTests(SimpleTestCase):
+    """data.publishing: the conninfo, and what happens after a publish."""
+
+    def test_conninfo_comes_from_the_default_database(self) -> None:
+        from django.db import connection
+
+        from data.publishing import serving_conninfo
+
+        conninfo = serving_conninfo()
+        self.assertIn(f"dbname={connection.settings_dict['NAME']}", conninfo)
+        self.assertIn("test_", conninfo)  # the test database, never the real one
+
+    def test_conninfo_quotes_awkward_values(self) -> None:
+        from data.publishing import serving_conninfo
+
+        settings = {"NAME": "d b", "USER": "u", "PASSWORD": "it's", "HOST": "h", "PORT": 5433}
+        with patch("django.db.connection.settings_dict", settings):
+            from psycopg.conninfo import conninfo_to_dict
+
+            parsed = conninfo_to_dict(serving_conninfo())
+        self.assertEqual(
+            parsed,
+            {"dbname": "d b", "user": "u", "password": "it's", "host": "h", "port": "5433"},
+        )
+
+    @patch("football.notify.notify")
+    @patch("data.cache_utils.invalidate_football_dashboard_cache")
+    @patch("data.publishing.publish_marts")
+    def test_success_bumps_the_cache_and_sends_no_alert(self, mock_publish, mock_bump, mock_notify) -> None:
+        from data.publishing import publish
+
+        mock_publish.return_value = _published()
+        self.assertTrue(publish("run-1").published)
+        mock_bump.assert_called_once_with()
+        mock_notify.assert_not_called()
+        self.assertEqual(mock_publish.call_args.kwargs["run_id"], "run-1")
+
+    @patch("football.notify.notify")
+    @patch("data.cache_utils.invalidate_football_dashboard_cache")
+    @patch("data.publishing.publish_marts")
+    def test_failure_alerts_once_and_bumps_nothing(self, mock_publish, mock_bump, mock_notify) -> None:
+        from data.publishing import publish
+
+        mock_publish.return_value = _published(
+            [GateFailure("dbt", "not_null_x", "2 rows"), GateFailure("dbt", "y", "z")]
+        )
+        result = publish("run-2")
+        self.assertFalse(result.published)
+        mock_bump.assert_not_called()
+        mock_notify.assert_called_once_with("Football publish failed: dbt: not_null_x: 2 rows")
+
+
+class PublishMartsCommandTests(TestCase):
+    """manage.py publish_marts, against a real warehouse and the test database."""
+
+    def test_prints_one_summary_line(self) -> None:
+        import json
+
+        from football.testing import build_marts
+
+        page = json.loads(
+            (Path(__file__).resolve().parents[2] / "tests/fixtures/marts/league39_six_teams.json").read_text()
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            db = build_marts(Path(tmp), {(39, 2025): page})
+            out = StringIO()
+            with patch.dict(os.environ, {"FOOTBALL_DUCKDB_PATH": str(db)}):
+                call_command("publish_marts", stdout=out)
+        self.assertRegex(out.getvalue(), r"^published \d+ tables, [\d,]+ rows in [\d.]+s\n$")
+
+    @patch("football.notify.notify")
+    @patch("data.publishing.publish_marts")
+    def test_exits_non_zero_when_not_published(self, mock_publish, _notify) -> None:
+        mock_publish.return_value = _published([GateFailure("dbt", "c", "d")])
+        out = StringIO()
+        with self.assertRaises(CommandError):
+            call_command("publish_marts", stdout=out)
+        self.assertEqual(out.getvalue(), "not published: 1 failure(s)\n")
+
+    @patch("data.publishing.publish_marts")
+    def test_refuses_while_another_run_holds_the_lock(self, mock_publish) -> None:
+        with _pipeline_running(), self.assertRaises(CommandError):
+            call_command("publish_marts", stdout=StringIO())
+        mock_publish.assert_not_called()
+
+
+class PublishAtEndOfRunTests(TestCase):
+    """Both run commands publish once, last, only when something loaded."""
+
+    def setUp(self) -> None:
+        League.objects.get_or_create(id=39, defaults={"name": "Premier League", "order": 0})
+        for order, year in enumerate((2023, 2024, 2025)):
+            Season.objects.get_or_create(api_year=year, defaults={"display": str(year), "order": order})
+        for target in ("football.object_store.get_s3_client",):
+            patcher = patch(target)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        prune = patch("football.retention.prune_raw", return_value=[])
+        prune.start()
+        self.addCleanup(prune.stop)
+        has_pull = patch("data.management.commands.rebuild_football_from_storage._has_passed_pull", return_value=True)
+        has_pull.start()
+        self.addCleanup(has_pull.stop)
+        publisher = patch("data.publishing.publish", return_value=_published())
+        self.publish = publisher.start()
+        self.addCleanup(publisher.stop)
+
+    @patch("football.stages.run_or_raise")
+    def test_a_rebuild_of_three_league_seasons_publishes_once(self, mock_stage) -> None:
+        call_command("rebuild_football_from_storage", stdout=StringIO())
+        self.assertEqual(mock_stage.call_count, 3)
+        self.publish.assert_called_once()
+
+    @patch("football.stages.run_or_raise")
+    def test_the_pipeline_publishes_once_after_all_league_seasons(self, mock_stage) -> None:
+        call_command("run_football_pipeline", "--all-seasons", stdout=StringIO())
+        self.assertEqual(mock_stage.call_count, 3)
+        self.publish.assert_called_once()
+
+    @patch("football.stages.run_or_raise")
+    def test_check_only_never_publishes(self, _stage) -> None:
+        with patch("football.stages.run_league_season") as check:
+            check.return_value = _stage_result(rows_under_test=[])
+            with patch("data.fixture_diff.diff_against_db", return_value=FixtureDiff(0, 0, 0, 0, 0)):
+                call_command("run_football_pipeline", "--check-only", stdout=StringIO())
+                call_command("rebuild_football_from_storage", "--check-only", stdout=StringIO())
+        self.publish.assert_not_called()
+
+    def test_a_run_where_nothing_loaded_never_publishes(self) -> None:
+        empty = _stage_result(empty=True)
+        with patch("football.stages.run_or_raise", return_value=empty):
+            call_command("run_football_pipeline", stdout=StringIO())
+            call_command("rebuild_football_from_storage", stdout=StringIO())
+        with patch("football.stages.run_or_raise", side_effect=_gates_failed("dbt: c: d")):
+            with self.assertRaises(CommandError):
+                call_command("run_football_pipeline", stdout=StringIO())
+        self.publish.assert_not_called()
+
+    @patch("football.stages.run_or_raise")
+    def test_a_failed_publish_fails_the_command_but_not_the_league_seasons(self, _stage) -> None:
+        self.publish.return_value = _published([GateFailure("dbt", "c", "d")])
+        out = StringIO()
+        with self.assertRaises(CommandError) as raised:
+            call_command("run_football_pipeline", stdout=out)
+        self.assertIn("Publish failed", str(raised.exception))
+        self.assertTrue(PipelineRun.objects.filter(status=PipelineRun.Status.SUCCESS).exists())
+        self.assertFalse(PipelineRun.objects.filter(status=PipelineRun.Status.FAILED).exists())
+        with self.assertRaises(CommandError):
+            call_command("rebuild_football_from_storage", stdout=StringIO())
+
+    @patch("football.stages.run_or_raise")
+    def test_the_publish_runs_inside_the_lock(self, _stage) -> None:
+        seen: list[bool] = []
+
+        def publish(run_id: str):
+            seen.append(PipelineLock().acquire())
+            return _published()
+
+        self.publish.side_effect = publish
+        call_command("run_football_pipeline", stdout=StringIO())
+        self.assertEqual(seen, [False])

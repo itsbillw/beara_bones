@@ -71,7 +71,8 @@ def _serving_counts(conninfo: str) -> dict[str, int]:
 
 def _log_rows(conninfo: str) -> list[tuple]:
     with psycopg.connect(conninfo) as conn:
-        return conn.execute("select run_id, rows, seconds from serving.publish_log order by id").fetchall()
+        rows: list[tuple] = conn.execute("select run_id, rows, seconds from serving.publish_log order by id").fetchall()
+        return rows
 
 
 @pytest.fixture
@@ -85,7 +86,11 @@ def test_publish_creates_tables_and_log(tmp_path, big_warehouse, pg_conninfo, mo
     selects = []
     real_run_dbt = serving.run_dbt
     monkeypatch.setattr(
-        serving, "run_dbt", lambda db_path, pull_id, *, select=None: selects.append(select) or real_run_dbt(db_path, pull_id, select=select)
+        serving,
+        "run_dbt",
+        lambda db_path, pull_id, *, select=None: (
+            selects.append(select) or real_run_dbt(db_path, pull_id, select=select)
+        ),
     )
 
     result = publish_marts(db, pg_conninfo, run_id="run-1")
@@ -113,12 +118,18 @@ def test_published_values_round_trip(tmp_path, big_warehouse, pg_conninfo, no_db
     try:
         con.execute("set TimeZone = 'UTC'")
         want = con.execute(f"select fixture_id, date, k, in_page, venue_name from main.fct_matches {order}").fetchall()  # nosec B608
-        want_ppg = con.execute("select team_key, ppg from main.fct_team_season order by league, season, team_key").fetchall()
+        want_ppg = con.execute(
+            "select team_key, ppg from main.fct_team_season order by league, season, team_key"
+        ).fetchall()
     finally:
         con.close()
     with psycopg.connect(pg_conninfo) as conn:
-        got = conn.execute(f"select fixture_id, date, k, in_page, venue_name from serving.fct_matches {order}").fetchall()  # nosec B608
-        got_ppg = conn.execute("select team_key, ppg from serving.fct_team_season order by league, season, team_key").fetchall()
+        got = conn.execute(
+            f"select fixture_id, date, k, in_page, venue_name from serving.fct_matches {order}"
+        ).fetchall()  # nosec B608
+        got_ppg = conn.execute(
+            "select team_key, ppg from serving.fct_team_season order by league, season, team_key"
+        ).fetchall()
         types = dict(
             conn.execute(
                 "select column_name, data_type from information_schema.columns"
@@ -126,8 +137,7 @@ def test_published_values_round_trip(tmp_path, big_warehouse, pg_conninfo, no_db
             ).fetchall()
         )
         indexes = {
-            r[0]
-            for r in conn.execute("select indexname from pg_indexes where schemaname = 'serving'").fetchall()
+            r[0] for r in conn.execute("select indexname from pg_indexes where schemaname = 'serving'").fetchall()
         }
     assert got == want
     assert all(d.utcoffset() is not None for _, d, *_ in got)
@@ -136,7 +146,11 @@ def test_published_values_round_trip(tmp_path, big_warehouse, pg_conninfo, no_db
     assert types["round_number"] == "integer"
     assert types["in_page"] == "boolean"
     assert types["venue_name"] == "text"
-    assert {"fct_matches_league_season_idx", "fct_matches_home_team_id_idx", "fct_head_to_head_team_a_team_b_idx"} <= indexes
+    assert {
+        "fct_matches_league_season_idx",
+        "fct_matches_home_team_id_idx",
+        "fct_head_to_head_team_a_team_b_idx",
+    } <= indexes
     assert not any("_next" in name for name in indexes)
 
 
