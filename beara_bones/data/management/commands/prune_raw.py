@@ -1,6 +1,7 @@
 """
 Delete raw pulls past retention (FOOTBALL_RAW_RETENTION_DAYS, default 90), keeping the newest
-passed pull of every league-season. --dry-run lists what would go. Takes the pipeline lock.
+passed pull of every league-season. --dry-run deletes nothing. Prints a count; -v 2 lists each pull.
+Takes the pipeline lock.
 """
 
 from django.core.management.base import BaseCommand, CommandError
@@ -16,7 +17,9 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "--dry-run", action="store_true", help="List the pulls that would be deleted; delete nothing."
+            "--dry-run",
+            action="store_true",
+            help="Count the pulls that would be deleted (-v 2 lists them); delete nothing.",
         )
 
     def handle(self, *args, **options):
@@ -30,6 +33,7 @@ class Command(BaseCommand):
             except ValueError as exc:
                 raise CommandError(str(exc)) from exc
         verb = "would delete" if dry_run else "deleted"
-        for pull_id in ids:
-            self.stdout.write(f"{verb} {pull_id}")
-        self.stdout.write(f"{verb} {len(ids)} pull(s) in total")
+        if options.get("verbosity", 1) >= 2:
+            for pull_id in ids:
+                self.stdout.write(f"{verb} {pull_id}")
+        self.stdout.write(f"{verb} {len(ids)} pull(s)")

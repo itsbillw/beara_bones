@@ -113,7 +113,7 @@ An extractor (`football/extract.py`) saves each API pull once, as the exact page
 
 Every load goes through one stage function (`football/stages.py`). Only after both gates pass does it write a `passed` outcome next to the pull, then sync crests and load the database. The database delete and insert run in one transaction, so the old fixtures stay if anything goes wrong. It then runs a second dbt build (`fixtures_current+`) so the warehouse's current view is up to date; if that fails the run fails and alerts, though the site rows are already loaded. A failed league-season gets a `failed` outcome with the reason, sends one Telegram alert (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) and makes the command exit non-zero. The failed pull stays in S3, and the site keeps the rows of the last passed pull.
 
-Retention keeps 90 days of pulls (`FOOTBALL_RAW_RETENTION_DAYS`) plus the newest passed pull of every league-season. Every run that is not check-only applies it at the end; `make prune-raw` is the manual form, and `make prune-raw DRY_RUN=1` only lists what it would delete. `make ingest` (`ingest_football`) is a diagnostic pull: it takes the lock, writes no outcome, nothing loads it, and retention removes it. Use `make pipeline` or `run_football_pipeline` to load. A league-season takes about 7.5 s on a dev machine, including dlt and both dbt builds.
+Retention keeps 90 days of pulls (`FOOTBALL_RAW_RETENTION_DAYS`) plus the newest passed pull of every league-season. Every run that is not check-only applies it at the end; `make prune-raw` is the manual form, and `make prune-raw DRY_RUN=1` only counts what it would delete. `make ingest` (`ingest_football`) is a diagnostic pull: it takes the lock, writes no outcome, nothing loads it, and retention removes it. Use `make pipeline` or `run_football_pipeline` to load. A league-season takes about 7.5 s on a dev machine, including dlt and both dbt builds.
 
 Only one run happens at a time. A run holds a lock that the system releases if it crashes or is killed, and the next run marks any rows a dead run left as running as failed.
 
@@ -125,7 +125,7 @@ Only one run happens at a time. A run holds a lock that the system releases if i
 | `make soda-check`       | `PULL_ID=...`: build and check that pull's rows in the warehouse  |
 | `make dbt-build`        | Build and test the dbt models in `data_modelling/`                |
 | `make rebuild-football` | Refill the warehouse and database from raw pulls, without the API |
-| `make prune-raw`        | Delete raw pulls past retention (`DRY_RUN=1` lists only)          |
+| `make prune-raw`        | Delete raw pulls past retention (`DRY_RUN=1` counts only)         |
 
 `LEAGUE` and `SEASON` take API-Football ids. A season is its starting year, so `2026` is 2026/27. They default to the Premier League (39) and the current season, which rolls over in July.
 
@@ -151,7 +151,7 @@ python manage.py rebuild_football_from_storage --check-only                     
 python manage.py import_legacy_raw                                               # one-off: import the old raw JSON files as pulls
 ```
 
-A check-only run prints one line per league-season, `league=<L> season=<S>: ok db=… new=… added=… removed=… changed=…`, comparing what it would load with the database. `rebuild_football_from_storage` refills the warehouse from the latest passed pull of each league-season and loads the database. It skips, with a warning, any league-season that has no passed pull.
+A check-only run compares what it would load with the database. It prints a line, `league=<L> season=<S>: ok db=… new=… added=… removed=… changed=…`, only for a league-season that differs, plus any failures, then a summary such as `96 league-season(s): 60 identical, 0 differ, 36 skipped (no passed pull), 0 failed`. `rebuild_football_from_storage` refills the warehouse from the latest passed pull of each league-season and loads the database; it lists the league-seasons it skipped (no passed pull) grouped by league. These commands, `import_legacy_raw` and `prune_raw` all print counts by default; add `-v 2` to see every league-season or pull.
 
 The football page offers only the leagues and seasons added in the admin, under **Data → Leagues / Seasons**. Staff can also start a refresh from the page; it runs as a background task. Working files go to `data/football/`, which git ignores.
 

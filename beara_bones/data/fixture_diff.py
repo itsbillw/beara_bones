@@ -19,6 +19,10 @@ class FixtureDiff:
     removed: int
     changed: int
 
+    @property
+    def identical(self) -> bool:
+        return self.added == self.removed == self.changed == 0
+
     def __str__(self) -> str:
         return f"db={self.db_rows} new={self.new_rows} added={self.added} removed={self.removed} changed={self.changed}"
 
