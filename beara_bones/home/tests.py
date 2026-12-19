@@ -51,6 +51,13 @@ class HomeViewTests(TestCase):
         response = self.client.get(reverse("home:if-"))
         self.assertEqual(response.status_code, 200)
 
+    def test_poetry_renders_every_line_with_its_stylesheet(self) -> None:
+        response = self.client.get(reverse("home:if-"))
+        self.assertContains(response, "home/css/poem.css")
+        # Four stanzas of eight lines, as Kipling printed it.
+        self.assertContains(response, 'class="poem-stanza', count=4)
+        self.assertContains(response, 'class="poem-line', count=32)
+
     def test_index_has_theme_support(self) -> None:
         response = self.client.get(reverse("home:index"))
         self.assertContains(response, 'data-theme-choice="light"')
