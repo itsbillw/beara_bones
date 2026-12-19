@@ -21,8 +21,9 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from minio import Minio
+from minio.error import S3Error
 
-from football.object_store import get_bytes_object, get_json_object, object_exists, put_bytes_object
+from football.object_store import get_bytes_object, get_json_object, put_bytes_object
 
 RAW_PREFIX = "raw/api_football/fixtures"
 
@@ -62,9 +63,24 @@ def outcome_key(pull_id: str) -> str:
     return f"{pull_prefix(pull_id)}_outcome.json"
 
 
+_NOT_FOUND_CODES = {"NoSuchKey", "NoSuchObject", "NotFound"}
+
+
+def _key_exists(client: Minio, bucket: str, key: str) -> bool:
+    """Strict existence check: only a not-found S3 error means absent; anything else propagates."""
+    try:
+        client.stat_object(bucket, key)
+    except S3Error as exc:
+        if exc.code in _NOT_FOUND_CODES:
+            return False
+        raise
+    return True
+
+
 def write_once(client: Minio, bucket: str, key: str, data: bytes) -> None:
     """Write ``data`` to ``key``; raise ``FileExistsError`` if the key already exists."""
-    if object_exists(client, bucket, key):
+    # Check-then-put is not atomic; single-writer safety comes from PipelineLock.
+    if _key_exists(client, bucket, key):
         raise FileExistsError(f"{bucket}/{key} already exists; raw objects are write-once")
     put_bytes_object(client, bucket, key, data)
 

@@ -5,6 +5,8 @@ from datetime import UTC, datetime
 from io import BytesIO
 from typing import Any
 
+from minio.error import S3Error
+
 
 @dataclass
 class FakeObject:
@@ -29,11 +31,22 @@ class _FakeResponse:
         pass
 
 
+def _no_such_key(key: str) -> S3Error:
+    return S3Error(
+        None,  # type: ignore[arg-type]
+        "NoSuchKey",
+        "The specified key does not exist.",
+        key,
+        "req",
+        None,
+    )
+
+
 class FakeMinio:
     """An in-memory stand-in for the ``minio.Minio`` methods the code uses.
 
     ``objects`` and ``modified`` are public so tests can seed them. Missing keys
-    raise ``KeyError`` from ``get_object`` and ``stat_object``.
+    raise ``S3Error`` (code NoSuchKey) from ``get_object`` and ``stat_object``.
     """
 
     def __init__(self) -> None:
@@ -52,11 +65,13 @@ class FakeMinio:
         self.modified[key] = datetime.now(UTC)
 
     def get_object(self, bucket: str, key: str, *args: Any, **kwargs: Any) -> _FakeResponse:
+        if key not in self.objects:
+            raise _no_such_key(key)
         return _FakeResponse(self.objects[key])
 
     def stat_object(self, bucket: str, key: str, *args: Any, **kwargs: Any) -> FakeObject:
         if key not in self.objects:
-            raise KeyError(key)
+            raise _no_such_key(key)
         return FakeObject(key, self.modified.get(key))
 
     def remove_object(self, bucket: str, key: str, *args: Any, **kwargs: Any) -> None:

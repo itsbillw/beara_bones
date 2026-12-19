@@ -2,6 +2,7 @@ import json
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
+from minio.error import S3Error
 
 from football.object_store import object_exists
 from football.raw_store import (
@@ -122,3 +123,14 @@ def test_fake_list_objects_non_recursive():
     got = c.list_objects(BUCKET, prefix="a/")
     assert [(o.object_name, o.is_dir) for o in got] == [("a/b/", True), ("a/c", False)]
     assert len(c.list_objects(BUCKET, prefix="a/", recursive=True)) == 3
+
+
+def test_write_once_propagates_non_notfound_stat_error():
+    class Flaky(FakeMinio):
+        def stat_object(self, bucket, key, *a, **kw):
+            raise S3Error(None, "InternalError", "boom", key, "req", None)  # type: ignore[arg-type]
+
+    c = Flaky()
+    with pytest.raises(S3Error):
+        write_once(c, BUCKET, "k", b"x")
+    assert c.objects == {}
