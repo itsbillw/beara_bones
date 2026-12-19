@@ -68,8 +68,8 @@ The user's other decision: **Postgres everywhere**, including local development,
 ### Versions
 
 - **One Postgres major version (17)** everywhere.
-- **On the Pi:** installed from the PostgreSQL project's apt repository (PGDG, which publishes arm64), so the version does not depend on the Debian release.
-  - Builder's call: if the Pi's own Debian packages already provide 17, use them and say so in the docs.
+- **On the Pi:** installed from the PostgreSQL project's apt repository (PGDG, `apt.postgresql.org`, which publishes arm64 for bookworm).
+  - Checked on the Pi (19 December 2026): it runs Debian 12 (bookworm), whose own packages offer only Postgres 15 and no `postgresql-17`. So PGDG is required, and the runbook adds its signing key and source list before `apt install postgresql-17 postgresql-client-17`.
 - **Locally and in CI:** the `postgres:17` image.
 - **The driver** is `psycopg[binary]`; `psycopg-binary` 3.3.10 ships cp314 aarch64 manylinux wheels, so nothing compiles on the Pi.
 - **Connection:** TCP to `127.0.0.1` with a password (scram-sha-256) in every environment, not a Unix socket with peer auth. That is my call, which keeps one code path for the settings and the backup.
