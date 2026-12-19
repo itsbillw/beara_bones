@@ -26,8 +26,9 @@
 <div class="module">
   <h2>Rebuild from storage</h2>
   <p>
-    No API calls. For each League×Season: load from processed Parquet if
-    present, else transform from raw JSON and load.
+    No API calls. Runs in the background. For each League×Season: check
+    processed Parquet (else raw JSON) with Soda and dbt, and load it only if
+    both pass. Any failure sends an alert.
   </p>
   <form
     method="post"
