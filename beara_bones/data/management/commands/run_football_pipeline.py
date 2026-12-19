@@ -92,6 +92,7 @@ class Command(BaseCommand):
         trigger = options.get("source", "mgmt_cmd_run_football_pipeline")
         check_only = options.get("check_only", False)
         stage_source = stages.Source.RAW if options.get("from_storage") else stages.Source.API
+        from data.fixture_diff import diff_against_db
         from data.loading import load_fixtures
 
         lock = PipelineLock()
@@ -124,7 +125,8 @@ class Command(BaseCommand):
                             result = stages.run_league_season(lid, sy, source=stage_source, load=None)
                             if result.failures:
                                 raise stages.GatesFailed(result)
-                            self.stdout.write(f"league={lid} season={sy}: ok")
+                            diff = diff_against_db(result.rows_under_test, lid, sy)
+                            self.stdout.write(f"league={lid} season={sy}: ok {diff}")
                         else:
                             run_with_pipeline_run(
                                 league_id=lid,

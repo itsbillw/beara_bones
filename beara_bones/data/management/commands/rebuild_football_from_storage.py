@@ -32,20 +32,23 @@ class Command(BaseCommand):
             help="Run the Soda and dbt gates and report; load nothing and record no runs.",
         )
 
-    def _attempt(self, lid: int, say: int, *, check_only: bool, load) -> None:
-        """Raises on any failure (GatesFailed for gate failures, FileNotFoundError for no passed pull)."""
+    def _attempt(self, lid: int, say: int, *, check_only: bool, load) -> str:
+        """Returns the line to print on success. Raises on any failure (GatesFailed for gate failures, FileNotFoundError for no passed pull)."""
         source = stages.Source.RAW
         if check_only:
             result = stages.run_league_season(lid, say, source=source, load=None)
             if result.failures:
                 raise stages.GatesFailed(result)
-            return
+            from data.fixture_diff import diff_against_db
+
+            return f"league={lid} season={say}: ok {diff_against_db(result.rows_under_test, lid, say)}"
         run_with_pipeline_run(
             league_id=lid,
             season_year=say,
             source=f"{TRIGGER}_{source.value}",
             execute=lambda run_id: stages.run_or_raise(lid, say, source=source, load=load, run_id=str(run_id)),
         )
+        return f"league={lid} season={say}: loaded from raw"
 
     def _skip(self, reason: str) -> None:
         self.stdout.write(self.style.WARNING(f"{reason}; skipping."))
@@ -81,7 +84,7 @@ class Command(BaseCommand):
                         continue
                     self.stdout.write(f"Rebuilding from raw: league={lid} season={say}")
                     try:
-                        self._attempt(lid, say, check_only=check_only, load=load_fixtures)
+                        line = self._attempt(lid, say, check_only=check_only, load=load_fixtures)
                     except FileNotFoundError as exc:
                         self._skip(str(exc))
                     except Exception as exc:
@@ -90,7 +93,7 @@ class Command(BaseCommand):
                             self.style.ERROR(f"Rebuild from raw failed for league={lid} season={say}:\n{exc}")
                         )
                     else:
-                        self.stdout.write(f"league={lid} season={say}: {'ok' if check_only else 'loaded'} from raw")
+                        self.stdout.write(line)
                         loaded_any = loaded_any or not check_only
             if loaded_any:
                 try:

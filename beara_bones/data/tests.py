@@ -53,13 +53,15 @@ def _row(fixture_id: int, **overrides) -> dict:
     return row
 
 
-def _stage_result(*failures: str, league: int = 39, season: int = 2025):
+def _stage_result(*failures: str, league: int = 39, season: int = 2025, rows_under_test: list | None = None):
     """A StageResult whose failures are 'tool: check: detail' strings."""
     from football.gates import GateFailure
     from football.stages import Source, StageResult
 
     parsed = [GateFailure(*text.split(": ", 2)) for text in failures]
-    return StageResult(league, season, Source.API, rows=1, loaded=not parsed, failures=parsed)
+    return StageResult(
+        league, season, Source.API, rows=1, loaded=not parsed, failures=parsed, rows_under_test=rows_under_test or []
+    )
 
 
 def _gates_failed(*failures: str):
@@ -352,8 +354,22 @@ class RunFootballPipelineCommandTests(TestCase):
         mock_check.return_value = _stage_result()
         out = StringIO()
         call_command("run_football_pipeline", check_only=True, stdout=out)
-        self.assertIn("league=39 season=2025: ok", out.getvalue())
+        self.assertIn("league=39 season=2025: ok db=0 new=0 added=0 removed=0 changed=0", out.getvalue())
         self.assertFalse(PipelineRun.objects.exists())
+
+    @patch("football.notify.notify")
+    @patch("football.stages.run_league_season")
+    def test_check_only_prints_the_diff_against_the_database(
+        self, mock_check: unittest.mock.Mock, mock_notify: unittest.mock.Mock
+    ) -> None:
+        load_fixtures([_row(1), _row(2)], 39, 2025)
+        mock_check.return_value = _stage_result(rows_under_test=[_row(1), _row(2, goals_home=3), _row(3)])
+        out = StringIO()
+        call_command("run_football_pipeline", check_only=True, stdout=out)
+        self.assertIn("league=39 season=2025: ok db=2 new=3 added=1 removed=0 changed=1", out.getvalue())
+        self.assertEqual(Fixture.objects.count(), 2)
+        self.assertFalse(PipelineRun.objects.exists())
+        mock_notify.assert_not_called()
 
     @patch("football.stages.run_or_raise")
     def test_from_storage_uses_raw_source(self, mock_stage: unittest.mock.Mock) -> None:
@@ -496,7 +512,19 @@ class RebuildFootballFromStorageCommandTests(TestCase):
         self.assertEqual(mock_check.call_args.kwargs["source"], Source.RAW)
         self.assertFalse(PipelineRun.objects.exists())
         mock_notify.assert_not_called()
-        self.assertIn("league=39 season=2025: ok", out.getvalue())
+        self.assertIn("league=39 season=2025: ok db=0 new=0 added=0 removed=0 changed=0", out.getvalue())
+
+    @patch("football.stages.run_league_season")
+    def test_rebuild_check_only_prints_the_diff(self, mock_check: unittest.mock.Mock) -> None:
+        load_fixtures([_row(1)], 39, 2025)
+        mock_check.return_value = _stage_result(rows_under_test=[_row(1), _row(2)])
+        out = StringIO()
+        call_command("rebuild_football_from_storage", check_only=True, stdout=out)
+        self.assertIn("league=39 season=2025: ok db=1 new=2 added=1 removed=0 changed=0", out.getvalue())
+
+    def test_from_raw_option_is_gone(self) -> None:
+        with self.assertRaises(CommandError):
+            call_command("rebuild_football_from_storage", "--from-raw", stdout=StringIO())
 
     @patch("data.cache_utils.invalidate_football_dashboard_cache")
     @patch("football.stages.run_or_raise")
@@ -589,6 +617,37 @@ class IngestFootballCommandTests(TestCase):
             call_command("ingest_football", league=39, season=2025, stdout=out)
         mock_pull.assert_not_called()
         self.assertIn("Another pipeline run is in progress", out.getvalue())
+
+
+class FixtureDiffTests(TestCase):
+    """data.fixture_diff.diff_against_db compares pull rows with the database."""
+
+    def setUp(self) -> None:
+        load_fixtures([_row(1), _row(2)], 39, 2025)
+
+    def _diff(self, rows: list) -> str:
+        from data.fixture_diff import diff_against_db
+
+        return str(diff_against_db(rows, 39, 2025))
+
+    def test_identical_rows_change_nothing(self) -> None:
+        self.assertEqual(self._diff([_row(1), _row(2)]), "db=2 new=2 added=0 removed=0 changed=0")
+
+    def test_score_change_is_changed(self) -> None:
+        self.assertEqual(self._diff([_row(1), _row(2, goals_home=2)]), "db=2 new=2 added=0 removed=0 changed=1")
+
+    def test_extra_row_is_added(self) -> None:
+        self.assertEqual(self._diff([_row(1), _row(2), _row(3)]), "db=2 new=3 added=1 removed=0 changed=0")
+
+    def test_missing_row_is_removed(self) -> None:
+        self.assertEqual(self._diff([_row(1)]), "db=2 new=1 added=0 removed=1 changed=0")
+
+    def test_none_referee_against_stored_blank_is_not_a_change(self) -> None:
+        self.assertEqual(self._diff([_row(1, referee=None), _row(2)]), "db=2 new=2 added=0 removed=0 changed=0")
+
+    def test_other_leagues_rows_are_ignored(self) -> None:
+        load_fixtures([_row(9, league_id=40)], 40, 2025)
+        self.assertEqual(self._diff([_row(1), _row(2)]), "db=2 new=2 added=0 removed=0 changed=0")
 
 
 class LoadingTests(TestCase):
