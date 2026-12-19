@@ -1,5 +1,5 @@
 """
-The flat fixtures table: column types, and reading/writing it as Parquet or CSV with DuckDB.
+The flat fixtures table: column types, and reading/writing it as Parquet with DuckDB.
 
 Rows are plain dicts (one per fixture) keyed by the names in COLUMNS. Values are int, str,
 an aware UTC datetime (`date`), or None.

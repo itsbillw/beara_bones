@@ -18,3 +18,13 @@ def run_football_pipeline_task(source: str = "task", seasons: list[int] | None =
     else:
         call_command("run_football_pipeline", source=source)
     logger.info("Football pipeline task finished")
+
+
+@task
+def rebuild_football_task() -> None:
+    """Rebuild every stored League x Season through the gated stages (Soda + dbt each)."""
+    from django.core.management import call_command
+
+    logger.info("Starting football rebuild task")
+    call_command("rebuild_football_from_storage")
+    logger.info("Football rebuild task finished")

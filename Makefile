@@ -67,7 +67,7 @@ PIPELINE_ALL_ARGS = $(PIPELINE_LEAGUES) $(if $(filter all,$(SEASON)),--all-seaso
 RUN = uv run --no-dev
 
 .PHONY: ingest
-ingest:  ## Fetch fixtures from RapidAPI into the pending raw key (raw/_pending/); only a passing pipeline run promotes it
+ingest:  ## Fetch fixtures from RapidAPI into raw/_pending/ as a diagnostic; nothing promotes it (use make pipeline to load)
 	$(RUN) python -m football.ingest $(FOOTBALL_ARGS)
 
 .PHONY: transform
@@ -78,7 +78,7 @@ transform:  ## Phase 2: Raw JSON → Parquet
 # runs both as blocking gates before loading; these targets run them by hand.
 # League and season the contract expects; override on the command line, e.g. make soda-check SODA_SEASON=2024
 SODA_LEAGUE ?= 39
-SODA_SEASON ?= 2025
+SODA_SEASON ?= $(shell $(RUN) python -c "from football.seasons import current_season; print(current_season())")
 .PHONY: soda-check
 soda-check:  ## Check data/football/football.duckdb against the Soda contract (SODA_LEAGUE, SODA_SEASON)
 	SODA_CORE_TELEMETRY_ENABLED=false $(RUN) soda contract verify --data-source football/soda/ds_config.yml --contract football/soda/contracts/fixtures.yaml --set league=$(SODA_LEAGUE) --set season=$(SODA_SEASON)

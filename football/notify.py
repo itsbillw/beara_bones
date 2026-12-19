@@ -87,7 +87,7 @@ def notify(text: str) -> None:
             logger.warning(
                 "Telegram alert failed: HTTP %s %s",
                 response.status_code,
-                redact(response.text[:LOGGED_BODY_LIMIT]),
+                redact(response.text)[:LOGGED_BODY_LIMIT],
             )
     except Exception as exc:  # never let an alert take the pipeline down
         logger.warning("Telegram alert failed: %s", redact(exc))

@@ -1,4 +1,4 @@
-# Raw fixtures table loaded by pipeline from CSV into football.duckdb.
+# Raw fixtures table loaded by pipeline from Parquet into football.duckdb.
 
 version: 2
 

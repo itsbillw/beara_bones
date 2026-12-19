@@ -106,7 +106,7 @@ API-Football ─▶ raw JSON (S3) ─▶ transform (DuckDB) ─▶ Soda + dbt ga
 
 Every load goes through one stage function (`football/stages.py`). It stages the rows in DuckDB, verifies them against the Soda contract (`football/soda/`), then runs `dbt build` on the models in `data_modelling/`. Both are blocking gates, and a crash in either counts as a failure. Only after both pass does it promote the raw file, sync crests, load the database and upload processed Parquet. The database delete and insert run in one transaction, so the old fixtures stay if anything goes wrong.
 
-A failed or `--check-only` API pull is written only to `raw/_pending/...`, never over the good raw file. `make ingest` (`ingest_football`) therefore also writes just the pending key; only a pipeline run that passes the gates promotes it. A failed league-season is recorded as failed with the reason, sends one Telegram alert (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) and makes the command exit non-zero. dbt takes about 8.6s cold and 0.34s warm per league-season on a dev machine.
+Every API pull is written to `raw/_pending/...` first; only a run that passes both gates copies it over the real raw key, so a failed or `--check-only` pull never replaces the good raw file. `make ingest` (`ingest_football`) is a diagnostic pull into `raw/_pending/` that nothing promotes; use `make pipeline` or `run_football_pipeline` to load. A failed league-season is recorded as failed with the reason, sends one Telegram alert (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) and makes the command exit non-zero. dbt takes about 8.6s cold and 0.34s warm per league-season on a dev machine.
 
 Only one run happens at a time. A run holds a lock that the system releases if it crashes or is killed, and the next run marks any rows a dead run left as running as failed.
 
@@ -114,7 +114,7 @@ Only one run happens at a time. A run holds a lock that the system releases if i
 | ----------------------- | ------------------------------------------------------------------ |
 | `make pipeline`         | The whole pipeline for one league and season (default 39)          |
 | `make pipeline-all`     | The pipeline for every league in the admin, current season         |
-| `make ingest`           | Fetch fixtures into the pending raw key (`raw/_pending/`) only     |
+| `make ingest`           | Diagnostic pull into `raw/_pending/`; nothing promotes it          |
 | `make transform`        | Turn raw JSON into Parquet                                         |
 | `make soda-check`       | Check the DuckDB copy against the Soda contract by hand            |
 | `make dbt-build`        | Build and test the dbt models in `data_modelling/`                 |

@@ -120,6 +120,15 @@ def test_non_2xx_body_truncated(configured, caplog):
     assert "e" * 201 not in caplog.text
 
 
+def test_token_straddling_the_body_limit_is_not_partially_logged(configured, caplog):
+    body = "x" * 190 + TOKEN + "y" * 50
+    with patch("football.notify.requests.post", return_value=_response(500, body)):
+        with caplog.at_level(logging.WARNING):
+            notify("hello")
+    assert "SECRET" not in caplog.text
+    assert "123456" not in caplog.text
+
+
 def test_single_oversized_line_marked_truncated(configured):
     with patch("football.notify.requests.post", return_value=_response()) as post:
         notify("x" * 10000)

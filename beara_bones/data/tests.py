@@ -740,24 +740,39 @@ class AdminViewsTests(TestCase):
         self.assertNotContains(response, "remove the lock file")
         mock_popen.assert_not_called()
 
-    @patch("data.admin_views.call_command")
-    def test_pipeline_rebuild_post_while_running_says_so(self, mock_cmd: unittest.mock.Mock) -> None:
+    @override_settings(TASK_WORKER=False)
+    @patch("data.pipeline_service.subprocess.Popen")
+    def test_pipeline_rebuild_post_while_running_says_so(self, mock_popen: unittest.mock.Mock) -> None:
         self._login_admin()
         with _pipeline_running():
             response = self.client.post(reverse("data:admin_pipeline_rebuild"), follow=True)
         self.assertContains(response, "already in progress")
-        mock_cmd.assert_not_called()
+        mock_popen.assert_not_called()
 
-    @patch("data.admin_views.call_command")
+    @patch("data.admin_views.enqueue_football_rebuild")
     def test_pipeline_rebuild_post_runs_despite_a_lock_file_left_by_a_dead_run(
         self,
-        mock_cmd: unittest.mock.Mock,
+        mock_enqueue: unittest.mock.Mock,
     ) -> None:
+        mock_enqueue.return_value = {"status": "started", "message": "Rebuild queued"}
         self._login_admin()
         _leave_lock_file_behind()
         response = self.client.post(reverse("data:admin_pipeline_rebuild"), follow=True)
-        mock_cmd.assert_called_once_with("rebuild_football_from_storage")
-        self.assertContains(response, "Rebuild from storage completed.")
+        mock_enqueue.assert_called_once_with(source="admin_button")
+        self.assertContains(response, "Rebuild queued")
+
+    @patch("data.admin_views.enqueue_football_rebuild")
+    def test_pipeline_rebuild_post_enqueues_and_never_runs_the_command_in_request(
+        self,
+        mock_enqueue: unittest.mock.Mock,
+    ) -> None:
+        mock_enqueue.return_value = {"status": "started", "message": "Rebuild queued"}
+        self._login_admin()
+        with patch("django.core.management.call_command") as mock_call:
+            response = self.client.post(reverse("data:admin_pipeline_rebuild"))
+        self.assertEqual(response.status_code, 302)
+        mock_enqueue.assert_called_once()
+        mock_call.assert_not_called()
 
     @patch("data.admin_views.enqueue_pipeline_refresh")
     def test_pipeline_refresh_post_starts_pipeline(
@@ -773,36 +788,6 @@ class AdminViewsTests(TestCase):
         response = self.client.post(reverse("data:admin_pipeline_refresh"))
         self.assertEqual(response.status_code, 302)
         mock_enqueue.assert_called_once()
-
-    @patch("data.admin_views.call_command")
-    def test_pipeline_rebuild_post_calls_command(
-        self,
-        mock_call: unittest.mock.Mock,
-    ) -> None:
-        from django.contrib.auth import get_user_model
-
-        User = get_user_model()
-        User.objects.create_superuser("admin4", "d@e.com", "pass")
-        self.client.force_login(User.objects.get(username="admin4"))
-        response = self.client.post(reverse("data:admin_pipeline_rebuild"))
-        self.assertEqual(response.status_code, 302)
-        mock_call.assert_called_once_with("rebuild_football_from_storage")
-
-    @patch("data.admin_views.call_command")
-    def test_pipeline_rebuild_post_on_error_shows_message(
-        self,
-        mock_call: unittest.mock.Mock,
-    ) -> None:
-        from django.contrib.auth import get_user_model
-
-        User = get_user_model()
-        User.objects.create_superuser("admin5", "e@f.com", "pass")
-        self.client.force_login(User.objects.get(username="admin5"))
-        mock_call.side_effect = Exception("rebuild failed")
-        response = self.client.post(reverse("data:admin_pipeline_rebuild"))
-        self.assertEqual(response.status_code, 302)
-        next_page = self.client.get(response.url)
-        self.assertIn(b"rebuild failed", next_page.content.lower())
 
 
 class DataViewsExtendedTests(TestCase):
@@ -1008,6 +993,82 @@ class PipelineServiceTests(TestCase):
         result = enqueue_pipeline_refresh(source="test")
         self.assertEqual(result["status"], "started")
         mock_popen.assert_called_once()
+
+    @override_settings(TASK_WORKER=False)
+    @patch("data.pipeline_service.subprocess.Popen")
+    def test_rebuild_starts_subprocess_without_task_worker(self, mock_popen: unittest.mock.Mock) -> None:
+        from data.pipeline_service import enqueue_football_rebuild
+
+        result = enqueue_football_rebuild(source="test")
+        self.assertEqual(result["status"], "started")
+        (cmd,), _ = mock_popen.call_args
+        self.assertIn("rebuild_football_from_storage", cmd)
+
+    @override_settings(TASK_WORKER=False)
+    @patch("data.pipeline_service.subprocess.Popen")
+    def test_rebuild_returns_already_running_while_a_run_holds_the_lock(self, mock_popen: unittest.mock.Mock) -> None:
+        from data.pipeline_service import enqueue_football_rebuild
+
+        with _pipeline_running():
+            result = enqueue_football_rebuild()
+        self.assertEqual(result["status"], "already_running")
+        mock_popen.assert_not_called()
+
+    @override_settings(
+        TASK_WORKER=True,
+        TASKS={"default": {"BACKEND": "django.tasks.backends.dummy.DummyBackend"}},
+    )
+    def test_rebuild_task_returns_already_running_while_a_run_holds_the_lock(self) -> None:
+        from django.tasks import default_task_backend
+
+        from data.pipeline_service import enqueue_football_rebuild
+
+        default_task_backend.clear()
+        with _pipeline_running():
+            result = enqueue_football_rebuild()
+        self.assertEqual(result["status"], "already_running")
+        self.assertEqual(default_task_backend.results, [])
+
+    @override_settings(
+        TASK_WORKER=True,
+        TASKS={"default": {"BACKEND": "django.tasks.backends.dummy.DummyBackend"}},
+    )
+    @patch("data.pipeline_service.subprocess.Popen")
+    def test_rebuild_queues_task_when_worker_enabled(self, mock_popen: unittest.mock.Mock) -> None:
+        from django.tasks import default_task_backend
+
+        from data.pipeline_service import enqueue_football_rebuild
+
+        default_task_backend.clear()
+        result = enqueue_football_rebuild(source="test")
+        self.assertEqual(result["message"], "Rebuild queued")
+        mock_popen.assert_not_called()
+        (queued,) = default_task_backend.results
+        self.assertEqual(queued.task.name, "rebuild_football_task")
+
+    @override_settings(
+        TASK_WORKER=True,
+        TASKS={"default": {"BACKEND": "django.tasks.backends.dummy.DummyBackend"}},
+    )
+    @patch("data.pipeline_service.subprocess.Popen")
+    @patch("django.tasks.backends.dummy.DummyBackend.enqueue")
+    def test_rebuild_falls_back_to_subprocess_when_enqueue_fails(
+        self,
+        mock_enqueue: unittest.mock.Mock,
+        mock_popen: unittest.mock.Mock,
+    ) -> None:
+        from data.pipeline_service import enqueue_football_rebuild
+
+        mock_enqueue.side_effect = RuntimeError("database unavailable")
+        self.assertEqual(enqueue_football_rebuild()["status"], "started")
+        mock_popen.assert_called_once()
+
+    @patch("django.core.management.call_command")
+    def test_rebuild_football_task_runs_the_command(self, mock_cmd: unittest.mock.Mock) -> None:
+        from data.tasks import rebuild_football_task
+
+        rebuild_football_task.call()
+        mock_cmd.assert_called_once_with("rebuild_football_from_storage")
 
     @patch("django.core.management.call_command")
     def test_run_football_pipeline_task(self, mock_cmd: unittest.mock.Mock) -> None:
