@@ -3,7 +3,9 @@
 import io
 import json
 import os
+import re
 import secrets
+import shutil
 import subprocess  # nosec B404
 import sys
 import tempfile
@@ -703,31 +705,44 @@ _FAKE_DUMP = """#!{python}
 import json, os, stat, sys
 from pathlib import Path
 
-defaults = sys.argv[1].split("=", 1)[1]
+if sys.argv[1:] == ["--version"]:
+    print(os.environ.get("FAKE_PG_DUMP_VERSION", "pg_dump (PostgreSQL) 17.2"))
+    sys.exit(0)
+
+passfile = os.environ.get("PGPASSFILE", "")
 Path(os.environ["FAKE_DUMP_RECORD"]).write_text(json.dumps({{
     "argv": sys.argv[1:],
-    "defaults_mode": stat.S_IMODE(os.stat(defaults).st_mode),
-    "defaults": Path(defaults).read_text(),
+    "env": dict(os.environ),
+    "passfile": passfile,
+    "passfile_mode": stat.S_IMODE(os.stat(passfile).st_mode) if passfile else None,
+    "passfile_text": Path(passfile).read_text() if passfile else None,
 }}))
 code = int(os.environ.get("FAKE_DUMP_EXIT", "0"))
 if code:
-    sys.stderr.write("Access denied for user 'beara'\\n")
+    sys.stderr.write('FATAL:  password authentication failed for user "beara"\\n')
 else:
     sys.stdout.write("-- dump of " + sys.argv[-1] + "\\n")
 sys.exit(code)
 """
 
 
-class DatabaseBackupTests(TestCase):
-    """home.backup: a gzipped mariadb-dump that keeps the password off the command line."""
+def _pg_dump_major(path: str) -> int | None:
+    out = subprocess.run([path, "--version"], capture_output=True, text=True, check=False).stdout  # nosec B603
+    found = re.search(r"\)\s*(\d+)", out)
+    return int(found.group(1)) if found else None
 
+
+class DatabaseBackupTests(TestCase):
+    """home.backup: a gzipped pg_dump that keeps the password off the command line and out of the env."""
+
+    PASSWORD = "p:ss\\zq9"  # pragma: allowlist secret
     DB = {
-        "ENGINE": "django.db.backends.mysql",
+        "ENGINE": "django.db.backends.postgresql",
         "NAME": "beara",
         "USER": "beara",
-        "PASSWORD": 'p#ss "word"',  # pragma: allowlist secret
+        "PASSWORD": PASSWORD,
         "HOST": "127.0.0.1",
-        "PORT": "3306",
+        "PORT": "5432",
     }
 
     def setUp(self) -> None:
@@ -735,9 +750,10 @@ class DatabaseBackupTests(TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         self.backups = self.tmp / "backups"
+        self._original_path = os.environ["PATH"]
         bin_dir = self.tmp / "bin"
         bin_dir.mkdir()
-        fake = bin_dir / "mariadb-dump"
+        fake = bin_dir / "pg_dump"
         fake.write_text(_FAKE_DUMP.format(python=sys.executable))
         fake.chmod(0o755)
         self.record = self.tmp / "record.json"
@@ -753,64 +769,122 @@ class DatabaseBackupTests(TestCase):
 
         return backup_database(self.DB, self.backups, **kwargs)
 
-    def test_writes_the_dump_gzipped_and_private(self) -> None:
+    def test_writes_gzipped_dump_with_private_mode(self) -> None:
         import gzip
         import stat
 
-        path = self._backup(now=datetime(2026, 12, 18, 9, 30, tzinfo=UTC))
-        self.assertEqual(path, self.backups / "beara-20261218T093000Z.sql.gz")
+        path = self._backup(now=datetime(2026, 12, 19, 12, 0, tzinfo=UTC))
+        self.assertEqual(path, self.backups / "beara-20261219T120000Z.sql.gz")
         self.assertEqual(gzip.decompress(path.read_bytes()).decode(), "-- dump of beara\n")
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(self.backups.stat().st_mode), 0o700)
 
-    def test_password_goes_in_a_private_defaults_file_not_the_command_line(self) -> None:
+    def test_password_never_on_command_line_or_env(self) -> None:
         self._backup()
         record = json.loads(self.record.read_text())
-        self.assertNotIn("p#ss", " ".join(record["argv"]))
-        self.assertTrue(record["argv"][0].startswith("--defaults-extra-file="))
-        self.assertIn("--single-transaction", record["argv"])
-        self.assertEqual(record["argv"][-1], "beara")
-        self.assertEqual(record["defaults_mode"], 0o600)
-        self.assertIn('password="p#ss \\"word\\""', record["defaults"])  # pragma: allowlist secret
-        self.assertIn('user="beara"', record["defaults"])
-        defaults_file = record["argv"][0].split("=", 1)[1]
-        self.assertFalse(Path(defaults_file).exists())
+        self.assertNotIn(self.PASSWORD, " ".join(record["argv"]))
+        self.assertNotIn("zq9", " ".join(record["argv"]))
+        self.assertFalse([k for k, v in record["env"].items() if "zq9" in v and k != "PGPASSFILE"])
+        self.assertNotIn("PGPASSWORD", record["env"])
+        self.assertTrue(record["passfile"])
+        self.assertEqual(record["passfile_mode"], 0o600)
+        self.assertFalse(Path(record["passfile"]).exists())
 
-    def test_failed_dump_raises_and_leaves_no_file(self) -> None:
+    def test_passfile_escapes_colon_and_backslash(self) -> None:
+        self._backup()
+        record = json.loads(self.record.read_text())
+        self.assertEqual(record["passfile_text"], "127.0.0.1:5432:beara:beara:p\\:ss\\\\zq9\n")
+
+    def test_passes_host_port_user_and_dbname(self) -> None:
+        self._backup()
+        argv = json.loads(self.record.read_text())["argv"]
+        for flag, value in (("--host", "127.0.0.1"), ("--port", "5432"), ("--username", "beara")):
+            self.assertEqual(argv[argv.index(flag) + 1], value)
+        self.assertIn("--no-password", argv)
+        self.assertEqual(argv[-1], "beara")
+
+    def test_failed_dump_leaves_nothing(self) -> None:
         from home.backup import BackupFailed
 
-        with mock.patch.dict(os.environ, {"FAKE_DUMP_EXIT": "2"}):
-            with self.assertRaisesMessage(BackupFailed, "Access denied for user 'beara'"):
+        with mock.patch.dict(os.environ, {"FAKE_DUMP_EXIT": "1"}):
+            with self.assertRaisesMessage(BackupFailed, "password authentication failed"):
                 self._backup()
         self.assertEqual(list(self.backups.iterdir()), [])
 
-    def test_keeps_only_the_newest_backups(self) -> None:
+    def test_keeps_newest_ten(self) -> None:
         self.backups.mkdir()
-        for day in range(1, 5):
+        for day in range(1, 13):
             (self.backups / f"beara-202612{day:02d}T000000Z.sql.gz").write_bytes(b"old")
         (self.backups / "notes.txt").write_text("keep me")
-        newest = self._backup(keep=3, now=datetime(2026, 12, 18, tzinfo=UTC))
-        self.assertEqual(
-            sorted(p.name for p in self.backups.iterdir()),
-            ["beara-20261203T000000Z.sql.gz", "beara-20261204T000000Z.sql.gz", newest.name, "notes.txt"],
-        )
+        newest = self._backup(now=datetime(2026, 12, 18, tzinfo=UTC))
+        names = sorted(p.name for p in self.backups.iterdir())
+        self.assertEqual(len(names), 11)  # ten dumps and notes.txt
+        self.assertIn(newest.name, names)
+        self.assertIn("notes.txt", names)
+        self.assertNotIn("beara-20261201T000000Z.sql.gz", names)
+        self.assertNotIn("beara-20261203T000000Z.sql.gz", names)
+        self.assertIn("beara-20261204T000000Z.sql.gz", names)
 
-    def test_refuses_databases_other_than_mariadb(self) -> None:
+    def test_refuses_non_postgres_engine(self) -> None:
         from home.backup import BackupFailed, backup_database
 
-        with self.assertRaisesMessage(BackupFailed, "MariaDB"):
+        with self.assertRaisesMessage(BackupFailed, "Postgres"):
             backup_database({"ENGINE": "django.db.backends.sqlite3", "NAME": "db.sqlite3"}, self.backups)
+
+    def test_missing_pg_dump(self) -> None:
+        from home.backup import BackupFailed
+
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            with self.assertRaisesMessage(BackupFailed, "postgresql-client-17"):
+                self._backup()
+
+    def test_refuses_pg_dump_older_than_server(self) -> None:
+        from home.backup import BackupFailed
+
+        with (
+            mock.patch.dict(os.environ, {"FAKE_PG_DUMP_VERSION": "pg_dump (PostgreSQL) 15.10"}),
+            mock.patch("home.backup._server_version_num", return_value=170002),
+        ):
+            with self.assertRaises(BackupFailed) as caught:
+                self._backup()
+        self.assertIn("15", str(caught.exception))
+        self.assertIn("17", str(caught.exception))
+        self.assertFalse(self.record.exists())  # no dump ran
+        self.assertFalse(self.backups.exists() and list(self.backups.iterdir()))
+
+    def test_accepts_pg_dump_newer_than_server(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"FAKE_PG_DUMP_VERSION": "pg_dump (PostgreSQL) 18.1"}),
+            mock.patch("home.backup._server_version_num", return_value=170002),
+        ):
+            self.assertTrue(self._backup().exists())
+
+    def test_real_dump_of_test_database(self) -> None:
+        import gzip
+
+        real = shutil.which("pg_dump", path=self._original_path)
+        if not real:
+            self.skipTest("pg_dump is not installed")
+            return
+        server_major = connection.cursor().connection.info.server_version // 10000
+        client_major = _pg_dump_major(real)
+        if client_major is None or client_major < server_major:
+            self.skipTest(f"local pg_dump {client_major} is older than the Postgres {server_major} server")
+        from home.backup import backup_database
+
+        with mock.patch.dict(os.environ, {"PATH": self._original_path}):
+            path = backup_database(dict(connection.settings_dict), self.backups)
+        self.assertIn("CREATE TABLE public.learning_learningdocument", gzip.decompress(path.read_bytes()).decode())
 
     def test_command_reports_a_failed_backup_as_a_command_error(self) -> None:
         from django.core.management import CommandError, call_command
 
         from home.backup import BackupFailed
 
-        # Fail the backup itself, so the test doesn't depend on which database the tests use.
-        failure = BackupFailed("mariadb-dump failed: Access denied for user 'beara'")
+        failure = BackupFailed("pg_dump exited with 1: password authentication failed")
         with (
             mock.patch("home.management.commands.backup_db.backup_database", side_effect=failure),
-            self.assertRaisesMessage(CommandError, "Access denied for user 'beara'"),
+            self.assertRaisesMessage(CommandError, "password authentication failed"),
         ):
             call_command("backup_db", dir=str(self.backups))
 

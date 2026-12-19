@@ -1,16 +1,19 @@
 """
-Back up the MariaDB database to a gzipped SQL dump (``manage.py backup_db``).
+Back up the Postgres database to a gzipped SQL dump (``manage.py backup_db``).
 
-``make deploy`` runs it before ``migrate``. The password goes to ``mariadb-dump`` in a
-temporary defaults file only this user can read, never on the command line, where any
-user could see it in the process list. Dumps are private (0600) and only the newest
-``keep`` are kept.
+``make deploy`` runs it before ``migrate``, so a backup that fails stops the deploy. The
+password goes to ``pg_dump`` through a temporary passfile (``PGPASSFILE``) only this user can
+read: it is in neither the command line nor the environment, where other users could see it.
+``pg_dump`` must be at least as new as the server, or the dump is refused. Dumps are plain
+SQL, private (0600), and only the newest ``keep`` are kept.
 
-Restore one with: ``gunzip -c backups/<file>.sql.gz | mariadb <database>``.
+Restore one, with the services stopped, using:
+``gunzip -c backups/<file>.sql.gz | psql -h 127.0.0.1 -U <user> <db>``.
 """
 
 import gzip
 import os
+import re
 import shutil
 import subprocess  # nosec B404
 import tempfile
@@ -19,27 +22,42 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-MYSQL_ENGINE = "django.db.backends.mysql"
+from django.db import connections
+
+POSTGRES_ENGINE = "django.db.backends.postgresql"
 
 
 class BackupFailed(RuntimeError):
     """The dump could not be made; nothing was written."""
 
 
-def _option(value: Any) -> str:
-    """A value quoted for a MySQL option file, which would otherwise read '#' as a comment."""
-    return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
+def _passfile_field(value: Any) -> str:
+    """A passfile field, where ':' and '\\' must be escaped with a backslash."""
+    return str(value).replace("\\", "\\\\").replace(":", "\\:")
 
 
-def _defaults_file(db: Mapping[str, Any]) -> Path:
-    lines = ["[client]"]
-    for key, option in (("USER", "user"), ("PASSWORD", "password"), ("HOST", "host"), ("PORT", "port")):
-        if db.get(key):
-            lines.append(f"{option}={_option(db[key])}")
-    fd, name = tempfile.mkstemp(prefix="backup-", suffix=".cnf")  # mode 0600
+def _passfile(db: Mapping[str, Any]) -> Path:
+    fields = (db.get("HOST") or "*", db.get("PORT") or "*", db["NAME"], db.get("USER") or "*", db.get("PASSWORD", ""))
+    fd, name = tempfile.mkstemp(prefix="backup-", suffix=".pgpass")  # mode 0600
     with os.fdopen(fd, "w") as f:
-        f.write("\n".join(lines) + "\n")
+        f.write(":".join(_passfile_field(v) for v in fields) + "\n")
     return Path(name)
+
+
+def _server_version_num() -> int:
+    with connections["default"].cursor() as cursor:
+        cursor.execute("SHOW server_version_num")
+        return int(cursor.fetchone()[0])
+
+
+def _client_major(dump: str) -> tuple[int, str]:
+    """The major version of ``pg_dump``, and the version line it printed."""
+    result = subprocess.run([dump, "--version"], capture_output=True, text=True, check=False)  # nosec B603
+    line = result.stdout.strip()
+    found = re.search(r"\)\s*(\d+)", line)
+    if result.returncode != 0 or not found:
+        raise BackupFailed(f"could not read the version of {dump}: {line or result.stderr.strip()}")
+    return int(found.group(1)), line
 
 
 def _prune(dest_dir: Path, name: str, keep: int) -> None:
@@ -56,18 +74,25 @@ def backup_database(
     now: datetime | None = None,
 ) -> Path:
     """Dump the database described by a Django DATABASES entry; return the new file."""
-    if db.get("ENGINE") != MYSQL_ENGINE:
-        raise BackupFailed(f"backup_db only backs up MariaDB/MySQL, not {db.get('ENGINE')}")
-    dump = shutil.which("mariadb-dump") or shutil.which("mysqldump")
+    if db.get("ENGINE") != POSTGRES_ENGINE:
+        raise BackupFailed(f"backup_db only backs up Postgres, not {db.get('ENGINE')}")
+    dump = shutil.which("pg_dump")
     if not dump:
-        raise BackupFailed("mariadb-dump not found: install the MariaDB client (apt install mariadb-client)")
+        raise BackupFailed("pg_dump not found: install the Postgres client (apt install postgresql-client-17)")
+    client, version_line = _client_major(dump)
+    server = _server_version_num() // 10000
+    if client < server:
+        raise BackupFailed(
+            f"pg_dump is older than the server ({version_line}, server is Postgres {server}): "
+            "install postgresql-client-17 from the PGDG repository"
+        )
 
     dest_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     name = str(db["NAME"])
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
     final = dest_dir / f"{name}-{stamp}.sql.gz"
     partial = final.with_name(final.name + ".partial")
-    defaults = _defaults_file(db)
+    passfile = _passfile(db)
     try:
         with tempfile.TemporaryFile() as errors:
             with (
@@ -77,13 +102,13 @@ def backup_database(
                 proc = subprocess.Popen(  # nosec B603
                     [
                         dump,
-                        f"--defaults-extra-file={defaults}",  # must come first
-                        "--single-transaction",
-                        "--quick",
-                        "--no-tablespaces",
-                        "--default-character-set=utf8mb4",
+                        "--no-password",
+                        *(["--host", str(db["HOST"])] if db.get("HOST") else []),
+                        *(["--port", str(db["PORT"])] if db.get("PORT") else []),
+                        *(["--username", str(db["USER"])] if db.get("USER") else []),
                         name,
                     ],
+                    env={**os.environ, "PGPASSFILE": str(passfile)},
                     stdout=subprocess.PIPE,
                     stderr=errors,
                 )
@@ -101,7 +126,7 @@ def backup_database(
                 raise BackupFailed(f"{Path(dump).name} exited with {code}: {message}")
         os.replace(partial, final)
     finally:
-        defaults.unlink(missing_ok=True)
+        passfile.unlink(missing_ok=True)
         partial.unlink(missing_ok=True)
     _prune(dest_dir, name, keep)
     return final
