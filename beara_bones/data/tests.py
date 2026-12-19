@@ -1,6 +1,7 @@
 """Tests for data app: views, loading, admin, dashboard logic."""
 
 import json
+import logging
 import os
 import tempfile
 import unittest
@@ -2035,3 +2036,64 @@ class CommandSummaryOutputTests(TestCase):
             out = StringIO()
             call_command("prune_raw", "--dry-run", verbosity=2, stdout=out)
             self.assertIn(f"would delete {ids[0]}", out.getvalue())
+
+
+class _Collect(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__(level=logging.DEBUG)
+        self.records: list[logging.LogRecord] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+
+
+class CommandLogNoiseTests(TestCase):
+    """Soda's per-check INFO logs and the pipeline's per-pair INFO logs stay out of a normal run."""
+
+    def setUp(self) -> None:
+        League.objects.get_or_create(id=39, defaults={"name": "PL", "order": 0})
+        Season.objects.get_or_create(api_year=2025, defaults={"display": "2025", "order": 0})
+        self.handler = _Collect()
+        for name in ("soda", "football", "httpx"):
+            logging.getLogger(name).addHandler(self.handler)
+            self.addCleanup(logging.getLogger(name).removeHandler, self.handler)
+
+    def _stage(self, league, season, **kwargs):
+        logging.getLogger("soda").info("check passed")
+        logging.getLogger("httpx").info("HTTP Request: GET ...")
+        logging.getLogger("football.stages").info("Loaded 380 rows")
+        logging.getLogger("football.stages").warning("something odd")
+        return _stage_result(league=league, season=season)
+
+    def _rebuild(self, **kwargs) -> list[str]:
+        with (
+            patch("data.management.commands.rebuild_football_from_storage._has_passed_pull", return_value=True),
+            patch("football.stages.run_league_season", side_effect=self._stage),
+        ):
+            call_command("rebuild_football_from_storage", check_only=True, stdout=StringIO(), **kwargs)
+        return [f"{r.levelname} {r.name}: {r.getMessage()}" for r in self.handler.records]
+
+    def test_soda_and_httpx_info_are_never_logged(self) -> None:
+        self.assertGreaterEqual(logging.getLogger("soda").getEffectiveLevel(), logging.WARNING)
+        self.assertGreaterEqual(logging.getLogger("httpx").getEffectiveLevel(), logging.WARNING)
+
+    def test_normal_run_logs_only_warnings(self) -> None:
+        self.assertEqual(self._rebuild(), ["WARNING football.stages: something odd"])
+
+    def test_verbose_run_logs_pipeline_info(self) -> None:
+        self.assertIn("INFO football.stages: Loaded 380 rows", self._rebuild(verbosity=2))
+        self.assertNotIn("INFO soda: check passed", self._rebuild(verbosity=2))
+
+    def test_level_is_restored_after_the_command(self) -> None:
+        before = logging.getLogger("football").level
+        self._rebuild()
+        self.assertEqual(logging.getLogger("football").level, before)
+
+    def test_pipeline_command_is_quiet_too(self) -> None:
+        with (
+            patch("football.stages.run_league_season", side_effect=self._stage),
+            patch("football.object_store.get_s3_client"),
+        ):
+            call_command("run_football_pipeline", check_only=True, stdout=StringIO())
+        names = [f"{r.levelname} {r.name}" for r in self.handler.records]
+        self.assertEqual(names, ["WARNING football.stages"])

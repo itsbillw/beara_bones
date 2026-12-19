@@ -166,6 +166,11 @@ LOGGING = {
     "loggers": {
         # Replaces Django's own console handler, which only logs with DEBUG on.
         "django": {"handlers": ["console"], "level": LOG_LEVEL, "propagate": False},
+        # Soda logs every contract check at INFO (about 100 lines per league-season) and httpx
+        # every request. The pipeline reports failed checks itself, so keep these to warnings
+        # unless LOG_LEVEL=DEBUG.
+        "soda": {"level": "DEBUG" if LOG_LEVEL == "DEBUG" else "WARNING"},
+        "httpx": {"level": "DEBUG" if LOG_LEVEL == "DEBUG" else "WARNING"},
     },
 }
 

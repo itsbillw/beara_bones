@@ -16,7 +16,7 @@ import logging
 
 from django.core.management.base import BaseCommand, CommandError
 
-from data.batch_report import BatchReport
+from data.batch_report import BatchReport, quiet_pipeline_logs
 from data.pipeline_runner import alert_text, fail_interrupted_runs, run_with_pipeline_run
 from football import notify, stages
 from football.locking import PipelineLock
@@ -119,7 +119,7 @@ class Command(BaseCommand):
         if not lock.acquire():
             raise CommandError("Another pipeline run is in progress; try again when it finishes.")
 
-        with lock:
+        with lock, quiet_pipeline_logs(options.get("verbosity", 1)):
             interrupted = fail_interrupted_runs()
             if interrupted:
                 self.stdout.write(self.style.WARNING(f"Marked {interrupted} interrupted run(s) as failed."))
