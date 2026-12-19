@@ -1,0 +1,275 @@
+/*
+ * If— poem page. Builds on the tokens and shared components in site.css
+ * (blobs, pill buttons, .reveal). The chrome keeps the site's display face;
+ * the verse is set in a book serif with a hanging indent for wrapped lines.
+ */
+
+.poem-page {
+  /* A transitional/old-style serif that every platform ships (no web font to fetch). */
+  --font-verse:
+    ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino,
+    "URW Palladio L", P052, Georgia, serif;
+  /*
+   * Phones: most lines wrap, so keep one rule only (flush = new line, indented = the
+   * rest of the line above) and a little air between verse lines.
+   */
+  --verse-step: 0;
+  --verse-hang: 1.5em;
+  --verse-gap: 0.35em;
+}
+
+/* Wider screens: lines fit, so even lines step in to show the ABAB rhyme. */
+@media (min-width: 576px) {
+  .poem-page {
+    --verse-step: 1.75em;
+    --verse-hang: 2.5em;
+    --verse-gap: 0.2em;
+  }
+}
+
+[data-theme="light"] .poem-page {
+  /* The fun gradient, darkened enough to read as body-size text on a light card. */
+  --verse-finale: linear-gradient(
+    100deg,
+    var(--color-accent),
+    color-mix(in srgb, var(--fun-lilac) 55%, var(--color-text)) 55%,
+    color-mix(in srgb, var(--fun-coral) 60%, var(--color-text))
+  );
+}
+
+[data-theme="dark"] .poem-page {
+  --verse-finale: var(--fun-gradient);
+}
+
+.poem-container {
+  max-width: 46rem;
+}
+
+/* ---------- Title block ---------- */
+
+.poem-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3rem 0 2rem;
+  text-align: center;
+}
+
+@media (min-width: 768px) {
+  .poem-head {
+    padding: 4.5rem 0 2.5rem;
+  }
+}
+
+.poem-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 1.25rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  background: var(--card-bg);
+  border: 1px solid var(--color-border);
+  font-weight: 600;
+  font-size: 0.95rem;
+  backdrop-filter: blur(8px);
+}
+
+.poem-eyebrow .bi {
+  color: var(--fun-sun);
+}
+
+[data-theme="light"] .poem-eyebrow .bi {
+  color: var(--color-accent);
+}
+
+.poem-title {
+  margin: 0 0 0.75rem;
+  font-family: var(--font-display);
+  font-size: clamp(3.5rem, 12vw, 6rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.poem-title-dash {
+  margin-left: 0.04em;
+  background: var(--fun-gradient);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+.poem-byline {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  margin: 0;
+}
+
+.poem-author {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.poem-source {
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+}
+
+/* ---------- The poem ---------- */
+
+.poem-card {
+  padding: clamp(1.75rem, 6vw, 3.5rem) clamp(1.1rem, 6vw, 3.5rem);
+  border-radius: 28px;
+  border: 1px solid var(--color-border);
+  background:
+    radial-gradient(
+      28rem 14rem at 100% 0%,
+      color-mix(in srgb, var(--fun-lilac) 16%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      24rem 14rem at 0% 100%,
+      color-mix(in srgb, var(--fun-mint) 14%, transparent),
+      transparent 70%
+    ),
+    var(--card-bg);
+  box-shadow: 0 30px 60px -40px var(--color-shadow);
+  backdrop-filter: blur(10px);
+}
+
+/* A left-aligned block, centred in the card: verse reads down its left edge. */
+.poem-body {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  font-family: var(--font-verse);
+  font-size: clamp(1.0625rem, 0.95rem + 0.45vw, 1.25rem);
+  line-height: 1.55;
+  text-wrap: pretty;
+  hyphens: manual;
+}
+
+.poem-body ::selection {
+  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+.poem-stanza {
+  margin: 0;
+}
+
+/* Three dots in the site's accent colours between stanzas. */
+.poem-stanza + .poem-stanza::before {
+  content: "";
+  display: block;
+  width: 2.6rem;
+  height: 0.45rem;
+  margin: 1.6em auto;
+  background:
+    radial-gradient(circle closest-side, var(--color-accent) 98%, transparent) 0
+      50% / 0.45rem 0.45rem no-repeat,
+    radial-gradient(circle closest-side, var(--fun-lilac) 98%, transparent) 50%
+      50% / 0.45rem 0.45rem no-repeat,
+    radial-gradient(circle closest-side, var(--fun-coral) 98%, transparent) 100%
+      50% / 0.45rem 0.45rem no-repeat;
+  opacity: 0.8;
+}
+
+.poem-line {
+  display: block;
+  margin-block: var(--verse-gap);
+  /* Hanging indent: the first line sits flush, anything it wraps onto steps in. */
+  padding-left: var(--verse-hang);
+  text-indent: calc(-1 * var(--verse-hang));
+}
+
+.poem-line:nth-child(even) {
+  margin-left: var(--verse-step);
+}
+
+.poem-if {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.poem-keep {
+  white-space: nowrap;
+}
+
+.poem-line--finale {
+  font-style: italic;
+  font-weight: 600;
+  background: var(--verse-finale);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+/* ---------- Outro ---------- */
+
+.poem-outro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 2.5rem 0 1rem;
+  text-align: center;
+}
+
+.poem-outro-text {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* ---------- Print: just the poem, in black on white ---------- */
+
+@media print {
+  .site-header,
+  .site-footer,
+  .skip-link,
+  .landing-blobs,
+  .poem-eyebrow,
+  .poem-outro {
+    display: none;
+  }
+
+  body {
+    background: #fff;
+    color: #000;
+  }
+
+  .poem-head {
+    padding: 0 0 1.5rem;
+  }
+
+  .poem-card {
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  /* Browsers drop backgrounds when printing, which would leave gradient text invisible. */
+  .poem-title-dash,
+  .poem-line--finale {
+    background: none;
+    color: inherit;
+  }
+
+  .poem-if {
+    color: inherit;
+  }
+
+  /* The dark theme's muted grey is too faint on paper. */
+  .poem-source {
+    color: #555;
+  }
+
+  .poem-stanza {
+    break-inside: avoid;
+  }
+}

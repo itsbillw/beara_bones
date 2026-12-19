@@ -1,7 +1,7 @@
 /*
  * Site chrome and shared playful components: header, footer, pill buttons, chips,
  * service cards and status dots. Loaded on every page after base_style.css.
- * Page-specific layers live in landing.css, about.css and the apps' own CSS.
+ * Page-specific layers live in landing.css, about.css, poem.css and the apps' own CSS.
  */
 
 :root {
@@ -740,7 +740,7 @@
 }
 
 /* ================================================================== */
-/* Shared playful components (landing, about)                         */
+/* Shared playful components (landing, about, poem)                   */
 /* ================================================================== */
 
 /* ---------- Background blobs ---------- */

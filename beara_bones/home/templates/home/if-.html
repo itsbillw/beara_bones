@@ -2,71 +2,91 @@
 {% load static %}
 
 {% block title %}If— by Rudyard Kipling{% endblock %}
+{% block description %}“If—” by Rudyard Kipling: a poem I like, tucked away behind the secret on the itsbillw homepage.{% endblock %}
 
 {% block header %}
+<link href="{% static 'home/css/poem.css' %}" rel="stylesheet" />
 {% endblock %}
 
 {% block content %}
-<div class="container main-container">
-  <article class="poem">
-    <h1 class="poem-title">If—</h1>
-    <p class="poem-author">by Rudyard Kipling</p>
+{% comment %}
+  Four stanzas of eight lines, as Kipling printed it. Each verse line is its own span so a
+  line that has to wrap on a narrow screen gets a hanging indent instead of looking like a
+  new line; .poem-if marks the anaphora, .poem-keep holds hyphenated words together.
+{% endcomment %}
+<div class="landing poem-page">
+  <div class="landing-blobs" aria-hidden="true">
+    <span class="blob blob--one"></span>
+    <span class="blob blob--two"></span>
+    <span class="blob blob--three"></span>
+  </div>
 
-    <p class="poem-stanza">
-      If you can keep your head when all about you<br />
-      Are losing theirs and blaming it on you,<br />
-      If you can trust yourself when all men doubt you,<br />
-      But make allowance for their doubting too;
-    </p>
+  <div class="container poem-container">
+    <article class="poem" aria-labelledby="poem-title">
+      <header class="poem-head">
+        <p class="poem-eyebrow">{% icon "stars" %} You found the secret</p>
+        <h1 class="poem-title" id="poem-title">If<span class="poem-title-dash">—</span></h1>
+        <p class="poem-byline">
+          <span class="poem-author">Rudyard Kipling</span>
+          <span class="poem-source">from <cite>Rewards and Fairies</cite>, 1910</span>
+        </p>
+      </header>
 
-    <p class="poem-stanza">
-      If you can wait and not be tired by waiting,<br />
-      Or being lied about, don’t deal in lies,<br />
-      Or being hated, don’t give way to hating,<br />
-      And yet don’t look too good, nor talk too wise:
-    </p>
+      <div class="poem-card">
+        <div class="poem-body">
+          <p class="poem-stanza reveal">
+            <span class="poem-line"><span class="poem-if">If</span> you can keep your head when all about you</span>
+            <span class="poem-line">Are losing theirs and blaming it on you,</span>
+            <span class="poem-line"><span class="poem-if">If</span> you can trust yourself when all men doubt you,</span>
+            <span class="poem-line">But make allowance for their doubting too;</span>
+            <span class="poem-line"><span class="poem-if">If</span> you can wait and not be tired by waiting,</span>
+            <span class="poem-line">Or being lied about, don’t deal in lies,</span>
+            <span class="poem-line">Or being hated, don’t give way to hating,</span>
+            <span class="poem-line">And yet don’t look too good, nor talk too wise:</span>
+          </p>
 
-    <p class="poem-stanza">
-      If you can dream—and not make dreams your master;<br />
-      If you can think—and not make thoughts your aim;<br />
-      If you can meet with Triumph and Disaster<br />
-      And treat those two impostors just the same;
-    </p>
+          <p class="poem-stanza reveal">
+            <span class="poem-line"><span class="poem-if">If</span> you can dream—and not make dreams your master;</span>
+            <span class="poem-line"><span class="poem-if">If</span> you can think—and not make thoughts your aim;</span>
+            <span class="poem-line"><span class="poem-if">If</span> you can meet with Triumph and Disaster</span>
+            <span class="poem-line">And treat those two impostors just the same;</span>
+            <span class="poem-line"><span class="poem-if">If</span> you can bear to hear the truth you’ve spoken</span>
+            <span class="poem-line">Twisted by knaves to make a trap for fools,</span>
+            <span class="poem-line">Or watch the things you gave your life to, broken,</span>
+            <span class="poem-line">And stoop and build ’em up with <span class="poem-keep">worn-out</span> tools:</span>
+          </p>
 
-    <p class="poem-stanza">
-      If you can bear to hear the truth you’ve spoken<br />
-      Twisted by knaves to make a trap for fools,<br />
-      Or watch the things you gave your life to, broken,<br />
-      And stoop and build ’em up with worn-out tools:
-    </p>
+          <p class="poem-stanza reveal">
+            <span class="poem-line"><span class="poem-if">If</span> you can make one heap of all your winnings</span>
+            <span class="poem-line">And risk it on one turn of <span class="poem-keep">pitch-and-toss,</span></span>
+            <span class="poem-line">And lose, and start again at your beginnings</span>
+            <span class="poem-line">And never breathe a word about your loss;</span>
+            <span class="poem-line"><span class="poem-if">If</span> you can force your heart and nerve and sinew</span>
+            <span class="poem-line">To serve your turn long after they are gone,</span>
+            <span class="poem-line">And so hold on when there is nothing in you</span>
+            <span class="poem-line">Except the Will which says to them: ‘Hold on!’</span>
+          </p>
 
-    <p class="poem-stanza">
-      If you can make one heap of all your winnings<br />
-      And risk it on one turn of pitch-and-toss,<br />
-      And lose, and start again at your beginnings<br />
-      And never breathe a word about your loss;
-    </p>
+          <p class="poem-stanza reveal">
+            <span class="poem-line"><span class="poem-if">If</span> you can talk with crowds and keep your virtue,</span>
+            <span class="poem-line">Or walk with Kings—nor lose the common touch,</span>
+            <span class="poem-line"><span class="poem-if">If</span> neither foes nor loving friends can hurt you,</span>
+            <span class="poem-line"><span class="poem-if">If</span> all men count with you, but none too much;</span>
+            <span class="poem-line"><span class="poem-if">If</span> you can fill the unforgiving minute</span>
+            <span class="poem-line">With sixty seconds’ worth of distance run,</span>
+            <span class="poem-line poem-line--finale">Yours is the Earth and everything that’s in it,</span>
+            <span class="poem-line poem-line--finale">And—which is more—you’ll be a Man, my son!</span>
+          </p>
+        </div>
+      </div>
 
-    <p class="poem-stanza">
-      If you can force your heart and nerve and sinew<br />
-      To serve your turn long after they are gone,<br />
-      And so hold on when there is nothing in you<br />
-      Except the Will which says to them: ‘Hold on!’
-    </p>
-
-    <p class="poem-stanza">
-      If you can talk with crowds and keep your virtue,<br />
-      Or walk with Kings—nor lose the common touch,<br />
-      If neither foes nor loving friends can hurt you,<br />
-      If all men count with you, but none too much;
-    </p>
-
-    <p class="poem-stanza">
-      If you can fill the unforgiving minute<br />
-      With sixty seconds’ worth of distance run,<br />
-      Yours is the Earth and everything that’s in it,<br />
-      And—which is more—you’ll be a Man, my son!
-    </p>
-  </article>
+      <footer class="poem-outro">
+        <p class="poem-outro-text">Thanks for finding it. Keep the secret?</p>
+        <a class="pill-btn pill-btn--primary" href="{% url 'home:index' %}">
+          Take me home {% icon "arrow-right" %}
+        </a>
+      </footer>
+    </article>
+  </div>
 </div>
 {% endblock %}
