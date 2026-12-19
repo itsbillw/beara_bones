@@ -20,7 +20,6 @@ import requests
 from asgiref.sync import async_to_sync
 from data.models import Fixture, PipelineRun
 from data.season import league_season_defaults
-from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.core.cache import cache
@@ -1034,7 +1033,7 @@ class DbCountsTests(TestCase):
         User.objects.create_user("alice", "a@example.com", "pw-1")
         User.objects.create_user("bob", "b@example.com", "pw-2")
         after = model_counts()
-        for label in ("auth.User", "learning.LearningDocument", "data.Fixture"):
+        for label in ("auth.User", "learning.LearningDocument", "data.Fixture", "auth.User_groups"):
             self.assertIn(label, after)
         self.assertTrue(all(isinstance(n, int) for n in after.values()))
         self.assertEqual(after["auth.User"], User.objects.count())
@@ -1050,7 +1049,17 @@ class DbCountsTests(TestCase):
 
 class CutoverRoundTripTests(TransactionTestCase):
     def test_dump_and_load_round_trip_keeps_counts_and_sequences(self) -> None:
-        from learning.models import LearningDirectory, LearningDocument, LearningInvite, LearningTag
+        from django.contrib.admin.models import ADDITION, LogEntry
+        from django.contrib.auth.models import Group, Permission
+        from django.contrib.contenttypes.models import ContentType
+        from learning.models import (
+            LearningActivity,
+            LearningDirectory,
+            LearningDocument,
+            LearningInvite,
+            LearningStarred,
+            LearningTag,
+        )
 
         User = get_user_model()
         call_command("seed_demo_football", stdout=io.StringIO())
@@ -1068,6 +1077,20 @@ class CutoverRoundTripTests(TransactionTestCase):
         doc.tags.add(tag)
         LearningInvite.objects.create(email="x@example.com", created_by=user)
         PipelineRun.objects.create(league_id=1, season_year=2025, source="cli")
+        LearningActivity.objects.create(user=user, document=doc, last_page=3)
+        LearningStarred.objects.create(user=user, document=doc)
+        permission = Permission.objects.get(codename="view_user")
+        group = Group.objects.create(name="Learners")
+        group.permissions.add(permission)
+        user.groups.add(group)
+        user.user_permissions.add(permission)
+        LogEntry.objects.create(
+            user=user,
+            content_type=ContentType.objects.get_for_model(User),
+            object_id=str(user.pk),
+            object_repr="bill",
+            action_flag=ADDITION,
+        )
 
         through = LearningDocument.tags.through
         before = model_counts()
@@ -1094,7 +1117,14 @@ class CutoverRoundTripTests(TransactionTestCase):
         ]
         self.assertIn("data.Fixture", compared)
         self.assertIn("learning.LearningDocument", compared)
+        for link in ("auth.User_groups", "auth.User_user_permissions", "auth.Group_permissions"):
+            self.assertIn(link, compared)
+        # Every compared model must hold rows, so a model added later and left unseeded fails here
+        # instead of passing as 0 == 0. Add a label to EXPECTED_EMPTY only if it can't be seeded.
+        expected_empty: set[str] = set()
         for label in compared:
+            if label not in expected_empty:
+                self.assertGreater(before[label], 0, f"{label} is not seeded")
             self.assertEqual(after[label], before[label], label)
         self.assertEqual(through.objects.count(), before_links)
 
@@ -1105,4 +1135,4 @@ class CutoverRoundTripTests(TransactionTestCase):
         template.pk = None
         template.fixture_id = 999_999_999
         template.save()
-        self.assertEqual(apps.get_model("data", "Fixture").objects.filter(fixture_id=999_999_999).count(), 1)
+        self.assertEqual(Fixture.objects.filter(fixture_id=999_999_999).count(), 1)
