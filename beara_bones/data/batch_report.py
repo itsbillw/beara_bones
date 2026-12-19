@@ -2,11 +2,30 @@
 Short output for commands that run over every league-season.
 
 By default a command prints one line per problem (a difference, a failure) and a summary at the end;
-`-v 2` prints a line for every league-season as well. Skipped league-seasons are grouped by league.
+`-v 2` prints a line for every league-season as well, and the pipeline's INFO logs. Skipped
+league-seasons are grouped by league.
 """
 
+import logging
 from collections import defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+
+
+@contextmanager
+def quiet_pipeline_logs(verbosity: int) -> Iterator[None]:
+    """Below -v 2, keep the pipeline's per-league-season INFO lines out of the output; warnings still show."""
+    if verbosity >= 2:
+        yield
+        return
+    logger = logging.getLogger("football")
+    previous = logger.level
+    logger.setLevel(max(logging.WARNING, logger.getEffectiveLevel()))
+    try:
+        yield
+    finally:
+        logger.setLevel(previous)
 
 
 def group_by_league(pairs: list[tuple[int, int]]) -> list[str]:
