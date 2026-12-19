@@ -20,10 +20,7 @@ class FixtureDiff:
     changed: int
 
     def __str__(self) -> str:
-        return (
-            f"db={self.db_rows} new={self.new_rows} added={self.added} "
-            f"removed={self.removed} changed={self.changed}"
-        )
+        return f"db={self.db_rows} new={self.new_rows} added={self.added} removed={self.removed} changed={self.changed}"
 
 
 def _values(fixture: Fixture) -> tuple:

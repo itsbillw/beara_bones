@@ -1832,3 +1832,30 @@ class ViewMigrationTests(TransactionTestCase):
             call_command("migrate", verbosity=0)
         self.assertEqual(_view_columns("data_fixture_result"), FIXTURE_RESULT_COLUMNS)
         self.assertEqual(_view_columns("data_team_game"), TEAM_GAME_COLUMNS)
+
+
+class ImportLegacyRawCommandTests(TestCase):
+    def _run(self, report):
+        out = StringIO()
+        with (
+            patch("football.object_store.get_s3_client", return_value=object()),
+            patch("football.object_store.football_bucket", return_value="football"),
+            patch("football.legacy_import.import_legacy_raw", return_value=report),
+            patch("data.management.commands.import_legacy_raw.import_legacy_raw", return_value=report),
+        ):
+            call_command("import_legacy_raw", stdout=out)
+        return out.getvalue()
+
+    def test_prints_lists(self):
+        from football.legacy_import import ImportReport
+
+        text = self._run(ImportReport(imported=["p1"], skipped=[(1, 2024)], processed_only=[(78, 2023)]))
+        self.assertIn("Imported (1)", text)
+        self.assertIn("league=1 season=2024", text)
+        self.assertIn("league=78 season=2023", text)
+
+    def test_errors_exit_non_zero(self):
+        from football.legacy_import import ImportReport
+
+        with self.assertRaises(CommandError):
+            self._run(ImportReport(errors=[(1, 2024, "bad")]))
