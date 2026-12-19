@@ -183,3 +183,7 @@ beara_bones/media/
 # Cutover files hold real data: dumps and counts stay on the laptop and the Pi
 cutover.json
 counts-*.json
+
+# Per-host copies of .env (for example .env.mariadb during the cutover)
+.env.*
+!.env.example
