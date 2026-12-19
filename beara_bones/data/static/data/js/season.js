@@ -2635,7 +2635,7 @@
 
   var SIM_RUNS = 5000;
 
-  function scheduleProjection() {
+  function scheduleProjection(eloReady) {
     var model = state.model;
     var sub = document.getElementById("fd-proj-sub");
     var box = clear(document.getElementById("fd-proj"));
@@ -2650,19 +2650,44 @@
       return;
     }
     sub.textContent = "Simulating the rest of the season…";
-    // After first paint: the simulation takes a moment and nothing else waits on it.
+    // Once the Elo history is in (teams start from their pre-season rating), and after
+    // first paint: the simulation takes a moment and nothing else waits on it.
     var forModel = model;
-    setTimeout(function () {
-      if (state.model !== forModel) return;
-      state.projection = computeProjection(forModel);
-      renderProjection();
-      renderTeamProjection();
-    }, 30);
+    Promise.resolve(eloReady)
+      .catch(function () {
+        return null;
+      })
+      .then(function (elo) {
+        setTimeout(function () {
+          if (state.model !== forModel) return;
+          state.projection = computeProjection(forModel, preseasonElo(elo));
+          renderProjection();
+          renderTeamProjection();
+        }, 30);
+      });
   }
 
-  function computeProjection(model) {
-    var fit = Models.fitStrengths(model.played, model.ids);
-    var xpts = Models.expectedPoints(fit, model.played, model.ids);
+  /* Each team's Elo rating going into the shown season, or null without the history. */
+  function preseasonElo(elo) {
+    if (!elo || elo.league !== state.data.league.id) return null;
+    var year = state.data.season.year;
+    var out = {};
+    state.model.ids.forEach(function (id) {
+      var team = elo.data.teams[String(id)];
+      var season = team && eloForSeason(team.series, year);
+      if (season) out[id] = season.start;
+    });
+    return out;
+  }
+
+  function computeProjection(model, elo) {
+    var fit = Models.fitStrengths(model.played, model.ids, elo);
+    // xPts rates this season's performances alone, so it leaves the Elo prior out.
+    var xpts = Models.expectedPoints(
+      Models.fitStrengths(model.played, model.ids),
+      model.played,
+      model.ids,
+    );
     var current = tableAt(lastIndex(), "overall");
     var table = {};
     current.forEach(function (r) {
@@ -2723,7 +2748,9 @@
         SIM_RUNS.toLocaleString() +
         " simulations of the " +
         proj.remaining +
-        " games left, from a goals model of each team's attack and defence. Bars show the middle 80% of final points.";
+        " games left, from a goals model of each team's attack and defence" +
+        (proj.fit.eloPrior ? ", starting from pre-season Elo" : "") +
+        ". Each run also varies team strength by how sure the model is of it. Bars show the middle 80% of final points.";
       ids.sort(function (a, b) {
         return (
           proj.sim[b].meanPts - proj.sim[a].meanPts ||
@@ -3038,27 +3065,29 @@
 
   // ---------------------------------------------------------------- Elo
 
+  /* Fetch (or reuse) the league's Elo history. Resolves to it, or null if unavailable. */
   function loadElo() {
     var league = state.data.league.id;
     if (state.elo && state.elo.league === league) {
       renderElo();
       renderTeamElo();
-      return;
+      return Promise.resolve(state.elo);
     }
     state.elo = null;
     renderElo();
-    if (!state.data.elo_url || !league) return;
-    fetch(state.data.elo_url + "?league=" + encodeURIComponent(league), {
+    if (!state.data.elo_url || !league) return Promise.resolve(null);
+    return fetch(state.data.elo_url + "?league=" + encodeURIComponent(league), {
       headers: { Accept: "application/json" },
     })
       .then(function (r) {
         return r.ok ? r.json() : Promise.reject(r.status);
       })
       .then(function (data) {
-        if (state.data.league.id !== league) return;
+        if (state.data.league.id !== league) return null;
         state.elo = { league: league, data: data };
         renderElo();
         renderTeamElo();
+        return state.elo;
       })
       .catch(function () {
         var list = clear(document.getElementById("fd-elo"));
@@ -3068,6 +3097,7 @@
             text: "Couldn't load the ratings just now.",
           }),
         );
+        return null;
       });
   }
 
@@ -3713,8 +3743,7 @@
     renderRecords();
     renderGrid();
     renderGameState();
-    scheduleProjection();
-    loadElo();
+    scheduleProjection(loadElo());
     root.classList.add("is-ready");
   }
 
