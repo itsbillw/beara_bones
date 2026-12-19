@@ -1,0 +1,58 @@
+-- Every current fixture (every stage) with the data_fixture columns, the derived columns of
+-- int_matches, and k: the matchweek that first counts it (the first snapshot whose cutoff is at
+-- or after its date), for played, dated games on the page; otherwise null.
+{{ config(materialized='table') }}
+
+with matches as (
+    select * from {{ ref('int_matches') }}
+),
+
+weeks as (
+    select league, season, k, cutoff from {{ ref('fct_matchweeks') }} where k >= 1
+),
+
+first_k as (
+    select m.league, m.season, m.fixture_id, min(w.k) as k
+    from matches as m
+    inner join weeks as w
+        on w.league = m.league and w.season = m.season and w.cutoff >= m.date
+    where m.in_page and m.state = 'played' and m.date is not null
+    group by m.league, m.season, m.fixture_id
+)
+
+select
+    m.league,
+    m.season,
+    m.fixture_id,
+    m.date,
+    m.timestamp,
+    m.venue_id,
+    m.venue_name,
+    m.status_short,
+    m.status_long,
+    m.league_id,
+    m.league_name,
+    m.league_season,
+    m.league_round,
+    m.home_team_id,
+    m.home_team_name,
+    m.away_team_id,
+    m.away_team_name,
+    m.goals_home,
+    m.goals_away,
+    m.halftime_home,
+    m.halftime_away,
+    m.referee,
+    m.stage,
+    m.home_key,
+    m.away_key,
+    m.state,
+    m.round_number,
+    m.in_page,
+    m.shown_hg,
+    m.shown_ag,
+    m.shown_hth,
+    m.shown_hta,
+    f.k
+from matches as m
+left join first_k as f using (league, season, fixture_id)

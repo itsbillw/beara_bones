@@ -1,4 +1,4 @@
-"""The dbt marts (team identity, league-seasons) built from hand-made fixture pages."""
+"""The dbt marts (team identity, league-seasons, matchweeks, tables) built from hand-made fixture pages."""
 
 import json
 import zlib
@@ -78,7 +78,16 @@ def test_empty_league_season_has_no_rows(tmp_path):
 
 def test_empty_only_warehouse_builds_with_no_rows(tmp_path):
     db = build_marts(tmp_path, {(357, 2010): _page("empty")})
-    for model in ("int_matches", "int_team_matches", "int_team_keys", "dim_team", "dim_league_season"):
+    for model in (
+        "int_matches",
+        "int_team_matches",
+        "int_team_keys",
+        "dim_team",
+        "dim_league_season",
+        "fct_matches",
+        "fct_matchweeks",
+        "fct_standings_by_round",
+    ):
         assert _query(db, f"select count(*) from main.{model}") == [(0,)], model
 
 
@@ -109,3 +118,68 @@ def test_team_matches_have_two_ordered_sides_with_half_time_state(tmp_path):
         "where team_key = 1 order by seq",
     )
     assert rows == [(1, True, 2, 1, "W", 3, "lead"), (2, False, 0, 0, "D", 1, "level")]
+
+
+VIEWS = ("overall", "home", "away", "form", "ht")
+
+
+def test_matchweeks_of_a_numbered_season(tmp_path):
+    db = build_marts(tmp_path, {(39, 2025): _page("league39_six_teams")})
+    weeks = _query(db, "select k, label, short, round, games from main.fct_matchweeks order by k")
+    assert weeks[0] == (0, "Start", None, 0, 0)
+    rounds = _query(db, "select total_rounds from main.dim_league_season")[0][0]
+    assert [w[1:4] for w in weeks[1:]] == [(f"Matchweek {r}", f"MW{r}", r) for r in range(1, rounds + 1)]
+    games = [w[4] for w in weeks]
+    assert games == sorted(games)
+    assert games[-1] == _query(db, "select count(*) from main.int_matches where state = 'played' and in_page")[0][0]
+
+
+def test_every_team_has_one_row_per_matchweek_and_view_with_positions_1_to_n(tmp_path):
+    db = build_marts(tmp_path, {(39, 2025): _page("league39_six_teams"), (995, 2025): _page("mixed_stages")})
+    for league, teams in ((39, 6), (995, 2)):
+        ks = _query(db, f"select count(*) from main.fct_matchweeks where league = {league}")[0][0]
+        assert _query(db, f"select count(*) from main.fct_standings_by_round where league = {league}") == [
+            (teams * ks * len(VIEWS),)
+        ]
+        positions = _query(
+            db,
+            f"select k, view, list(pos order by pos) from main.fct_standings_by_round "
+            f"where league = {league} group by all",
+        )
+        assert len(positions) == ks * len(VIEWS)
+        assert all(p == list(range(1, teams + 1)) for _, _, p in positions)
+
+
+def test_last_overall_table_totals_every_counted_game(tmp_path):
+    db = build_marts(tmp_path, {(998, 2025): _page("league998_ten_teams")})
+    table = _query(
+        db,
+        "select team_key, p, gf, ga, pts from main.fct_standings_by_round "
+        "where view = 'overall' and k = (select max(k) from main.fct_matchweeks) order by team_key",
+    )
+    totals = _query(
+        db,
+        "select team_key, count(*), sum(gf), sum(ga), sum(points) from main.int_team_matches "
+        "group by team_key order by team_key",
+    )
+    assert table == totals
+    pts = [
+        r[0]
+        for r in _query(
+            db,
+            "select pts from main.fct_standings_by_round where view = 'overall' "
+            "and k = (select max(k) from main.fct_matchweeks) order by pos",
+        )
+    ]
+    assert pts == sorted(pts, reverse=True)
+
+
+def test_fct_matches_keeps_every_fixture_and_gives_played_page_games_a_k(tmp_path):
+    db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages"), (994, 2025): _page("cup_only")})
+    rows = _query(db, "select league, fixture_id, stage, in_page, k from main.fct_matches order by league, fixture_id")
+    assert rows == [
+        (994, 500, "playoff", True, 1),
+        (995, 400, "regular", True, 1),
+        (995, 401, "regular", True, 2),
+        (995, 402, "playoff", False, None),
+    ]

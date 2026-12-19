@@ -56,3 +56,41 @@ models:
         data_type: timestamptz
       - name: zones
         data_type: varchar
+
+  - name: fct_matches
+    description: >
+      Every current fixture (every stage) with the data_fixture columns, the derived columns of int_matches,
+      and k, the first matchweek whose cutoff is at or after the game (played, dated games on the page; else null).
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || fixture_id"
+
+  - name: fct_matchweeks
+    description: >
+      The matchweeks the table scrubs through (season.js buildSnapshots): one row per league-season and k,
+      k = 0 being Start. cutoff closes a round at the end of its London day; games is how many played
+      page games (in date, fixture_id order) have a date at or before the cutoff.
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || k"
+
+  - name: fct_standings_by_round
+    description: >
+      The league table at every matchweek k in five views (season.js tableAt), one row per team, every team
+      at every k. Ordered by points, goal difference, goals scored, then the name in locale order (ICU).
+      form is a JSON text array of the last five counted fixture ids, oldest first.
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || k || '-' || view || '-' || team_key"
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || k || '-' || view || '-' || pos"
+    columns:
+      - name: view
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["overall", "home", "away", "form", "ht"]
