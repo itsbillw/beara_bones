@@ -12,6 +12,20 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DBT_PROJECT_DIR = REPO_ROOT / "data_modelling"
 # What rebuilds once a pull has passed: fixtures_current, everything downstream, and the seeds the marts read.
 CURRENT_SELECT = "fixtures_current+ league_zones"
+# The marts the publisher copies into Postgres serving.*, in order. Each carries the dbt tag `serving`.
+SERVING_MARTS = (
+    "fct_matches",
+    "dim_team",
+    "dim_league_season",
+    "fct_matchweeks",
+    "fct_standings_by_round",
+    "fct_team_season",
+    "fct_season_records",
+    "fct_game_state",
+    "fct_elo_ratings",
+    "fct_elo_seasons",
+    "fct_head_to_head",
+)
 CONTRACT_PATH = Path(__file__).resolve().parent / "soda" / "contracts" / "fixtures.yaml"
 ERROR_DETAIL_LIMIT = 500
 

@@ -1,0 +1,24 @@
+version: 2
+
+exposures:
+  - name: football_site
+    label: Football site
+    type: application
+    maturity: high
+    description: >
+      The football page, its homepage teaser and the head-to-head and Elo endpoints. Django reads the
+      serving marts from Postgres (serving.*), copied there by football.serving, and renders them.
+    owner:
+      name: Site
+    depends_on:
+      - ref('fct_matches')
+      - ref('dim_team')
+      - ref('dim_league_season')
+      - ref('fct_matchweeks')
+      - ref('fct_standings_by_round')
+      - ref('fct_team_season')
+      - ref('fct_season_records')
+      - ref('fct_game_state')
+      - ref('fct_elo_ratings')
+      - ref('fct_elo_seasons')
+      - ref('fct_head_to_head')

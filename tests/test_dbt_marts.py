@@ -8,6 +8,7 @@ from pathlib import Path
 
 import duckdb
 
+from football.gates import SERVING_MARTS
 from football.team_keys import team_key
 from football.testing import build_marts
 from tests.test_elo import _fixture_games
@@ -318,3 +319,31 @@ def test_h2h_ignores_teams_without_ids(tmp_path):
     db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages")})
     # Alpha (1) meets only "Some FC", which has no API id: no pair row, and a negative key never appears.
     assert _query(db, "select count(*) from main.fct_head_to_head") == [(0,)]
+
+
+def test_every_serving_mart_has_enforced_contract(tmp_path):
+    db = build_marts(tmp_path, {(39, 2025): _page("league39_six_teams")})
+    manifest = json.loads((db.parent / "dbt" / "target" / "manifest.json").read_text())
+    tagged = {
+        n["name"]: n for n in manifest["nodes"].values() if n["resource_type"] == "model" and "serving" in n["tags"]
+    }
+    assert set(tagged) == set(SERVING_MARTS)
+    for name, node in tagged.items():
+        assert node["contract"]["enforced"] is True, name
+        assert node["columns"], name
+        missing = [c for c, col in node["columns"].items() if not col.get("data_type")]
+        assert missing == [], f"{name}: no data_type on {missing}"
+
+
+def test_serving_marts_are_in_publish_order():
+    assert SERVING_MARTS[:3] == ("fct_matches", "dim_team", "dim_league_season")
+    assert len(SERVING_MARTS) == len(set(SERVING_MARTS)) == 11
+
+
+def test_exposure_depends_on_every_serving_mart(tmp_path):
+    db = build_marts(tmp_path, {(39, 2025): _page("league39_six_teams")})
+    manifest = json.loads((db.parent / "dbt" / "target" / "manifest.json").read_text())
+    (exposure,) = manifest["exposures"].values()
+    depends = {n.split(".")[-1] for n in exposure["depends_on"]["nodes"]}
+    assert depends == set(SERVING_MARTS)
+    assert exposure["type"] == "application"

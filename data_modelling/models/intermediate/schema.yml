@@ -10,7 +10,13 @@ models:
     description: >
       Every current fixture with team keys, match state, round number, stage, whether the page
       shows it, and the scores the page shows (live and played only; half-time only for played games with both values).
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || fixture_id"
     columns:
+      - name: in_page
+        data_tests: [not_null]
       - name: state
         data_tests:
           - accepted_values:
@@ -33,6 +39,8 @@ models:
           arguments:
             column_name: "league || '-' || season || '-' || fixture_id || '-' || is_home"
     columns:
+      - name: team_key
+        data_tests: [not_null]
       - name: result
         data_tests:
           - accepted_values:

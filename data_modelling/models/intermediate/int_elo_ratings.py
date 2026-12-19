@@ -12,13 +12,20 @@ COLUMNS = (
     "start_day bigint, end_day bigint"
 )
 
+
 def model(dbt, session):
     dbt.config(materialized="table")
-    games = dbt.ref("fct_matches").filter("state = 'played' and date is not null and home_key is not null and away_key is not null")
-    rows = games.project(
-        "league, season, fixture_id, home_key, away_key, goals_home, goals_away, "
-        "cast(floor(epoch(date) / 86400) as bigint) as day, date"
-    ).order("league, date, fixture_id").fetchall()
+    games = dbt.ref("fct_matches").filter(
+        "state = 'played' and date is not null and home_key is not null and away_key is not null"
+    )
+    rows = (
+        games.project(
+            "league, season, fixture_id, home_key, away_key, goals_home, goals_away, "
+            "cast(floor(epoch(date) / 86400) as bigint) as day, date"
+        )
+        .order("league, date, fixture_id")
+        .fetchall()
+    )
 
     by_league: dict[int, list[EloGame]] = {}
     for league, season, fixture_id, home, away, goals_home, goals_away, day, _date in rows:

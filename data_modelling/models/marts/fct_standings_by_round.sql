@@ -134,9 +134,9 @@ select
     w,
     d,
     l,
-    gf,
-    ga,
-    gd,
+    gf::bigint as gf,
+    ga::bigint as ga,
+    gd::bigint as gd,
     pts,
     to_json(list_slice(fixtures, greatest(len(fixtures) - 4, 1), len(fixtures)))::varchar as form
 from scored
