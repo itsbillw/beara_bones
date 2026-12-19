@@ -1,4 +1,5 @@
-"""The dbt marts (team identity, league-seasons, matchweeks, tables) built from hand-made fixture pages."""
+"""The dbt marts (team identity, league-seasons, matchweeks, tables, team stats, records, game state)
+built from hand-made fixture pages."""
 
 import json
 import zlib
@@ -87,6 +88,9 @@ def test_empty_only_warehouse_builds_with_no_rows(tmp_path):
         "fct_matches",
         "fct_matchweeks",
         "fct_standings_by_round",
+        "fct_team_season",
+        "fct_season_records",
+        "fct_game_state",
     ):
         assert _query(db, f"select count(*) from main.{model}") == [(0,)], model
 
@@ -182,4 +186,69 @@ def test_fct_matches_keeps_every_fixture_and_gives_played_page_games_a_k(tmp_pat
         (995, 400, "regular", True, 1),
         (995, 401, "regular", True, 2),
         (995, 402, "playoff", False, None),
+    ]
+
+
+def test_team_season_has_every_page_team_and_totals_its_played_games(tmp_path):
+    db = build_marts(tmp_path, {(39, 2025): _page("league39_six_teams"), (995, 2025): _page("mixed_stages")})
+    assert _query(db, "select league, count(*) from main.fct_team_season group by league order by league") == [
+        (39, 6),
+        (995, 2),
+    ]
+    stats = _query(
+        db,
+        "select league, team_key, played, gf, ga, round(ppg * played) from main.fct_team_season "
+        "order by league, team_key",
+    )
+    totals = _query(
+        db,
+        "select league, team_key, count(*), sum(gf), sum(ga), sum(points) from main.int_team_matches "
+        "group by league, team_key order by league, team_key",
+    )
+    assert stats == totals
+
+
+def test_season_records_list_the_ten_records_in_order(tmp_path):
+    db = build_marts(tmp_path, {(39, 2025): _page("league39_six_teams")})
+    rows = _query(
+        db, "select record, fixture_id is null, team_key is null from main.fct_season_records order by ordinal"
+    )
+    assert rows == [
+        ("biggest_win", False, True),
+        ("goal_fest", False, True),
+        *[
+            (record, True, False)
+            for record in (
+                "longest_winning_run",
+                "longest_unbeaten_run",
+                "form_team",
+                "most_goals",
+                "meanest_defence",
+                "most_clean_sheets",
+                "fortress",
+                "best_travellers",
+            )
+        ],
+    ]
+    # The most goals record is the highest gf in fct_team_season.
+    assert _query(
+        db,
+        "select r.value = (select max(gf) from main.fct_team_season where league = 39) "
+        "from main.fct_season_records as r where league = 39 and record = 'most_goals'",
+    ) == [(True,)]
+
+
+def test_game_state_has_a_league_row_and_a_row_per_team(tmp_path):
+    db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages")})
+    rows = _query(
+        db,
+        "select team_key, games, lead_w, level_d, behind_l, leader_won, level_at_ht, first_half_goals "
+        "from main.fct_game_state order by team_key nulls first",
+    )
+    some_fc = -(zlib.crc32(b"Some FC") % 10**8) - 1
+    # Fixture 400: Alpha (1) led 1-0 at half time and won 2-1. Fixture 401: level 0-0, drawn 0-0.
+    assert rows == [
+        (None, 2, None, None, None, 1, 1, 1),
+        (some_fc, 2, 0, 1, 1, None, None, None),
+        (1, 2, 1, 1, 0, None, None, None),
     ]
