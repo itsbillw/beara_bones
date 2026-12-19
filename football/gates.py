@@ -10,6 +10,8 @@ os.environ.setdefault("SODA_CORE_TELEMETRY_ENABLED", "false")
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DBT_PROJECT_DIR = REPO_ROOT / "data_modelling"
+# What rebuilds once a pull has passed: fixtures_current, everything downstream, and the seeds the marts read.
+CURRENT_SELECT = "fixtures_current+ league_zones"
 CONTRACT_PATH = Path(__file__).resolve().parent / "soda" / "contracts" / "fixtures.yaml"
 ERROR_DETAIL_LIMIT = 500
 

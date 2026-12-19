@@ -1,0 +1,144 @@
+{
+ "get": "fixtures",
+ "parameters": {
+  "league": "995",
+  "season": "2025"
+ },
+ "errors": [],
+ "results": 3,
+ "paging": {
+  "current": 1,
+  "total": 1
+ },
+ "response": [
+  {
+   "fixture": {
+    "id": 400,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-16T14:00:00+00:00",
+    "timestamp": 1755352800,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 995,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 1"
+   },
+   "teams": {
+    "home": {
+     "id": 1,
+     "name": "Alpha"
+    },
+    "away": {
+     "id": null,
+     "name": "Some FC"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 1,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 401,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-23T14:00:00+00:00",
+    "timestamp": 1755957600,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 995,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 2"
+   },
+   "teams": {
+    "home": {
+     "id": null,
+     "name": "Some FC"
+    },
+    "away": {
+     "id": 1,
+     "name": "Alpha"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 402,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-30T14:00:00+00:00",
+    "timestamp": 1756562400,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 995,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Final"
+   },
+   "teams": {
+    "home": {
+     "id": 1,
+     "name": "Alpha"
+    },
+    "away": {
+     "id": null,
+     "name": "Some FC"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  }
+ ]
+}

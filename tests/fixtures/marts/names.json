@@ -1,0 +1,2853 @@
+{
+ "get": "fixtures",
+ "parameters": {
+  "league": "996",
+  "season": "2025"
+ },
+ "errors": [],
+ "results": 66,
+ "paging": {
+  "current": 1,
+  "total": 1
+ },
+ "response": [
+  {
+   "fixture": {
+    "id": 300,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-16T14:00:00+00:00",
+    "timestamp": 1755352800,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 1"
+   },
+   "teams": {
+    "home": {
+     "id": 50,
+     "name": "Manchester City"
+    },
+    "away": {
+     "id": 489,
+     "name": "AC Milan"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 301,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-17T14:00:00+00:00",
+    "timestamp": 1755439200,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 1"
+   },
+   "teams": {
+    "home": {
+     "id": 50,
+     "name": "Manchester City"
+    },
+    "away": {
+     "id": 192,
+     "name": "1. FC K\u00f6ln"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 302,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-18T14:00:00+00:00",
+    "timestamp": 1755525600,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 2"
+   },
+   "teams": {
+    "home": {
+     "id": 50,
+     "name": "Manchester City"
+    },
+    "away": {
+     "id": 42,
+     "name": "Arsenal"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 303,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-19T14:00:00+00:00",
+    "timestamp": 1755612000,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 2"
+   },
+   "teams": {
+    "home": {
+     "id": 50,
+     "name": "Manchester City"
+    },
+    "away": {
+     "id": 541,
+     "name": "Real Madrid"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 304,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-20T14:00:00+00:00",
+    "timestamp": 1755698400,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 3"
+   },
+   "teams": {
+    "home": {
+     "id": 50,
+     "name": "Manchester City"
+    },
+    "away": {
+     "id": 165,
+     "name": "Borussia Dortmund"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 305,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-21T14:00:00+00:00",
+    "timestamp": 1755784800,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 3"
+   },
+   "teams": {
+    "home": {
+     "id": 50,
+     "name": "Manchester City"
+    },
+    "away": {
+     "id": 496,
+     "name": "Juventus"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 306,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-22T14:00:00+00:00",
+    "timestamp": 1755871200,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 4"
+   },
+   "teams": {
+    "home": {
+     "id": 50,
+     "name": "Manchester City"
+    },
+    "away": {
+     "id": 85,
+     "name": "Paris Saint Germain"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 307,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-23T14:00:00+00:00",
+    "timestamp": 1755957600,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 4"
+   },
+   "teams": {
+    "home": {
+     "id": 50,
+     "name": "Manchester City"
+    },
+    "away": {
+     "id": 33,
+     "name": "Manchester United"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 308,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-24T14:00:00+00:00",
+    "timestamp": 1756044000,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 5"
+   },
+   "teams": {
+    "home": {
+     "id": 50,
+     "name": "Manchester City"
+    },
+    "away": {
+     "id": 40,
+     "name": "Liverpool"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 309,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-25T14:00:00+00:00",
+    "timestamp": 1756130400,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 5"
+   },
+   "teams": {
+    "home": {
+     "id": 50,
+     "name": "Manchester City"
+    },
+    "away": {
+     "id": 47,
+     "name": "Tottenham"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 310,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-26T14:00:00+00:00",
+    "timestamp": 1756216800,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 6"
+   },
+   "teams": {
+    "home": {
+     "id": 50,
+     "name": "Manchester City"
+    },
+    "away": {
+     "id": 9,
+     "name": "AFC Bournemouth"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 311,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-27T14:00:00+00:00",
+    "timestamp": 1756303200,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 6"
+   },
+   "teams": {
+    "home": {
+     "id": 489,
+     "name": "AC Milan"
+    },
+    "away": {
+     "id": 192,
+     "name": "1. FC K\u00f6ln"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 312,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-28T14:00:00+00:00",
+    "timestamp": 1756389600,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 7"
+   },
+   "teams": {
+    "home": {
+     "id": 489,
+     "name": "AC Milan"
+    },
+    "away": {
+     "id": 42,
+     "name": "Arsenal"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 313,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-29T14:00:00+00:00",
+    "timestamp": 1756476000,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 7"
+   },
+   "teams": {
+    "home": {
+     "id": 489,
+     "name": "AC Milan"
+    },
+    "away": {
+     "id": 541,
+     "name": "Real Madrid"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 314,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-30T14:00:00+00:00",
+    "timestamp": 1756562400,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 8"
+   },
+   "teams": {
+    "home": {
+     "id": 489,
+     "name": "AC Milan"
+    },
+    "away": {
+     "id": 165,
+     "name": "Borussia Dortmund"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 315,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-08-31T14:00:00+00:00",
+    "timestamp": 1756648800,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 8"
+   },
+   "teams": {
+    "home": {
+     "id": 489,
+     "name": "AC Milan"
+    },
+    "away": {
+     "id": 496,
+     "name": "Juventus"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 316,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-01T14:00:00+00:00",
+    "timestamp": 1756735200,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 9"
+   },
+   "teams": {
+    "home": {
+     "id": 489,
+     "name": "AC Milan"
+    },
+    "away": {
+     "id": 85,
+     "name": "Paris Saint Germain"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 317,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-02T14:00:00+00:00",
+    "timestamp": 1756821600,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 9"
+   },
+   "teams": {
+    "home": {
+     "id": 489,
+     "name": "AC Milan"
+    },
+    "away": {
+     "id": 33,
+     "name": "Manchester United"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 318,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-03T14:00:00+00:00",
+    "timestamp": 1756908000,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 10"
+   },
+   "teams": {
+    "home": {
+     "id": 489,
+     "name": "AC Milan"
+    },
+    "away": {
+     "id": 40,
+     "name": "Liverpool"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 319,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-04T14:00:00+00:00",
+    "timestamp": 1756994400,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 10"
+   },
+   "teams": {
+    "home": {
+     "id": 489,
+     "name": "AC Milan"
+    },
+    "away": {
+     "id": 47,
+     "name": "Tottenham"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 320,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-05T14:00:00+00:00",
+    "timestamp": 1757080800,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 11"
+   },
+   "teams": {
+    "home": {
+     "id": 489,
+     "name": "AC Milan"
+    },
+    "away": {
+     "id": 9,
+     "name": "AFC Bournemouth"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 321,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-06T14:00:00+00:00",
+    "timestamp": 1757167200,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 11"
+   },
+   "teams": {
+    "home": {
+     "id": 192,
+     "name": "1. FC K\u00f6ln"
+    },
+    "away": {
+     "id": 42,
+     "name": "Arsenal"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 322,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-07T14:00:00+00:00",
+    "timestamp": 1757253600,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 12"
+   },
+   "teams": {
+    "home": {
+     "id": 192,
+     "name": "1. FC K\u00f6ln"
+    },
+    "away": {
+     "id": 541,
+     "name": "Real Madrid"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 323,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-08T14:00:00+00:00",
+    "timestamp": 1757340000,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 12"
+   },
+   "teams": {
+    "home": {
+     "id": 192,
+     "name": "1. FC K\u00f6ln"
+    },
+    "away": {
+     "id": 165,
+     "name": "Borussia Dortmund"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 324,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-09T14:00:00+00:00",
+    "timestamp": 1757426400,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 13"
+   },
+   "teams": {
+    "home": {
+     "id": 192,
+     "name": "1. FC K\u00f6ln"
+    },
+    "away": {
+     "id": 496,
+     "name": "Juventus"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 325,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-10T14:00:00+00:00",
+    "timestamp": 1757512800,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 13"
+   },
+   "teams": {
+    "home": {
+     "id": 192,
+     "name": "1. FC K\u00f6ln"
+    },
+    "away": {
+     "id": 85,
+     "name": "Paris Saint Germain"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 326,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-11T14:00:00+00:00",
+    "timestamp": 1757599200,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 14"
+   },
+   "teams": {
+    "home": {
+     "id": 192,
+     "name": "1. FC K\u00f6ln"
+    },
+    "away": {
+     "id": 33,
+     "name": "Manchester United"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 327,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-12T14:00:00+00:00",
+    "timestamp": 1757685600,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 14"
+   },
+   "teams": {
+    "home": {
+     "id": 192,
+     "name": "1. FC K\u00f6ln"
+    },
+    "away": {
+     "id": 40,
+     "name": "Liverpool"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 328,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-13T14:00:00+00:00",
+    "timestamp": 1757772000,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 15"
+   },
+   "teams": {
+    "home": {
+     "id": 192,
+     "name": "1. FC K\u00f6ln"
+    },
+    "away": {
+     "id": 47,
+     "name": "Tottenham"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 329,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-14T14:00:00+00:00",
+    "timestamp": 1757858400,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 15"
+   },
+   "teams": {
+    "home": {
+     "id": 192,
+     "name": "1. FC K\u00f6ln"
+    },
+    "away": {
+     "id": 9,
+     "name": "AFC Bournemouth"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 330,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-15T14:00:00+00:00",
+    "timestamp": 1757944800,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 16"
+   },
+   "teams": {
+    "home": {
+     "id": 42,
+     "name": "Arsenal"
+    },
+    "away": {
+     "id": 541,
+     "name": "Real Madrid"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 331,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-16T14:00:00+00:00",
+    "timestamp": 1758031200,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 16"
+   },
+   "teams": {
+    "home": {
+     "id": 42,
+     "name": "Arsenal"
+    },
+    "away": {
+     "id": 165,
+     "name": "Borussia Dortmund"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 332,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-17T14:00:00+00:00",
+    "timestamp": 1758117600,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 17"
+   },
+   "teams": {
+    "home": {
+     "id": 42,
+     "name": "Arsenal"
+    },
+    "away": {
+     "id": 496,
+     "name": "Juventus"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 333,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-18T14:00:00+00:00",
+    "timestamp": 1758204000,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 17"
+   },
+   "teams": {
+    "home": {
+     "id": 42,
+     "name": "Arsenal"
+    },
+    "away": {
+     "id": 85,
+     "name": "Paris Saint Germain"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 334,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-19T14:00:00+00:00",
+    "timestamp": 1758290400,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 18"
+   },
+   "teams": {
+    "home": {
+     "id": 42,
+     "name": "Arsenal"
+    },
+    "away": {
+     "id": 33,
+     "name": "Manchester United"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 335,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-20T14:00:00+00:00",
+    "timestamp": 1758376800,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 18"
+   },
+   "teams": {
+    "home": {
+     "id": 42,
+     "name": "Arsenal"
+    },
+    "away": {
+     "id": 40,
+     "name": "Liverpool"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 336,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-21T14:00:00+00:00",
+    "timestamp": 1758463200,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 19"
+   },
+   "teams": {
+    "home": {
+     "id": 42,
+     "name": "Arsenal"
+    },
+    "away": {
+     "id": 47,
+     "name": "Tottenham"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 337,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-22T14:00:00+00:00",
+    "timestamp": 1758549600,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 19"
+   },
+   "teams": {
+    "home": {
+     "id": 42,
+     "name": "Arsenal"
+    },
+    "away": {
+     "id": 9,
+     "name": "AFC Bournemouth"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 338,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-23T14:00:00+00:00",
+    "timestamp": 1758636000,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 20"
+   },
+   "teams": {
+    "home": {
+     "id": 541,
+     "name": "Real Madrid"
+    },
+    "away": {
+     "id": 165,
+     "name": "Borussia Dortmund"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 339,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-24T14:00:00+00:00",
+    "timestamp": 1758722400,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 20"
+   },
+   "teams": {
+    "home": {
+     "id": 541,
+     "name": "Real Madrid"
+    },
+    "away": {
+     "id": 496,
+     "name": "Juventus"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 340,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-25T14:00:00+00:00",
+    "timestamp": 1758808800,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 21"
+   },
+   "teams": {
+    "home": {
+     "id": 541,
+     "name": "Real Madrid"
+    },
+    "away": {
+     "id": 85,
+     "name": "Paris Saint Germain"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 341,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-26T14:00:00+00:00",
+    "timestamp": 1758895200,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 21"
+   },
+   "teams": {
+    "home": {
+     "id": 541,
+     "name": "Real Madrid"
+    },
+    "away": {
+     "id": 33,
+     "name": "Manchester United"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 342,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-27T14:00:00+00:00",
+    "timestamp": 1758981600,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 22"
+   },
+   "teams": {
+    "home": {
+     "id": 541,
+     "name": "Real Madrid"
+    },
+    "away": {
+     "id": 40,
+     "name": "Liverpool"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 343,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-28T14:00:00+00:00",
+    "timestamp": 1759068000,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 22"
+   },
+   "teams": {
+    "home": {
+     "id": 541,
+     "name": "Real Madrid"
+    },
+    "away": {
+     "id": 47,
+     "name": "Tottenham"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 344,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-29T14:00:00+00:00",
+    "timestamp": 1759154400,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 23"
+   },
+   "teams": {
+    "home": {
+     "id": 541,
+     "name": "Real Madrid"
+    },
+    "away": {
+     "id": 9,
+     "name": "AFC Bournemouth"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 345,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-09-30T14:00:00+00:00",
+    "timestamp": 1759240800,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 23"
+   },
+   "teams": {
+    "home": {
+     "id": 165,
+     "name": "Borussia Dortmund"
+    },
+    "away": {
+     "id": 496,
+     "name": "Juventus"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 346,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-01T14:00:00+00:00",
+    "timestamp": 1759327200,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 24"
+   },
+   "teams": {
+    "home": {
+     "id": 165,
+     "name": "Borussia Dortmund"
+    },
+    "away": {
+     "id": 85,
+     "name": "Paris Saint Germain"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 347,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-02T14:00:00+00:00",
+    "timestamp": 1759413600,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 24"
+   },
+   "teams": {
+    "home": {
+     "id": 165,
+     "name": "Borussia Dortmund"
+    },
+    "away": {
+     "id": 33,
+     "name": "Manchester United"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 348,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-03T14:00:00+00:00",
+    "timestamp": 1759500000,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 25"
+   },
+   "teams": {
+    "home": {
+     "id": 165,
+     "name": "Borussia Dortmund"
+    },
+    "away": {
+     "id": 40,
+     "name": "Liverpool"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 349,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-04T14:00:00+00:00",
+    "timestamp": 1759586400,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 25"
+   },
+   "teams": {
+    "home": {
+     "id": 165,
+     "name": "Borussia Dortmund"
+    },
+    "away": {
+     "id": 47,
+     "name": "Tottenham"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 350,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-05T14:00:00+00:00",
+    "timestamp": 1759672800,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 26"
+   },
+   "teams": {
+    "home": {
+     "id": 165,
+     "name": "Borussia Dortmund"
+    },
+    "away": {
+     "id": 9,
+     "name": "AFC Bournemouth"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 351,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-06T14:00:00+00:00",
+    "timestamp": 1759759200,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 26"
+   },
+   "teams": {
+    "home": {
+     "id": 496,
+     "name": "Juventus"
+    },
+    "away": {
+     "id": 85,
+     "name": "Paris Saint Germain"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 352,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-07T14:00:00+00:00",
+    "timestamp": 1759845600,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 27"
+   },
+   "teams": {
+    "home": {
+     "id": 496,
+     "name": "Juventus"
+    },
+    "away": {
+     "id": 33,
+     "name": "Manchester United"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 353,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-08T14:00:00+00:00",
+    "timestamp": 1759932000,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 27"
+   },
+   "teams": {
+    "home": {
+     "id": 496,
+     "name": "Juventus"
+    },
+    "away": {
+     "id": 40,
+     "name": "Liverpool"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 354,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-09T14:00:00+00:00",
+    "timestamp": 1760018400,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 28"
+   },
+   "teams": {
+    "home": {
+     "id": 496,
+     "name": "Juventus"
+    },
+    "away": {
+     "id": 47,
+     "name": "Tottenham"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 355,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-10T14:00:00+00:00",
+    "timestamp": 1760104800,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 28"
+   },
+   "teams": {
+    "home": {
+     "id": 496,
+     "name": "Juventus"
+    },
+    "away": {
+     "id": 9,
+     "name": "AFC Bournemouth"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 356,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-11T14:00:00+00:00",
+    "timestamp": 1760191200,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 29"
+   },
+   "teams": {
+    "home": {
+     "id": 85,
+     "name": "Paris Saint Germain"
+    },
+    "away": {
+     "id": 33,
+     "name": "Manchester United"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 357,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-12T14:00:00+00:00",
+    "timestamp": 1760277600,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 29"
+   },
+   "teams": {
+    "home": {
+     "id": 85,
+     "name": "Paris Saint Germain"
+    },
+    "away": {
+     "id": 40,
+     "name": "Liverpool"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 358,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-13T14:00:00+00:00",
+    "timestamp": 1760364000,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 30"
+   },
+   "teams": {
+    "home": {
+     "id": 85,
+     "name": "Paris Saint Germain"
+    },
+    "away": {
+     "id": 47,
+     "name": "Tottenham"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 359,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-14T14:00:00+00:00",
+    "timestamp": 1760450400,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 30"
+   },
+   "teams": {
+    "home": {
+     "id": 85,
+     "name": "Paris Saint Germain"
+    },
+    "away": {
+     "id": 9,
+     "name": "AFC Bournemouth"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 360,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-15T14:00:00+00:00",
+    "timestamp": 1760536800,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 31"
+   },
+   "teams": {
+    "home": {
+     "id": 33,
+     "name": "Manchester United"
+    },
+    "away": {
+     "id": 40,
+     "name": "Liverpool"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 361,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-16T14:00:00+00:00",
+    "timestamp": 1760623200,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 31"
+   },
+   "teams": {
+    "home": {
+     "id": 33,
+     "name": "Manchester United"
+    },
+    "away": {
+     "id": 47,
+     "name": "Tottenham"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 362,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-17T14:00:00+00:00",
+    "timestamp": 1760709600,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 32"
+   },
+   "teams": {
+    "home": {
+     "id": 33,
+     "name": "Manchester United"
+    },
+    "away": {
+     "id": 9,
+     "name": "AFC Bournemouth"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 363,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-18T14:00:00+00:00",
+    "timestamp": 1760796000,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 32"
+   },
+   "teams": {
+    "home": {
+     "id": 40,
+     "name": "Liverpool"
+    },
+    "away": {
+     "id": 47,
+     "name": "Tottenham"
+    }
+   },
+   "goals": {
+    "home": 0,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 364,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-19T14:00:00+00:00",
+    "timestamp": 1760882400,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 33"
+   },
+   "teams": {
+    "home": {
+     "id": 40,
+     "name": "Liverpool"
+    },
+    "away": {
+     "id": 9,
+     "name": "AFC Bournemouth"
+    }
+   },
+   "goals": {
+    "home": 1,
+    "away": 0
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  },
+  {
+   "fixture": {
+    "id": 365,
+    "referee": null,
+    "timezone": "UTC",
+    "date": "2025-10-20T14:00:00+00:00",
+    "timestamp": 1760968800,
+    "venue": {
+     "id": null,
+     "name": null
+    },
+    "status": {
+     "long": "x",
+     "short": "FT"
+    }
+   },
+   "league": {
+    "id": 996,
+    "name": "Test League",
+    "season": 2025,
+    "round": "Regular Season - 33"
+   },
+   "teams": {
+    "home": {
+     "id": 47,
+     "name": "Tottenham"
+    },
+    "away": {
+     "id": 9,
+     "name": "AFC Bournemouth"
+    }
+   },
+   "goals": {
+    "home": 2,
+    "away": 1
+   },
+   "score": {
+    "halftime": {
+     "home": 0,
+     "away": 0
+    }
+   }
+  }
+ ]
+}

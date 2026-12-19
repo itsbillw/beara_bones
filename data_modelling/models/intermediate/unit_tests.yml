@@ -1,0 +1,105 @@
+version: 2
+
+# int_matches takes the typed fixtures_current rows plus the keys of teams with no API id.
+unit_tests:
+  - name: int_matches_state_from_status_and_goals
+    model: int_matches
+    given:
+      - input: ref('int_team_keys')
+        format: sql
+        rows: select cast(null as varchar) as name, cast(null as bigint) as team_key where false
+      - input: ref('fixtures_current')
+        rows:
+          - { fixture_id: 1, league: 39, season: 2025, status_short: HT, goals_home: 1, goals_away: 0 }
+          - { fixture_id: 2, league: 39, season: 2025, status_short: CANC }
+          - { fixture_id: 3, league: 39, season: 2025, status_short: FT, goals_home: 2, goals_away: 2 }
+          - { fixture_id: 4, league: 39, season: 2025, status_short: "", goals_home: 0, goals_away: 1 }
+          - { fixture_id: 5, league: 39, season: 2025, status_short: NS }
+          - { fixture_id: 6, league: 39, season: 2025, status_short: FT }
+    expect:
+      rows:
+        - { fixture_id: 1, state: live, shown_hg: 1, shown_ag: 0 }
+        - { fixture_id: 2, state: cancelled, shown_hg: null, shown_ag: null }
+        - { fixture_id: 3, state: played, shown_hg: 2, shown_ag: 2 }
+        - { fixture_id: 4, state: played, shown_hg: 0, shown_ag: 1 }
+        - { fixture_id: 5, state: upcoming, shown_hg: null, shown_ag: null }
+        - { fixture_id: 6, state: upcoming, shown_hg: null, shown_ag: null }
+
+  - name: int_matches_round_number_and_stage
+    model: int_matches
+    given:
+      - input: ref('int_team_keys')
+        format: sql
+        rows: select cast(null as varchar) as name, cast(null as bigint) as team_key where false
+      - input: ref('fixtures_current')
+        rows:
+          - { fixture_id: 1, league: 39, season: 2025, league_round: "Regular Season - 12" }
+          - { fixture_id: 2, league: 39, season: 2025, league_round: "Final" }
+          - { fixture_id: 3, league: 39, season: 2025, league_round: "" }
+    expect:
+      rows:
+        - { fixture_id: 1, round_number: 12, stage: regular }
+        - { fixture_id: 2, round_number: null, stage: playoff }
+        - { fixture_id: 3, round_number: null, stage: regular }
+
+  - name: int_matches_only_playoff_rounds_are_all_in_page
+    model: int_matches
+    given:
+      - input: ref('int_team_keys')
+        format: sql
+        rows: select cast(null as varchar) as name, cast(null as bigint) as team_key where false
+      - input: ref('fixtures_current')
+        rows:
+          - { fixture_id: 1, league: 1, season: 2025, league_round: "Semi-finals" }
+          - { fixture_id: 2, league: 1, season: 2025, league_round: "Final" }
+    expect:
+      rows:
+        - { fixture_id: 1, in_page: true }
+        - { fixture_id: 2, in_page: true }
+
+  - name: int_matches_regular_rounds_hide_the_playoffs
+    model: int_matches
+    given:
+      - input: ref('int_team_keys')
+        format: sql
+        rows: select cast(null as varchar) as name, cast(null as bigint) as team_key where false
+      - input: ref('fixtures_current')
+        rows:
+          - { fixture_id: 1, league: 2, season: 2025, league_round: "Regular Season - 1" }
+          - { fixture_id: 2, league: 2, season: 2025, league_round: "Promotion Play-offs" }
+          - { fixture_id: 3, league: 3, season: 2025, league_round: "Final" }
+    expect:
+      rows:
+        - { fixture_id: 1, in_page: true }
+        - { fixture_id: 2, in_page: false }
+        - { fixture_id: 3, in_page: true }
+
+  - name: int_matches_half_time_only_for_played_games_with_both_values
+    model: int_matches
+    given:
+      - input: ref('int_team_keys')
+        format: sql
+        rows: select cast(null as varchar) as name, cast(null as bigint) as team_key where false
+      - input: ref('fixtures_current')
+        rows:
+          - { fixture_id: 1, league: 39, season: 2025, status_short: FT, goals_home: 2, goals_away: 1, halftime_home: 1, halftime_away: 0 }
+          - { fixture_id: 2, league: 39, season: 2025, status_short: FT, goals_home: 2, goals_away: 1, halftime_home: 1, halftime_away: null }
+          - { fixture_id: 3, league: 39, season: 2025, status_short: 2H, goals_home: 2, goals_away: 1, halftime_home: 1, halftime_away: 0 }
+    expect:
+      rows:
+        - { fixture_id: 1, shown_hth: 1, shown_hta: 0 }
+        - { fixture_id: 2, shown_hth: null, shown_hta: null }
+        - { fixture_id: 3, shown_hth: null, shown_hta: null }
+
+  - name: int_matches_uses_api_ids_and_negative_keys_for_missing_ids
+    model: int_matches
+    given:
+      - input: ref('int_team_keys')
+        rows:
+          - { name: Some FC, team_key: -12345 }
+      - input: ref('fixtures_current')
+        rows:
+          - { fixture_id: 1, league: 39, season: 2025, home_team_id: 40, home_team_name: Liverpool, away_team_id: null, away_team_name: Some FC }
+    expect:
+      rows:
+        - { fixture_id: 1, home_key: 40, away_key: -12345 }

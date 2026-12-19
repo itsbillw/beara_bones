@@ -19,7 +19,7 @@ from typing import Any
 from football.crests import sync_crests_from_response
 from football.extract import pages_response, pull_fixtures
 from football.fixtures_table import Rows
-from football.gates import GateFailure, run_dbt, run_soda
+from football.gates import CURRENT_SELECT, GateFailure, run_dbt, run_soda
 from football.object_store import ensure_bucket, football_bucket, get_s3_client
 from football.raw_store import latest_passed_pull, parse_pull_id, read_pages, write_outcome
 from football.warehouse import drop_under_test, duckdb_path, load_pull, pull_outcome, read_under_test, record_outcome
@@ -188,7 +188,7 @@ def run_league_season(
     # The gate build ran before the outcome was recorded; rebuild fixtures_current and what
     # depends on it now that this pull has passed. The site rows are loaded either way.
     started = time.monotonic()
-    current_failures = run_dbt(db_path, pull.pull_id, select="fixtures_current+")
+    current_failures = run_dbt(db_path, pull.pull_id, select=CURRENT_SELECT)
     timings["current"] = time.monotonic() - started
     if current_failures:
         raise CurrentBuildFailed(pull.pull_id, current_failures)

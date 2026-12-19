@@ -11,3 +11,48 @@ models:
           - accepted_values:
               arguments:
                 values: ["H", "D", "A"]
+
+  - name: dim_team
+    description: One row per team key on the page. A team with no API id has a negative key and no crest. Name is the most recent by date.
+    config:
+      contract: { enforced: true }
+    columns:
+      - name: team_key
+        data_type: bigint
+        constraints: [{ type: not_null }]
+        data_tests: [unique]
+      - name: team_id
+        data_type: bigint
+        description: The API id; null when the API gave none
+      - name: name
+        data_type: varchar
+      - name: short_name
+        data_type: varchar
+      - name: has_crest
+        data_type: boolean
+
+  - name: dim_league_season
+    description: One row per league-season that has fixtures (empty league-seasons have none). Zones are a JSON text array of {from, to, label, kind}.
+    config:
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season"
+    columns:
+      - name: league
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: league_name
+        data_type: varchar
+      - name: team_count
+        data_type: bigint
+      - name: total_rounds
+        data_type: integer
+      - name: latest_fixture_date
+        data_type: timestamptz
+      - name: zones
+        data_type: varchar
