@@ -18,18 +18,21 @@ from unittest import mock
 import manage
 import requests
 from asgiref.sync import async_to_sync
-from data.models import Fixture
+from data.models import Fixture, PipelineRun
 from data.season import league_season_defaults
+from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.core.cache import cache
+from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import path as url_path
 from django.urls import resolve, reverse
 from django.views.decorators.debug import coroutine_functions_to_sensitive_variables
 
 from home.auth_backends import CaseInsensitiveModelBackend
+from home.db_counts import CUTOVER_EXCLUDES, model_counts
 from home.services import SELF_HOSTED_SERVICES
 from home.vitals import Vitals, get_vitals, parse, with_host_fallbacks
 
@@ -1022,3 +1025,84 @@ class CaseInsensitiveLoginTests(TestCase):
         with mock.patch("home.auth_backends.UserModel.set_password") as hasher:
             self.assertIsNone(authenticate(username="nobody", password=self.password))
         hasher.assert_called_once()
+
+
+class DbCountsTests(TestCase):
+    def test_counts_every_concrete_model(self) -> None:
+        User = get_user_model()
+        before = model_counts()
+        User.objects.create_user("alice", "a@example.com", "pw-1")
+        User.objects.create_user("bob", "b@example.com", "pw-2")
+        after = model_counts()
+        for label in ("auth.User", "learning.LearningDocument", "data.Fixture"):
+            self.assertIn(label, after)
+        self.assertTrue(all(isinstance(n, int) for n in after.values()))
+        self.assertEqual(after["auth.User"], User.objects.count())
+        self.assertEqual(after["auth.User"], before["auth.User"] + 2)
+
+    def test_command_prints_sorted_json(self) -> None:
+        out = io.StringIO()
+        call_command("db_counts", stdout=out)
+        parsed = json.loads(out.getvalue())
+        self.assertEqual(list(parsed), sorted(parsed))
+        self.assertEqual(parsed, model_counts())
+
+
+class CutoverRoundTripTests(TransactionTestCase):
+    def test_dump_and_load_round_trip_keeps_counts_and_sequences(self) -> None:
+        from learning.models import LearningDirectory, LearningDocument, LearningInvite, LearningTag
+
+        User = get_user_model()
+        call_command("seed_demo_football", stdout=io.StringIO())
+        user = User.objects.create_user("bill", "b@example.com", "pw-1")
+        folder = LearningDirectory.objects.create(owner=user, name="Notes")
+        tag = LearningTag.objects.create(owner=user, name="Spanish")
+        doc = LearningDocument.objects.create(
+            owner=user,
+            directory=folder,
+            title="Verbs",
+            original_filename="verbs.md",
+            content_type=LearningDocument.ContentType.MARKDOWN,
+            storage_key="docs/verbs.md",
+        )
+        doc.tags.add(tag)
+        LearningInvite.objects.create(email="x@example.com", created_by=user)
+        PipelineRun.objects.create(league_id=1, season_year=2025, source="cli")
+
+        through = LearningDocument.tags.through
+        before = model_counts()
+        before_links = through.objects.count()
+        self.assertEqual(before_links, 1)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dump = Path(tmp) / "cutover.json"
+            args = ["--natural-foreign", "--natural-primary"]
+            for name in CUTOVER_EXCLUDES:
+                args += ["--exclude", name]
+            call_command("dumpdata", *args, output=str(dump), verbosity=0)
+            call_command("flush", interactive=False, verbosity=0)
+            self.assertEqual(User.objects.count(), 0)
+            call_command("loaddata", str(dump), verbosity=0)
+
+        after = model_counts()
+        excluded_apps = {n for n in CUTOVER_EXCLUDES if "." not in n}
+        excluded_models = {n.lower() for n in CUTOVER_EXCLUDES if "." in n}
+        compared = [
+            label
+            for label in before
+            if label.split(".")[0] not in excluded_apps and label.lower() not in excluded_models
+        ]
+        self.assertIn("data.Fixture", compared)
+        self.assertIn("learning.LearningDocument", compared)
+        for label in compared:
+            self.assertEqual(after[label], before[label], label)
+        self.assertEqual(through.objects.count(), before_links)
+
+        # Sequences were reset by loaddata: new rows must not collide with loaded ones.
+        PipelineRun.objects.create(league_id=2, season_year=2025, source="cli")
+        template = Fixture.objects.first()
+        assert template is not None
+        template.pk = None
+        template.fixture_id = 999_999_999
+        template.save()
+        self.assertEqual(apps.get_model("data", "Fixture").objects.filter(fixture_id=999_999_999).count(), 1)
