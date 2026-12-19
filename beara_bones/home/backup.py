@@ -3,7 +3,9 @@ Back up the Postgres database to a gzipped SQL dump (``manage.py backup_db``).
 
 ``make deploy`` runs it before ``migrate``, so a backup that fails stops the deploy. The
 password goes to ``pg_dump`` through a temporary passfile (``PGPASSFILE``) only this user can
-read: it is in neither the command line nor the environment, where other users could see it.
+read: it is not passed on the command line or in a new environment variable, where other users
+could see it. (The child process still inherits whatever is already in the environment, such as
+values loaded from ``.env``.)
 ``pg_dump`` must be at least as new as the server, or the dump is refused. Dumps are plain
 SQL, private (0600), and only the newest ``keep`` are kept.
 

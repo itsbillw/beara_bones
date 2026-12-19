@@ -1063,7 +1063,10 @@ class CutoverRoundTripTests(TransactionTestCase):
 
         User = get_user_model()
         call_command("seed_demo_football", stdout=io.StringIO())
+        # A deleted user leaves a gap, so ids on the live site are not 1, 2, 3...
+        User.objects.create_user("gone", "g@example.com", "pw-0").delete()
         user = User.objects.create_user("bill", "b@example.com", "pw-1")
+        self.assertGreater(user.pk, 1)
         folder = LearningDirectory.objects.create(owner=user, name="Notes")
         tag = LearningTag.objects.create(owner=user, name="Spanish")
         doc = LearningDocument.objects.create(
@@ -1092,6 +1095,7 @@ class CutoverRoundTripTests(TransactionTestCase):
             action_flag=ADDITION,
         )
 
+        user_pk_before = user.pk
         through = LearningDocument.tags.through
         before = model_counts()
         before_links = through.objects.count()
@@ -1099,13 +1103,16 @@ class CutoverRoundTripTests(TransactionTestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             dump = Path(tmp) / "cutover.json"
-            args = ["--natural-foreign", "--natural-primary"]
+            args = ["--natural-foreign"]
             for name in CUTOVER_EXCLUDES:
                 args += ["--exclude", name]
             call_command("dumpdata", *args, output=str(dump), verbosity=0)
             call_command("flush", interactive=False, verbosity=0)
             self.assertEqual(User.objects.count(), 0)
             call_command("loaddata", str(dump), verbosity=0)
+
+        # The cutover keeps ids: admin log object_ids, users/<id>/ upload paths and cache keys use them
+        self.assertEqual(User.objects.get(username=user.username).pk, user_pk_before)
 
         after = model_counts()
         excluded_apps = {n for n in CUTOVER_EXCLUDES if "." not in n}

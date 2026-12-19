@@ -64,11 +64,27 @@ sudo ss -tlnp | grep 5432
 
 Every line must show `127.0.0.1:5432` or `[::1]:5432`, never `0.0.0.0` or `*`.
 
-**Create the role and database.** `createuser --pwprompt` asks for the password, so it never appears on a command line. The database uses UTF-8 with the `C.UTF-8` locale, the same as the `postgres:17` image: search indexing uses the regular expression `\W`, whose meaning depends on the locale.
+**Create the role and database.** `createuser --pwprompt` asks for the password, so it never appears on a command line. The database uses UTF-8 with the `en_US.UTF-8` locale, which is what the `postgres:17` image uses in development and CI (it reports `en_US.utf8`). Keeping them the same means vault listings sort the same way everywhere, and search indexing, which uses the regular expression `\W`, treats characters the same way too.
+
+The locale must exist on the Pi **before** `CREATE DATABASE`, or the command fails with `invalid locale name`. Check:
+
+```bash
+locale -a | grep -i en_us.utf8
+```
+
+If that prints nothing, generate it. Uncomment `en_US.UTF-8 UTF-8` in `/etc/locale.gen` (or run `sudo dpkg-reconfigure locales` and tick it), then:
+
+```bash
+sudo sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+sudo locale-gen
+locale -a | grep -i en_us.utf8
+```
+
+The server reads locales when a database is created, so the `postgresql` restart above is only needed if you generated the locale after Postgres was already running and `CREATE DATABASE` still reports it missing. Run it again then (`sudo systemctl restart postgresql`).
 
 ```bash
 sudo -u postgres createuser --pwprompt beara_bones
-sudo -u postgres psql -c "CREATE DATABASE beara_bones OWNER beara_bones ENCODING 'UTF8' LC_COLLATE 'C.UTF-8' LC_CTYPE 'C.UTF-8' TEMPLATE template0"
+sudo -u postgres psql -c "CREATE DATABASE beara_bones OWNER beara_bones ENCODING 'UTF8' LC_COLLATE 'en_US.UTF-8' LC_CTYPE 'en_US.UTF-8' TEMPLATE template0"
 ```
 
 To run `psql` as the deploy user without typing the password each time, keep it in `~/.pgpass`. The file must be private, or `psql` ignores it:
@@ -370,7 +386,7 @@ Without them, failures are only logged.
   ```bash
   sudo systemctl stop beara-web beara-worker
   sudo -u postgres dropdb beara_bones
-  sudo -u postgres psql -c "CREATE DATABASE beara_bones OWNER beara_bones ENCODING 'UTF8' LC_COLLATE 'C.UTF-8' LC_CTYPE 'C.UTF-8' TEMPLATE template0"
+  sudo -u postgres psql -c "CREATE DATABASE beara_bones OWNER beara_bones ENCODING 'UTF8' LC_COLLATE 'en_US.UTF-8' LC_CTYPE 'en_US.UTF-8' TEMPLATE template0"
   gunzip -c backups/<file>.sql.gz | psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U beara_bones beara_bones
   sudo systemctl start beara-web beara-worker
   ```
@@ -388,7 +404,7 @@ Before you start:
 - Do the [rehearsal](#rehearse-it-locally-first) first, and the pre-checks below on the Pi.
 - Do not run `make deploy` for the cutover, and do not `git pull` before step 5. The Pi must stay on the code that still talks to MariaDB (the commit before the Postgres change) until then, because steps 3 and 4 run on that code. Note the commit now: `git -C /srv/beara_bones rev-parse HEAD`.
 - Do step 1 and the pre-checks in advance. Neither changes the live site.
-- On the Pi, check that the old code has no unapplied migrations. It must print `migrations up to date`. If it fails, deploy and migrate the old code first (`make deploy`), then note the new commit:
+- On the Pi, check that the old code has no unapplied migrations. It must print `migrations up to date`. If it fails, apply the pending migrations ahead of the cutover window, on the old code (the commit you noted), then run the check again. Do this a day or so before, not during the downtime. Do not `git pull` to do it; if the fix needs newer old-code commits, deploy them with `make deploy` while still on the MariaDB code, and note the new commit afterwards:
 
   ```bash
   cd /srv/beara_bones/beara_bones
@@ -453,10 +469,12 @@ cd beara_bones
 (
   umask 077
   uv run --no-dev python manage.py shell -v 0 -c "import json; from django.apps import apps; print(json.dumps({m._meta.label: m._default_manager.count() for m in apps.get_models(include_auto_created=True) if m._meta.managed and not m._meta.proxy}, sort_keys=True, indent=2))" > counts-mariadb.json
-  uv run --no-dev python manage.py dumpdata --natural-foreign --natural-primary --exclude contenttypes --exclude auth.permission --exclude sessions --exclude django_tasks_database -o cutover.json
+  uv run --no-dev python manage.py dumpdata --natural-foreign --exclude contenttypes --exclude auth.permission --exclude sessions --exclude django_tasks_database -o cutover.json
 )
 ls -l counts-mariadb.json cutover.json
 ```
+
+`--natural-foreign` makes foreign keys to permissions and content types refer to them by name, since their ids differ between databases. There is no `--natural-primary`, on purpose: users and groups keep their ids, so admin log entries, `users/<id>/` upload paths and cached keys still point at the right rows.
 
 The one-liner prints the same JSON as the new `db_counts` command, which the old code does not have. It includes the link tables of many-to-many fields, such as `auth.User_groups`. The `umask`, set in a subshell so it does not leak into later steps, keeps both files private: `cutover.json` holds password hashes. What the dump leaves out, and why:
 
@@ -528,7 +546,15 @@ make backup-db
 ls -l backups | tail -2
 ```
 
-**8. Start the services** and smoke-check:
+**8. Point the systemd units at Postgres, start the services** and smoke-check. The installed units still say `After=network.target mariadb.service`. Change them, look at the diff, and reload systemd:
+
+```bash
+sudo sed -i 's/mariadb\.service/postgresql.service/' /etc/systemd/system/beara-web.service /etc/systemd/system/beara-worker.service
+grep -n '^After=' /etc/systemd/system/beara-*.service
+sudo systemctl daemon-reload
+```
+
+Both lines must now read `After=network.target postgresql.service`. (Only `After=` is used; the units have no `Wants=` or `Requires=`. If yours do, change them the same way.) Then start:
 
 ```bash
 sudo systemctl start beara-worker beara-web
@@ -557,6 +583,8 @@ The downtime ends here. Delete the working files, which hold real data, once you
 cd /srv/beara_bones
 sudo systemctl stop beara-web beara-worker
 cp -p .env.mariadb .env
+sudo sed -i 's/postgresql\.service/mariadb.service/' /etc/systemd/system/beara-web.service /etc/systemd/system/beara-worker.service
+sudo systemctl daemon-reload
 git checkout main && git reset --hard <the commit you noted before you started>
 uv sync --locked --no-dev
 cd beara_bones
@@ -566,11 +594,11 @@ sudo systemctl start beara-worker beara-web
 
 `git reset --hard` keeps the Pi on `main` at the old commit, instead of a detached HEAD that would make a later `git pull` or `make deploy` fail. The `collectstatic` rebuilds the old code's static files, as `make deploy` does.
 
-**Before retrying after a rollback**, empty the Postgres database: it now holds migrated tables and perhaps part of the data. Drop it, create it again with the same command as in [Install Postgres](#install-postgres), and start again from step 1:
+**Before retrying after a rollback**, empty the Postgres database: it now holds migrated tables and perhaps part of the data. Drop it, create it again with the same command as in [Install Postgres](#install-postgres), and start again from step 2 (step 1 is already done; `createuser` would fail because the role exists):
 
 ```bash
 sudo -u postgres dropdb beara_bones
-sudo -u postgres psql -c "CREATE DATABASE beara_bones OWNER beara_bones ENCODING 'UTF8' LC_COLLATE 'C.UTF-8' LC_CTYPE 'C.UTF-8' TEMPLATE template0"
+sudo -u postgres psql -c "CREATE DATABASE beara_bones OWNER beara_bones ENCODING 'UTF8' LC_COLLATE 'en_US.UTF-8' LC_CTYPE 'en_US.UTF-8' TEMPLATE template0"
 ```
 
 Once the site is live on Postgres and taking writes, MariaDB is stale, and going back would lose those writes. After go-live, fix forward, or restore a Postgres backup (see Backups under Operations). Do not roll back to MariaDB.
@@ -634,8 +662,8 @@ Run steps 4 to 7 on your laptop against a copy of the real data. The data stays 
 
    ```bash
    docker compose exec -T db psql -U beara -c "CREATE ROLE rehearsal_app LOGIN PASSWORD 'rehearsal_app'"  # pragma: allowlist secret
-   docker compose exec -T db psql -U beara -c "CREATE DATABASE rehearsal_src OWNER rehearsal_app ENCODING 'UTF8' LC_COLLATE 'C.UTF-8' LC_CTYPE 'C.UTF-8' TEMPLATE template0"
-   docker compose exec -T db psql -U beara -c "CREATE DATABASE rehearsal_dst OWNER rehearsal_app ENCODING 'UTF8' LC_COLLATE 'C.UTF-8' LC_CTYPE 'C.UTF-8' TEMPLATE template0"
+   docker compose exec -T db psql -U beara -c "CREATE DATABASE rehearsal_src OWNER rehearsal_app ENCODING 'UTF8' LC_COLLATE 'en_US.UTF-8' LC_CTYPE 'en_US.UTF-8' TEMPLATE template0"
+   docker compose exec -T db psql -U beara -c "CREATE DATABASE rehearsal_dst OWNER rehearsal_app ENCODING 'UTF8' LC_COLLATE 'en_US.UTF-8' LC_CTYPE 'en_US.UTF-8' TEMPLATE template0"
    cd beara_bones
    DB_NAME=rehearsal_src DB_USER=rehearsal_app DB_PASSWORD=rehearsal_app uv run python manage.py migrate  # pragma: allowlist secret
    docker compose exec -T -e PGPASSWORD=rehearsal_app db pg_dump -h 127.0.0.1 -U rehearsal_app rehearsal_src | gzip > ../rehearsal.sql.gz  # pragma: allowlist secret
