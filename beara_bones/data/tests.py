@@ -134,6 +134,8 @@ class DataViewTests(TestCase):
         self.assertContains(response, 'id="fd-season-data"')
         self.assertContains(response, 'id="fd-race-chart"')
         self.assertContains(response, "data/js/season.js")
+        html = response.content.decode()
+        self.assertLess(html.index("data/js/season_facts.js"), html.index("data/js/season.js"))
         self.assertNotContains(response, "plotly")
 
     def test_data_page_opens_on_overview_tab(self) -> None:

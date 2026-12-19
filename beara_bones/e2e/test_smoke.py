@@ -248,6 +248,16 @@ class BrowserSmokeTests(StaticLiveServerTestCase):
         )
         return box
 
+    def test_season_facts_drive_the_table_team_and_records(self) -> None:
+        """season_facts.js loads before season.js, and the views built from it render."""
+        self._seed_season()
+        self.page.goto(self.url("/data?league=39&season=2025&view=team&team=1"))
+        expect(self.page.locator("#fd-table tbody tr")).to_have_count(16)
+        expect(self.page.locator("#fd-records li")).to_have_count(10)
+        expect(self.page.locator("#fd-team-body .fd-streak")).to_have_count(1)
+        self.assertEqual(self.page.evaluate("typeof window.SeasonFacts.tableAt"), "function")
+        self.assertNoBrowserErrors()
+
     def test_team_results_fill_the_column_beside_the_fixtures(self) -> None:
         self._seed_season()
         box = self._results_layout(1280)

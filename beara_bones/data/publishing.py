@@ -48,6 +48,7 @@ def publish(run_id: str) -> PublishResult:
         notify.notify(f"Football publish failed: {result.failures[0]}")
     return result
 
+
 def publish_at_end(command_stdout) -> bool:
     """Publish once, under the lock the caller holds. Prints the result line; True when published.
     Any error other than gate failures is logged and alerted, never raised: the run's outcomes stand."""
