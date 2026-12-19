@@ -1,6 +1,6 @@
 # Project D: the football logic moves into dbt marts, and the site reads them
 
-_Design, 19 December 2026. Cut from `main` at `620fe25` (after PR #58). Background: `docs/reviews/2026-12-18-repo-review.md`, sections 3.5, 5.4, 5.6, 5.8 and 9, and Project C's design (`2026-12-19-raw-layer-design.md`), whose `fixtures_current` model this project builds on._
+_Design, 19 December 2026. Rebased on `main` at `d909c27` (after PR #61). Background: `docs/reviews/2026-12-18-repo-review.md`, sections 3.5, 5.4, 5.6, 5.8 and 9, and Project C's design (`2026-12-19-raw-layer-design.md`), whose `fixtures_current` model this project builds on._
 
 ## Intent
 
@@ -38,7 +38,7 @@ The audience is everyone (review, section 9): a README reader sees layered dbt w
 4. **An atomic serving load**: the pipeline copies the marts into a `serving` schema in Postgres and swaps them in with one transaction. The pipeline owns those tables; Django reads them through `managed = False` models. The `football` package still never imports Django.
 5. **The site reads the marts**: the season payload, the landing-page teaser, the head-to-head and Elo endpoints, the league and season defaults, the crest monogram and the Fixture admin.
 6. **The duplicated logic is deleted** from Python and JavaScript (see "What gets deleted").
-7. **The site doesn't change**, and this is proven on the Pi over all 6 leagues × 16 seasons before the site switches.
+7. **The site doesn't change**, and this is proven on the Pi over every league-season (6 leagues × 17 seasons: 93 with data, 9 empty) before the site switches.
 
 ## Non-goals (later projects)
 
@@ -63,7 +63,7 @@ The audience is everyone (review, section 9): a README reader sees layered dbt w
 
 1. **The pipeline copies the marts into Postgres with psycopg `COPY`, in two steps (chosen by the user).** D1 adds the marts, the serving tables and a parity check while the site still reads the old code. Node is installed on the Pi for one parity run over every league-season, then removed. D2 switches the site and deletes the old logic, only after that check reports no differences. Costs two deploys; the site can't change before parity is proven.
 2. **DuckDB's Postgres extension writes the serving tables directly.** Less code, but the Pi must download a DuckDB extension whose version is tied to DuckDB's, so an upgrade or a network blip at load time can break a run. Rejected.
-3. **One switch-over, parity checked only in CI** against a recorded sample. Quicker, no Node on the Pi, but a quirk in one of 96 league-seasons would reach the site. Rejected.
+3. **One switch-over, parity checked only in CI** against a recorded sample. Quicker, no Node on the Pi, but a quirk in one of 93 league-seasons would reach the site. Rejected.
 
 ## The design
 
@@ -152,7 +152,7 @@ Rules:
 - **The pipeline owns the `serving` schema.** It creates the schema and tables on first publish. Django never migrates them.
 - **Column types come from the dbt contracts**, the single source of truth. The publisher maps DuckDB types to Postgres types from the mart's columns. A test asserts that every `managed = False` Django model's fields match its mart's contract, so the two can't drift.
 - **Indexes** the views need (league and season on most tables, team pair on head-to-head, team key on the matches) are created on `_next` before the swap.
-- **When it runs**: once at the end of every `run_football_pipeline` and `rebuild_football_from_storage` that loaded at least one league-season, not once per league-season. A 96-season rebuild publishes once. It takes `PipelineLock`, since it reads the warehouse.
+- **When it runs**: once at the end of every `run_football_pipeline` and `rebuild_football_from_storage` that loaded at least one league-season, not once per league-season. A rebuild of every league-season publishes once. It takes `PipelineLock`, since it reads the warehouse.
 - **Budget**: the whole publish (all leagues and seasons, roughly half a million rows) should take under 30 s on the Pi. The builder measures it in D1's rollout. If it's over, publishing only the changed leagues is the fallback, decided then with the measurement in hand.
 - **After a publish**, the command bumps the football cache version (Django side), so cached payloads are dropped.
 - `make publish-marts` runs it by hand.
@@ -200,14 +200,14 @@ The proof that the site won't change, run on the Pi over every league-season. It
 1. Exports, for each league-season, today's payload (from `data_fixture`) and the marts' version (from `serving`) to one file under the data directory.
 2. Runs `node` on a small script in the repo (no npm packages, Node 18 compatible, run with `TZ=Europe/London`) that loads `season_facts.js` and `football_models.js`, computes today's facts from each payload and compares them with the marts', writing the differences back as JSON.
 3. Compares the Python facts itself.
-4. Prints, in the `BatchReport` style from PR #58:
+4. Prints, using `BatchReport`, `group_by_league` and `quiet_pipeline_logs` from `data/batch_report.py` (PRs #58–#60):
    - one line per difference, naming the league-season, the fact and the first differing value (for example `league=140 season=2019 table view=overall k=1: pos 7 Málaga vs Mallorca`);
-   - one summary line: `96 league-season(s): 96 identical, 0 differ, 0 inputs differ; Elo: 6 leagues identical; h2h: 4,812 pairs identical; payload: largest 1.6× today (gzip)`;
+   - one summary line: `102 league-season(s): 93 identical, 0 differ, 0 inputs differ, 9 empty; Elo: 6 leagues identical; h2h: 4,812 pairs identical; payload: largest 1.6× today (gzip)`;
    - with `-v 2`, a line per league-season as well.
    - Exit code 0 only with no differences.
 5. Without `node` on the path, it stops with one line saying so and how to install it, before doing anything else.
 
-**Same inputs first (my call).** Today's side reads `data_fixture` in Postgres; the marts read `fixtures_current` in DuckDB. They can differ, for example where a pull passed but the site load then failed (C allows that), or where a season hasn't been reloaded since C. So the check compares the input fixtures first. A league-season whose inputs differ is counted as `inputs differ`, listed, and not compared further, so a data gap never looks like a marts bug. The D1 rollout runs `rebuild_football_from_storage` before the check, so both sides load from the same pulls. **Clean means 0 `inputs differ` and 0 `differ`.**
+**Same inputs first (my call).** Today's side reads `data_fixture` in Postgres; the marts read `fixtures_current` in DuckDB. They can differ, for example where a pull passed but the site load then failed (C allows that), or where a season hasn't been reloaded since C. So the check compares the input fixtures first. A league-season whose inputs differ is counted as `inputs differ`, listed, and not compared further, so a data gap never looks like a marts bug. The D1 rollout runs `rebuild_football_from_storage` before the check, so both sides load from the same pulls. **Clean means 0 `inputs differ` and 0 `differ`.** A league-season with no fixtures on either side (an `empty` pull, PR #60; league 357, 2010–2018 today) is counted as `empty`, grouped by league as `BatchReport` does, and is neither identical nor different. The marts simply have no rows for it, and the page shows its usual empty state.
 
 **Floating point**: points per game and similar compare to 1e-9; Elo compares as the rounded integers the page shows.
 
@@ -231,7 +231,7 @@ cd ~/website/beara_bones && git pull && make deploy
 cd beara_bones && uv run --no-dev python manage.py rebuild_football_from_storage   # good: "... 0 failed"; site rows and marts now come from the same pulls, and it publishes at the end
 uv run --no-dev python manage.py publish_marts                       # good: "published 13 tables, N rows in Xs", X under 30 (a timed rerun of the publish)
 sudo apt install -y nodejs                                           # temporary, for the next line only
-uv run --no-dev python manage.py check_marts_parity                  # good: "96 league-season(s): 96 identical, 0 differ, 0 inputs differ" and Elo/h2h identical
+uv run --no-dev python manage.py check_marts_parity                  # good: "102 league-season(s): 93 identical, 0 differ, 0 inputs differ, 9 empty" and Elo/h2h identical
 sudo apt purge -y nodejs && sudo apt autoremove -y                   # Node off the Pi again
 ```
 
