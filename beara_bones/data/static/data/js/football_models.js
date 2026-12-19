@@ -99,13 +99,56 @@
   /*
    * Attack and defence ratings by iterative fitting: a team's attack is the goals it
    * scored over the goals an average attack would have scored against the defences it
-   * faced (and likewise for defence), with home advantage as a league-wide factor. Each
-   * team starts from PRIOR_GAMES of league-average form, so a few early results don't
-   * swing it to extremes.
+   * faced (and likewise for defence), with home advantage as a league-wide factor.
+   *
+   * Each team starts from a few games of prior form, so early results don't swing it to
+   * extremes. With no other information that prior is league-average form. Given
+   * pre-season Elo ratings (`elo`, {id: rating}), each team instead starts from the
+   * strength its rating implies, and the prior counts for more games because it is
+   * better informed.
+   *
+   * Also returns how uncertain each rating still is (attSd / defSd, on a log scale):
+   * the prior's spread, narrowed by every goal scored (for attack) or conceded (for
+   * defence). The simulation draws each run's ratings from that spread.
    */
   var PRIOR_GAMES = 4;
+  var ELO_PRIOR_GAMES = 8;
+  // Spread of true team strength (log scale) around the prior's guess: wide around the
+  // league average, narrower around an Elo-based guess.
+  var PRIOR_SPREAD = 0.25;
+  var ELO_PRIOR_SPREAD = 0.18;
+  // Log-goals edge per 100 Elo points, set so the goals model gives the same expected
+  // result as the Elo formula (within 1% from 50 to 300 points apart).
+  var ELO_GOALS = 0.45;
 
-  function fitStrengths(played, ids) {
+  /* Prior attack/defence multipliers from Elo ratings, or null if they say nothing. */
+  function eloPrior(elo, ids) {
+    if (!elo) return null;
+    var known = ids.filter(function (id) {
+      return typeof elo[id] === "number";
+    });
+    if (known.length < ids.length / 2) return null;
+    var mean =
+      known.reduce(function (s, id) {
+        return s + elo[id];
+      }, 0) / known.length;
+    var att = {},
+      def = {},
+      spread = 0;
+    ids.forEach(function (id) {
+      var r = typeof elo[id] === "number" ? (elo[id] - mean) / 100 : 0;
+      spread = Math.max(spread, Math.abs(r));
+      att[id] = Math.exp(ELO_GOALS * r);
+      def[id] = Math.exp(-ELO_GOALS * r);
+    });
+    // Everyone on the same rating (the league's first stored season): no information.
+    return spread > 0 ? { att: att, def: def } : null;
+  }
+
+  function fitStrengths(played, ids, elo) {
+    var prior = eloPrior(elo, ids);
+    var priorGamesN = prior ? ELO_PRIOR_GAMES : PRIOR_GAMES;
+    var spread = prior ? ELO_PRIOR_SPREAD : PRIOR_SPREAD;
     var games = played.length;
     var homeGoals = 0,
       awayGoals = 0;
@@ -119,13 +162,14 @@
     var att = {},
       def = {};
     ids.forEach(function (id) {
-      att[id] = 1;
-      def[id] = 1;
+      att[id] = prior ? prior.att[id] : 1;
+      def[id] = prior ? prior.def[id] : 1;
     });
+    var scored, conceded;
     for (var iter = 0; iter < 12; iter++) {
-      var scored = {},
-        conceded = {},
-        expScored = {},
+      scored = {};
+      conceded = {};
+      var expScored = {},
         expConceded = {};
       ids.forEach(function (id) {
         scored[id] = conceded[id] = 0;
@@ -142,15 +186,34 @@
         expScored[m.away] += awayAvg * def[m.home];
         expConceded[m.away] += homeAvg * att[m.home];
       });
-      var priorGoals = ((homeAvg + awayAvg) / 2) * PRIOR_GAMES;
+      var priorGoals = ((homeAvg + awayAvg) / 2) * priorGamesN;
       ids.forEach(function (id) {
-        att[id] = (scored[id] + priorGoals) / (expScored[id] + priorGoals);
-        def[id] = (conceded[id] + priorGoals) / (expConceded[id] + priorGoals);
+        var pa = prior ? prior.att[id] : 1,
+          pd = prior ? prior.def[id] : 1;
+        att[id] = (scored[id] + priorGoals * pa) / (expScored[id] + priorGoals);
+        def[id] =
+          (conceded[id] + priorGoals * pd) / (expConceded[id] + priorGoals);
       });
       normalise(att, ids);
       normalise(def, ids);
     }
-    return { att: att, def: def, homeAvg: homeAvg, awayAvg: awayAvg };
+    // Uncertainty left in each rating: the prior's spread, narrowed by the goals seen.
+    var attSd = {},
+      defSd = {},
+      priorInfo = 1 / (spread * spread);
+    ids.forEach(function (id) {
+      attSd[id] = 1 / Math.sqrt(priorInfo + scored[id]);
+      defSd[id] = 1 / Math.sqrt(priorInfo + conceded[id]);
+    });
+    return {
+      att: att,
+      def: def,
+      attSd: attSd,
+      defSd: defSd,
+      homeAvg: homeAvg,
+      awayAvg: awayAvg,
+      eloPrior: !!prior,
+    };
   }
 
   function normalise(ratings, ids) {
@@ -235,6 +298,23 @@
     };
   }
 
+  /* Standard normal draws (Box-Muller), two per pair of uniforms. */
+  function gaussian(random) {
+    var spare = null;
+    return function () {
+      if (spare !== null) {
+        var z = spare;
+        spare = null;
+        return z;
+      }
+      var u = 1 - random(),
+        v = random();
+      var r = Math.sqrt(-2 * Math.log(u));
+      spare = r * Math.sin(2 * Math.PI * v);
+      return r * Math.cos(2 * Math.PI * v);
+    };
+  }
+
   function samplePoisson(random, expL) {
     var k = 0,
       p = random();
@@ -259,13 +339,20 @@
     });
     var fixtures = remaining.map(function (m) {
       var xg = expectedGoals(fit, m.home, m.away);
-      return {
-        h: index[m.home],
-        a: index[m.away],
-        eh: Math.exp(-xg.home),
-        ea: Math.exp(-xg.away),
-      };
+      return { h: index[m.home], a: index[m.away], xh: xg.home, xa: xg.away };
     });
+    // Each run plays the season with its own draw of every team's true strength, from
+    // the uncertainty the fit reports: a team's luck in one game is not independent of
+    // the next if its rating was wrong all along.
+    var attSd = new Float64Array(n),
+      defSd = new Float64Array(n),
+      attMul = new Float64Array(n),
+      defMul = new Float64Array(n);
+    ids.forEach(function (id, i) {
+      attSd[i] = fit.attSd ? fit.attSd[id] : 0;
+      defSd[i] = fit.defSd ? fit.defSd[id] : 0;
+    });
+    var normal = gaussian(random);
     var basePts = new Float64Array(n),
       baseGd = new Float64Array(n),
       baseGf = new Float64Array(n);
@@ -302,10 +389,21 @@
       pts.set(basePts);
       gd.set(baseGd);
       gf.set(baseGf);
+      // Lognormal draws with mean 1, so the average run keeps the fitted ratings.
+      for (i = 0; i < n; i++) {
+        attMul[i] = Math.exp(attSd[i] * normal() - (attSd[i] * attSd[i]) / 2);
+        defMul[i] = Math.exp(defSd[i] * normal() - (defSd[i] * defSd[i]) / 2);
+      }
       for (var f = 0; f < fixtures.length; f++) {
         var fx = fixtures[f];
-        var hg = samplePoisson(random, fx.eh),
-          ag = samplePoisson(random, fx.ea);
+        var hg = samplePoisson(
+            random,
+            Math.exp(-fx.xh * attMul[fx.h] * defMul[fx.a]),
+          ),
+          ag = samplePoisson(
+            random,
+            Math.exp(-fx.xa * attMul[fx.a] * defMul[fx.h]),
+          );
         gf[fx.h] += hg;
         gf[fx.a] += ag;
         gd[fx.h] += hg - ag;
