@@ -16,6 +16,7 @@ import logging
 
 from django.core.management.base import BaseCommand, CommandError
 
+from data.batch_report import BatchReport
 from data.pipeline_runner import alert_text, fail_interrupted_runs, run_with_pipeline_run
 from football import notify, stages
 from football.locking import PipelineLock
@@ -109,6 +110,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         trigger = options.get("source", "mgmt_cmd_run_football_pipeline")
         check_only = options.get("check_only", False)
+        verbose = options.get("verbosity", 1) >= 2
         stage_source = stages.Source.RAW if options.get("from_storage") else stages.Source.API
         from data.fixture_diff import diff_against_db
         from data.loading import load_fixtures
@@ -132,19 +134,26 @@ class Command(BaseCommand):
             # The status panel reads the batch size from the lock.
             lock.update_info(seasons=[s.api_year for s in seasons], total_pairs=total)
             failed: dict[tuple[int, int], str] = {}
+            report = BatchReport()
             loaded_any = False
             for league in leagues:
                 for season in seasons:
                     lid = league.id
                     sy = season.api_year
-                    self.stdout.write(f"Processing league={lid} season={sy} ...")
+                    if verbose:
+                        self.stdout.write(f"Processing league={lid} season={sy} ...")
                     try:
                         if check_only:
                             result = stages.run_league_season(lid, sy, source=stage_source, load=None)
                             if result.failures:
                                 raise stages.GatesFailed(result)
                             diff = diff_against_db(result.rows_under_test, lid, sy)
-                            self.stdout.write(f"league={lid} season={sy}: ok {diff}")
+                            if diff.identical:
+                                report.ok += 1
+                            else:
+                                report.differ += 1
+                            if verbose or not diff.identical:
+                                self.stdout.write(f"league={lid} season={sy}: ok {diff}")
                         else:
                             run_with_pipeline_run(
                                 league_id=lid,
@@ -159,8 +168,10 @@ class Command(BaseCommand):
                                 ),
                             )
                             loaded_any = True
+                            report.loaded += 1
                     except Exception as exc:
                         failed[(lid, sy)] = str(exc)
+                        report.failed.append((lid, sy))
                         self.stdout.write(
                             self.style.ERROR(f"Pipeline failed for league={lid} season={sy}:\n{exc}"),
                         )
@@ -173,6 +184,7 @@ class Command(BaseCommand):
                     pass
             if not check_only:
                 self._prune_raw()
+            self.stdout.write(report.summary(check_only=check_only))
             if failed:
                 if not check_only:
                     notify.notify(alert_text(trigger, failed, total))

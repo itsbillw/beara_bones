@@ -16,6 +16,7 @@ from django.core.management import BaseCommand, CommandError, call_command
 from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
+from data.fixture_diff import FixtureDiff
 from data.loading import load_fixtures
 from data.models import Fixture, League, PipelineRun, Season
 from football.locking import DEFAULT_LOCK_FILE, LOCK_FILE_ENV, PipelineLock, get_pipeline_lock_file
@@ -274,7 +275,7 @@ class RunFootballPipelineCommandTests(TestCase):
         call_command("run_football_pipeline", stdout=StringIO())
         self.prune.assert_called_once()
 
-    @patch("data.fixture_diff.diff_against_db", return_value="same")
+    @patch("data.fixture_diff.diff_against_db", return_value=FixtureDiff(0, 0, 0, 0, 0))
     @patch("football.stages.run_league_season")
     def test_check_only_never_prunes(self, mock_stage, _diff) -> None:
         mock_stage.return_value = unittest.mock.Mock(failures=[], rows_under_test=[])
@@ -389,7 +390,7 @@ class RunFootballPipelineCommandTests(TestCase):
     def test_check_only_reports_ok(self, mock_check: unittest.mock.Mock) -> None:
         mock_check.return_value = _stage_result()
         out = StringIO()
-        call_command("run_football_pipeline", check_only=True, stdout=out)
+        call_command("run_football_pipeline", check_only=True, verbosity=2, stdout=out)
         self.assertIn("league=39 season=2025: ok db=0 new=0 added=0 removed=0 changed=0", out.getvalue())
         self.assertFalse(PipelineRun.objects.exists())
 
@@ -542,7 +543,7 @@ class RebuildFootballFromStorageCommandTests(TestCase):
     ) -> None:
         mock_check.return_value = _stage_result()
         out = StringIO()
-        call_command("rebuild_football_from_storage", check_only=True, stdout=out)
+        call_command("rebuild_football_from_storage", check_only=True, verbosity=2, stdout=out)
         mock_stage.assert_not_called()
         self.assertEqual(mock_check.call_args.kwargs["load"], None)
         self.assertEqual(mock_check.call_args.kwargs["source"], Source.RAW)
@@ -1885,9 +1886,8 @@ class ImportLegacyRawCommandTests(TestCase):
         from football.legacy_import import ImportReport
 
         text = self._run(ImportReport(imported=["p1"], skipped=[(1, 2024)], processed_only=[(78, 2023)]))
-        self.assertIn("Imported (1)", text)
-        self.assertIn("league=1 season=2024", text)
-        self.assertIn("league=78 season=2023", text)
+        self.assertIn("Imported 1, skipped 1 (already imported), 1 with only processed Parquet, 0 errors", text)
+        self.assertIn("league=78: 2023", text)
 
     def test_errors_exit_non_zero(self):
         from football.legacy_import import ImportReport
@@ -1901,7 +1901,7 @@ class PruneRawCommandTests(SimpleTestCase):
     @patch("football.retention.prune_raw", return_value=["league=39/season=2025/pulled_at=20250101T000000Z"])
     def test_dry_run_passes_the_flag_and_prints_would_delete(self, mock_prune: unittest.mock.Mock, _client) -> None:
         out = StringIO()
-        call_command("prune_raw", "--dry-run", stdout=out)
+        call_command("prune_raw", "--dry-run", verbosity=2, stdout=out)
         self.assertTrue(mock_prune.call_args.kwargs["dry_run"])
         self.assertIn("would delete league=39/season=2025/pulled_at=20250101T000000Z", out.getvalue())
         self.assertIn("would delete 1 pull(s)", out.getvalue())
@@ -1909,7 +1909,7 @@ class PruneRawCommandTests(SimpleTestCase):
     @patch("football.retention.prune_raw", return_value=["a"])
     def test_real_run_prints_deleted(self, mock_prune: unittest.mock.Mock, _client) -> None:
         out = StringIO()
-        call_command("prune_raw", stdout=out)
+        call_command("prune_raw", verbosity=2, stdout=out)
         self.assertFalse(mock_prune.call_args.kwargs["dry_run"])
         self.assertIn("deleted a", out.getvalue())
 
@@ -1918,3 +1918,120 @@ class PruneRawCommandTests(SimpleTestCase):
         with _pipeline_running(), self.assertRaises(CommandError):
             call_command("prune_raw", stdout=StringIO())
         mock_prune.assert_not_called()
+
+
+class CommandSummaryOutputTests(TestCase):
+    """Commands over every league-season print problems and a summary; `-v 2` prints every line."""
+
+    def setUp(self) -> None:
+        for lid in (39, 40):
+            League.objects.get_or_create(id=lid, defaults={"name": f"L{lid}", "order": 0})
+        for year in (2024, 2025):
+            Season.objects.get_or_create(api_year=year, defaults={"display": str(year), "order": 0})
+        patcher = patch("football.object_store.get_s3_client")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        prune = patch("football.retention.prune_raw", return_value=[])
+        prune.start()
+        self.addCleanup(prune.stop)
+
+    def _check(self, league, season, *, source, load, run_id=None):
+        # 39/2024 differs from the (empty) database; everything else is identical.
+        rows = [_row(1)] if (league, season) == (39, 2024) else []
+        return _stage_result(league=league, season=season, rows_under_test=rows)
+
+    def _rebuild(self, *args, has_pull=lambda lid, say: say == 2025 or lid == 39, **kwargs) -> str:
+        out = StringIO()
+        with (
+            patch("data.management.commands.rebuild_football_from_storage._has_passed_pull", side_effect=has_pull),
+            patch("football.stages.run_league_season", side_effect=self._check),
+            patch("football.stages.run_or_raise"),
+        ):
+            call_command("rebuild_football_from_storage", *args, stdout=out, **kwargs)
+        return out.getvalue()
+
+    def test_rebuild_check_only_prints_only_differences_and_a_summary(self) -> None:
+        text = self._rebuild(check_only=True)
+        self.assertIn("league=39 season=2024: ok db=0 new=1 added=1 removed=0 changed=0", text)
+        self.assertNotIn("league=39 season=2025: ok", text)
+        self.assertNotIn("Rebuilding from raw", text)
+        self.assertIn("4 league-season(s): 2 identical, 1 differ, 1 skipped (no passed pull), 0 failed", text)
+        self.assertIn("No passed raw pull:\n  league=40: 2024", text)
+        self.assertLessEqual(len(text.strip().splitlines()), 5)
+
+    def test_rebuild_verbose_prints_every_league_season(self) -> None:
+        text = self._rebuild(check_only=True, verbosity=2)
+        self.assertIn("league=39 season=2025: ok db=0 new=0 added=0 removed=0 changed=0", text)
+        self.assertIn("league=40 season=2025: ok", text)
+
+    def test_rebuild_load_prints_a_summary(self) -> None:
+        text = self._rebuild()
+        self.assertNotIn("loaded from raw", text)
+        self.assertIn("4 league-season(s): 3 loaded, 1 skipped (no passed pull), 0 failed", text)
+
+    def test_rebuild_failures_are_always_printed(self) -> None:
+        def fail(league, season, **kwargs):
+            if (league, season) == (40, 2025):
+                return _stage_result("soda: dup: 2 rows", league=league, season=season)
+            return self._check(league, season, **kwargs)
+
+        out = StringIO()
+        with (
+            patch("data.management.commands.rebuild_football_from_storage._has_passed_pull", return_value=True),
+            patch("football.stages.run_league_season", side_effect=fail),
+            self.assertRaises(CommandError),
+        ):
+            call_command("rebuild_football_from_storage", check_only=True, stdout=out)
+        self.assertIn("league=40 season=2025", out.getvalue())
+        self.assertIn("soda: dup: 2 rows", out.getvalue())
+        self.assertIn("1 failed", out.getvalue())
+
+    def test_pipeline_check_only_prints_only_differences_and_a_summary(self) -> None:
+        out = StringIO()
+        with patch("football.stages.run_league_season", side_effect=self._check):
+            call_command("run_football_pipeline", "--all-seasons", check_only=True, stdout=out)
+        text = out.getvalue()
+        self.assertNotIn("Processing league=", text)
+        self.assertIn("league=39 season=2024: ok db=0 new=1", text)
+        self.assertNotIn("league=40 season=2025: ok", text)
+        self.assertIn("4 league-season(s): 3 identical, 1 differ, 0 skipped (no passed pull), 0 failed", text)
+
+    def test_pipeline_load_prints_a_summary(self) -> None:
+        out = StringIO()
+        with patch("football.stages.run_or_raise"):
+            call_command("run_football_pipeline", "--all-seasons", stdout=out)
+        self.assertIn("4 league-season(s): 4 loaded, 0 skipped (no passed pull), 0 failed", out.getvalue())
+        self.assertNotIn("Processing league=", out.getvalue())
+
+    def _import(self, report, **kwargs) -> str:
+        out = StringIO()
+        with (
+            patch("football.object_store.football_bucket", return_value="football"),
+            patch("data.management.commands.import_legacy_raw.import_legacy_raw", return_value=report),
+        ):
+            call_command("import_legacy_raw", stdout=out, **kwargs)
+        return out.getvalue()
+
+    def test_import_prints_counts_not_every_pull(self) -> None:
+        from football.legacy_import import ImportReport
+
+        report = ImportReport(
+            imported=[f"league=39/season={y}/pulled_at=20261219T060000Z" for y in range(2010, 2026)],
+            skipped=[(40, 2024)],
+            processed_only=[(78, 2023), (78, 2022)],
+        )
+        text = self._import(report)
+        self.assertIn("Imported 16, skipped 1 (already imported), 2 with only processed Parquet, 0 errors", text)
+        self.assertNotIn("pulled_at=", text)
+        self.assertIn("Only processed Parquet, no raw file:\n  league=78: 2022, 2023", text)
+        self.assertIn("pulled_at=20261219T060000Z", self._import(report, verbosity=2))
+
+    def test_prune_prints_a_count_and_lists_only_when_verbose(self) -> None:
+        ids = [f"league=39/season=2025/pulled_at=2025010{d}T000000Z" for d in range(1, 4)]
+        with patch("football.retention.prune_raw", return_value=ids):
+            out = StringIO()
+            call_command("prune_raw", "--dry-run", stdout=out)
+            self.assertEqual(out.getvalue().strip(), "would delete 3 pull(s)")
+            out = StringIO()
+            call_command("prune_raw", "--dry-run", verbosity=2, stdout=out)
+            self.assertIn(f"would delete {ids[0]}", out.getvalue())
