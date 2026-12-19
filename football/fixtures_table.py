@@ -92,10 +92,6 @@ def write_parquet(rows: Rows, path: Path) -> None:
     _copy(rows, path, "FORMAT parquet")
 
 
-def write_csv(rows: Rows, path: Path) -> None:
-    _copy(rows, path, "FORMAT csv, HEADER true")
-
-
 def to_parquet_bytes(rows: Rows) -> bytes:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "fixtures.parquet"

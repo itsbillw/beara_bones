@@ -19,8 +19,8 @@ test:  ## Run Django tests (home + data + learning apps)
 	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run python manage.py test
 
 .PHONY: test-football
-test-football:  ## Run football package unit tests (from repo root)
-	uv run pytest tests/test_football.py -v
+test-football:  ## Run pipeline tests incl. the real Soda and dbt chain (from repo root)
+	uv run pytest tests/ -v
 
 .PHONY: test-e2e
 test-e2e:  ## Run browser smoke tests (Playwright; once: uv run playwright install chromium)
@@ -67,7 +67,7 @@ PIPELINE_ALL_ARGS = $(PIPELINE_LEAGUES) $(if $(filter all,$(SEASON)),--all-seaso
 RUN = uv run --no-dev
 
 .PHONY: ingest
-ingest:  ## Phase 1: Fetch fixtures from RapidAPI → object store (S3)
+ingest:  ## Fetch fixtures from RapidAPI into the pending raw key (raw/_pending/); only a passing pipeline run promotes it
 	$(RUN) python -m football.ingest $(FOOTBALL_ARGS)
 
 .PHONY: transform
@@ -93,7 +93,7 @@ dbt-test:  ## Alias for dbt-build
 
 .PHONY: pipeline
 pipeline:  ## Full pipeline for one league/season (LEAGUE=39 SEASON=<current> by default)
-	cd beara_bones && $(RUN) python manage.py run_football_pipeline $(FOOTBALL_ARGS)
+	cd beara_bones && $(RUN) python manage.py run_football_pipeline --league $(or $(LEAGUE),39) $(if $(SEASON),--season $(SEASON))
 
 .PHONY: pipeline-all
 pipeline-all:  ## Pipeline for leagues/seasons in Admin (all leagues, current season; LEAGUE=, SEASON=2016 or all)

@@ -272,6 +272,24 @@ It runs, stopping at the first step that fails:
 
 If uv says it can't read `uv.lock`, update it first with `uv self update`.
 
+## Alerts
+
+A failed pipeline run sends one Telegram message per run. To set it up:
+
+1. Message `@BotFather` on Telegram, send `/newbot`, and copy the bot token.
+2. Send any message to your new bot, then open `https://api.telegram.org/bot<token>/getUpdates` and read `chat.id` from the result.
+3. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env`.
+4. Restart the worker: `sudo systemctl restart beara-worker`.
+
+Without them, failures are only logged.
+
+## First deploy of the pipeline gates
+
+1. Deploy (`git pull && make deploy`). `uv sync` installs dbt and Soda.
+2. Run `manage.py rebuild_football_from_storage --check-only`. Every stored league-season must pass. If real history fails a check, change the rule in a follow-up commit, with the failing data in view (for example, exclude awarded matches, AWD and WO, from a score rule). There is no allowlist: a rule that real data breaks is the wrong rule.
+3. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env` (see Alerts), and restart the worker.
+4. Trigger one refresh from the admin, and confirm it succeeds and the site is unchanged.
+
 ## Operations
 
 - **Cache:** Django's file-based cache in `beara_bones/cache/` holds season data, crests and service statuses, up to 1,000 entries for 10 minutes each. Deleting the folder is a safe way to clear it.
