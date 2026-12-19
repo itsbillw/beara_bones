@@ -44,11 +44,7 @@ def plan_prune(pulls: list[PullInfo], today: datetime, retention_days: int) -> l
         if best is None or (pull.pulled_at, pull.pull_id) > (best.pulled_at, best.pull_id):
             newest_passed[key] = pull
     limit = timedelta(days=retention_days)
-    return [
-        p
-        for p in pulls
-        if today - p.pulled_at > limit and newest_passed.get((p.league, p.season)) is not p
-    ]
+    return [p for p in pulls if today - p.pulled_at > limit and newest_passed.get((p.league, p.season)) is not p]
 
 
 def prune_raw(

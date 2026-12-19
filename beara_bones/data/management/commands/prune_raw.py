@@ -15,7 +15,9 @@ class Command(BaseCommand):
     help = "Delete raw pulls older than the retention period (keeps each league-season's newest passed pull)"
 
     def add_arguments(self, parser):
-        parser.add_argument("--dry-run", action="store_true", help="List the pulls that would be deleted; delete nothing.")
+        parser.add_argument(
+            "--dry-run", action="store_true", help="List the pulls that would be deleted; delete nothing."
+        )
 
     def handle(self, *args, **options):
         dry_run = options["dry_run"]

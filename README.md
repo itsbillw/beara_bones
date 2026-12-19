@@ -19,7 +19,7 @@ The source for [itsbillw.eu](https://itsbillw.eu): a personal site and Django pl
   - A spotlight on any team: form, fixtures with difficulty ratings, and head-to-head records across every stored season.
   - A results grid, an attack-vs-defence chart and season records.
   - The server sends the whole season in one compact payload, and the browser does the rest, so scrubbing never waits on a request.
-- **Data pipeline:** fetches results from API-Football, keeps the raw responses in S3 storage, transforms them with DuckDB and loads them into the database. A Soda contract and dbt models gate every load, a failed run is alerted on Telegram, and it runs on demand or as a background job.
+- **Data pipeline:** fetches results from API-Football, saves every pull's raw responses in S3 storage, loads them into a DuckDB warehouse with dlt, flattens them with dbt and loads the database. A Soda contract and dbt models gate every load, a failed run is alerted on Telegram, and it runs on demand or as a background job.
 - **Learning vault (`/learning`):** an invite-only library of markdown notes and PDFs.
   - Notes support wikilinks with backlinks and hover previews.
   - The PDF reader remembers your page and can show a note alongside the document.
@@ -106,24 +106,26 @@ Any console error fails a test, which catches broken scripts and Content Securit
 ## Football data pipeline
 
 ```
-API-Football ─▶ raw JSON (S3) ─▶ transform (DuckDB) ─▶ Soda + dbt gates ─▶ database ─▶ processed Parquet (S3)
+API-Football ─▶ extractor ─▶ raw pulls (S3, immutable) ─▶ dlt ─▶ DuckDB warehouse ─▶ dbt staging ─▶ Soda + dbt tests ─▶ database
 ```
 
-Every load goes through one stage function (`football/stages.py`). It stages the rows in DuckDB, verifies them against the Soda contract (`football/soda/`), then runs `dbt build` on the models in `data_modelling/`. Both are blocking gates, and a crash in either counts as a failure. Only after both pass does it promote the raw file, sync crests, load the database and upload processed Parquet. The database delete and insert run in one transaction, so the old fixtures stay if anything goes wrong.
+An extractor (`football/extract.py`) saves each API pull once, as the exact pages plus a manifest, under its own prefix: `raw/api_football/fixtures/league=<L>/season=<S>/pulled_at=<UTC time>/`. Nothing under a pull is ever rewritten, and `football/raw_store.py` is the only module that knows the layout. dlt appends the pull's fixtures to a persistent DuckDB warehouse (`data/football/football.duckdb`), and dbt staging in `data_modelling/` flattens them. The gates check only the rows of the pull under test: the Soda contract (`football/soda/`) and the dbt tests are both blocking, and a crash in either counts as a failure.
 
-Every API pull is written to `raw/_pending/...` first; only a run that passes both gates copies it over the real raw key, so a failed or `--check-only` pull never replaces the good raw file. `make ingest` (`ingest_football`) is a diagnostic pull into `raw/_pending/` that nothing promotes; use `make pipeline` or `run_football_pipeline` to load. A failed league-season is recorded as failed with the reason, sends one Telegram alert (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) and makes the command exit non-zero. dbt takes about 8.6s cold and 0.34s warm per league-season on a dev machine.
+Every load goes through one stage function (`football/stages.py`). Only after both gates pass does it sync crests, load the database and write a `passed` outcome next to the pull. The database delete and insert run in one transaction, so the old fixtures stay if anything goes wrong. It then runs a second dbt build (`fixtures_current+`) so the warehouse's current view is up to date; if that fails the run fails and alerts, though the site rows are already loaded. A failed league-season gets a `failed` outcome with the reason, sends one Telegram alert (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) and makes the command exit non-zero. The failed pull stays in S3, and the site keeps the rows of the last passed pull.
+
+Retention keeps 90 days of pulls (`FOOTBALL_RAW_RETENTION_DAYS`) plus the newest passed pull of every league-season. `make prune-raw` applies it; `make prune-raw DRY_RUN=1` only lists what it would delete. `make ingest` (`ingest_football`) is a diagnostic pull: it takes the lock, writes no outcome, nothing loads it, and retention removes it. Use `make pipeline` or `run_football_pipeline` to load. dbt takes about 8.6s cold and 0.34s warm per league-season on a dev machine.
 
 Only one run happens at a time. A run holds a lock that the system releases if it crashes or is killed, and the next run marks any rows a dead run left as running as failed.
 
-| Command                 | What it does                                                       |
-| ----------------------- | ------------------------------------------------------------------ |
-| `make pipeline`         | The whole pipeline for one league and season (default 39)          |
-| `make pipeline-all`     | The pipeline for every league in the admin, current season         |
-| `make ingest`           | Diagnostic pull into `raw/_pending/`; nothing promotes it          |
-| `make transform`        | Turn raw JSON into Parquet                                         |
-| `make soda-check`       | Check the DuckDB copy against the Soda contract by hand            |
-| `make dbt-build`        | Build and test the dbt models in `data_modelling/`                 |
-| `make rebuild-football` | Reload the database from the object store, without calling the API |
+| Command                 | What it does                                                      |
+| ----------------------- | ----------------------------------------------------------------- |
+| `make pipeline`         | The whole pipeline for one league and season (default 39)         |
+| `make pipeline-all`     | The pipeline for every league in the admin, current season        |
+| `make ingest`           | Diagnostic pull saved as a raw pull; nothing loads it             |
+| `make soda-check`       | `PULL_ID=...`: build and check that pull's rows in the warehouse  |
+| `make dbt-build`        | Build and test the dbt models in `data_modelling/`                |
+| `make rebuild-football` | Refill the warehouse and database from raw pulls, without the API |
+| `make prune-raw`        | Delete raw pulls past retention (`DRY_RUN=1` lists only)          |
 
 `LEAGUE` and `SEASON` take API-Football ids. A season is its starting year, so `2026` is 2026/27. They default to the Premier League (39) and the current season, which rolls over in July.
 
@@ -140,13 +142,16 @@ make pipeline-all LEAGUE=357 SEASON=all    # one new league, every season
 make pipeline-all LEAGUE=39,140 SEASON=2016,2017
 ```
 
-Two management commands take extra flags, run from `beara_bones/`:
+Some management commands take extra flags, run from `beara_bones/`:
 
 ```bash
-python manage.py run_football_pipeline --league 39 --season 2025 --check-only   # pull and gate, load nothing
-python manage.py run_football_pipeline --league 39 --season 2025 --from-storage # use the stored raw file, no API
-python manage.py rebuild_football_from_storage --check-only                      # gate every stored league-season
+python manage.py run_football_pipeline --league 39 --season 2025 --check-only    # pull and gate, load nothing
+python manage.py run_football_pipeline --league 39 --season 2025 --from-storage  # use the latest passed raw pull, no API
+python manage.py rebuild_football_from_storage --check-only                      # gate the latest passed pull of every league-season
+python manage.py import_legacy_raw                                               # one-off: import the old raw JSON files as pulls
 ```
+
+A check-only run prints one line per league-season, `league=<L> season=<S>: ok db=… new=… added=… removed=… changed=…`, comparing what it would load with the database. `rebuild_football_from_storage` refills the warehouse from the latest passed pull of each league-season and loads the database. It skips, with a warning, any league-season that has no passed pull.
 
 The football page offers only the leagues and seasons added in the admin, under **Data → Leagues / Seasons**. Staff can also start a refresh from the page; it runs as a background task. Working files go to `data/football/`, which git ignores.
 
