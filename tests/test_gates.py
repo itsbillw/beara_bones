@@ -2,6 +2,8 @@
 
 import itertools
 import os
+import subprocess  # nosec B404
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -255,3 +257,13 @@ def test_dbt_writes_nothing_under_data_modelling(tmp_path):
     _dbt(tmp_path, [_row()])
     assert _snapshot(project) == before
     assert (tmp_path / "dbt" / "target").is_dir()
+
+
+def test_dbt_releases_the_warehouse_file(tmp_path):
+    # dbt-duckdb keeps its DuckDB connection open after a build; that held the file's lock for
+    # the life of the process (blocking other processes) and outlived a deleted warehouse file.
+    assert _dbt(tmp_path, [_row()]) == []
+    db = tmp_path / "football.duckdb"
+    code = f"import duckdb; duckdb.connect({str(db)!r}).execute('CREATE TABLE probe (a INT)')"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)  # nosec B603
+    assert done.returncode == 0, done.stderr[-500:]

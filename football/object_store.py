@@ -14,7 +14,7 @@ Settings (environment variables):
                         Garage rejects requests signed for any other region. Unset = the SDK's
                         us-east-1 discovery, which suits MinIO and AWS only.
     S3_SECURE           true/false for HTTPS. Unset = from the endpoint's scheme, else true.
-    S3_FOOTBALL_BUCKET  raw API JSON, processed Parquet, crests (default ``football``)
+    S3_FOOTBALL_BUCKET  raw API pulls, crests (default ``football``)
     S3_LEARNING_BUCKET  learning vault uploads and thumbnails (default ``learning``)
 
 The old ``MINIO_*`` names (MINIO_ENDPOINT, MINIO_ACCESS_KEY, MINIO_SECRET_KEY,

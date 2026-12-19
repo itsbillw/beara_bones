@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 import duckdb
 
-from football.fixtures_table import COLUMNS, Rows, load_table
+from football.fixtures_table import COLUMNS, Rows
 from football.gates import ERROR_DETAIL_LIMIT, GateFailure
 
 if TYPE_CHECKING:
@@ -33,7 +33,7 @@ PIPELINE_NAME = "api_football"
 DATASET = "raw_api_football"
 SCHEMA_CONTRACT: TSchemaContractDict = {"columns": "evolve", "data_type": "freeze"}
 
-# Path in an API item of the value behind each fixtures_table.COLUMNS name (as transform.flatten_fixtures reads it).
+# Path in an API item of the value behind each fixtures_table.COLUMNS name (what stg_fixtures reads).
 SOURCE_FIELDS: dict[str, tuple[str, ...]] = {
     "fixture_id": ("fixture", "id"),
     "date": ("fixture", "date"),
@@ -89,16 +89,6 @@ def _connect(path: Path) -> duckdb.DuckDBPyConnection:
     return con
 
 
-def stage_rows(rows: Rows, path: Path) -> None:
-    """Replace table main.fixtures in the DuckDB file at `path` with `rows`."""
-    con = _connect(path)
-    try:
-        con.execute("DROP TABLE IF EXISTS main.fixtures")
-        load_table(con, rows)
-    finally:
-        con.close()
-
-
 def _table_exists(con: duckdb.DuckDBPyConnection, schema: str, table: str) -> bool:
     found = con.execute(
         "SELECT count(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = ?",
@@ -142,6 +132,24 @@ def record_outcome(db_path: Path, pull_id: str, status: str) -> None:
             f"INSERT INTO {DATASET}.pull_outcomes VALUES (?, ?, ?)",  # nosec B608
             [pull_id, status, datetime.now(UTC)],
         )
+    finally:
+        con.close()
+
+
+def pull_outcome(db_path: Path, pull_id: str) -> str | None:
+    """The pull's latest outcome in the warehouse (failed wins a tie, as in fixtures_current), or None."""
+    if not db_path.exists():
+        return None
+    con = _connect(db_path)
+    try:
+        if not _table_exists(con, DATASET, "pull_outcomes"):
+            return None
+        found = con.execute(
+            f"SELECT status FROM {DATASET}.pull_outcomes WHERE pull_id = ? "  # nosec B608
+            "ORDER BY decided_at DESC, CASE WHEN status = 'passed' THEN 1 ELSE 0 END LIMIT 1",
+            [pull_id],
+        ).fetchone()
+        return str(found[0]) if found else None
     finally:
         con.close()
 
@@ -261,12 +269,20 @@ def load_pull(
     return []
 
 
-def read_under_test(db_path: Path) -> Rows:
-    """The rows of main.fixtures_under_test in COLUMNS order; `date` is an aware UTC datetime."""
+def read_under_test(db_path: Path, pull_id: str | None = None) -> Rows:
+    """
+    The rows of main.fixtures_under_test in COLUMNS order; `date` is an aware UTC datetime.
+    With `pull_id`, only that pull's rows, so a table left by an earlier dbt run never counts.
+    """
     select = ", ".join(f'"{name}"' for name in COLUMNS)
+    sql = f"SELECT {select} FROM main.fixtures_under_test"  # nosec B608
+    params: list[str] = []
+    if pull_id is not None:
+        sql += " WHERE pull_id = ?"
+        params.append(pull_id)
     con = _connect(db_path)
     try:
-        result = con.execute(f"SELECT {select} FROM main.fixtures_under_test").fetchall()  # nosec B608
+        result = con.execute(sql, params).fetchall()
     finally:
         con.close()
     rows = [dict(zip(COLUMNS, values, strict=True)) for values in result]

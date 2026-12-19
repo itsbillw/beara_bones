@@ -9,7 +9,11 @@ latest_outcome as (
     select
         pull_id,
         status,
-        row_number() over (partition by pull_id order by decided_at desc) as outcome_rank
+        -- On equal decided_at, failed outranks passed, so a tie never marks a pull good.
+        row_number() over (
+            partition by pull_id
+            order by decided_at desc, case when status = 'passed' then 1 else 0 end
+        ) as outcome_rank
     from {{ source('raw_api_football', 'pull_outcomes') }}
 ),
 

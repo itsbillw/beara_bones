@@ -1,15 +1,14 @@
 """
-Unit tests for the football package (ingest, transform, processed, build logic).
+Unit tests for the football package (crests, ingest, locking, object store, seasons).
 
 Run from repo root: uv run pytest tests/test_football.py -v
 """
 
 import io
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import duckdb
 import pytest
 from PIL import Image
 
@@ -20,15 +19,8 @@ from football.crests import (
     resize_crest,
     sync_crests_from_response,
 )
-from football.fixtures_table import COLUMNS, to_parquet_bytes
-from football.ingest import fetch_fixtures, get_client
-from football.ingest_adapters import fetch_raw, put_raw, raw_key
+from football.ingest import get_client
 from football.object_store import ensure_bucket
-from football.processed import (
-    load_processed_parquet,
-    upload_processed_parquet,
-)
-from football.transform import clean, flatten_fixtures, run_transform, transform_raw
 
 
 def _png(width: int, height: int) -> bytes:
@@ -157,91 +149,8 @@ class TestCrests:
         mock_client.put_object.assert_not_called()
 
 
-class TestFlattenFixtures:
-    """flatten_fixtures turns API response into fixture rows."""
-
-    def test_empty_response(self) -> None:
-        assert flatten_fixtures({}) == []
-
-    def test_response_without_response_key(self) -> None:
-        assert flatten_fixtures({"get": "fixtures"}) == []
-
-    def test_single_fixture(self) -> None:
-        raw = {
-            "response": [
-                {
-                    "fixture": {
-                        "id": 1,
-                        "date": "2025-01-15T15:00:00+00:00",
-                        "timestamp": 1736953200,
-                    },
-                    "league": {"id": 39, "name": "Premier League", "season": 2025},
-                    "teams": {
-                        "home": {"id": 1, "name": "TeamA"},
-                        "away": {"id": 2, "name": "TeamB"},
-                    },
-                    "goals": {"home": 2, "away": 1},
-                },
-            ],
-        }
-        rows = flatten_fixtures(raw)
-        assert len(rows) == 1
-        assert rows[0]["fixture_id"] == 1
-        assert rows[0]["home_team_name"] == "TeamA"
-        assert rows[0]["away_team_name"] == "TeamB"
-        assert rows[0]["goals_home"] == 2
-        assert rows[0]["goals_away"] == 1
-
-    def test_missing_optional_fields(self) -> None:
-        raw = {
-            "response": [
-                {"fixture": {"id": 2}, "league": {}, "teams": {}, "goals": {}},
-            ],
-        }
-        rows = flatten_fixtures(raw)
-        assert len(rows) == 1
-        assert rows[0]["fixture_id"] == 2
-        assert rows[0]["home_team_name"] is None
-        assert rows[0]["date"] is None
-        assert rows[0]["goals_home"] is None
-        assert rows[0]["halftime_home"] is None
-        assert rows[0]["referee"] is None
-
-    def test_halftime_score_and_referee(self) -> None:
-        raw = {
-            "response": [
-                {
-                    "fixture": {"id": 3, "referee": "Thomas Bramall, England"},
-                    "goals": {"home": 3, "away": 0},
-                    "score": {
-                        "halftime": {"home": 2, "away": 0},
-                        "fulltime": {"home": 3, "away": 0},
-                    },
-                },
-            ],
-        }
-        row = flatten_fixtures(raw)[0]
-        assert (row["halftime_home"], row["halftime_away"]) == (2, 0)
-        assert row["referee"] == "Thomas Bramall, England"
-
-
-class TestClean:
-    """clean() drops duplicates and null fixture_id."""
-
-    def test_no_rows(self) -> None:
-        assert clean([]) == []
-
-    def test_drops_null_fixture_id(self) -> None:
-        out = clean([{"fixture_id": 1}, {"fixture_id": None}, {"fixture_id": 2}])
-        assert [row["fixture_id"] for row in out] == [1, 2]
-
-    def test_drops_duplicates(self) -> None:
-        out = clean([{"fixture_id": 1}, {"fixture_id": 1}, {"fixture_id": 2}])
-        assert [row["fixture_id"] for row in out] == [1, 2]
-
-
 class TestIngest:
-    """ingest: ensure_bucket, put_raw, fetch_fixtures with mocks."""
+    """ingest: ensure_bucket and the object-store client."""
 
     def test_ensure_bucket_creates_when_missing(self) -> None:
         mock_client = MagicMock()
@@ -255,195 +164,6 @@ class TestIngest:
         ensure_bucket(mock_client, "my-bucket")
         mock_client.make_bucket.assert_not_called()
 
-    def test_raw_key_real_and_pending(self) -> None:
-        assert raw_key(39, 2025) == "raw/league_39_season_2025.json"
-        assert raw_key(39, 2025, pending=True) == "raw/_pending/league_39_season_2025.json"
-
-    def test_put_raw_writes_the_key_it_is_given(self) -> None:
-        mock_client = MagicMock()
-        data: dict[str, list[object]] = {"response": []}
-        key = put_raw(mock_client, "bucket", data, "raw/_pending/league_39_season_2025.json")
-        assert key == "raw/_pending/league_39_season_2025.json"
-        mock_client.put_object.assert_called_once()
-        assert mock_client.put_object.call_args[0][:2] == ("bucket", "raw/_pending/league_39_season_2025.json")
-
-    @patch("football.ingest_adapters.RapidAPIIngest.fetch_fixtures")
-    def test_fetch_raw_only_calls_the_adapter(self, mock_fetch: MagicMock) -> None:
-        mock_fetch.return_value = {"response": [{"fixture": {"id": 1}}]}
-        with (
-            patch("football.ingest_adapters.get_s3_client") as mock_get_client,
-            patch.dict("os.environ", {"FOOTBALL_INGEST_SOURCE": "rapidapi"}, clear=False),
-        ):
-            data = fetch_raw(39, 2025)
-        assert data == {"response": [{"fixture": {"id": 1}}]}
-        mock_fetch.assert_called_once_with(league=39, season=2025)
-        mock_get_client.assert_not_called()
-
-    @patch("football.ingest_adapters.requests.get")
-    def test_fetch_fixtures(self, mock_get: MagicMock) -> None:
-        mock_resp = MagicMock()
-        mock_resp.json.return_value = {"response": [{"fixture": {"id": 1}}]}
-        mock_resp.raise_for_status = MagicMock()
-        mock_get.return_value = mock_resp
-        with patch.dict(
-            "os.environ",
-            {"RAPIDAPI_KEY": "test-key"},  # pragma: allowlist secret
-            clear=False,
-        ):
-            result = fetch_fixtures(league=39, season=2025)
-        assert "response" in result
-        assert len(result["response"]) == 1
-
-    @patch("football.ingest_adapters.get_s3_client")
-    @patch("football.ingest_adapters.RapidAPIIngest.fetch_fixtures")
-    def test_run_ingest_writes_pending_key_only(
-        self,
-        mock_fetch: MagicMock,
-        mock_get_client: MagicMock,
-    ) -> None:
-        mock_fetch.return_value = {"response": []}
-        mock_client = MagicMock()
-        mock_client.bucket_exists.return_value = True
-        mock_get_client.return_value = mock_client
-        with patch.dict(
-            "os.environ",
-            {"S3_FOOTBALL_BUCKET": "football-test", "FOOTBALL_INGEST_SOURCE": "rapidapi"},
-            clear=False,
-        ):
-            from football.ingest import run_ingest
-
-            key = run_ingest(league=39, season=2025, bucket="football-test")
-        assert key == "raw/_pending/league_39_season_2025.json"
-        mock_fetch.assert_called_once_with(league=39, season=2025)
-        mock_client.put_object.assert_called_once()
-        assert mock_client.put_object.call_args[0][1] == "raw/_pending/league_39_season_2025.json"
-
-    @patch("football.ingest_adapters.get_s3_client")
-    @patch("football.ingest_adapters.RapidAPIIngest.fetch_fixtures")
-    def test_run_ingest_does_not_sync_crests(
-        self,
-        mock_fetch: MagicMock,
-        mock_get_client: MagicMock,
-    ) -> None:
-        mock_fetch.return_value = {"response": [{"teams": {"home": {"id": 1, "logo": "http://x/1.png"}}}]}
-        mock_client = MagicMock()
-        mock_client.bucket_exists.return_value = True
-        mock_get_client.return_value = mock_client
-        with (
-            patch("football.crests.sync_crests_from_response") as crests_mock,
-            patch(
-                "football.ingest_adapters.sync_crests_from_response",
-                create=True,
-            ) as adapters_mock,
-            patch.dict("os.environ", {"FOOTBALL_INGEST_SOURCE": "rapidapi"}, clear=False),
-        ):
-            from football.ingest import run_ingest
-
-            run_ingest(league=39, season=2025, bucket="football-test")
-        crests_mock.assert_not_called()
-        adapters_mock.assert_not_called()
-
-    @patch("football.ingest_adapters.get_s3_client")
-    def test_manual_ingest_reads_from_object_store(self, mock_get_client: MagicMock) -> None:
-        from football.ingest_adapters import ManualUploadIngest
-
-        payload = b'{"response": [{"fixture": {"id": 99}}]}'
-        mock_resp = MagicMock()
-        mock_resp.read.return_value = payload
-        mock_resp.close = MagicMock()
-        mock_resp.release_conn = MagicMock()
-        mock_client = MagicMock()
-        mock_client.get_object.return_value = mock_resp
-        mock_get_client.return_value = mock_client
-        adapter = ManualUploadIngest(client=mock_client, bucket="football")
-        data = adapter.fetch_fixtures(39, 2025)
-        assert data["response"][0]["fixture"]["id"] == 99
-
-    @patch("football.ingest_adapters.get_s3_client")
-    def test_get_ingest_adapter_resolves_sources(self, mock_get_client: MagicMock) -> None:
-        from football.ingest_adapters import (
-            ManualUploadIngest,
-            RapidAPIIngest,
-            get_ingest_adapter,
-        )
-
-        mock_get_client.return_value = MagicMock()
-
-        with patch.dict(
-            "os.environ",
-            {"FOOTBALL_INGEST_SOURCE": "rapidapi"},
-            clear=False,
-        ):
-            assert isinstance(get_ingest_adapter(), RapidAPIIngest)
-        with patch.dict(
-            "os.environ",
-            {"FOOTBALL_INGEST_SOURCE": "storage"},
-            clear=False,
-        ):
-            assert isinstance(get_ingest_adapter(), ManualUploadIngest)
-        with patch.dict(
-            "os.environ",
-            {"FOOTBALL_INGEST_SOURCE": "minio"},  # deprecated alias
-            clear=False,
-        ):
-            assert isinstance(get_ingest_adapter(), ManualUploadIngest)
-        with patch.dict(
-            "os.environ", {"FOOTBALL_INGEST_SOURCE": "auto", "RAPIDAPI_KEY": "k"}, clear=False
-        ):  # pragma: allowlist secret
-            assert isinstance(get_ingest_adapter(), RapidAPIIngest)
-
-    def test_auto_without_key_raises(self) -> None:
-        from football.ingest_adapters import get_ingest_adapter
-
-        with patch.dict("os.environ", {"FOOTBALL_INGEST_SOURCE": "auto", "RAPIDAPI_KEY": ""}, clear=False):
-            with pytest.raises(
-                ValueError, match="RAPIDAPI_KEY is not set; set it, or set FOOTBALL_INGEST_SOURCE=storage"
-            ):
-                get_ingest_adapter()
-
-    def test_get_ingest_adapter_unknown_raises(self) -> None:
-        from football.ingest_adapters import get_ingest_adapter
-
-        with patch.dict("os.environ", {"FOOTBALL_INGEST_SOURCE": "bogus"}, clear=False):
-            with pytest.raises(ValueError, match="Unknown FOOTBALL_INGEST_SOURCE"):
-                get_ingest_adapter()
-
-    @patch("football.ingest_adapters.requests.get")
-    def test_rapidapi_ingest_paginates(self, mock_get: MagicMock) -> None:
-        from football.ingest_adapters import RapidAPIIngest
-
-        page1 = MagicMock()
-        page1.json.return_value = {
-            "paging": {"total": 2},
-            "response": [{"fixture": {"id": 1}}],
-        }
-        page1.raise_for_status = MagicMock()
-        page2 = MagicMock()
-        page2.json.return_value = {"response": [{"fixture": {"id": 2}}]}
-        page2.raise_for_status = MagicMock()
-        mock_get.side_effect = [page1, page2]
-        with patch.dict(
-            "os.environ",
-            {"RAPIDAPI_KEY": "test-key"},  # pragma: allowlist secret
-            clear=False,
-        ):
-            data = RapidAPIIngest().fetch_fixtures(39, 2025)
-        assert len(data["response"]) == 2
-        assert mock_get.call_count == 2
-
-    def test_put_raw_sends_a_body(self) -> None:
-        mock_client = MagicMock()
-        key = put_raw(
-            mock_client,
-            "b",
-            {"response": [{"id": 1}]},
-            raw_key(40, 2024),
-        )
-        assert key == "raw/league_40_season_2024.json"
-        mock_client.put_object.assert_called_once()
-        call_kw = mock_client.put_object.call_args[1]
-        assert call_kw["length"] > 0
-
     @patch.dict(
         "os.environ",
         {
@@ -455,198 +175,6 @@ class TestIngest:
     def test_get_client_returns_s3_client(self) -> None:
         client = get_client()
         assert client is not None
-
-
-class TestRunTransform:
-    """run_transform loads raw JSON, flattens, cleans. Uses a mocked object store."""
-
-    @patch("football.transform.load_raw_json")
-    def test_run_transform_returns_rows(
-        self,
-        mock_load: MagicMock,
-        tmp_path: Path,
-    ) -> None:
-        raw = {
-            "response": [
-                {
-                    "fixture": {"id": 10, "date": "2025-01-15T15:00:00+00:00"},
-                    "league": {"id": 39},
-                    "teams": {"home": {"name": "A"}, "away": {"name": "B"}},
-                    "goals": {"home": 1, "away": 0},
-                },
-            ],
-        }
-        mock_load.return_value = raw
-        rows = run_transform(
-            league=39,
-            season=2025,
-            output_dir=tmp_path,
-            write_files=True,
-        )
-        assert len(rows) == 1
-        assert rows[0]["fixture_id"] == 10
-        assert rows[0]["date"] == datetime(2025, 1, 15, 15, 0, tzinfo=UTC)
-        parquet = duckdb.sql(f"SELECT count(*) FROM read_parquet('{tmp_path / 'fixtures.parquet'}')")
-        assert parquet.fetchall() == [(1,)]
-
-    @patch("football.transform.load_raw_json")
-    def test_run_transform_writes_no_csv(self, mock_load: MagicMock, tmp_path: Path) -> None:
-        mock_load.return_value = SAMPLE_RAW
-        run_transform(league=39, season=2025, output_dir=tmp_path, write_files=True)
-        assert not (tmp_path / "fixtures.csv").exists()
-        assert (tmp_path / "fixtures.parquet").exists()
-
-    @patch("football.transform.load_raw_json")
-    def test_run_transform_write_files_false_writes_nothing(self, mock_load: MagicMock, tmp_path: Path) -> None:
-        mock_load.return_value = SAMPLE_RAW
-        run_transform(league=39, season=2025, output_dir=tmp_path / "out", write_files=False)
-        assert not (tmp_path / "out").exists()
-
-    @patch("football.transform.load_raw_json")
-    def test_run_transform_does_not_sync_crests(self, mock_load: MagicMock, tmp_path: Path) -> None:
-        mock_load.return_value = SAMPLE_RAW
-        with patch("football.crests.sync_crests_from_response") as crests_mock:
-            run_transform(league=39, season=2025, output_dir=tmp_path, write_files=False)
-        crests_mock.assert_not_called()
-
-    def test_transform_raw_flattens_and_cleans(self) -> None:
-        raw = {
-            "response": [
-                {"fixture": {"id": 5}, "league": {"id": 39}},
-                {"fixture": {"id": 5}, "league": {"id": 39}},
-                {"fixture": {}, "league": {"id": 39}},
-            ],
-        }
-        rows = transform_raw(raw)
-        assert [row["fixture_id"] for row in rows] == [5]
-        assert rows == clean(flatten_fixtures(raw))
-
-
-def _mock_client_returning(data: bytes) -> MagicMock:
-    mock_resp = MagicMock()
-    mock_resp.read.return_value = data
-    mock_client = MagicMock()
-    mock_client.get_object.return_value = mock_resp
-    return mock_client
-
-
-def _parquet_schema(data: bytes, tmp_path: Path) -> dict[str, str]:
-    path = tmp_path / "check.parquet"
-    path.write_bytes(data)
-    rows = duckdb.sql(f"DESCRIBE SELECT * FROM read_parquet('{path}')").fetchall()
-    return {name: sql_type for name, sql_type, *_ in rows}
-
-
-SAMPLE_RAW = {
-    "response": [
-        {
-            "fixture": {
-                "id": 1,
-                "date": "2025-01-15T15:00:00+00:00",
-                "timestamp": 1736953200,
-                "venue": {"id": 550, "name": "Anfield"},
-                "status": {"short": "FT", "long": "Match Finished"},
-            },
-            "league": {"id": 39, "name": "Premier League", "season": 2025, "round": "Regular Season - 1"},
-            "teams": {"home": {"id": 40, "name": "Liverpool"}, "away": {"id": 35, "name": "Bournemouth"}},
-            "goals": {"home": 4, "away": 2},
-        },
-        {
-            "fixture": {
-                "id": 2,
-                "date": "2025-05-24T16:00:00+01:00",
-                "timestamp": 1748098800,
-                "venue": {"id": 551, "name": "Elsewhere"},
-                "status": {"short": "NS", "long": "Not Started"},
-            },
-            "league": {"id": 39, "name": "Premier League", "season": 2025, "round": "Regular Season - 38"},
-            "teams": {"home": {"id": 35, "name": "Bournemouth"}, "away": {"id": 40, "name": "Liverpool"}},
-            "goals": {"home": None, "away": None},
-        },
-    ],
-}
-
-
-class TestProcessed:
-    """upload_processed_parquet and load_processed_parquet with a mocked object store."""
-
-    @patch("football.processed.get_s3_client")
-    def test_upload_processed_parquet(self, mock_get_client: MagicMock, tmp_path: Path) -> None:
-        mock_client = MagicMock()
-        mock_get_client.return_value = mock_client
-        rows = clean(flatten_fixtures(SAMPLE_RAW))
-        key = upload_processed_parquet(rows, league=39, season=2025, bucket="test-bucket")
-        assert key == "processed/league_39_season_2025.parquet"
-        mock_client.put_object.assert_called_once()
-        bucket, put_key, stream, length = mock_client.put_object.call_args.args
-        assert (bucket, put_key) == ("test-bucket", key)
-        data = stream.read()
-        assert len(data) == length
-        # Same column types pandas wrote: ints with a null are DOUBLE, date is a UTC timestamp.
-        assert _parquet_schema(data, tmp_path) == {
-            "fixture_id": "BIGINT",
-            "date": "TIMESTAMP WITH TIME ZONE",
-            "timestamp": "BIGINT",
-            "venue_id": "BIGINT",
-            "venue_name": "VARCHAR",
-            "status_short": "VARCHAR",
-            "status_long": "VARCHAR",
-            "league_id": "BIGINT",
-            "league_name": "VARCHAR",
-            "league_season": "BIGINT",
-            "league_round": "VARCHAR",
-            "home_team_id": "BIGINT",
-            "home_team_name": "VARCHAR",
-            "away_team_id": "BIGINT",
-            "away_team_name": "VARCHAR",
-            "goals_home": "DOUBLE",
-            "goals_away": "DOUBLE",
-            "halftime_home": "DOUBLE",
-            "halftime_away": "DOUBLE",
-            "referee": "VARCHAR",
-        }
-
-    @patch("football.processed.get_s3_client")
-    def test_load_processed_parquet_not_found(
-        self,
-        mock_get_client: MagicMock,
-    ) -> None:
-        mock_client = MagicMock()
-        mock_client.get_object.side_effect = Exception("Not found")
-        mock_get_client.return_value = mock_client
-        result = load_processed_parquet(39, 2025, bucket="test-bucket")
-        assert result is None
-
-    @patch("football.processed.get_s3_client")
-    def test_round_trip(self, mock_get_client: MagicMock) -> None:
-        rows = clean(flatten_fixtures(SAMPLE_RAW))
-        mock_get_client.return_value = _mock_client_returning(to_parquet_bytes(rows))
-        result = load_processed_parquet(39, 2025, bucket="test-bucket")
-        assert result == rows
-        assert result[1]["date"] == datetime(2025, 5, 24, 15, 0, tzinfo=UTC)
-        assert result[1]["goals_home"] is None
-
-    @patch("football.processed.get_s3_client")
-    def test_load_older_file_with_double_ids_and_missing_columns(
-        self,
-        mock_get_client: MagicMock,
-        tmp_path: Path,
-    ) -> None:
-        path = tmp_path / "old.parquet"
-        duckdb.sql(
-            "COPY (SELECT 1.0::DOUBLE AS fixture_id, 'TeamA' AS home_team_name, NULL::DOUBLE AS goals_home) "
-            f"TO '{path}' (FORMAT parquet)",
-        )
-        mock_get_client.return_value = _mock_client_returning(path.read_bytes())
-        result = load_processed_parquet(39, 2025, bucket="test-bucket")
-        assert result is not None
-        assert len(result) == 1
-        assert result[0]["fixture_id"] == 1
-        assert isinstance(result[0]["fixture_id"], int)
-        assert result[0]["home_team_name"] == "TeamA"
-        assert result[0]["goals_home"] is None
-        assert result[0]["venue_name"] is None
-        assert list(result[0]) == list(COLUMNS)
 
 
 class TestLocking:
@@ -1080,22 +608,56 @@ class TestSeasons:
             assert seasons.resolve_season(None) == 2031
         assert seasons.resolve_season(2024) == 2024
 
-    @patch("football.ingest_adapters.get_s3_client")
-    @patch("football.ingest_adapters.RapidAPIIngest.fetch_fixtures")
-    def test_run_ingest_defaults_to_current_season(
-        self,
-        mock_fetch: MagicMock,
-        mock_get_client: MagicMock,
-    ) -> None:
-        from football import seasons
-        from football.ingest_adapters import run_ingest
 
-        mock_fetch.return_value = {"response": []}
-        mock_get_client.return_value = MagicMock()
-        with (
-            patch.object(seasons, "current_season", return_value=2026),
-            patch.dict("os.environ", {"FOOTBALL_INGEST_SOURCE": "rapidapi"}, clear=False),
-        ):
-            key = run_ingest(bucket="football-test")
-        assert key == "raw/_pending/league_39_season_2026.json"
-        mock_fetch.assert_called_once_with(league=39, season=2026)
+class TestRunIngest:
+    """football.ingest.run_ingest: a diagnostic pull, under the pipeline lock, with no outcome."""
+
+    def _patch(self, monkeypatch: pytest.MonkeyPatch, calls: list) -> None:
+        from football import ingest
+        from tests.fakes import FakeMinio
+
+        client = FakeMinio()
+        monkeypatch.setattr(ingest, "get_s3_client", lambda: client)
+        monkeypatch.setattr(ingest, "football_bucket", lambda: "football")
+
+        def pull(league, season, *, run_id, client, bucket):
+            calls.append((league, season, run_id, bucket, is_locked()))
+            return MagicMock(pull_id=f"league={league}/season={season}/pulled_at=20261219T060000Z")
+
+        from football.locking import is_locked
+
+        monkeypatch.setattr(ingest, "pull_fixtures", pull)
+        self.client = client
+
+    def test_pulls_under_the_lock_and_returns_the_pull_id(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from football.ingest import run_ingest
+
+        calls: list = []
+        self._patch(monkeypatch, calls)
+        pull_id = run_ingest(league=40, season=2024)
+        assert pull_id == "league=40/season=2024/pulled_at=20261219T060000Z"
+        [(league, season, run_id, bucket, locked)] = calls
+        assert (league, season, bucket, locked) == (40, 2024, "football", True)
+        assert len(run_id) == 36  # a fresh uuid4
+        assert "football" in self.client.buckets
+        assert not any(k.endswith("_outcome.json") for k in self.client.objects)
+
+    def test_defaults_to_current_season(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from football import seasons
+        from football.ingest import run_ingest
+
+        calls: list = []
+        self._patch(monkeypatch, calls)
+        monkeypatch.setattr(seasons, "current_season", lambda: 2026)
+        run_ingest()
+        assert calls[0][:2] == (39, 2026)
+
+    def test_refuses_while_the_lock_is_held(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from football.ingest import run_ingest
+        from football.locking import PipelineLock, PipelineLocked
+
+        calls: list = []
+        self._patch(monkeypatch, calls)
+        with PipelineLock(), pytest.raises(PipelineLocked, match="Another pipeline run"):
+            run_ingest(league=39, season=2025)
+        assert calls == []

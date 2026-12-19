@@ -1,13 +1,14 @@
 """
-Run the football pipeline: every league-season goes through football.stages, where the Soda
-contract and dbt are blocking gates, then loads to the database and uploads processed Parquet.
+Run the football pipeline: every league-season goes through football.stages, which saves a raw
+pull, loads it into the warehouse and runs dbt and the Soda contract as blocking gates, then loads
+the database.
 
 By default it refreshes only the current season (Season.is_current) for every league:
 finished seasons are static, so fetching them again wastes API calls. Pass --season
 to backfill particular seasons, or --all-seasons for everything, and --league to limit
 a run to some leagues (e.g. backfilling a newly added one:
 `run_football_pipeline --league 357 --all-seasons`).
---from-storage re-runs from the raw JSON already stored, without calling the API; --check-only
+--from-storage re-runs the latest passed raw pull already stored, without calling the API; --check-only
 runs the gates and loads nothing. Only one pipeline run at a time: see football.locking.
 """
 
@@ -19,7 +20,7 @@ from football.locking import PipelineLock
 
 
 class Command(BaseCommand):
-    help = "Ingest → transform → load → upload processed Parquet, for every league in the current season"
+    help = "Pull → warehouse → dbt and Soda gates → load, for every league in the current season"
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -38,7 +39,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--from-storage",
             action="store_true",
-            help="Use the raw JSON in the object store instead of calling the API.",
+            help="Use the latest passed raw pull in the object store instead of calling the API.",
         )
         parser.add_argument(
             "--check-only",
@@ -129,11 +130,12 @@ class Command(BaseCommand):
                                 league_id=lid,
                                 season_year=sy,
                                 source=trigger,
-                                execute=lambda lid=lid, sy=sy: stages.run_or_raise(
+                                execute=lambda run_id, lid=lid, sy=sy: stages.run_or_raise(
                                     lid,
                                     sy,
                                     source=stage_source,
                                     load=load_fixtures,
+                                    run_id=str(run_id),
                                 ),
                             )
                             loaded_any = True

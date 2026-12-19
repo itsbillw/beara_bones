@@ -1,4 +1,4 @@
-"""Tests for the working DuckDB: path settings, staging rows and the dlt load of raw pulls."""
+"""Tests for the DuckDB warehouse: path settings, the dlt load of raw pulls, outcomes and the pull under test."""
 
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,9 +15,9 @@ from football.warehouse import (
     duckdb_path,
     load_pull,
     pull_loaded,
+    pull_outcome,
     read_under_test,
     record_outcome,
-    stage_rows,
 )
 
 
@@ -41,29 +41,6 @@ def _query(path: Path, sql: str) -> list:
         return list(con.execute(sql).fetchall())
     finally:
         con.close()
-
-
-def test_stage_rows_creates_typed_table(tmp_path):
-    path = tmp_path / "f.duckdb"
-    stage_rows([_row(1), _row(2)], path)
-    described = _query(path, "DESCRIBE main.fixtures")
-    # DuckDB reports TIMESTAMPTZ by its long name.
-    expected = [(n, t.replace("TIMESTAMPTZ", "TIMESTAMP WITH TIME ZONE")) for n, t in COLUMNS.items()]
-    assert [(r[0], r[1]) for r in described] == expected
-    assert _query(path, "SELECT count(*) FROM main.fixtures") == [(2,)]
-
-
-def test_stage_rows_replaces_previous_rows(tmp_path):
-    path = tmp_path / "f.duckdb"
-    stage_rows([_row(1), _row(2)], path)
-    stage_rows([_row(3)], path)
-    assert _query(path, "SELECT fixture_id FROM main.fixtures") == [(3,)]
-
-
-def test_stage_rows_empty_creates_empty_table(tmp_path):
-    path = tmp_path / "f.duckdb"
-    stage_rows([], path)
-    assert _query(path, "SELECT count(*) FROM main.fixtures") == [(0,)]
 
 
 def test_duckdb_path_env_override(tmp_path, monkeypatch):
@@ -268,3 +245,45 @@ def test_load_pull_missing_object_is_null_and_non_scalar_is_json_text(tmp_path):
         path, f"SELECT score__halftime__home, fixture__venue__name, fixture__timestamp FROM {DATASET}.fixtures"
     ) == [(None, '{"en": "Old Trafford"}', "1755352800")]
     assert item["fixture"]["timestamp"] == 1755352800  # the caller's pages are not changed
+
+
+def test_pull_outcome_none_without_warehouse_or_rows(tmp_path):
+    path = tmp_path / "w.duckdb"
+    assert pull_outcome(path, "p1") is None
+    assert not path.exists()
+    record_outcome(path, "p2", "passed")
+    assert pull_outcome(path, "p1") is None
+
+
+def test_pull_outcome_is_the_latest_recorded(tmp_path):
+    path = tmp_path / "w.duckdb"
+    record_outcome(path, "p1", "failed")
+    record_outcome(path, "p1", "passed")
+    assert pull_outcome(path, "p1") == "passed"
+
+
+def test_pull_outcome_tie_goes_to_failed(tmp_path):
+    path = tmp_path / "w.duckdb"
+    record_outcome(path, "p1", "passed")
+    con = duckdb.connect(str(path))
+    try:
+        con.execute(
+            f"INSERT INTO {DATASET}.pull_outcomes SELECT pull_id, 'failed', decided_at FROM {DATASET}.pull_outcomes"
+        )
+    finally:
+        con.close()
+    assert pull_outcome(path, "p1") == "failed"
+
+
+def test_read_under_test_filters_to_the_pull(tmp_path):
+    path = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(path))
+    try:
+        columns = ", ".join(f'"{n}" {t}' for n, t in COLUMNS.items())
+        con.execute(f"CREATE TABLE main.fixtures_under_test ({columns}, pull_id VARCHAR)")
+        nulls = ", ".join("NULL" for _ in list(COLUMNS)[1:])
+        con.execute(f"INSERT INTO main.fixtures_under_test VALUES (1, {nulls}, 'a'), (2, {nulls}, 'b')")
+    finally:
+        con.close()
+    assert [r["fixture_id"] for r in read_under_test(path, "b")] == [2]
+    assert read_under_test(path, "c") == []

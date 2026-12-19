@@ -1,52 +1,103 @@
-"""Tests for the shared stage function: gate order, blocking, promotion and loading."""
+"""Tests for the shared stage function: pull, dlt, dbt, Soda, then the decision (outcome, crests, load)."""
 
+import itertools
+import json
+from datetime import UTC, datetime, timedelta
+from functools import partial
+from typing import Literal
+
+import duckdb
+import httpx
 import pytest
 
-from football import stages
+from football import extract, raw_store, stages
+from football.extract import Pull
 from football.gates import GateFailure
 from football.stages import GatesFailed, Source, run_league_season, run_or_raise
+from football.warehouse import pull_outcome
+from tests.fakes import FakeMinio
 
 LEAGUE, SEASON = 39, 2025
-RAW = {"response": [{"marker": "raw"}]}
+BUCKET = "football"
 ROWS = [{"fixture_id": 1}, {"fixture_id": 2}]
 SODA_FAIL = GateFailure("soda", "fixture_id must be unique", "1 duplicate")
 DBT_FAIL = GateFailure("dbt", "unique_fixture_id", "failed")
+T0 = datetime(2026, 12, 19, 6, 0, tzinfo=UTC)
+
+
+def _outcome(client: FakeMinio, pull_id: str) -> dict | None:
+    data = client.objects.get(raw_store.outcome_key(pull_id))
+    return None if data is None else json.loads(data)
+
+
+def _seed_pull(
+    client: FakeMinio, pulled_at: datetime, pages: list[dict], status: Literal["passed", "failed"] | None
+) -> str:
+    """Write a finished pull (pages, manifest and, if given, an outcome) straight into the fake bucket."""
+    pull_id = raw_store.make_pull_id(LEAGUE, SEASON, pulled_at)
+    entries = []
+    for n, page in enumerate(pages, start=1):
+        key = raw_store.page_key(pull_id, n)
+        raw_store.write_once(client, BUCKET, key, json.dumps(page).encode())
+        entries.append({"number": n, "key": key})
+    manifest = {"format_version": 1, "pull_id": pull_id, "pages": entries, "legacy_import": False}
+    raw_store.write_once(client, BUCKET, raw_store.manifest_key(pull_id), json.dumps(manifest).encode())
+    if status is not None:
+        raw_store.write_outcome(client, BUCKET, pull_id, status=status, run_id="old", rows=1, failures=[])
+    return pull_id
+
+
+# --- Unit tests: the gates, dlt and the extractor faked; the bucket is FakeMinio ---
 
 
 class Harness:
-    """Records every side effect in order, with the gates and the object store faked."""
+    """Records every side effect in order, with the gates, dlt and the extractor faked."""
 
-    def __init__(self, monkeypatch, tmp_path, soda=None, dbt=None, processed=ROWS):
+    PAGES = [{"response": [{"marker": "page-1"}]}, {"response": [{"marker": "page-2"}]}]
+
+    def __init__(self, monkeypatch, tmp_path, soda=None, dbt=None, dlt=None, outcome_in_warehouse=None):
         self.calls: list[str] = []
-        self.puts: dict[str, dict] = {}
         self.loaded: list[tuple] = []
+        self.client = FakeMinio()
+        self.outcome_in_warehouse = outcome_in_warehouse
+        self.pull_id = raw_store.make_pull_id(LEAGUE, SEASON, T0)
         monkeypatch.setenv("FOOTBALL_DUCKDB_PATH", str(tmp_path / "f.duckdb"))
-        monkeypatch.setattr(stages, "get_s3_client", lambda: "client")
-        monkeypatch.setattr(stages, "football_bucket", lambda: "bucket")
-        monkeypatch.setattr(stages, "ensure_bucket", lambda c, b: self.calls.append("ensure_bucket"))
-        monkeypatch.setattr(stages, "fetch_raw", lambda league, season: RAW)
-        monkeypatch.setattr(stages, "get_json_object", lambda c, b, key: self._get(key))
-        monkeypatch.setattr(stages, "put_raw", self._put)
-        monkeypatch.setattr(stages, "transform_raw", lambda raw: ROWS)
-        monkeypatch.setattr(stages, "load_processed_parquet", lambda league, season: processed)
-        monkeypatch.setattr(stages, "stage_rows", lambda rows, path: self.calls.append("stage"))
+        monkeypatch.setattr(stages, "get_s3_client", lambda: self.client)
+        monkeypatch.setattr(stages, "football_bucket", lambda: BUCKET)
+        monkeypatch.setattr(stages, "pull_fixtures", self._pull)
+        monkeypatch.setattr(stages, "load_pull", self._load_pull(dlt))
+        monkeypatch.setattr(stages, "run_dbt", lambda db, pull_id: self._gate(f"dbt {pull_id}", dbt))
         monkeypatch.setattr(stages, "run_soda", lambda db, league, season: self._gate("soda", soda))
-        monkeypatch.setattr(stages, "run_dbt", lambda db, pull_id: self._gate("dbt", dbt))
-        monkeypatch.setattr(stages, "sync_crests_from_response", lambda raw: self.calls.append("crests"))
-        monkeypatch.setattr(stages, "upload_processed_parquet", lambda *a, **k: self.calls.append("upload"))
+        monkeypatch.setattr(stages, "read_under_test", lambda db, pull_id: list(ROWS))
+        monkeypatch.setattr(stages, "pull_outcome", lambda db, pull_id: self.outcome_in_warehouse)
+        monkeypatch.setattr(stages, "record_outcome", self._record)
+        monkeypatch.setattr(stages, "sync_crests_from_response", self._crests)
 
-    def _get(self, key):
-        self.calls.append(f"get {key}")
-        return RAW
+    def _pull(self, league, season, *, run_id, client, bucket):
+        self.calls.append(f"pull {run_id}")
+        pull_id = _seed_pull(client, T0, self.PAGES, status=None)
+        return Pull(pull_id=pull_id, manifest={}, pages=self.PAGES)
 
-    def _put(self, client, bucket, data, key):
-        self.calls.append(f"put {key}")
-        self.puts[key] = data
-        return key
+    def _load_pull(self, failures):
+        def load_pull(db, pull_id, league, season, pulled_at, pages, *, legacy_import=False):
+            self.calls.append("dlt")
+            self.dlt_args = (pull_id, league, season, pulled_at, pages)
+            return list(failures or [])
+
+        return load_pull
 
     def _gate(self, name, failures):
         self.calls.append(name)
         return list(failures or [])
+
+    def _record(self, db, pull_id, status):
+        self.calls.append(f"record {status}")
+        # The bucket outcome, if any, must already be written.
+        self.calls.append(f"bucket outcome {(_outcome(self.client, pull_id) or {}).get('status')}")
+
+    def _crests(self, raw):
+        self.calls.append("crests")
+        self.crest_items = raw["response"]
 
     def loader(self, rows, league, season):
         self.calls.append("load")
@@ -58,132 +109,168 @@ class Harness:
         return run_league_season(LEAGUE, SEASON, source=source, **kwargs)
 
 
-PENDING = "raw/_pending/league_39_season_2025.json"
-REAL = "raw/league_39_season_2025.json"
-
-
-def test_passing_gates_load_promote_and_upload(monkeypatch, tmp_path):
+def test_passing_writes_passed_outcome_then_crests_then_load(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path)
-    result = h.run()
+    result = h.run(run_id="run-7")
     assert h.calls == [
-        "ensure_bucket",
-        f"put {PENDING}",
-        "stage",
+        "pull run-7",
+        "dlt",
+        f"dbt {h.pull_id}",
         "soda",
-        "dbt",
-        f"put {REAL}",
+        "record passed",
+        "bucket outcome passed",
         "crests",
         "load",
-        "upload",
     ]
     assert result.passed
     assert result.loaded
+    assert result.pull_id == h.pull_id
     assert result.rows == 2
-    assert result.source is Source.API
+    assert result.rows_under_test == ROWS
     assert h.loaded == [(ROWS, LEAGUE, SEASON)]
-    assert set(result.timings) == {"rows", "soda", "dbt", "load"}
+    assert h.crest_items == [{"marker": "page-1"}, {"marker": "page-2"}]
+    assert h.dlt_args == (h.pull_id, LEAGUE, SEASON, T0, Harness.PAGES)
+    outcome = _outcome(h.client, h.pull_id)
+    assert outcome["status"] == "passed"
+    assert outcome["rows"] == 2
+    assert outcome["failures"] == []
 
 
-def test_soda_failure_blocks_load_and_promotion(monkeypatch, tmp_path):
-    h = Harness(monkeypatch, tmp_path, soda=[SODA_FAIL])
-    result = h.run()
-    assert result.failures == [SODA_FAIL]
+def test_run_id_reaches_the_outcome(monkeypatch, tmp_path):
+    h = Harness(monkeypatch, tmp_path)
+    h.run(run_id="42")
+    assert _outcome(h.client, h.pull_id)["run_id"] == "42"
+
+
+def test_run_id_defaults_to_a_uuid(monkeypatch, tmp_path):
+    h = Harness(monkeypatch, tmp_path)
+    h.run()
+    run_id = _outcome(h.client, h.pull_id)["run_id"]
+    assert len(run_id) == 36
+    assert h.calls[0] == f"pull {run_id}"
+
+
+def test_failed_gate_writes_failed_outcome_and_skips_crests_and_load(monkeypatch, tmp_path):
+    h = Harness(monkeypatch, tmp_path, soda=[SODA_FAIL], dbt=[DBT_FAIL])
+    result = h.run(run_id="run-1")
+    assert result.failures == [DBT_FAIL, SODA_FAIL]
     assert not result.loaded
-    assert REAL not in h.puts
-    assert not {"crests", "load", "upload"} & set(h.calls)
+    assert result.rows == 2
+    assert result.rows_under_test == []
+    assert not {"crests", "load"} & set(h.calls)
+    assert not any(c.startswith("record") for c in h.calls)
+    outcome = _outcome(h.client, h.pull_id)
+    assert outcome["status"] == "failed"
+    assert outcome["failures"] == [str(DBT_FAIL), str(SODA_FAIL)]
+    assert outcome["run_id"] == "run-1"
 
 
-def test_dbt_failure_blocks_load(monkeypatch, tmp_path):
+def test_soda_runs_even_if_dbt_fails(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path, dbt=[DBT_FAIL])
     result = h.run()
+    assert "soda" in h.calls
     assert result.failures == [DBT_FAIL]
-    assert not result.loaded
-    assert REAL not in h.puts
-    assert not {"crests", "load", "upload"} & set(h.calls)
 
 
-def test_both_gates_run_even_if_soda_fails(monkeypatch, tmp_path):
-    h = Harness(monkeypatch, tmp_path, soda=[SODA_FAIL], dbt=[DBT_FAIL])
+def test_dlt_refusal_skips_dbt_and_soda_and_fails(monkeypatch, tmp_path):
+    refusal = GateFailure("dlt", "schema contract", "type changed")
+    h = Harness(monkeypatch, tmp_path, dlt=[refusal])
     result = h.run()
-    assert h.calls.count("soda") == 1
-    assert h.calls.count("dbt") == 1
-    assert result.failures == [SODA_FAIL, DBT_FAIL]
+    assert result.failures == [refusal]
+    assert result.rows == 0
+    assert not any(c.startswith("dbt") or c == "soda" for c in h.calls)
+    assert _outcome(h.client, h.pull_id)["status"] == "failed"
+    assert h.loaded == []
 
 
-def test_check_only_never_loads_or_promotes(monkeypatch, tmp_path):
+def test_check_only_writes_no_outcome_and_fills_rows_under_test(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path)
     result = h.run(load=None)
     assert result.passed
     assert not result.loaded
-    assert REAL not in h.puts
-    assert not {"crests", "load", "upload"} & set(h.calls)
-    assert "soda" in h.calls
-    assert "dbt" in h.calls
+    assert result.rows_under_test == ROWS
+    assert _outcome(h.client, h.pull_id) is None
+    assert not {"crests", "load"} & set(h.calls)
+    assert not any(c.startswith("record") for c in h.calls)
 
 
-def test_processed_source_never_uploads_or_syncs_crests(monkeypatch, tmp_path):
+def test_check_only_with_failures_writes_no_outcome(monkeypatch, tmp_path):
+    h = Harness(monkeypatch, tmp_path, soda=[SODA_FAIL])
+    result = h.run(load=None)
+    assert result.failures == [SODA_FAIL]
+    assert result.rows_under_test == []
+    assert _outcome(h.client, h.pull_id) is None
+
+
+def test_raw_pass_reads_latest_passed_pull_and_writes_no_outcome(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path)
-    result = h.run(source=Source.PROCESSED)
+    pages = [{"response": [{"marker": "stored"}]}]
+    older = _seed_pull(h.client, T0 - timedelta(days=2), pages, status="passed")
+    newer_failed = _seed_pull(h.client, T0 - timedelta(days=1), [{"response": []}], status="failed")
+    before = dict(h.client.objects)
+    result = h.run(source=Source.RAW)
     assert result.loaded
-    assert h.calls == ["stage", "soda", "dbt", "load"]
+    assert result.pull_id == older
+    assert h.dlt_args == (older, LEAGUE, SEASON, T0 - timedelta(days=2), pages)
+    assert h.calls == [
+        "dlt",
+        f"dbt {older}",
+        "soda",
+        "record passed",
+        "bucket outcome passed",
+        "crests",
+        "load",
+    ]
+    assert h.client.objects == before  # nothing written to the bucket
+    assert _outcome(h.client, newer_failed)["status"] == "failed"
 
 
-def test_raw_source_reads_real_key_and_does_not_rewrite_it(monkeypatch, tmp_path):
-    h = Harness(monkeypatch, tmp_path)
+def test_raw_pass_does_not_record_outcome_the_warehouse_already_has(monkeypatch, tmp_path):
+    h = Harness(monkeypatch, tmp_path, outcome_in_warehouse="passed")
+    _seed_pull(h.client, T0, Harness.PAGES, status="passed")
     h.run(source=Source.RAW)
-    assert h.calls == [f"get {REAL}", "stage", "soda", "dbt", "crests", "load", "upload"]
+    assert not any(c.startswith("record") for c in h.calls)
+    assert h.calls[-2:] == ["crests", "load"]
 
 
-def test_upload_processed_false_skips_upload(monkeypatch, tmp_path):
+def test_raw_failure_writes_no_outcome(monkeypatch, tmp_path):
+    h = Harness(monkeypatch, tmp_path, soda=[SODA_FAIL])
+    pull_id = _seed_pull(h.client, T0, Harness.PAGES, status="passed")
+    before = dict(h.client.objects)
+    result = h.run(source=Source.RAW)
+    assert not result.loaded
+    assert h.client.objects == before
+    assert _outcome(h.client, pull_id)["status"] == "passed"
+
+
+def test_raw_with_no_passed_pull_raises_file_not_found(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path)
-    h.run(upload_processed=False)
-    assert "load" in h.calls
-    assert "upload" not in h.calls
-
-
-def test_processed_missing_raises_file_not_found(monkeypatch, tmp_path):
-    h = Harness(monkeypatch, tmp_path, processed=None)
+    _seed_pull(h.client, T0, Harness.PAGES, status="failed")
     with pytest.raises(FileNotFoundError):
-        h.run(source=Source.PROCESSED)
-    assert not h.loaded
+        h.run(source=Source.RAW)
+    assert h.calls == []
 
 
 def test_run_or_raise_raises_gates_failed_with_lines(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path, soda=[SODA_FAIL], dbt=[DBT_FAIL])
     with pytest.raises(GatesFailed) as excinfo:
-        run_or_raise(LEAGUE, SEASON, source=Source.API, load=h.loader)
-    assert str(excinfo.value) == f"{SODA_FAIL}\n{DBT_FAIL}"
-    assert excinfo.value.result.failures == [SODA_FAIL, DBT_FAIL]
+        run_or_raise(LEAGUE, SEASON, source=Source.API, load=h.loader, run_id="r")
+    assert str(excinfo.value) == f"{DBT_FAIL}\n{SODA_FAIL}"
+    assert excinfo.value.result.failures == [DBT_FAIL, SODA_FAIL]
 
 
 def test_run_or_raise_returns_result_when_passing(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path)
-    assert run_or_raise(LEAGUE, SEASON, source=Source.API, load=h.loader).loaded
+    result = run_or_raise(LEAGUE, SEASON, source=Source.API, load=h.loader, run_id="r")
+    assert result.loaded
+    assert _outcome(h.client, h.pull_id)["run_id"] == "r"
 
 
-# --- Real DuckDB, Soda and dbt, with the object store faked by a dict ---
+def test_source_has_only_api_and_raw():
+    assert {s.value for s in Source} == {"api", "raw"}
 
 
-class MemoryStore:
-    def __init__(self, monkeypatch, tmp_path):
-        self.objects: dict[str, dict] = {}
-        self.loaded: list[tuple] = []
-        monkeypatch.setenv("FOOTBALL_DUCKDB_PATH", str(tmp_path / "f.duckdb"))
-        monkeypatch.setattr(stages, "get_s3_client", lambda: "client")
-        monkeypatch.setattr(stages, "football_bucket", lambda: "bucket")
-        monkeypatch.setattr(stages, "ensure_bucket", lambda c, b: None)
-        monkeypatch.setattr(stages, "put_raw", self._put)
-        monkeypatch.setattr(stages, "get_json_object", lambda c, b, key: self.objects[key])
-        monkeypatch.setattr(stages, "sync_crests_from_response", lambda raw: None)
-        monkeypatch.setattr(stages, "upload_processed_parquet", lambda *a, **k: "key")
-
-    def _put(self, client, bucket, data, key):
-        self.objects[key] = data
-        return key
-
-    def loader(self, rows, league, season):
-        self.loaded.append((rows, league, season))
-        return len(rows)
+# --- Real chain: extractor (httpx.MockTransport), FakeMinio, dlt, DuckDB, dbt and Soda ---
 
 
 def _item(fixture_id, status, home=None, away=None, ht=(None, None), referee=None):
@@ -197,14 +284,10 @@ def _item(fixture_id, status, home=None, away=None, ht=(None, None), referee=Non
             "venue": {"id": 1, "name": "Ground"},
         },
         "league": {"id": LEAGUE, "name": "Premier League", "season": SEASON, "round": "Regular Season - 1"},
-        "teams": {"home": {"id": 1, "name": "A"}, "away": {"id": 2, "name": "B"}},
+        "teams": {"home": {"id": 1, "name": "A", "logo": "x"}, "away": {"id": 2, "name": "B", "logo": "y"}},
         "goals": {"home": home, "away": away},
         "score": {"halftime": {"home": ht[0], "away": ht[1]}},
     }
-
-
-def _raw(*items):
-    return {"response": list(items)}
 
 
 def _four():
@@ -216,44 +299,134 @@ def _four():
     ]
 
 
-@pytest.mark.xfail(reason="rewritten in Task 5", strict=True)
-def test_raw_source_end_to_end(monkeypatch, tmp_path):
-    store = MemoryStore(monkeypatch, tmp_path)
-    store.objects[REAL] = _raw(*_four())
-    result = run_league_season(LEAGUE, SEASON, source=Source.RAW, load=store.loader)
+def _body(items) -> bytes:
+    return json.dumps(
+        {"errors": [], "results": len(items), "paging": {"current": 1, "total": 1}, "response": items}
+    ).encode()
+
+
+class Chain:
+    """The real chain with only the network, the bucket and crest downloads faked."""
+
+    def __init__(self, monkeypatch, tmp_path):
+        self.client = FakeMinio()
+        self.db = tmp_path / "football.duckdb"
+        self.loaded: list[tuple] = []
+        self.crests = 0
+        self.body = _body(_four())
+        clock = (T0 + timedelta(minutes=n) for n in itertools.count())
+        monkeypatch.setenv("RAPIDAPI_KEY", "k")
+        monkeypatch.setenv("FOOTBALL_DUCKDB_PATH", str(self.db))
+        monkeypatch.setattr(stages, "get_s3_client", lambda: self.client)
+        monkeypatch.setattr(stages, "football_bucket", lambda: BUCKET)
+        http = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=self.body)))
+        clock_now = partial(next, clock)
+        monkeypatch.setattr(
+            stages,
+            "pull_fixtures",
+            partial(extract.pull_fixtures, http=http, now=clock_now, sleep=lambda s: None),
+        )
+        monkeypatch.setattr(stages, "sync_crests_from_response", self._crests)
+
+    def _crests(self, raw):
+        self.crests += 1
+
+    def loader(self, rows, league, season):
+        self.loaded.append((rows, league, season))
+        return len(rows)
+
+    def run(self, source=Source.API, items=None):
+        if items is not None:
+            self.body = _body(items)
+        return run_league_season(LEAGUE, SEASON, source=source, load=self.loader, run_id="run-1")
+
+    def query(self, sql):
+        con = duckdb.connect(str(self.db))
+        try:
+            return con.execute(sql).fetchall()
+        finally:
+            con.close()
+
+
+def test_api_end_to_end_loads_and_marks_passed(monkeypatch, tmp_path):
+    chain = Chain(monkeypatch, tmp_path)
+    result = chain.run()
     assert result.failures == []
     assert result.loaded
     assert result.rows == 4
-    assert len(store.loaded[0][0]) == 4
+    assert sorted(r["fixture_id"] for r in chain.loaded[0][0]) == [1, 2, 3, 4]
+    assert chain.loaded[0][0] == result.rows_under_test
+    assert chain.crests == 1
+    assert _outcome(chain.client, result.pull_id)["status"] == "passed"
+    latest = raw_store.latest_passed_pull(chain.client, BUCKET, LEAGUE, SEASON)
+    assert latest is not None and latest.pull_id == result.pull_id
+    # fixtures_current picks the pull up at the next dbt build; the outcome is already recorded.
+    assert pull_outcome(chain.db, result.pull_id) == "passed"
 
 
-def test_end_to_end_duplicate_fixture_id_fails_both_gates(monkeypatch, tmp_path):
-    store = MemoryStore(monkeypatch, tmp_path)
-    store.objects[REAL] = _raw(*_four(), _item(1, "FT", 3, 3, (1, 1), "Someone Else, England"))
-    result = run_league_season(LEAGUE, SEASON, source=Source.RAW, load=store.loader)
+def test_duplicate_fixture_id_fails_soda_and_dbt_and_marks_failed(monkeypatch, tmp_path):
+    chain = Chain(monkeypatch, tmp_path)
+    # Not a full duplicate (staging collapses those): the same id with a different score.
+    result = chain.run(items=[*_four(), _item(1, "FT", 3, 3, (1, 1), "Someone Else, England")])
     assert {f.tool for f in result.failures} == {"soda", "dbt"}
     assert not result.loaded
-    assert store.loaded == []
+    assert chain.loaded == []
+    assert chain.crests == 0
+    outcome = _outcome(chain.client, result.pull_id)
+    assert outcome["status"] == "failed"
+    assert outcome["failures"] == [str(f) for f in result.failures]
+    assert result.rows == 5
 
 
-@pytest.mark.xfail(reason="rewritten in Task 5", strict=True)
-def test_end_to_end_finished_fixture_without_score_fails_soda_only(monkeypatch, tmp_path):
-    store = MemoryStore(monkeypatch, tmp_path)
-    store.objects[REAL] = _raw(*_four()[1:], _item(1, "FT"))
-    result = run_league_season(LEAGUE, SEASON, source=Source.RAW, load=store.loader)
+def test_finished_without_score_fails_soda_only(monkeypatch, tmp_path):
+    chain = Chain(monkeypatch, tmp_path)
+    result = chain.run(items=[*_four()[1:], _item(1, "FT")])
     assert {f.tool for f in result.failures} == {"soda"}
     assert not result.loaded
-    assert store.loaded == []
+    assert chain.loaded == []
+    assert _outcome(chain.client, result.pull_id)["status"] == "failed"
 
 
-def test_empty_api_response_is_blocked(monkeypatch, tmp_path):
-    store = MemoryStore(monkeypatch, tmp_path)
-    monkeypatch.setattr(stages, "fetch_raw", lambda league, season: {"response": []})
-    # sync_crests must not even be reached; make a call fail loudly if it is
-    monkeypatch.setattr(stages, "sync_crests_from_response", lambda raw: pytest.fail("crests synced"))
-    result = run_league_season(LEAGUE, SEASON, source=Source.API, load=store.loader)
-    assert result.failures
+def test_empty_api_response_blocked_and_marked_failed(monkeypatch, tmp_path):
+    chain = Chain(monkeypatch, tmp_path)
+    result = chain.run(items=[])
+    assert [f.check for f in result.failures] == ["Fixtures table must not be empty"]
     assert not result.loaded
-    assert REAL not in store.objects
-    assert PENDING in store.objects
-    assert store.loaded == []
+    assert chain.loaded == []
+    assert chain.crests == 0
+    assert result.rows == 0
+    # The pull is saved, and marked failed.
+    assert raw_store.page_key(result.pull_id, 1) in chain.client.objects
+    assert _outcome(chain.client, result.pull_id)["status"] == "failed"
+
+
+def test_failed_api_pull_never_becomes_latest_passed(monkeypatch, tmp_path):
+    chain = Chain(monkeypatch, tmp_path)
+    good = chain.run()
+    bad = chain.run(items=[*_four(), _item(2, "FT", 5, 5, (1, 1))])
+    assert good.passed and not bad.passed
+    latest = raw_store.latest_passed_pull(chain.client, BUCKET, LEAGUE, SEASON)
+    assert latest is not None and latest.pull_id == good.pull_id
+    rows = chain.query("SELECT DISTINCT pull_id FROM main.fixtures_current")
+    assert rows == [(good.pull_id,)]
+    rebuilt = chain.run(source=Source.RAW)
+    assert rebuilt.pull_id == good.pull_id
+    assert rebuilt.loaded
+
+
+def test_rebuild_into_deleted_warehouse_refills_without_duplicates(monkeypatch, tmp_path):
+    chain = Chain(monkeypatch, tmp_path)
+    first = chain.run()
+    assert first.loaded
+    chain.db.unlink()
+    for _ in range(2):
+        result = chain.run(source=Source.RAW)
+        assert result.failures == []
+        assert result.loaded
+        assert result.pull_id == first.pull_id
+    assert chain.query("SELECT count(*) FROM main.fixtures_current") == [(4,)]
+    assert chain.query("SELECT count(*) FROM raw_api_football.fixtures") == [(4,)]
+    assert chain.query("SELECT count(*) FROM raw_api_football.pull_outcomes") == [(1,)]
+    # The rebuild wrote nothing to the bucket: one outcome, from the API run.
+    outcomes = [k for k in chain.client.objects if k.endswith("_outcome.json")]
+    assert outcomes == [raw_store.outcome_key(first.pull_id)]

@@ -74,6 +74,16 @@ def _dbt_failure(check: str, detail: str) -> GateFailure:
     return GateFailure("dbt", check, detail[:ERROR_DETAIL_LIMIT])
 
 
+def _close_dbt_duckdb() -> None:
+    """
+    Close the DuckDB connection dbt-duckdb keeps open between invocations. Left open it holds
+    the warehouse file's lock for the life of the process, and outlives the file being deleted.
+    """
+    from dbt.adapters.duckdb.connections import DuckDBConnectionManager
+
+    DuckDBConnectionManager.close_all_connections()
+
+
 def run_dbt(db_path: Path, pull_id: str | None) -> list[GateFailure]:
     """
     Run `dbt build` against the DuckDB file; an empty list means models and tests passed.
@@ -99,6 +109,7 @@ def run_dbt(db_path: Path, pull_id: str | None) -> list[GateFailure]:
     except Exception as exc:  # a crash is a failure, never a pass
         return [_dbt_failure("dbt error", f"{type(exc).__name__}: {exc}")]
     finally:
+        _close_dbt_duckdb()
         if previous is None:
             os.environ.pop("FOOTBALL_DUCKDB_PATH", None)
         else:

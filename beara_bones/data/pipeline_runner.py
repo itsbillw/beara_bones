@@ -2,7 +2,7 @@
 Shared orchestration helpers for football pipeline runs.
 
 This module is responsible for creating and updating PipelineRun records while
-delegating the actual work (ingest/transform/load) to callables passed in by
+delegating the actual work (pull, gates, load) to callables passed in by
 management commands or other entrypoints.
 """
 
@@ -35,14 +35,14 @@ def run_with_pipeline_run(
     league_id: int | None,
     season_year: int | None,
     source: str,
-    execute: Callable[[], Any],
+    execute: Callable[[int], Any],
 ) -> PipelineRun:
     """
     Execute the given callable while tracking status in a PipelineRun row.
 
-    The execute callable is responsible for the actual pipeline work
-    (ingest/transform/load). Any exception raised by execute will be captured
-    and recorded on the PipelineRun, then re-raised to the caller.
+    The execute callable does the pipeline work and is called with the run's id
+    (football.stages records it on the raw pull it decides). Any exception raised
+    by execute will be captured and recorded on the PipelineRun, then re-raised.
     """
     run = cast(
         PipelineRun,
@@ -55,7 +55,7 @@ def run_with_pipeline_run(
         ),
     )
     try:
-        execute()
+        execute(run.pk)
     except Exception as exc:  # pragma: no cover - behavior asserted via higher level tests
         run.status = PipelineRun.Status.FAILED
         run.error_summary = str(exc)

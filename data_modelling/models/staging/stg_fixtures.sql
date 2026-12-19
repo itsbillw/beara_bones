@@ -1,5 +1,5 @@
 -- Staging: flatten raw fixture items to the typed fixture columns, one row per fixture per pull.
--- Matches football.transform.transform_raw: rows with no fixture id are dropped and full
+-- As the retired Python flatten did: rows with no fixture id are dropped and full
 -- duplicates within a pull are collapsed.
 with pulls as (
     select pull_id, pulled_at, league, season
