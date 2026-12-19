@@ -79,7 +79,9 @@ def _attempt(
 ) -> tuple[httpx.Response, dict]:
     """One request; returns (response, parsed body) or raises _Retry / ExtractError."""
     try:
-        response = http.get(f"{RAPIDAPI_BASE}/fixtures", params={**params, "page": page}, headers=headers)
+        # /fixtures rejects a `page` parameter ("The Page field do not exist."): send it only from page 2.
+        query = params if page == 1 else {**params, "page": page}
+        response = http.get(f"{RAPIDAPI_BASE}/fixtures", params=query, headers=headers)
     except httpx.TransportError as exc:
         raise _Retry(f"{type(exc).__name__}") from exc
     status = response.status_code

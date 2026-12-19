@@ -198,3 +198,23 @@ def test_quota_recorded_and_low_quota_warns(caplog):
 def test_pages_response_concatenates():
     pages = [{"response": [1, 2]}, {"response": [3]}]
     assert pages_response(pages) == {"response": [1, 2, 3]}
+
+
+def test_first_page_sends_no_page_parameter():
+    # API-Football's /fixtures rejects `page` ({"page": "The Page field do not exist."}); only send it from page 2.
+    pull, _, server, _ = run([ok(1, 2), ok(2, 2)])
+    first, second = (dict(r.url.params) for r in server.requests)
+    assert first == {"league": "39", "season": "2025"}
+    assert second == {"league": "39", "season": "2025", "page": "2"}
+    assert pull.manifest["params"] == {"league": 39, "season": 2025}
+
+
+def test_single_page_league_season_against_an_api_that_rejects_page():
+    def api(request: httpx.Request) -> httpx.Response:
+        if "page" in request.url.params:
+            return httpx.Response(200, content=body(1, 1, errors={"page": "The Page field do not exist."}))
+        return ok(1, 1)
+
+    http = httpx.Client(transport=httpx.MockTransport(api))
+    pull = pull_fixtures(39, 2026, run_id="r", client=FakeMinio(), bucket=BUCKET, http=http, now=lambda: T0)
+    assert len(pull.pages) == 1
