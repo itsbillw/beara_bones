@@ -108,7 +108,7 @@ pipeline-all:  ## Pipeline for leagues/seasons in Admin (all leagues, current se
 	cd beara_bones && $(RUN) python manage.py run_football_pipeline $(PIPELINE_ALL_ARGS)
 
 .PHONY: rebuild-football
-rebuild-football:  ## Rebuild MariaDB from the object store (no API; raw or processed)
+rebuild-football:  ## Rebuild the database from the object store (no API; raw or processed)
 	cd beara_bones && $(RUN) python manage.py rebuild_football_from_storage
 
 # --- Production server (Granian, WSGI) ---

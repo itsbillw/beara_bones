@@ -129,7 +129,7 @@ def run_transform(
 ) -> Rows:
     """
     Load raw JSON from the object store, flatten and clean, optionally write Parquet to disk.
-    When write_files=False (e.g. when loading to MariaDB), only return the rows.
+    When write_files=False (e.g. when loading to the database), only return the rows.
     """
     season = resolve_season(season)
     resolved_bucket = bucket or football_bucket()

@@ -1,4 +1,4 @@
-"""No-op: this was a MariaDB-only FULLTEXT index on learning documents.
+"""No-op: this was a FULLTEXT index on learning documents, which only the old database had.
 
 The site now runs on Postgres, which has its own full-text search. This migration stays
 in the graph, empty, so that databases that already applied it and migrations that depend

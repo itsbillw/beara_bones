@@ -839,7 +839,7 @@ class DatabaseBackupTests(TestCase):
         from home.backup import BackupFailed, backup_database
 
         with self.assertRaisesMessage(BackupFailed, "Postgres"):
-            backup_database({"ENGINE": "django.db.backends.sqlite3", "NAME": "db.sqlite3"}, self.backups)
+            backup_database({"ENGINE": "django.db.backends.oracle", "NAME": "beara"}, self.backups)
 
     def test_missing_pg_dump(self) -> None:
         from home.backup import BackupFailed

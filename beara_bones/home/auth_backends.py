@@ -1,4 +1,4 @@
-"""Sign-in that ignores the case of the username, as MariaDB's collation did."""
+"""Sign-in that ignores the case of the username, as the old database's collation did."""
 
 from asgiref.sync import sync_to_async
 from django.contrib.auth import get_user_model

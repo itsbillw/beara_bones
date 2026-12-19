@@ -36,14 +36,14 @@ The source for [itsbillw.eu](https://itsbillw.eu): a personal site and Django pl
 | Area        | Choices                                                                                       |
 | ----------- | --------------------------------------------------------------------------------------------- |
 | Web         | Django 6.1, Python 3.14, HTMX, Granian (WSGI) behind NGINX                                    |
-| Data        | MariaDB in production, SQLite in development; Django Tasks for background jobs                |
+| Data        | Postgres 17 everywhere (Docker locally, apt on the server); Django Tasks for background jobs  |
 | Pipeline    | API-Football (via RapidAPI), DuckDB; S3 storage (Garage in production); dbt-duckdb, Soda Core |
 | Quality     | pytest and Django tests, Playwright browser tests, ruff, mypy, bandit, pre-commit, GitHub CI  |
 | Environment | uv for Python and dependencies                                                                |
 
 ## Getting started
 
-You need [uv](https://docs.astral.sh/uv/). It installs Python 3.14 itself if you don't have it.
+You need [uv](https://docs.astral.sh/uv/), which installs Python 3.14 itself if you don't have it, and Docker (or a local Postgres 17) for the database.
 
 ```bash
 git clone https://github.com/itsbillw/beara_bones.git
@@ -52,13 +52,16 @@ uv sync
 cp .env.example .env
 ```
 
-Set `DJANGO_SECRET_KEY` in `.env`; any value will do for development. Development uses SQLite and local files, so nothing else is needed. Then create the database, load a demo league and start the server:
+Set `DJANGO_SECRET_KEY` in `.env`; any value will do for development. The `DB_*` defaults in `.env.example` match `compose.yaml`, so nothing else is needed. Start Postgres, create the tables, load a demo league and start the server:
 
 ```bash
+make db-up
 uv run python beara_bones/manage.py migrate
 uv run python beara_bones/manage.py seed_demo_football
 make run-dev
 ```
+
+If port 5432 is already taken on your machine (a native Postgres, say), set `DB_PORT` in `.env` to a free one, such as 5433. Both `compose.yaml` and Django read it. Without Docker, point the `DB_*` variables at any Postgres 17 you can create a `beara` role and database in.
 
 Open http://127.0.0.1:8000. The demo league is fictional: 20 teams, with this season part-played and last season complete. Run `createsuperuser` with `manage.py` to reach the admin and the vault.
 
@@ -74,9 +77,11 @@ Run `make help` for every target. The common ones:
 
 | Command              | What it does                                                    |
 | -------------------- | --------------------------------------------------------------- |
-| `make run-dev`       | Development server (SQLite, `DEBUG=True`)                       |
+| `make db-up`         | Start local Postgres 17 (Docker) and wait until it is healthy   |
+| `make db-down`       | Stop it; the data stays in the `pgdata` volume                  |
+| `make run-dev`       | Development server (needs `make db-up`, `DEBUG=True`)           |
 | `make serve-granian` | The production web server, Granian, with development settings   |
-| `make test`          | Django tests (home, data, learning)                             |
+| `make test`          | Django tests (home, data, learning; need `make db-up`)          |
 | `make test-football` | pytest for the pipeline, including the real Soda and dbt chain  |
 | `make test-e2e`      | Browser tests in headless Chromium                              |
 | `make coverage`      | All tests with a combined coverage report                       |
@@ -149,20 +154,20 @@ The football page offers only the leagues and seasons added in the admin, under 
 
 Settings come from environment variables, read from `.env` in the repo root. `.env.example` documents each one. The main ones:
 
-| Variable                                                  | Purpose                                                      |
-| --------------------------------------------------------- | ------------------------------------------------------------ |
-| `DJANGO_SETTINGS_MODULE`                                  | `beara_bones.settings_dev` or `beara_bones.settings.prod`    |
-| `DJANGO_SECRET_KEY`                                       | Required everywhere                                          |
-| `ALLOWED_HOSTS`                                           | Comma-separated host names (production)                      |
-| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | MariaDB connection (production)                              |
-| `RAPIDAPI_KEY`                                            | API-Football access for the pipeline                         |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                  | Telegram alerts for failed pipeline runs (unset = log only)  |
-| `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`           | S3 object store; leave the endpoint empty to use local files |
-| `S3_REGION`, `S3_SECURE`                                  | Signing region and HTTPS for the object store                |
-| `TASK_WORKER`                                             | `true` once a `db_worker` process runs background jobs       |
-| `UPTIME_KUMA_URL`, `UPTIME_KUMA_STATUS_SLUG`              | Status page for the landing page's service dots              |
-| `NETDATA_URL`                                             | Local Netdata agent for the About page's live vitals         |
-| `CSP_REPORT_ONLY`                                         | `true` to log CSP violations instead of blocking them        |
+| Variable                                                  | Purpose                                                                                                                        |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `DJANGO_SETTINGS_MODULE`                                  | `beara_bones.settings_dev` or `beara_bones.settings.prod`                                                                      |
+| `DJANGO_SECRET_KEY`                                       | Required everywhere                                                                                                            |
+| `ALLOWED_HOSTS`                                           | Comma-separated host names (production)                                                                                        |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | Postgres connection; defaults `beara`, `beara`, `beara`, `127.0.0.1`, `5432` (production must set the name, user and password) |
+| `RAPIDAPI_KEY`                                            | API-Football access for the pipeline                                                                                           |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                  | Telegram alerts for failed pipeline runs (unset = log only)                                                                    |
+| `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`           | S3 object store; leave the endpoint empty to use local files                                                                   |
+| `S3_REGION`, `S3_SECURE`                                  | Signing region and HTTPS for the object store                                                                                  |
+| `TASK_WORKER`                                             | `true` once a `db_worker` process runs background jobs                                                                         |
+| `UPTIME_KUMA_URL`, `UPTIME_KUMA_STATUS_SLUG`              | Status page for the landing page's service dots                                                                                |
+| `NETDATA_URL`                                             | Local Netdata agent for the About page's live vitals                                                                           |
+| `CSP_REPORT_ONLY`                                         | `true` to log CSP violations instead of blocking them                                                                          |
 
 ## Project structure
 
@@ -182,7 +187,7 @@ docs/                     Deployment guide and README images
 
 ## Deployment
 
-In production, NGINX terminates HTTPS and serves static files. It passes everything else to Granian, which runs Django over WSGI. Data lives in MariaDB and an S3 store, and a `db_worker` process runs background jobs. [docs/deployment.md](docs/deployment.md) covers the complete setup: configuration, object storage, systemd units, the NGINX site and how to check it.
+In production, NGINX terminates HTTPS and serves static files. It passes everything else to Granian, which runs Django over WSGI. Data lives in Postgres and an S3 store, and a `db_worker` process runs background jobs. [docs/deployment.md](docs/deployment.md) covers the complete setup: configuration, object storage, systemd units, the NGINX site and how to check it.
 
 After pulling changes on the server:
 

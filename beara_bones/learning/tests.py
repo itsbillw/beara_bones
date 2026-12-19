@@ -299,7 +299,7 @@ class LearningSearchTests(TransactionTestCase):
 
 
 class DirectoryNameCaseTests(TestCase):
-    """The database refuses folder names that differ only by case, as MariaDB did."""
+    """The database refuses folder names that differ only by case, as the old database did."""
 
     def setUp(self) -> None:
         self.user = User.objects.create_user("casey", "case@example.com", "pass")

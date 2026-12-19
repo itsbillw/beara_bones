@@ -1,4 +1,4 @@
-"""Row counts per model, to prove the MariaDB-to-Postgres cutover lost nothing."""
+"""Row counts per model, to prove the move to Postgres lost nothing."""
 
 from django.apps import apps
 

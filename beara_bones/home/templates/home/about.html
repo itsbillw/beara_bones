@@ -96,7 +96,7 @@
           </svg>
           <span class="pi-tag pi-tag--1">Django 6</span>
           <span class="pi-tag pi-tag--2">HTMX</span>
-          <span class="pi-tag pi-tag--3">MariaDB</span>
+          <span class="pi-tag pi-tag--3">Postgres</span>
           <span class="pi-tag pi-tag--4">Garage</span>
           <span class="pi-tag pi-tag--5">NGINX</span>
         </div>
@@ -260,18 +260,18 @@
             <span class="stack-icon" aria-hidden="true">{% icon "hdd-stack-fill" %}</span>
             <span class="stack-heading">
               <span class="stack-name">Storage</span>
-              <span class="stack-sub">MariaDB and Garage</span>
+              <span class="stack-sub">Postgres and Garage</span>
             </span>
             {% icon "chevron-down" "stack-chevron" %}
           </summary>
           <div class="stack-body">
             <p>
-              MariaDB holds the app's data. Documents, raw football data and
+              Postgres holds the app's data. Documents, raw football data and
               team crests live in Garage, a lightweight S3-compatible object
               store built for small self-hosted setups like this one.
             </p>
             <ul class="stack-chips">
-              <li>MariaDB 10.11</li><li>Garage</li><li>S3 API</li>
+              <li>PostgreSQL 17</li><li>Garage</li><li>S3 API</li>
             </ul>
           </div>
         </details>
@@ -308,12 +308,12 @@
           <li class="flow-step"><span class="flow-name">DuckDB</span><span class="flow-what">transform and query</span></li>
           <li class="flow-step"><span class="flow-name">Soda</span><span class="flow-what">data contracts checked</span></li>
           <li class="flow-step"><span class="flow-name">dbt</span><span class="flow-what">models and marts</span></li>
-          <li class="flow-step"><span class="flow-name">MariaDB</span><span class="flow-what">ready to serve</span></li>
+          <li class="flow-step"><span class="flow-name">Postgres</span><span class="flow-what">ready to serve</span></li>
         </ol>
         <p class="pipeline-caption">
           Each run pulls fixtures from API-Football, stores the raw responses,
           checks them against data contracts and models them with dbt before
-          loading the results into MariaDB for the football page.
+          loading the results into Postgres for the football page.
           <a href="{% url 'data:data' %}">See the result {% icon "arrow-right" %}</a>
         </p>
       </div>

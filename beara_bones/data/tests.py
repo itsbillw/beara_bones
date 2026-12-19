@@ -1081,7 +1081,7 @@ class PipelineServiceTests(TestCase):
 class PipelineWorkerTests(TransactionTestCase):
     """The real db_worker, which needs committed rows and its own connection handling.
 
-    A TestCase transaction breaks it on MariaDB (close_old_connections() closes a
+    A TestCase transaction breaks it (close_old_connections() closes a
     non-autocommit connection), so this runs as a TransactionTestCase.
     """
 

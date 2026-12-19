@@ -2,7 +2,7 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-    """Usernames that differ only by case clash, as they did under MariaDB's collation."""
+    """Usernames that differ only by case clash, as they did under the old database's collation."""
 
     dependencies = [
         ("auth", "0012_alter_user_first_name_max_length"),

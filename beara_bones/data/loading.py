@@ -1,5 +1,5 @@
 """
-Load fixture rows to MariaDB (Fixture model).
+Load fixture rows to the database (Fixture model).
 Called from management commands; requires Django to be set up.
 """
 
