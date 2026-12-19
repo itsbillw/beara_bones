@@ -55,7 +55,7 @@ class Harness:
 
     PAGES = [{"response": [{"marker": "page-1"}]}, {"response": [{"marker": "page-2"}]}]
 
-    def __init__(self, monkeypatch, tmp_path, soda=None, dbt=None, dlt=None, outcome_in_warehouse=None):
+    def __init__(self, monkeypatch, tmp_path, soda=None, dbt=None, dlt=None, outcome_in_warehouse=None, current=None):
         self.calls: list[str] = []
         self.loaded: list[tuple] = []
         self.client = FakeMinio()
@@ -66,7 +66,8 @@ class Harness:
         monkeypatch.setattr(stages, "football_bucket", lambda: BUCKET)
         monkeypatch.setattr(stages, "pull_fixtures", self._pull)
         monkeypatch.setattr(stages, "load_pull", self._load_pull(dlt))
-        monkeypatch.setattr(stages, "run_dbt", lambda db, pull_id: self._gate(f"dbt {pull_id}", dbt))
+        self.gate_failures = {None: dbt, "fixtures_current+": current}
+        monkeypatch.setattr(stages, "run_dbt", self._dbt)
         monkeypatch.setattr(stages, "run_soda", lambda db, league, season: self._gate("soda", soda))
         monkeypatch.setattr(stages, "read_under_test", lambda db, pull_id: list(ROWS))
         monkeypatch.setattr(stages, "pull_outcome", lambda db, pull_id: self.outcome_in_warehouse)
@@ -85,6 +86,10 @@ class Harness:
             return list(failures or [])
 
         return load_pull
+
+    def _dbt(self, db, pull_id, *, select=None):
+        name = f"dbt {pull_id}" if select is None else f"dbt {pull_id} select {select}"
+        return self._gate(name, self.gate_failures[select])
 
     def _gate(self, name, failures):
         self.calls.append(name)
@@ -121,7 +126,9 @@ def test_passing_writes_passed_outcome_then_crests_then_load(monkeypatch, tmp_pa
         "bucket outcome passed",
         "crests",
         "load",
+        f"dbt {h.pull_id} select fixtures_current+",
     ]
+    assert set(result.timings) == {"pull", "dlt", "dbt", "soda", "load", "current"}
     assert result.passed
     assert result.loaded
     assert result.pull_id == h.pull_id
@@ -172,6 +179,23 @@ def test_soda_runs_even_if_dbt_fails(monkeypatch, tmp_path):
     assert result.failures == [DBT_FAIL]
 
 
+def test_failed_current_build_after_load_raises(monkeypatch, tmp_path):
+    current_fail = GateFailure("dbt", "unique_fct_fixtures", "1 duplicate")
+    h = Harness(monkeypatch, tmp_path, current=[current_fail])
+    with pytest.raises(stages.CurrentBuildFailed, match="unique_fct_fixtures"):
+        h.run()
+    assert h.calls[-2:] == ["load", f"dbt {h.pull_id} select fixtures_current+"]
+    assert h.loaded == [(ROWS, LEAGUE, SEASON)]
+
+
+def test_no_current_build_for_check_only_or_failed_runs(monkeypatch, tmp_path):
+    h = Harness(monkeypatch, tmp_path)
+    h.run(load=None)
+    failing = Harness(monkeypatch, tmp_path, soda=[SODA_FAIL])
+    failing.run()
+    assert not any("select" in c for c in h.calls + failing.calls)
+
+
 def test_dlt_refusal_skips_dbt_and_soda_and_fails(monkeypatch, tmp_path):
     refusal = GateFailure("dlt", "schema contract", "type changed")
     h = Harness(monkeypatch, tmp_path, dlt=[refusal])
@@ -220,6 +244,7 @@ def test_raw_pass_reads_latest_passed_pull_and_writes_no_outcome(monkeypatch, tm
         "bucket outcome passed",
         "crests",
         "load",
+        f"dbt {older} select fixtures_current+",
     ]
     assert h.client.objects == before  # nothing written to the bucket
     assert _outcome(h.client, newer_failed)["status"] == "failed"
@@ -230,7 +255,7 @@ def test_raw_pass_does_not_record_outcome_the_warehouse_already_has(monkeypatch,
     _seed_pull(h.client, T0, Harness.PAGES, status="passed")
     h.run(source=Source.RAW)
     assert not any(c.startswith("record") for c in h.calls)
-    assert h.calls[-2:] == ["crests", "load"]
+    assert h.calls[-3:-1] == ["crests", "load"]
 
 
 def test_raw_failure_writes_no_outcome(monkeypatch, tmp_path):
@@ -360,8 +385,8 @@ def test_api_end_to_end_loads_and_marks_passed(monkeypatch, tmp_path):
     assert _outcome(chain.client, result.pull_id)["status"] == "passed"
     latest = raw_store.latest_passed_pull(chain.client, BUCKET, LEAGUE, SEASON)
     assert latest is not None and latest.pull_id == result.pull_id
-    # fixtures_current picks the pull up at the next dbt build; the outcome is already recorded.
     assert pull_outcome(chain.db, result.pull_id) == "passed"
+    assert chain.query("SELECT count(*) FROM main.fixtures_current") == [(4,)]
 
 
 def test_duplicate_fixture_id_fails_soda_and_dbt_and_marks_failed(monkeypatch, tmp_path):
@@ -424,7 +449,9 @@ def test_rebuild_into_deleted_warehouse_refills_without_duplicates(monkeypatch, 
         assert result.failures == []
         assert result.loaded
         assert result.pull_id == first.pull_id
-    assert chain.query("SELECT count(*) FROM main.fixtures_current") == [(4,)]
+        # Current after the first rebuild already, and no duplicates after the second.
+        assert chain.query("SELECT count(*) FROM main.fixtures_current") == [(4,)]
+        assert chain.query("SELECT count(*) FROM main.fct_fixtures") == [(2,)]
     assert chain.query("SELECT count(*) FROM raw_api_football.fixtures") == [(4,)]
     assert chain.query("SELECT count(*) FROM raw_api_football.pull_outcomes") == [(1,)]
     # The rebuild wrote nothing to the bucket: one outcome, from the API run.

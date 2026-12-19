@@ -12,7 +12,7 @@ import os
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import duckdb
 
@@ -191,7 +191,7 @@ def _contract_violation(exc: BaseException) -> BaseException | None:
     current: BaseException | None = exc
     while current is not None and id(current) not in seen:
         if isinstance(current, DataValidationError):
-            return current
+            return cast(BaseException, current)
         seen.add(id(current))
         current = current.__cause__ or current.__context__
     return None

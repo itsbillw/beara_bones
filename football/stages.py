@@ -59,6 +59,15 @@ class GatesFailed(RuntimeError):
         self.result = result
 
 
+class CurrentBuildFailed(RuntimeError):
+    """The dbt build of fixtures_current and its dependants failed after the site load."""
+
+    def __init__(self, pull_id: str, failures: list[GateFailure]) -> None:
+        lines = "\n".join(str(failure) for failure in failures)
+        super().__init__(f"Pull {pull_id} loaded, but rebuilding fixtures_current failed:\n{lines}")
+        self.failures = failures
+
+
 @dataclass
 class _Pull:
     pull_id: str
@@ -94,7 +103,8 @@ def run_league_season(
 
     With load=None this is a check-only run: nothing is decided or written. Otherwise an API pull gets
     an `_outcome.json` (passed or failed); a RAW re-check never changes an old pull's outcome.
-    On a pass the outcome is written first, then the warehouse outcome, crests, and the load.
+    On a pass the outcome is written first, then the warehouse outcome, crests, the load, and a
+    dbt build of fixtures_current+ (raising CurrentBuildFailed if it fails; the load stands).
     """
     run_id = run_id or str(uuid.uuid4())
     client = get_s3_client()
@@ -154,12 +164,20 @@ def run_league_season(
     if source is Source.API:
         write_outcome(client, bucket, pull.pull_id, status="passed", run_id=run_id, rows=len(rows), failures=[])
     if source is Source.API or pull_outcome(db_path, pull.pull_id) is None:
-        # A rebuild into an empty warehouse restores the outcome, and with it fixtures_current.
+        # A rebuild into an empty warehouse restores the outcome, so the build below makes it current.
         record_outcome(db_path, pull.pull_id, "passed")
     sync_crests_from_response(pages_response(pull.pages))
     load(rows, league, season)
     result.loaded = True
     timings["load"] = time.monotonic() - started
+
+    # The gate build ran before the outcome was recorded; rebuild fixtures_current and what
+    # depends on it now that this pull has passed. The site rows are loaded either way.
+    started = time.monotonic()
+    current_failures = run_dbt(db_path, pull.pull_id, select="fixtures_current+")
+    timings["current"] = time.monotonic() - started
+    if current_failures:
+        raise CurrentBuildFailed(pull.pull_id, current_failures)
     logger.info("Loaded %s rows for league=%s season=%s from pull %s", len(rows), league, season, pull.pull_id)
     return result
 

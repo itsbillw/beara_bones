@@ -84,10 +84,11 @@ def _close_dbt_duckdb() -> None:
     DuckDBConnectionManager.close_all_connections()
 
 
-def run_dbt(db_path: Path, pull_id: str | None) -> list[GateFailure]:
+def run_dbt(db_path: Path, pull_id: str | None, *, select: str | None = None) -> list[GateFailure]:
     """
     Run `dbt build` against the DuckDB file; an empty list means models and tests passed.
     `pull_id` selects the rows of fixtures_under_test; with None that table is empty.
+    `select` limits the build to a dbt selector (e.g. "fixtures_current+"); None builds everything.
     """
     from dbt.cli.main import dbtRunner
 
@@ -102,6 +103,8 @@ def run_dbt(db_path: Path, pull_id: str | None) -> list[GateFailure]:
     ]  # fmt: skip
     if pull_id is not None:
         args += ["--vars", json.dumps({"pull_id": pull_id})]
+    if select is not None:
+        args += ["--select", select]
     previous = os.environ.get("FOOTBALL_DUCKDB_PATH")
     os.environ["FOOTBALL_DUCKDB_PATH"] = str(db_path.resolve())  # profiles.yml reads this
     try:

@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, datetime, timedelta, timezone
+from typing import Any, cast
 
 import pytest
 from minio.error import S3Error
@@ -128,7 +129,7 @@ def test_fake_list_objects_non_recursive():
 def test_write_once_propagates_non_notfound_stat_error():
     class Flaky(FakeMinio):
         def stat_object(self, bucket, key, *a, **kw):
-            raise S3Error(None, "InternalError", "boom", key, "req", None)  # type: ignore[arg-type]
+            raise S3Error(cast(Any, None), "InternalError", "boom", key, "req", None)
 
     c = Flaky()
     with pytest.raises(S3Error):

@@ -179,6 +179,7 @@ A management command (`import_legacy_raw`; the name is the builder's call), run 
 A function in `football` (`prune_raw`), taking `finished_seasons: set[int]` and `today`, so the `football` package still never imports Django. The commands pass the seasons not flagged `is_current` in Admin.
 
 For each league-season, **keep**:
+
 - every pull from the last 90 days (`FOOTBALL_RAW_RETENTION_DAYS`, default 90)
 - the newest passed pull, whatever its age, so a league-season never loses its last good data
 - for a finished season, its newest passed pull, for ever (the same pull as the line above, called out because it's the policy)

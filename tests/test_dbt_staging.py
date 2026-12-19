@@ -17,11 +17,13 @@ LEAGUE, SEASON = 39, 2025
 
 
 def _page() -> dict:
-    return json.loads((FIXTURES_DIR / "parity_page.json").read_text())
+    page: dict = json.loads((FIXTURES_DIR / "parity_page.json").read_text())
+    return page
 
 
 def _golden() -> list[dict]:
-    return json.loads((FIXTURES_DIR / "parity_expected.json").read_text())
+    rows: list[dict] = json.loads((FIXTURES_DIR / "parity_expected.json").read_text())
+    return rows
 
 
 def _comparable(rows: list[dict]) -> list[dict]:
@@ -49,7 +51,7 @@ def _query(db: Path, sql: str) -> list:
 
 
 def _item(fixture_id: int, **goals) -> dict:
-    item = copy.deepcopy(_page()["response"][0])
+    item: dict = copy.deepcopy(_page()["response"][0])
     item["fixture"]["id"] = fixture_id
     item["goals"].update(goals)
     return item

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from io import BytesIO
-from typing import Any
+from typing import Any, cast
 
 from minio.error import S3Error
 
@@ -33,7 +33,7 @@ class _FakeResponse:
 
 def _no_such_key(key: str) -> S3Error:
     return S3Error(
-        None,  # type: ignore[arg-type]
+        cast(Any, None),  # no HTTP response behind a fake error
         "NoSuchKey",
         "The specified key does not exist.",
         key,
