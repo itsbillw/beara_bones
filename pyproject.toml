@@ -34,6 +34,7 @@ dependencies = [
     "dbt-duckdb>=1.9.0",
     "soda-core>=4.0.7",
     "soda-duckdb>=4.0.7",
+    "httpx>=0.29.0",
 ]
 
 [dependency-groups]
