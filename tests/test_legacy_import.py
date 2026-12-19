@@ -75,7 +75,23 @@ def test_partial_pull_and_bad_body_are_errors_not_overwritten():
     _seed(c, "raw/league_7_season_2024.json", b"not json")
     _seed(c, "raw/league_8_season_2024.json", b'{"response": {}}')
     report = import_legacy_raw(c, BUCKET)
-    assert sorted((l, s) for l, s, _ in report.errors) == [(7, 2024), (8, 2024), (39, 2024)]
+    assert sorted((lg, se) for lg, se, _ in report.errors) == [(7, 2024), (8, 2024), (39, 2024)]
     assert c.objects[partial] == b"partial"
     assert report.imported == [make_pull_id(140, 2024, T2)]
     assert all(k.startswith(("raw/league_", "processed/")) or k.startswith(RAW_PREFIX) for k in c.objects)
+
+
+def test_manifest_without_outcome_is_completed_on_rerun():
+    c = _client()
+    import_legacy_raw(c, BUCKET)
+    pull_id = make_pull_id(39, 2024, T1)
+    outcome = f"{RAW_PREFIX}/{pull_id}/_outcome.json"
+    del c.objects[outcome]
+    assert latest_passed_pull(c, BUCKET, 39, 2024) is None
+    before = {k: v for k, v in c.objects.items()}
+    report = import_legacy_raw(c, BUCKET)
+    assert report.imported == [pull_id]
+    assert report.skipped == [(140, 2024)]
+    info = latest_passed_pull(c, BUCKET, 39, 2024)
+    assert info is not None and info.outcome is not None and info.outcome["rows"] == 3
+    assert {k: v for k, v in c.objects.items() if k != outcome} == before

@@ -98,8 +98,20 @@ def import_legacy_raw(client: Minio, bucket: str) -> ImportReport:
         raw_pairs.add((league, season))
         try:
             existing = raw_store.list_pulls(client, bucket, league, season)
-            if any(p.manifest and p.manifest.get("legacy_import") for p in existing):
-                report.skipped.append((league, season))
+            legacy = [p for p in existing if p.manifest and p.manifest.get("legacy_import")]
+            if legacy:
+                unchecked = [p for p in legacy if p.outcome is None]
+                if not unchecked:
+                    report.skipped.append((league, season))
+                    continue
+                # A crash left a manifest but no outcome: write only the missing, deterministic outcome.
+                for p in unchecked:
+                    assert p.manifest is not None
+                    rows = int(p.manifest["pages"][0]["results"])
+                    raw_store.write_outcome(
+                        client, bucket, p.pull_id, status="passed", run_id=RUN_ID, rows=rows, failures=[]
+                    )
+                    report.imported.append(p.pull_id)
                 continue
             report.imported.append(_import_one(client, bucket, obj.object_name, league, season, _last_modified(obj)))
         except Exception as exc:

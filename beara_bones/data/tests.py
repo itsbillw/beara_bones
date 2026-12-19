@@ -1840,7 +1840,6 @@ class ImportLegacyRawCommandTests(TestCase):
         with (
             patch("football.object_store.get_s3_client", return_value=object()),
             patch("football.object_store.football_bucket", return_value="football"),
-            patch("football.legacy_import.import_legacy_raw", return_value=report),
             patch("data.management.commands.import_legacy_raw.import_legacy_raw", return_value=report),
         ):
             call_command("import_legacy_raw", stdout=out)
