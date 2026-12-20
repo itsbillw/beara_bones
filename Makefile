@@ -118,6 +118,10 @@ prune-raw:  ## Delete raw pulls past retention (DRY_RUN=1 to list only)
 publish-marts:  ## Rebuild the dbt marts and publish them into Postgres serving.*
 	cd beara_bones && $(RUN) python manage.py publish_marts
 
+.PHONY: marts-parity
+marts-parity:  ## Check the serving marts reproduce today's site on every league-season (needs node; -v 2: VERBOSE=1)
+	cd beara_bones && $(RUN) python manage.py check_marts_parity $(if $(VERBOSE),-v 2)
+
 # --- Production server (Granian, WSGI) ---
 # The same options the beara-web systemd unit uses (see README). The site is all sync Django,
 # so Granian runs it through WSGI directly: no ASGI layer, no gunicorn/uvicorn.

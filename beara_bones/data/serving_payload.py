@@ -20,9 +20,11 @@ the embedded payload small; a "team" is a team key (``teams[].id``), an "m" is a
 - ``snapshots``: one per matchweek k (index = k, 0 = Start):
   ``[label, short, round, cutoff, count]``; short is null for Start, cutoff is an ISO 8601 UTC
   instant with milliseconds, count is how many games the table has counted by then.
-- ``tables``: the overall table at every k (index = k), rows in position order:
+- ``table``: the overall table at the last k (what the page opens on), rows in position order:
   ``[team, p, w, d, l, gf, ga, pts, [m, ...]]``; the last list is the team's form, its last five
-  counted games, oldest first. The race series is read from these rows.
+  counted games, oldest first. Empty with no matchweeks.
+- ``series``: the race chart, one row per team in ``teams`` order: ``[team, [pos], [pts], [gd]]``,
+  each list indexed by k; pos is null at k = 0 (Start), as the page has it.
 - ``team_stats``: one row per team, in ``teams`` order, columns TEAM_STATS_COLUMNS:
   ``[team, played, ppg, home_ppg, away_ppg, form_ppg, clean_sheets, failed_to_score, gf, ga,
   best_win_run, best_unbeaten_run, streak_kind, streak_n, last_result]``. streak_kind is one of
@@ -33,8 +35,11 @@ the embedded payload small; a "team" is a team key (``teams[].id``), an "m" is a
 - ``game_state``: ``{"teams": [...], "league": [...] | null}``; team rows in ``teams`` order with
   columns GAME_STATE_TEAM_COLUMNS, the league row with GAME_STATE_LEAGUE_COLUMNS.
 
-``season_tables(league, season)`` returns ``{"home": ..., "away": ..., "form": ..., "ht": ...}``, each
-laid out as ``tables`` (per k, rows in position order, form as indexes into the payload's matches).
+``season_tables(league, season)`` returns ``{"overall": ..., "home": ..., "away": ..., "form": ...,
+"ht": ...}``: each view's table at every k (index = k), each table laid out as ``table`` (rows in
+position order, form as indexes into the payload's matches). The page fetches it once, after its
+first render; only the last k's overall table and the series are embedded, to keep the payload
+within twice today's gzipped size (Project D, ruling R10).
 
 ``head_to_head(a, b)`` and ``elo_history(league)`` return exactly today's JSON. ``teaser(league,
 season, n)`` gives the top n rows of the overall table at the last matchweek, as the landing page's
@@ -119,7 +124,7 @@ GAME_STATE_LEAGUE_COLUMNS = (
     "first_half_goals",
     "second_half_goals",
 )
-OTHER_VIEWS = ("home", "away", "form", "ht")
+TABLE_VIEWS = ("overall", "home", "away", "form", "ht")
 _TABLE_COLUMNS = ("team_key", "p", "w", "d", "l", "gf", "ga", "pts", "form")
 _MATCH_COLUMNS = (
     "fixture_id",
@@ -224,7 +229,7 @@ def season_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
         "h2h_url": reverse("data:h2h_api"),
         "elo_url": reverse("data:elo_api"),
         "snapshots": _snapshots(league_id, season),
-        "tables": _tables(league_id, season, ("overall",), index)["overall"],
+        **_table_and_series(league_id, season, index, [t["id"] for t in teams]),
         "team_stats": _team_stats(league_id, season, order),
         "records": _records(league_id, season, index),
         "game_state": _game_state(league_id, season, order),
@@ -244,7 +249,8 @@ def _empty_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
         "h2h_url": reverse("data:h2h_api"),
         "elo_url": reverse("data:elo_api"),
         "snapshots": [],
-        "tables": [],
+        "table": [],
+        "series": [],
         "team_stats": [],
         "records": [],
         "game_state": {"teams": [], "league": None},
@@ -258,6 +264,22 @@ def _snapshots(league_id: int, season: int) -> list[list[Any]]:
         .order_by("k")
         .values_list("label", "short", "round", "cutoff", "games")
     ]
+
+
+def _table_and_series(league_id: int, season: int, index: dict[int, int], team_order: list[int]) -> dict[str, Any]:
+    """The overall table at the last k, and each team's position, points and goal difference at every k."""
+    by_k = _tables(league_id, season, ("overall",), index)["overall"]
+    series: dict[int, list[list[Any]]] = {team: [[], [], []] for team in team_order}
+    for k, rows in enumerate(by_k):
+        for pos, (team, _p, _w, _d, _l, gf, ga, pts, _form) in enumerate(rows, start=1):
+            pos_list, pts_list, gd_list = series[team]
+            pos_list.append(pos if k else None)
+            pts_list.append(pts)
+            gd_list.append(gf - ga)
+    return {
+        "table": by_k[-1] if by_k else [],
+        "series": [[team, *series[team]] for team in team_order] if by_k else [],
+    }
 
 
 def _tables(league_id: int, season: int, views: Iterable[str], index: dict[int, int]) -> dict[str, list[list[Any]]]:
@@ -309,9 +331,9 @@ def _game_state(league_id: int, season: int, order: dict[int, int]) -> dict[str,
 
 
 def season_tables(league_id: int | None, season: int | None) -> dict[str, list[list[Any]]]:
-    """The home, away, form and ht tables at every k, laid out as the payload's ``tables``. Cached."""
+    """Every view's table at every k (overall, home, away, form, ht), laid out as the payload's ``table``. Cached."""
     if league_id is None or season is None:
-        return {view: [] for view in OTHER_VIEWS}
+        return {view: [] for view in TABLE_VIEWS}
     key = _cache_key("tables", league_id, season)
     cached = cache.get(key)
     if cached is not None:
@@ -322,7 +344,7 @@ def season_tables(league_id: int | None, season: int | None) -> dict[str, list[l
         .values_list("fixture_id", flat=True)
     )
     index = {fixture_id: i for i, fixture_id in enumerate(fixture_ids)}
-    tables = _tables(league_id, season, OTHER_VIEWS, index)
+    tables = _tables(league_id, season, TABLE_VIEWS, index)
     _cache_set(key, tables)
     return tables
 
@@ -333,11 +355,11 @@ def season_tables(league_id: int | None, season: int | None) -> dict[str, list[l
 def teaser(league_id: int | None, season: int | None, n: int) -> list[dict[str, Any]]:
     """The top n of the overall table at the last matchweek, with the fields the teaser template reads."""
     payload = season_payload(league_id, season)
-    if not payload["tables"]:
+    if not payload["table"]:
         return []
     teams = {t["id"]: t for t in payload["teams"]}
     rows = []
-    for team, p, w, d, l, gf, ga, pts, form in payload["tables"][-1][:n]:  # noqa: E741
+    for team, p, w, d, l, gf, ga, pts, form in payload["table"][:n]:  # noqa: E741
         rows.append(
             {
                 "team_id": team,

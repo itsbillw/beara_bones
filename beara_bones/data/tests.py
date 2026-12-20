@@ -2405,6 +2405,41 @@ def _by_date(record: dict) -> list[dict]:
     return sorted(meetings, key=lambda m: m["date"] or "", reverse=True)
 
 
+def _publish_and_load_marts_fixtures(cls: Any, run_id: str) -> Path:
+    """Build the marts from every hand-made league-season, publish them into the test database's serving
+    schema and load the same fixtures_current rows into data_fixture, so today's builders see the same data.
+    Returns the DuckDB path (in a temp directory removed after the class)."""
+    import shutil
+
+    import duckdb
+
+    from data.publishing import serving_conninfo
+    from football.fixtures_table import COLUMNS
+    from football.serving import publish_marts
+    from football.testing import build_marts
+
+    tmp = Path(tempfile.mkdtemp())
+    cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
+    db = build_marts(tmp, _marts_pages())
+    result = publish_marts(db, serving_conninfo(), run_id=run_id)
+    assert result.published, result.failures
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        con.execute("SET TimeZone = 'UTC'")
+        for league, season in sorted(_marts_pages()):
+            select = ", ".join(f'"{c}"' for c in COLUMNS)
+            found = con.execute(
+                f"SELECT {select} FROM main.fixtures_current WHERE league = ? AND season = ?",  # nosec B608
+                [league, season],
+            ).fetchall()
+            rows = [dict(zip(COLUMNS, values, strict=True)) for values in found]
+            if rows:
+                load_fixtures(rows, league, season)
+    finally:
+        con.close()
+    return db
+
+
 class ServingModelContractTests(SimpleTestCase):
     """Every serving read model matches its mart's dbt contract: names, order, types and nullability."""
 
@@ -2454,34 +2489,7 @@ class ServingPayloadTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        import shutil
-
-        import duckdb
-
-        from data.publishing import serving_conninfo
-        from football.fixtures_table import COLUMNS
-        from football.serving import publish_marts
-        from football.testing import build_marts
-
-        tmp = Path(tempfile.mkdtemp())
-        cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        db = build_marts(tmp, _marts_pages())
-        result = publish_marts(db, serving_conninfo(), run_id="serving-payload-tests")
-        assert result.published, result.failures
-        con = duckdb.connect(str(db), read_only=True)
-        try:
-            con.execute("SET TimeZone = 'UTC'")
-            for league, season in cls.LEAGUE_SEASONS:
-                select = ", ".join(f'"{c}"' for c in COLUMNS)
-                found = con.execute(
-                    f"SELECT {select} FROM main.fixtures_current WHERE league = ? AND season = ?",  # nosec B608
-                    [league, season],
-                ).fetchall()
-                rows = [dict(zip(COLUMNS, values, strict=True)) for values in found]
-                if rows:
-                    load_fixtures(rows, league, season)
-        finally:
-            con.close()
+        _publish_and_load_marts_fixtures(cls, "serving-payload-tests")
         Season.objects.get_or_create(api_year=2024, defaults={"display": "2024/25"})
 
     def setUp(self) -> None:
@@ -2514,7 +2522,9 @@ class ServingPayloadTests(TestCase):
                         self.assertEqual([{k: v for k, v in m.items() if k != "k"} for m in new[key]], value)
                     else:
                         self.assertEqual(new[key], value, key)
-                self.assertEqual(set(new) - set(old), {"snapshots", "tables", "team_stats", "records", "game_state"})
+                self.assertEqual(
+                    set(new) - set(old), {"snapshots", "table", "series", "team_stats", "records", "game_state"}
+                )
                 json.dumps(new)
 
     def test_empty_league_season_has_empty_facts(self) -> None:
@@ -2522,9 +2532,9 @@ class ServingPayloadTests(TestCase):
 
         for league, year in ((357, 2010), (None, None)):
             payload = season_payload(league, year)
-            self.assertEqual([payload[k] for k in ("snapshots", "tables", "team_stats", "records")], [[], [], [], []])
+            self.assertEqual([payload[k] for k in ("snapshots", "table", "series", "team_stats", "records")], [[]] * 5)
             self.assertEqual(payload["game_state"], {"teams": [], "league": None})
-            self.assertEqual(season_tables(league, year), {"home": [], "away": [], "form": [], "ht": []})
+            self.assertEqual(season_tables(league, year), {"overall": [], "home": [], "away": [], "form": [], "ht": []})
             self.assertEqual(teaser(league, year, 5), [])
 
     def test_each_match_has_the_matchweek_that_first_counts_it(self) -> None:
@@ -2557,16 +2567,25 @@ class ServingPayloadTests(TestCase):
 
     def test_overall_table_at_the_last_matchweek_agrees_with_python_standings(self) -> None:
         from data.season import standings
-        from data.serving_payload import season_payload
+        from data.serving_payload import season_payload, season_tables
 
         for league, year in self.LEAGUE_SEASONS:
             payload = season_payload(league, year)
             if not payload["matches"]:
                 continue
             with self.subTest(league=league, season=year):
-                tables = payload["tables"]
+                tables = season_tables(league, year)["overall"]
                 self.assertEqual(len(tables), len(payload["snapshots"]))
                 self.assertTrue(all(len(rows) == len(payload["teams"]) for rows in tables))
+                self.assertEqual(payload["table"], tables[-1])
+                # The race series is the overall table at every k, by team.
+                for team, pos, pts, gd in payload["series"]:
+                    self.assertEqual(pos[0], None)
+                    for k, rows in enumerate(tables):
+                        at = [row[0] for row in rows].index(team)
+                        row = rows[at]
+                        self.assertEqual((pos[k] if k else at + 1, pts[k], gd[k]), (at + 1, row[7], row[5] - row[6]))
+                self.assertEqual([s[0] for s in payload["series"]], [t["id"] for t in payload["teams"]])
                 expected = {
                     r.team_id: [r.played, r.won, r.drawn, r.lost, r.goals_for, r.goals_against, r.points]
                     for r in standings(payload)
@@ -2587,7 +2606,7 @@ class ServingPayloadTests(TestCase):
 
         payload = season_payload(992, 2025)
         names = {t["id"]: t["name"] for t in payload["teams"]}
-        tables = {"overall": payload["tables"], **season_tables(992, 2025)}
+        tables = season_tables(992, 2025)
         tied = []
         for view, by_k in tables.items():
             for k in (1, 2):
@@ -2602,7 +2621,8 @@ class ServingPayloadTests(TestCase):
             tied,
             [("overall", 1), ("overall", 2), ("home", 1), ("away", 1), ("form", 1), ("form", 2), ("ht", 1), ("ht", 2)],
         )
-        self.assertEqual([names[row[0]] for row in payload["tables"][1][:2]], ["Málaga", "Mallorca"])
+        self.assertEqual([names[row[0]] for row in tables["overall"][1][:2]], ["Málaga", "Mallorca"])
+        self.assertEqual([names[row[0]] for row in payload["table"][:2]], ["Málaga", "Mallorca"])
 
     def test_team_stats_agree_with_the_matches(self) -> None:
         from data.serving_payload import TEAM_STATS_COLUMNS, season_payload
@@ -2663,12 +2683,12 @@ class ServingPayloadTests(TestCase):
         self.assertEqual(league["games"], len(with_ht))
         self.assertEqual(league["first_half_goals"], sum(m["hth"] + m["hta"] for m in with_ht))
 
-    def test_season_tables_give_the_other_four_views_in_the_same_layout(self) -> None:
+    def test_season_tables_give_every_view_in_the_same_layout(self) -> None:
         from data.serving_payload import season_payload, season_tables
 
         payload = season_payload(39, 2025)
         views = season_tables(39, 2025)
-        self.assertEqual(sorted(views), ["away", "form", "home", "ht"])
+        self.assertEqual(list(views), ["overall", "home", "away", "form", "ht"])
         played = [m for m in payload["matches"] if m["state"] == "played"]
         for view, rows_by_k in views.items():
             with self.subTest(view=view):
@@ -2727,7 +2747,7 @@ class ServingPayloadTests(TestCase):
                     {f: getattr(r, f) for f in fields} for r in season.standings(season.season_payload(league, year))
                 ]
                 new = [{f: r[f] for f in fields} for r in serving_payload.teaser(league, year, 4)]
-                if league == 992:
+                if league in (991, 992):
                     # A known disagreement (spec): in a full tie today's teaser sorts names in binary order,
                     # the page (and now the teaser) in locale order.
                     self.assertEqual([r["team"] for r in old[:2]], ["Mallorca", "Málaga"])
@@ -2740,9 +2760,161 @@ class ServingPayloadTests(TestCase):
 
         season.season_payload(39, 2025)
         new = serving_payload.season_payload(39, 2025)
-        self.assertIn("tables", new)
+        self.assertIn("table", new)
         serving_payload.season_tables(39, 2025)
         with self.assertNumQueries(0):
             self.assertEqual(serving_payload.season_payload(39, 2025), new)
             serving_payload.season_tables(39, 2025)
-        self.assertNotIn("tables", season.season_payload(39, 2025))
+        self.assertNotIn("table", season.season_payload(39, 2025))
+
+
+# --- The marts parity check (Task 10) --------------------------------------------------
+
+GOLDEN = MARTS_FIXTURES / "golden"
+UPDATE_GOLDEN_ENV = "UPDATE_MARTS_GOLDEN"
+PARITY_SUMMARY = (
+    r"^(\d+) league-season\(s\): (\d+) identical, (\d+) differ, (\d+) inputs differ, (\d+) empty; "
+    r"Elo: .+; h2h: .+; payload: largest [\d.]+× today \(gzip, seasons ≥100 games\)$"
+)
+
+
+class MartsParityTests(TestCase):
+    """manage.py check_marts_parity over the hand-made league-seasons: today's code against the marts."""
+
+    LEAGUE_SEASONS = sorted(_marts_pages())
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.db = _publish_and_load_marts_fixtures(cls, "marts-parity-tests")
+        # Admin's grid is League × Season: {39, 357} × {2010, 2025}. (357, 2010) is the empty pull's
+        # league-season; (39, 2010) and (357, 2025) have no fixtures either. All three count as empty.
+        League.objects.get_or_create(id=357, defaults={"name": "Empty League", "order": 9})
+        Season.objects.get_or_create(api_year=2010, defaults={"display": "2010/11"})
+
+    def setUp(self) -> None:
+        from django.core.cache import cache
+
+        cache.clear()
+        env = patch.dict(os.environ, {"FOOTBALL_DUCKDB_PATH": str(self.db)})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def _run(self, *args: str, **options: Any) -> tuple[str, CommandError | None]:
+        out = StringIO()
+        try:
+            call_command("check_marts_parity", *args, stdout=out, **options)
+        except CommandError as exc:
+            return out.getvalue(), exc
+        return out.getvalue(), None
+
+    def _summary(self, output: str) -> list[str]:
+        import re
+
+        return [line for line in output.splitlines() if re.match(PARITY_SUMMARY, line)]
+
+    def test_clean_on_the_fixtures(self) -> None:
+        output, error = self._run()
+        self.assertIsNone(error, output)
+        summary = self._summary(output)
+        self.assertEqual(len(summary), 1, output)
+        self.assertEqual(output.splitlines()[-1], summary[0])
+        self.assertRegex(
+            summary[0],
+            r"^14 league-season\(s\): 11 identical, 0 differ, 0 inputs differ, 3 empty; "
+            r"Elo: 11 leagues identical; h2h: [\d,]+ pairs identical; "
+            r"payload: largest [\d.]+× today \(gzip, seasons ≥100 games\)$",
+        )
+        # Teaser differences are the spec's known disagreement (binary vs locale order in a full tie),
+        # listed in their own group; nothing else is printed but the empty league-season's group.
+        lines = output.splitlines()
+        self.assertNotIn("league=39 season=2025", output)
+        teaser = [line for line in lines if " teaser " in line]
+        self.assertEqual(
+            {line.strip().split(" teaser ")[0] for line in teaser}, {"league=991 season=2025", "league=992 season=2025"}
+        )
+        self.assertTrue(all("Mallorca" in line and "Málaga" in line for line in teaser), teaser)
+        self.assertIn("  league=357: 2010, 2025", output)
+
+    def test_verbose_prints_a_line_per_league_season(self) -> None:
+        output, error = self._run(verbosity=2)
+        self.assertIsNone(error, output)
+        for league, year in self.LEAGUE_SEASONS:
+            outcome = "empty" if league == 357 else "identical"
+            self.assertRegex(output, rf"(?m)^league={league} season={year}: {outcome}")
+
+    def test_a_changed_score_in_data_fixture_is_inputs_differ(self) -> None:
+        fixture = Fixture.objects.filter(league_id=39, league_season=2025, goals_home__isnull=False).first()
+        assert fixture is not None
+        Fixture.objects.filter(pk=fixture.pk).update(goals_home=fixture.goals_home + 1)
+        output, error = self._run()
+        self.assertIsNotNone(error)
+        self.assertIn("league=39 season=2025 inputs differ: ", output)
+        self.assertRegex(self._summary(output)[0], r": 10 identical, 0 differ, 1 inputs differ, 3 empty;")
+        self.assertNotIn("league=39 season=2025 table", output)  # not compared further
+
+    def test_a_wrong_position_in_the_marts_is_one_difference_line(self) -> None:
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE serving.fct_standings_by_round SET pos = 99"
+                " WHERE league = 39 AND season = 2025 AND view = 'home' AND k = 2 AND pos = 1"
+            )
+            self.assertEqual(cursor.rowcount, 1)
+        output, error = self._run()
+        self.assertIsNotNone(error)
+        differences = [line for line in output.splitlines() if line.startswith("league=39 season=2025 ")]
+        self.assertEqual(len(differences), 1, output)
+        self.assertRegex(differences[0], r"^league=39 season=2025 table view=home k=2: pos 1 .+ vs .+$")
+        self.assertRegex(self._summary(output)[0], r": 10 identical, 1 differ, 0 inputs differ, 3 empty;")
+
+    def test_a_real_sized_season_is_within_the_payload_budget(self) -> None:
+        """Ruling R9: the 2× gzip budget holds for seasons of 100 or more page games. synthetic_380.json is a
+        made-up 20-team, 380-game season (league 980) with half-time scores, venues and referees."""
+        from data import parity, season, serving_payload
+
+        new = serving_payload.season_payload(980, 2024)
+        self.assertGreaterEqual(len(new["matches"]), parity.BUDGET_MIN_FIXTURES)
+        ratio = parity._gzip_size(new) / parity._gzip_size(season.season_payload(980, 2024))
+        self.assertLessEqual(ratio, parity.MAX_PAYLOAD_RATIO)
+        output, error = self._run(verbosity=2)
+        self.assertIsNone(error, output)
+        self.assertIn(f"largest {ratio:.2f}× today (gzip, seasons ≥100 games)", output)
+
+    def test_without_node_it_stops_with_a_hint(self) -> None:
+        with tempfile.TemporaryDirectory() as empty, patch.dict(os.environ, {"PATH": empty}):
+            output, error = self._run()
+        assert error is not None
+        self.assertEqual(error.returncode, 2)
+        self.assertEqual(
+            str(error),
+            "node not found: sudo apt install -y nodejs "
+            "(remove after with: sudo apt purge -y nodejs && sudo apt autoremove -y)",
+        )
+        self.assertEqual(output, "")
+
+    def test_golden_files(self) -> None:
+        """The new JSON for every fixture league-season, kept for D2 (which deletes today's builders) to
+        check against. Rewrite with UPDATE_MARTS_GOLDEN=1 after a deliberate change."""
+        from data import serving_payload
+
+        produced: dict[str, Any] = {}
+        for league, year in self.LEAGUE_SEASONS:
+            produced[f"season_{league}_{year}.json"] = {
+                "season_payload": serving_payload.season_payload(league, year),
+                "season_tables": serving_payload.season_tables(league, year),
+            }
+        for league in sorted({league for league, _ in self.LEAGUE_SEASONS}):
+            produced[f"elo_{league}.json"] = serving_payload.elo_history(league)
+        ids = sorted(set(Fixture.objects.values_list("home_team_id", flat=True)) - {None})
+        produced["h2h.json"] = {f"{a}-{b}": serving_payload.head_to_head(a, b) for a in ids for b in ids if a < b}
+        produced = json.loads(json.dumps(produced))
+        if os.environ.get(UPDATE_GOLDEN_ENV):
+            GOLDEN.mkdir(exist_ok=True)
+            for name, value in produced.items():
+                # Compact, one file per fact: large, machine-written, and kept out of prettier.
+                (GOLDEN / name).write_text(json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n")
+        self.assertEqual(sorted(p.name for p in GOLDEN.glob("*.json")), sorted(produced))
+        for name, value in produced.items():
+            with self.subTest(name=name):
+                self.assertEqual(value, json.loads((GOLDEN / name).read_text()))
