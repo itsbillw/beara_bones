@@ -10,7 +10,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="fd" id="fd" data-season-url="{% url 'data:season_api' %}" data-team="{{ selected_team|default_if_none:'' }}">
+<div class="fd" id="fd" data-season-url="{% url 'data:season_api' %}" data-tables-url="{% url 'data:season_tables_api' %}" data-team="{{ selected_team|default_if_none:'' }}">
   <div class="fd-glow" aria-hidden="true"><span></span><span></span></div>
 
   <div class="container fd-container">
@@ -238,7 +238,6 @@
 
 {% block extra_scripts %}
 <script src="{% static 'data/js/football_models.js' %}"></script>
-<script src="{% static 'data/js/season_facts.js' %}"></script>
 <script src="{% static 'data/js/season.js' %}"></script>
 {% if user.is_staff %}
 <script src="{% static 'data/js/pipeline_status.js' %}"></script>

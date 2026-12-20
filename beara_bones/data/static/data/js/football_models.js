@@ -1,98 +1,14 @@
 /*
- * Football maths for the data page, kept apart from the drawing in season.js: half-time
- * game state, a goals model of each team's attack and defence, expected points, and a
- * Monte Carlo projection of the rest of the season.
+ * The projection for the data page, kept apart from the drawing in season.js: a goals
+ * model of each team's attack and defence, expected points, and a Monte Carlo projection
+ * of the rest of the season. (The season's facts, half-time game state among them, come
+ * precomputed in the season payload.)
  *
- * Pure functions over plain match objects ({home, away, hg, ag, hth, hta}), exposed as
+ * Pure functions over plain match objects ({home, away, hg, ag}), exposed as
  * window.FootballModels (or module.exports under Node, for checking by hand).
  */
 (function (global) {
   "use strict";
-
-  // ---------------------------------------------------------------- game state
-
-  /* "lead", "level" or "behind" at half time, from teamId's side; null without a score. */
-  function halfTimeState(match, teamId) {
-    if (match.hth === null || match.hth === undefined) return null;
-    if (match.hta === null || match.hta === undefined) return null;
-    var mine = match.home === teamId ? match.hth : match.hta;
-    var theirs = match.home === teamId ? match.hta : match.hth;
-    return mine > theirs ? "lead" : mine < theirs ? "behind" : "level";
-  }
-
-  function fullTimeResult(match, teamId) {
-    var mine = match.home === teamId ? match.hg : match.ag;
-    var theirs = match.home === teamId ? match.ag : match.hg;
-    return mine > theirs ? "W" : mine < theirs ? "L" : "D";
-  }
-
-  var POINTS = { W: 3, D: 1, L: 0 };
-
-  /*
-   * One team's half-time record: W/D/L after leading, level and behind at the break,
-   * points won from losing positions, points dropped from winning ones, and goals by half.
-   */
-  function teamGameState(matches, teamId) {
-    var out = {
-      games: 0,
-      lead: { W: 0, D: 0, L: 0, n: 0 },
-      level: { W: 0, D: 0, L: 0, n: 0 },
-      behind: { W: 0, D: 0, L: 0, n: 0 },
-      pointsWonFromBehind: 0,
-      pointsDroppedFromLead: 0,
-      goals: { for1: 0, for2: 0, against1: 0, against2: 0 },
-    };
-    matches.forEach(function (m) {
-      if (m.home !== teamId && m.away !== teamId) return;
-      var ht = halfTimeState(m, teamId);
-      if (!ht) return;
-      var r = fullTimeResult(m, teamId);
-      out.games++;
-      out[ht][r]++;
-      out[ht].n++;
-      if (ht === "behind") out.pointsWonFromBehind += POINTS[r];
-      if (ht === "lead") out.pointsDroppedFromLead += 3 - POINTS[r];
-      var home = m.home === teamId;
-      var f1 = home ? m.hth : m.hta,
-        a1 = home ? m.hta : m.hth;
-      var f = home ? m.hg : m.ag,
-        a = home ? m.ag : m.hg;
-      out.goals.for1 += f1;
-      out.goals.for2 += f - f1;
-      out.goals.against1 += a1;
-      out.goals.against2 += a - a1;
-    });
-    return out;
-  }
-
-  /* League-wide: how often the half-time leader won, drew or lost, and goals by half. */
-  function leagueGameState(matches) {
-    var out = {
-      games: 0,
-      leaderWon: 0,
-      leaderDrew: 0,
-      leaderLost: 0,
-      levelAtHt: 0,
-      firstHalfGoals: 0,
-      secondHalfGoals: 0,
-    };
-    matches.forEach(function (m) {
-      if (halfTimeState(m, m.home) === null) return;
-      out.games++;
-      out.firstHalfGoals += m.hth + m.hta;
-      out.secondHalfGoals += m.hg + m.ag - m.hth - m.hta;
-      if (m.hth === m.hta) {
-        out.levelAtHt++;
-        return;
-      }
-      var leader = m.hth > m.hta ? m.home : m.away;
-      var r = fullTimeResult(m, leader);
-      if (r === "W") out.leaderWon++;
-      else if (r === "D") out.leaderDrew++;
-      else out.leaderLost++;
-    });
-    return out;
-  }
 
   // ---------------------------------------------------------------- goals model
 
@@ -448,9 +364,6 @@
   }
 
   var api = {
-    halfTimeState: halfTimeState,
-    teamGameState: teamGameState,
-    leagueGameState: leagueGameState,
     fitStrengths: fitStrengths,
     matchProbs: matchProbs,
     expectedPoints: expectedPoints,

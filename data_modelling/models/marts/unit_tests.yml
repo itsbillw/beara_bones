@@ -1,6 +1,8 @@
 version: 2
 
-# Hand-made inputs for the ports of season.js (buildSnapshots, buildModel's walk, tableAt).
+# Hand-made inputs for these marts, ported in Project D from the page's JavaScript (season.js
+# buildSnapshots, buildModel's walk, tableAt; removed once the page read the marts). "As the JS"
+# below means as that code did.
 # Matchweek tests mock int_matches; table tests mock int_matches (the teams and their names),
 # int_team_matches (the counted sides) and fct_matchweeks (how many games each k counts).
 # Rows are CSV: an empty cell is null.
@@ -421,8 +423,9 @@ unit_tests:
         2,ht,2,1,0,0,0,[]
         2,ht,1,2,0,0,0,[]
 
-  # Team season stats, streaks, records and half-time game state (season.js teamStats,
-  # currentStreak, renderRecords; football_models.js teamGameState, leagueGameState).
+  # Team season stats, streaks, records and half-time game state (ported from the page's former
+  # season.js teamStats, currentStreak, renderRecords and football_models.js teamGameState,
+  # leagueGameState; the page now reads these marts).
 
   - name: fct_team_season_each_streak_kind_and_its_precedence
     description: >

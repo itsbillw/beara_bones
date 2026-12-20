@@ -1,3 +1,4 @@
+-- (Ported in Project D from the page's JavaScript, since removed: "the JS" below is that code.)
 -- The season's records, one row per record in the order renderRecords (season.js) lists them:
 -- a fixture for the two match records, a team for the rest, and the value shown.
 -- renderRecords sorts a copy and takes the first; the sort is stable, so ties go to the first in

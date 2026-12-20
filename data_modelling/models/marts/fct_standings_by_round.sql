@@ -1,3 +1,4 @@
+-- (Ported in Project D from the page's JavaScript, since removed: "the JS" below is that code.)
 -- The league table at every matchweek k, in five views, one row per team. Ports tableAt,
 -- addResult and compareTotals from season.js (the overall view is also buildModel's walk):
 -- the games counted at k are the first `games` played games in date, fixture_id order.
