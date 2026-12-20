@@ -8,8 +8,9 @@ switches to the marts (D2). For each league-season:
    differ``, listed and not compared further, so a data gap never looks like a marts bug.
 2. **Python facts.** Today's ``data.season.season_payload`` against ``data.serving_payload``'s, on
    every key today's has; the landing-page teaser (``standings``) against the new ``teaser``.
-   Teaser differences are the spec's known disagreements (binary vs locale name order, undated
-   played games), so they are listed in their own group and don't count as ``differ``.
+   A teaser difference that is one of the spec's known disagreements (a full tie in another name
+   order, or a season with undated played games) is listed in its own group and doesn't count as
+   ``differ``; any other teaser difference does.
 3. **JavaScript facts.** Both payloads, and the marts' ``season_tables`` (every view at every k),
    go to one JSON file under ``data/football/parity/``;
    ``scripts/parity/compare.js`` computes today's facts from the old payload with the page's own
@@ -18,8 +19,9 @@ switches to the marts (D2). For each league-season:
    league-season with at least 100 page fixtures (ruling R9; smaller ones are only reported).
 
 Then Elo per league and head-to-head per pair of API team ids that have met. Floats compare to
-1e-9; Elo ratings are the rounded integers the page shows. Head-to-head meetings sharing a
-kick-off compare in any order (ruling R8: today's order for those is whatever Postgres returns).
+1e-9; Elo ratings are the rounded integers the page shows. Head-to-head meetings compare in the
+order returned, except that meetings sharing a kick-off compare in any order among themselves
+(ruling R8: today's order for those is whatever Postgres returns).
 
 Both sides run uncached: the check swaps a dummy cache into the builders, so it neither reads an
 entry from before the data changed nor fills the site's cache with thousands of pairs.
@@ -239,16 +241,36 @@ def compare_inputs(league: int, year: int) -> str | None:
     )
 
 
-def _teaser_lines(old_payload: dict[str, Any], league: int, year: int) -> list[str]:
+def _tie(row: dict[str, Any]) -> tuple[int, int, int]:
+    return row["points"], row["goal_difference"], row["goals_for"]
+
+
+def _teaser_lines(old_payload: dict[str, Any], league: int, year: int) -> tuple[list[str], list[str]]:
+    """(expected, unexpected) teaser difference lines.
+
+    A difference is expected (the spec's known disagreements) only when (a) the same rows are merely
+    in another order and every row that moved ties with the row now in its place on points, goal
+    difference and goals (a full tie: binary vs locale name order), or (b) the season has played games
+    with no kick-off date, which today's teaser counts and the page doesn't. Anything else is a bug.
+    """
     old = [{f: getattr(row, f) for f in TEASER_FIELDS} for row in season.standings(old_payload)]
     new = [{f: row[f] for f in TEASER_FIELDS} for row in serving_payload.teaser(league, year, len(old))]
     found = first_difference(old, new)
     if not found:
-        return []
+        return [], []
     order = " ".join(r["team"] for r in old)
     new_order = " ".join(r["team"] for r in new)
     detail = f"order {order} vs {new_order}" if order != new_order else found
-    return [f"league={league} season={year} teaser {detail}"]
+    line = f"league={league} season={year} teaser {detail}"
+
+    def canonical(rows: list[dict[str, Any]]) -> list[str]:
+        return sorted(json.dumps(r, sort_keys=True) for r in rows)
+
+    reordered_ties = canonical(old) == canonical(new) and all(
+        _tie(a) == _tie(b) for a, b in zip(old, new, strict=True) if a != b
+    )
+    undated = any(m["state"] == "played" and m["date"] is None for m in old_payload["matches"])
+    return ([line], []) if reordered_ties or undated else ([], [line])
 
 
 def run_parity(work_dir: Path, *, node: str) -> ParityReport:
@@ -291,7 +313,9 @@ def _check_league_seasons(report: ParityReport, work_dir: Path, node: str) -> No
             if found:
                 lines.append(f"payload {found}")
         python_lines[(league, year)] = lines
-        report.teaser.extend(_teaser_lines(today, league, year))
+        expected, unexpected = _teaser_lines(today, league, year)
+        report.teaser.extend(expected)
+        lines.extend(line.split(" ", 2)[2] for line in unexpected)  # counted as a difference
         ratio = _gzip_size(new) / _gzip_size(old)
         gated = len(new["matches"]) >= BUDGET_MIN_FIXTURES
         if gated:
@@ -361,9 +385,19 @@ def _h2h_pairs() -> set[tuple[int, int]]:
 
 
 def _by_kickoff(record: dict[str, Any]) -> dict[str, Any]:
-    """The record with meetings that share a kick-off in one fixed order (ruling R8)."""
-    meetings = sorted(record["meetings"], key=lambda m: json.dumps(m, sort_keys=True))
-    meetings.sort(key=lambda m: m["date"] or "", reverse=True)
+    """The record with each run of meetings on the same kick-off in one fixed order (ruling R8).
+
+    Only order within a run is relaxed (today's order there is whatever Postgres returns); the order
+    across kick-offs, newest first, is what the page lists and is compared as returned.
+    """
+    meetings: list[dict[str, Any]] = []
+    run: list[dict[str, Any]] = []
+    for meeting in [*record["meetings"], None]:
+        if run and (meeting is None or meeting["date"] != run[0]["date"]):
+            meetings.extend(sorted(run, key=lambda m: json.dumps(m, sort_keys=True)))
+            run = []
+        if meeting is not None:
+            run.append(meeting)
     return {**record, "meetings": meetings}
 
 

@@ -2868,6 +2868,92 @@ class MartsParityTests(TestCase):
         self.assertRegex(differences[0], r"^league=39 season=2025 table view=home k=2: pos 1 .+ vs .+$")
         self.assertRegex(self._summary(output)[0], r": 10 identical, 1 differ, 0 inputs differ, 3 empty;")
 
+    def test_a_teaser_difference_other_than_name_order_is_a_difference(self) -> None:
+        from data import serving_payload
+
+        real = serving_payload.teaser
+
+        def wrong_points(league, season, n):
+            rows = real(league, season, n)
+            if (league, season) == (39, 2025):
+                rows[-1] = {**rows[-1], "points": rows[-1]["points"] + 1}
+            return rows
+
+        with patch("data.serving_payload.teaser", side_effect=wrong_points):
+            output, error = self._run()
+        self.assertIsNotNone(error)
+        self.assertRegex(output, r"(?m)^league=39 season=2025 teaser ")
+        self.assertRegex(self._summary(output)[0], r": 10 identical, 1 differ, 0 inputs differ, 3 empty;")
+        self.assertNotRegex(output, r"(?m)^  league=39 season=2025 teaser")  # not in the expected group
+
+    def test_a_wrong_elo_rating_is_a_difference(self) -> None:
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE serving.fct_elo_ratings SET rating = rating + 1 WHERE (league, team_key, seq) IN"
+                " (SELECT league, team_key, seq FROM serving.fct_elo_ratings WHERE league = 39"
+                " ORDER BY team_key, seq DESC LIMIT 1)"
+            )
+            self.assertEqual(cursor.rowcount, 1)
+        output, error = self._run()
+        self.assertIsNotNone(error)
+        self.assertRegex(output, r"(?m)^league=39 elo teams\.\d+\.series\[\d+\]\[2\]: \d+ vs \d+$")
+        self.assertIn("Elo: 10 leagues identical, 1 differ;", output)
+
+    def _played_pair_with_two_kickoffs(self) -> tuple[int, int]:
+        from collections import defaultdict
+
+        dates: dict[tuple[int, int], set] = defaultdict(set)
+        for home, away, when in Fixture.objects.filter(
+            goals_home__isnull=False, home_team_id__isnull=False, away_team_id__isnull=False
+        ).values_list("home_team_id", "away_team_id", "date"):
+            dates[(min(home, away), max(home, away))].add(when)
+        return next(pair for pair, found in sorted(dates.items()) if len(found) >= 2)
+
+    def test_a_wrong_head_to_head_count_is_a_difference(self) -> None:
+        from django.db import connection
+
+        a, b = self._played_pair_with_two_kickoffs()
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE serving.fct_head_to_head SET draws = draws + 1 WHERE team_a = %s AND team_b = %s", [a, b]
+            )
+            self.assertEqual(cursor.rowcount, 1)
+        output, error = self._run()
+        self.assertIsNotNone(error)
+        self.assertIn(f"h2h {a} v {b}: draws: ", output)
+        self.assertRegex(self._summary(output)[0], r"h2h: [\d,]+ pairs identical, 1 differ;")
+
+    def test_meetings_in_another_order_across_kickoffs_are_a_difference(self) -> None:
+        from data import serving_payload
+
+        real = serving_payload.head_to_head
+        pair = self._played_pair_with_two_kickoffs()
+
+        def oldest_first(a, b):
+            record = real(a, b)
+            if tuple(sorted((a, b))) == pair:
+                record = {**record, "meetings": record["meetings"][::-1]}
+            return record
+
+        with patch("data.serving_payload.head_to_head", side_effect=oldest_first):
+            output, error = self._run()
+        self.assertIsNotNone(error)
+        self.assertRegex(output, rf"(?m)^h2h {pair[0]} v {pair[1]}: meetings\[0\]")
+
+    def test_meetings_on_one_kickoff_compare_in_any_order(self) -> None:
+        from data.parity import _by_kickoff
+
+        def meeting(day: str, hg: int) -> dict:
+            return {"date": day, "hg": hg}
+
+        swapped = [meeting("2025-08-02", 1), meeting("2025-08-02", 0), meeting("2025-08-01", 3)]
+        today = [meeting("2025-08-02", 0), meeting("2025-08-02", 1), meeting("2025-08-01", 3)]
+        self.assertEqual(_by_kickoff({"meetings": swapped}), _by_kickoff({"meetings": today}))
+        reordered = [today[2], today[0], today[1]]
+        self.assertNotEqual(_by_kickoff({"meetings": reordered}), _by_kickoff({"meetings": today}))
+
     def test_a_real_sized_season_is_within_the_payload_budget(self) -> None:
         """Ruling R9: the 2× gzip budget holds for seasons of 100 or more page games. synthetic_380.json is a
         made-up 20-team, 380-game season (league 980) with half-time scores, venues and referees."""
