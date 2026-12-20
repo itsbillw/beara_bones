@@ -1,11 +1,9 @@
-"""football.elo: the Elo maths ported from data/elo.py."""
+"""football.elo: the Elo maths (ported from the retired data/elo.py, whose numbers are frozen below)."""
 
-import ast
 import json
 import random
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -16,50 +14,52 @@ FIXTURES = ROOT / "tests" / "fixtures" / "marts"
 EPOCH = date(1970, 1, 1)
 
 
-def _legacy_helpers() -> dict[str, Any]:
-    """The pure helpers of the retired data/elo.py, executed from its source (the module itself needs Django)."""
-    tree = ast.parse((ROOT / "beara_bones" / "data" / "elo.py").read_text())
-    wanted = {"START", "K", "HOME_ADVANTAGE", "SEASON_CARRY", "expected_score", "margin_multiplier", "update"}
-    keep: list[ast.stmt] = [
-        node
-        for node in tree.body
-        if (isinstance(node, ast.FunctionDef) and node.name in wanted)
-        or (isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) in wanted)
-    ]
-    namespace: dict[str, Any] = {}
-    exec(compile(ast.Module(body=keep, type_ignores=[]), "legacy_elo", "exec"), namespace)  # noqa: S102  # nosec B102
-    return namespace
+# Expected values below were computed once with the retired data/elo.py (the Django-side Elo that this
+# module replaced) and are frozen here as {team: (points in series, final rating, sum of ratings)}.
+FIXTURE_EXPECTED = {
+    ("league39_six_teams",): {
+        1: (6, 1506, 9007),
+        2: (6, 1518, 9044),
+        3: (6, 1499, 8967),
+        4: (6, 1497, 8976),
+        5: (6, 1517, 9053),
+        6: (6, 1463, 8881),
+    },
+    ("league998_ten_teams",): {
+        1: (10, 1522, 15065),
+        2: (10, 1511, 15034),
+        3: (10, 1530, 15167),
+        4: (10, 1489, 14804),
+        5: (10, 1510, 15059),
+        6: (10, 1514, 15007),
+        7: (10, 1472, 14764),
+        8: (10, 1507, 15043),
+        9: (10, 1513, 15054),
+        10: (10, 1433, 14626),
+    },
+    ("league39_six_teams", "league997_six_teams"): {
+        1: (11, 1511, 16522),
+        2: (11, 1533, 16645),
+        3: (11, 1498, 16373),
+        4: (11, 1495, 16417),
+        5: (11, 1530, 16680),
+        6: (11, 1434, 16091),
+    },
+}
+# random.Random(7), ten seasons of eight teams drawn from 1..29 (see the test below).
+RANDOM_EXPECTED = {
+    1: (63, 1474, 95962), 2: (84, 1458, 125325), 3: (105, 1510, 159431), 4: (63, 1532, 94603),
+    5: (84, 1449, 126412), 6: (42, 1569, 63605), 7: (84, 1504, 127018), 8: (21, 1463, 30689),
+    9: (63, 1467, 93989), 11: (84, 1521, 125951), 12: (84, 1550, 125615), 13: (63, 1503, 91849),
+    14: (84, 1500, 124854), 15: (42, 1453, 61228), 16: (42, 1415, 61457), 17: (84, 1563, 126197),
+    18: (42, 1490, 63227), 19: (84, 1478, 127348), 20: (42, 1440, 62016), 21: (84, 1495, 127038),
+    22: (63, 1529, 95343), 23: (21, 1517, 32107), 24: (21, 1463, 30608), 25: (21, 1438, 31599),
+    26: (42, 1434, 62919), 27: (105, 1473, 158819), 28: (21, 1592, 32153), 29: (42, 1483, 62648),
+}  # fmt: skip
 
 
-LEGACY = _legacy_helpers()
-
-
-def legacy_series(games: list[EloGame]) -> dict[int, list[list[int]]]:
-    """data.elo.elo_history's loop over plain games: {team: [[day, season, rating], ...]}."""
-    start, carry, update = LEGACY["START"], LEGACY["SEASON_CARRY"], LEGACY["update"]
-    by_season: dict[int, list[EloGame]] = {}
-    for g in games:
-        by_season.setdefault(g.season, []).append(g)
-    ratings: dict[int, float] = {}
-    series: dict[int, list[list[int]]] = {}
-    previous: set[int] = set()
-    for year in sorted(by_season):
-        season_games = by_season[year]
-        teams = {g.home for g in season_games} | {g.away for g in season_games}
-        for team in previous & teams:
-            ratings[team] = start + carry * (ratings[team] - start)
-        leavers = [start + carry * (ratings[t] - start) for t in previous - teams]
-        newcomer = sum(leavers) / len(leavers) if leavers else start
-        for team in teams - previous:
-            ratings[team] = newcomer if previous else start
-        for team in sorted(teams):
-            series.setdefault(team, []).append([season_games[0].day, year, round(ratings[team])])
-        for g in season_games:
-            ratings[g.home], ratings[g.away] = update(ratings[g.home], ratings[g.away], g.home_goals, g.away_goals)
-            series[g.home].append([g.day, year, round(ratings[g.home])])
-            series[g.away].append([g.day, year, round(ratings[g.away])])
-        previous = teams
-    return series
+def _summary(points) -> dict[int, tuple[int, int, int]]:
+    return {team: (len(s), s[-1][2], sum(p[2] for p in s)) for team, s in sorted(_series_of(points).items())}
 
 
 def _series_of(points) -> dict[int, list[list[int]]]:
@@ -113,7 +113,7 @@ def test_season_carry_moves_ratings_toward_1500_by_a_fifth():
     points, _ = rate(games)
     after_first = _series_of(points)[1][1][2]
     start_second = _series_of(points)[1][2][2]
-    exact = LEGACY["update"](1500.0, 1500.0, 3, 0)[0]
+    exact = 1500 + 20 * 1.75 * (1 - 1 / (1 + 10 ** (-60 / 400)))
     assert after_first == round(exact)
     assert start_second == round(1500 + 0.8 * (exact - 1500))
 
@@ -121,18 +121,19 @@ def test_season_carry_moves_ratings_toward_1500_by_a_fifth():
 def test_a_newcomer_starts_at_the_leavers_carried_average():
     games = [EloGame(2024, 10, 1, 1, 2, 2, 0), EloGame(2025, 400, 2, 3, 4, 0, 0)]
     points, _ = rate(games)
-    one, two = LEGACY["update"](1500.0, 1500.0, 2, 0)
+    delta = 20 * 1.5 * (1 - 1 / (1 + 10 ** (-60 / 400)))
+    one, two = 1500 + delta, 1500 - delta
     average = (1500 + 0.8 * (one - 1500) + 1500 + 0.8 * (two - 1500)) / 2
     starts = {p.team: p.rating for p in points if p.season == 2025 and p.seq == 0 if p.team in (3, 4)}
     assert starts == {3: round(average), 4: round(average)}
 
 
 def test_matches_legacy_elo_on_the_fixtures():
-    for names in (("league39_six_teams",), ("league998_ten_teams",), ("league39_six_teams", "league997_six_teams")):
+    for names, expected in FIXTURE_EXPECTED.items():
         games = _fixture_games(*names)
         assert games
         points, _ = rate(games)
-        assert _series_of(points) == legacy_series(games)
+        assert _summary(points) == expected
 
 
 def test_matches_legacy_elo_over_many_seasons_with_promotion_and_relegation():
@@ -149,7 +150,7 @@ def test_matches_legacy_elo_over_many_seasons_with_promotion_and_relegation():
             teams = teams[1:] + teams[:1]
     games.sort(key=lambda g: (g.day, g.fixture_id))
     points, seasons = rate(games)
-    assert _series_of(points) == legacy_series(games)
+    assert _summary(points) == RANDOM_EXPECTED
     assert [s.season for s in seasons] == list(range(2015, 2025))
     assert all(s.start_day <= s.end_day for s in seasons)
 

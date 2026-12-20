@@ -2,7 +2,7 @@
 Shared orchestration helpers for football pipeline runs.
 
 This module is responsible for creating and updating PipelineRun records while
-delegating the actual work (pull, gates, load) to callables passed in by
+delegating the actual work (pull, gates, decision) to callables passed in by
 management commands or other entrypoints.
 """
 

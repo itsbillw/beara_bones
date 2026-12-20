@@ -107,7 +107,7 @@ pipeline-all:  ## Pipeline for leagues/seasons in Admin (all leagues, current se
 	cd beara_bones && $(RUN) python manage.py run_football_pipeline $(PIPELINE_ALL_ARGS)
 
 .PHONY: rebuild-football
-rebuild-football:  ## Rebuild the warehouse and database from the raw pulls (no API; CHECK_ONLY=1 to gate only)
+rebuild-football:  ## Rebuild the warehouse and the site from the raw pulls (no API; CHECK_ONLY=1 to gate only)
 	cd beara_bones && $(RUN) python manage.py rebuild_football_from_storage $(if $(CHECK_ONLY),--check-only)
 
 .PHONY: prune-raw
@@ -118,9 +118,6 @@ prune-raw:  ## Delete raw pulls past retention (DRY_RUN=1 to list only)
 publish-marts:  ## Rebuild the dbt marts and publish them into Postgres serving.*
 	cd beara_bones && $(RUN) python manage.py publish_marts
 
-.PHONY: marts-parity
-marts-parity:  ## Check the serving marts reproduce today's site on every league-season (needs node; -v 2: VERBOSE=1)
-	cd beara_bones && $(RUN) python manage.py check_marts_parity $(if $(VERBOSE),-v 2)
 
 # --- Production server (Granian, WSGI) ---
 # The same options the beara-web systemd unit uses (see README). The site is all sync Django,

@@ -2,7 +2,7 @@
 A diagnostic pull: fetch a league-season from API-Football and store it as a new raw pull.
 
 It writes no outcome, so nothing loads it and retention removes it. Use the pipeline
-(`run_football_pipeline`) to check and load data. Takes the pipeline lock, like every writer.
+(`run_football_pipeline`) to check data and put it on the site. Takes the pipeline lock, like every writer.
 """
 
 import logging

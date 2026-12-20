@@ -1,20 +1,39 @@
-"""Test support: build a DuckDB warehouse with the dbt marts from hand-made fixture pages.
+"""Test support: build a DuckDB warehouse with the dbt marts from hand-made fixture pages, and publish it.
 
-Lives in the package, not tests/, so the Django tests can use it too.
+Lives in the package, not tests/, so the Django tests can use it too. The page builders (api_item,
+api_page) live in football.api_pages, for the demo seed; they are re-exported here for the tests.
 """
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
+import psycopg
+
+from football.api_pages import api_item, api_page
 from football.gates import CURRENT_SELECT, run_dbt
 from football.raw_store import make_pull_id
+from football.serving import publish_marts
 from football.warehouse import load_pull, record_outcome
+
+__all__ = [
+    "PULLED_AT",
+    "MARTS_SELECT",
+    "api_item",
+    "api_page",
+    "build_marts",
+    "publish_pages",
+    "drop_serving",
+]
 
 PULLED_AT = datetime(2025, 8, 18, 6, 0, tzinfo=UTC)
 MARTS_SELECT = f"+{CURRENT_SELECT}"  # plus the staging models they read
 
 
-def build_marts(tmp_path: Path, pages_by_league_season: dict[tuple[int, int], dict | list[dict]]) -> Path:
+PagesByLeagueSeason = Mapping[tuple[int, int], dict | list[dict]]
+
+
+def build_marts(tmp_path: Path, pages_by_league_season: PagesByLeagueSeason) -> Path:
     """Load each (league, season)'s page(s) as a passed pull, build the marts, return the DuckDB path."""
     db = tmp_path / "football.duckdb"
     for (league, season), pages in pages_by_league_season.items():
@@ -25,3 +44,17 @@ def build_marts(tmp_path: Path, pages_by_league_season: dict[tuple[int, int], di
     failures = run_dbt(db, None, select=MARTS_SELECT)
     assert failures == [], failures
     return db
+
+
+def publish_pages(tmp_path: Path, pages_by_league_season: PagesByLeagueSeason, conninfo: str, *, run_id: str) -> Path:
+    """build_marts, then publish them into `conninfo`'s serving schema. Returns the DuckDB path."""
+    db = build_marts(tmp_path, pages_by_league_season)
+    result = publish_marts(db, conninfo, run_id=run_id)
+    assert result.published, result.failures
+    return db
+
+
+def drop_serving(conninfo: str) -> None:
+    """Remove the serving schema and its publish log: as a database that has never been published to."""
+    with psycopg.connect(conninfo) as conn:
+        conn.execute("DROP SCHEMA IF EXISTS serving CASCADE")

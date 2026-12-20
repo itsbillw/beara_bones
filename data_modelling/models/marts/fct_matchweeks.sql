@@ -1,3 +1,4 @@
+-- (Ported in Project D from the page's JavaScript, since removed: "the JS" below is that code.)
 -- The matchweeks the table scrubs through, one row per league-season and snapshot k (0 = Start).
 -- Ports buildSnapshots and the walk's count from season.js. A round closes at the end of the
 -- London day of its last game within 5 days of the round's median date, never before the previous

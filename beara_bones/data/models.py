@@ -1,7 +1,5 @@
 from django.db import models
 
-from football.rounds import PLAYOFF, REGULAR
-
 
 class League(models.Model):
     """API league id and display name. Used for pipeline and dashboard dropdowns."""
@@ -67,56 +65,6 @@ class Season(models.Model):
             super().save(*args, **kwargs)
 
 
-class Fixture(models.Model):
-    """One row per fixture; holds the rows the football gates pass. Filter by league_id + league_season."""
-
-    class Stage(models.TextChoices):
-        REGULAR = REGULAR, "Regular season"
-        PLAYOFF = PLAYOFF, "Playoff"
-
-    fixture_id = models.BigIntegerField(db_index=True)
-    date = models.DateTimeField(null=True, blank=True)
-    timestamp = models.BigIntegerField(null=True, blank=True)
-    venue_id = models.IntegerField(null=True, blank=True)
-    venue_name = models.CharField(max_length=255, blank=True)
-    status_short = models.CharField(max_length=20, blank=True)
-    status_long = models.CharField(max_length=100, blank=True)
-    league_id = models.IntegerField(db_index=True)
-    league_name = models.CharField(max_length=255, blank=True)
-    league_season = models.IntegerField(db_index=True)
-    league_round = models.CharField(max_length=100, blank=True)
-    home_team_id = models.IntegerField(null=True, blank=True)
-    home_team_name = models.CharField(max_length=255, blank=True)
-    away_team_id = models.IntegerField(null=True, blank=True)
-    away_team_name = models.CharField(max_length=255, blank=True)
-    goals_home = models.IntegerField(null=True, blank=True)
-    goals_away = models.IntegerField(null=True, blank=True)
-    halftime_home = models.IntegerField("half-time home goals", null=True, blank=True)
-    halftime_away = models.IntegerField("half-time away goals", null=True, blank=True)
-    referee = models.CharField(
-        max_length=255,
-        blank=True,
-        help_text="As the API gives it, e.g. 'Thomas Bramall, England'. Often blank for older seasons.",
-    )
-    stage = models.CharField(
-        max_length=10,
-        choices=Stage.choices,
-        default=Stage.REGULAR,
-        db_index=True,
-        help_text="Set from the round name when loaded: 'Regular Season - N' is regular, anything else is a playoff.",
-    )
-
-    class Meta:
-        db_table = "data_fixture"
-        ordering = ["league_id", "league_season", "date"]
-        indexes = [
-            models.Index(fields=["league_id", "league_season"]),
-        ]
-
-    def __str__(self):
-        return f"{self.home_team_name} v {self.away_team_name} ({self.league_season})"
-
-
 class PipelineRun(models.Model):
     """Tracks executions of the football data pipeline per League×Season."""
 
@@ -162,6 +110,7 @@ class PipelineRun(models.Model):
         return f"PipelineRun({scope_str}, status={self.status})"
 
 
-# The read models over the pipeline's serving.* tables live in their own module; importing them
-# here registers them with the app (they are managed = False: Django never creates those tables).
-from .serving_models import SERVING_MODELS  # noqa: E402, F401
+# The read models over the pipeline's serving.* tables, Fixture among them, live in their own module;
+# importing them here registers them with the app (they are managed = False: Django never creates
+# those tables).
+from .serving_models import SERVING_MODELS, Fixture  # noqa: E402, F401

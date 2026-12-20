@@ -1,6 +1,7 @@
--- Every current fixture (every stage) with the data_fixture columns, the derived columns of
+-- Every current fixture (every stage) with the fixtures-table columns, the derived columns of
 -- int_matches, and k: the matchweek that first counts it (the first snapshot whose cutoff is at
--- or after its date), for played, dated games on the page; otherwise null.
+-- or after its date), for played, dated games on the page; otherwise null. match_key is the grain
+-- (league, season, fixture_id) as one column: the site's Fixture model needs a single primary key.
 {{ config(materialized='table') }}
 
 with matches as (
@@ -53,6 +54,7 @@ select
     m.shown_ag,
     m.shown_hth,
     m.shown_hta,
-    f.k
+    f.k,
+    m.league || '-' || m.season || '-' || m.fixture_id as match_key
 from matches as m
 left join first_k as f using (league, season, fixture_id)

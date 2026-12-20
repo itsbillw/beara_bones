@@ -3,14 +3,14 @@ The one stage function every football load path calls.
 
 A league-season goes: get a raw pull (a new API pull, or the latest passed one) → dlt loads it
 into the warehouse → dbt builds staging and tests the pull under test (+fixtures_under_test) → Soda checks it → decide.
-dlt, dbt and Soda are blocking gates; only a pull that passes them all reaches the site.
+dlt, dbt and Soda are blocking gates; only a pull that passes them all becomes current. The site reads
+the serving marts, which the publish at the end of a run (football.serving) builds from fixtures_current.
 """
 
 import json
 import logging
 import time
 import uuid
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -26,8 +26,6 @@ from football.warehouse import drop_under_test, duckdb_path, load_pull, pull_out
 
 logger = logging.getLogger(__name__)
 
-Loader = Callable[[Rows, int, int], int]
-
 
 class Source(StrEnum):
     API = "api"
@@ -40,7 +38,7 @@ class StageResult:
     season: int
     source: Source
     rows: int
-    loaded: bool
+    loaded: bool  # the pull passed and is now current in the warehouse (the publish puts it on the site)
     failures: list[GateFailure] = field(default_factory=list)
     timings: dict[str, float] = field(default_factory=dict)
     pull_id: str | None = None
@@ -61,11 +59,11 @@ class GatesFailed(RuntimeError):
 
 
 class CurrentBuildFailed(RuntimeError):
-    """The post-load dbt build (fixtures_current and fct_fixtures) failed after the site load."""
+    """The dbt build of fixtures_current and fct_fixtures failed after the pull passed."""
 
     def __init__(self, pull_id: str, failures: list[GateFailure]) -> None:
         lines = "\n".join(str(failure) for failure in failures)
-        super().__init__(f"Pull {pull_id} loaded, but rebuilding fixtures_current failed:\n{lines}")
+        super().__init__(f"Pull {pull_id} passed, but rebuilding fixtures_current failed:\n{lines}")
         self.failures = failures
 
 
@@ -96,18 +94,19 @@ def run_league_season(
     season: int,
     *,
     source: Source,
-    load: Loader | None,
+    check_only: bool = False,
     run_id: str | None = None,
 ) -> StageResult:
     """
     Get the pull, load it with dlt, run dbt then Soda; decide. Gate failures are returned, not raised.
 
-    With load=None this is a check-only run: nothing is decided or written. Otherwise an API pull gets
-    an `_outcome.json` (passed, failed, or empty when the API returned no fixtures); a RAW re-check
-    never changes an old pull's outcome. An empty pull skips dlt and the gates and loads nothing.
-    On a pass the outcome is written first, then the warehouse outcome, crests, the load, and a
-    dbt build of fixtures_current and fct_fixtures (raising CurrentBuildFailed if it fails; the load
-    stands). The serving marts are not built here: the publish at the end of the run builds them.
+    With check_only nothing is decided or written: a passing result carries rows_under_test, for a diff.
+    Otherwise an API pull gets an `_outcome.json` (passed, failed, or empty when the API returned no
+    fixtures); a RAW re-check never changes an old pull's outcome. An empty pull skips dlt and the gates.
+    On a pass the outcome is written first, then the warehouse outcome and crests, then a dbt build of
+    fixtures_current and fct_fixtures makes the pull current (raising CurrentBuildFailed if it fails;
+    the pass stands). That ends the stage: the site reads the serving marts, which the publish at the
+    end of the run builds and swaps in, so a passed pull reaches the site only then.
     """
     run_id = run_id or str(uuid.uuid4())
     client = get_s3_client()
@@ -123,7 +122,7 @@ def run_league_season(
         # No fixtures and no API errors (the extractor fails on those): the API has no data for this
         # league-season, e.g. seasons before a league's coverage starts, or before fixtures are out.
         # Not a failure: nothing to check, load or alert on. A RAW re-check leaves the old outcome.
-        if load is not None and source is Source.API:
+        if not check_only and source is Source.API:
             write_outcome(client, bucket, pull.pull_id, status="empty", run_id=run_id, rows=0, failures=[])
         logger.info("Pull %s has no fixtures; nothing to check or load", pull.pull_id)
         return StageResult(league, season, source, 0, False, [], timings, pull_id=pull.pull_id, empty=True)
@@ -155,7 +154,7 @@ def run_league_season(
             logger.warning("Could not read fixtures_under_test for pull %s", pull.pull_id, exc_info=True)
 
     result = StageResult(league, season, source, len(rows), False, failures, timings, pull_id=pull.pull_id)
-    if load is None:
+    if check_only:
         if not failures:
             result.rows_under_test = rows
         return result
@@ -182,18 +181,17 @@ def run_league_season(
         # A rebuild into an empty warehouse restores the outcome, so the build below makes it current.
         record_outcome(db_path, pull.pull_id, "passed")
     sync_crests_from_response(pages_response(pull.pages))
-    load(rows, league, season)
     result.loaded = True
-    timings["load"] = time.monotonic() - started
+    timings["decide"] = time.monotonic() - started
 
     # The gate build ran before the outcome was recorded; rebuild fixtures_current (and fct_fixtures)
-    # now that this pull has passed. The site rows are loaded either way.
+    # now that this pull has passed. The pass stands either way.
     started = time.monotonic()
     current_failures = run_dbt(db_path, pull.pull_id, select=POST_LOAD_SELECT)
     timings["current"] = time.monotonic() - started
     if current_failures:
         raise CurrentBuildFailed(pull.pull_id, current_failures)
-    logger.info("Loaded %s rows for league=%s season=%s from pull %s", len(rows), league, season, pull.pull_id)
+    logger.info("Pull %s is current: %s rows for league=%s season=%s", pull.pull_id, len(rows), league, season)
     return result
 
 
@@ -202,11 +200,10 @@ def run_or_raise(
     season: int,
     *,
     source: Source,
-    load: Loader | None,
     run_id: str | None = None,
 ) -> StageResult:
-    """Like run_league_season, but raise GatesFailed when a gate failed."""
-    result = run_league_season(league, season, source=source, load=load, run_id=run_id)
+    """Like run_league_season (not check-only), but raise GatesFailed when a gate failed."""
+    result = run_league_season(league, season, source=source, run_id=run_id)
     if result.failures:
         raise GatesFailed(result)
     return result

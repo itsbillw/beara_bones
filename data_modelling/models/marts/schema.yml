@@ -14,14 +14,10 @@ models:
 
   - name: fct_matches
     description: >
-      Every current fixture (every stage) with the data_fixture columns, the derived columns of int_matches, and k, the first matchweek whose cutoff is at or after the game (played, dated games on the page; else null).
+      Every current fixture (every stage) with the fixtures-table columns, the derived columns of int_matches, and k, the first matchweek whose cutoff is at or after the game (played, dated games on the page; else null). match_key is the grain (league-season-fixture_id) as one column, the site's Fixture primary key.
     config:
       tags: [serving]
       contract: { enforced: true }
-    data_tests:
-      - unique:
-          arguments:
-            column_name: "league || '-' || season || '-' || fixture_id"
     columns:
       - name: league
         data_type: bigint
@@ -115,6 +111,12 @@ models:
       - name: k
         data_type: bigint
         description: The matchweek that first counts the game; null unless it is played, dated and on the page
+      - name: match_key
+        data_type: varchar
+        description: "league-season-fixture_id: the grain as one column (the site's Fixture primary key)"
+        constraints: [{ type: not_null }]
+        data_tests:
+          - unique
 
   - name: dim_team
     description: >
@@ -202,7 +204,7 @@ models:
 
   - name: fct_matchweeks
     description: >
-      The matchweeks the table scrubs through (season.js buildSnapshots), one row per league-season and k, k = 0 being Start. cutoff closes a round at the end of its London day; games is how many played page games (in date, fixture_id order) have a date at or before the cutoff.
+      The matchweeks the table scrubs through (once buildSnapshots in the page's JavaScript, which now reads this mart through the season payload), one row per league-season and k, k = 0 being Start. cutoff closes a round at the end of its London day; games is how many played page games (in date, fixture_id order) have a date at or before the cutoff.
     config:
       tags: [serving]
       contract: { enforced: true }
@@ -234,7 +236,7 @@ models:
 
   - name: fct_standings_by_round
     description: >
-      The league table at every matchweek k in five views (season.js tableAt), one row per team, every team at every k. Ordered by points, goal difference, goals scored, then the name in locale order (ICU). form is a JSON text array of the last five counted fixture ids, oldest first.
+      The league table at every matchweek k in five views (once tableAt in the page's JavaScript; the page now reads this mart: the overall view at the last k and the race series in the season payload, every view at every k from the tables endpoint), one row per team, every team at every k. Ordered by points, goal difference, goals scored, then the name in locale order (ICU). form is a JSON text array of the last five counted fixture ids, oldest first.
     config:
       tags: [serving]
       contract: { enforced: true }

@@ -46,20 +46,16 @@ class BatchReport:
     empty: list[tuple[int, int]] = field(default_factory=list)  # the API has no data for these
     skipped: list[tuple[int, int]] = field(default_factory=list)
     failed: list[tuple[int, int]] = field(default_factory=list)
-    # check_marts_parity: the two sides were given different fixtures, so they weren't compared
-    inputs_differ: list[tuple[int, int]] = field(default_factory=list)
 
     @property
     def total(self) -> int:
-        lists = (self.empty, self.skipped, self.failed, self.inputs_differ)
+        lists = (self.empty, self.skipped, self.failed)
         return self.ok + self.differ + self.loaded + sum(len(pairs) for pairs in lists)
 
     def count(self, league: int, season: int, outcome: str) -> None:
-        """outcome: "identical", "differ", "loaded", "empty" or "inputs differ"."""
+        """outcome: "identical", "differ", "loaded" or "empty"."""
         if outcome == "empty":
             self.empty.append((league, season))
-        elif outcome == "inputs differ":
-            self.inputs_differ.append((league, season))
         elif outcome == "identical":
             self.ok += 1
         elif outcome == "differ":

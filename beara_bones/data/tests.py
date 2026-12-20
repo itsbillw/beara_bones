@@ -1,4 +1,4 @@
-"""Tests for data app: views, loading, admin, dashboard logic."""
+"""Tests for data app: views, the serving reads, admin, commands and dashboard logic."""
 
 import json
 import logging
@@ -18,7 +18,6 @@ from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_
 from django.urls import reverse
 
 from data.fixture_diff import FixtureDiff
-from data.loading import load_fixtures
 from data.models import Fixture, League, PipelineRun, Season
 from football.gates import GateFailure
 from football.locking import DEFAULT_LOCK_FILE, LOCK_FILE_ENV, PipelineLock, get_pipeline_lock_file
@@ -40,20 +39,53 @@ def _pipeline_running(**info) -> Iterator[PipelineLock]:
 
 
 def _row(fixture_id: int, **overrides) -> dict:
-    """A fixture row that passes the quality checks."""
+    """A fixtures-table row (every column, as read_under_test gives them) that passes the quality checks."""
     from datetime import datetime
 
-    row = {
-        "fixture_id": fixture_id,
-        "date": datetime(2025, 8, 16, 15, tzinfo=UTC),
-        "league_id": 39,
-        "league_season": 2025,
-        "league_round": "Regular Season - 1",
-        "home_team_name": "Arsenal",
-        "away_team_name": "Chelsea",
-    }
+    from football.fixtures_table import COLUMNS
+
+    when = datetime(2025, 8, 16, 15, tzinfo=UTC)
+    row: dict[str, Any] = dict.fromkeys(COLUMNS)
+    row.update(
+        fixture_id=fixture_id,
+        date=when,
+        timestamp=int(when.timestamp()),
+        league_id=39,
+        league_season=2025,
+        league_round="Regular Season - 1",
+        home_team_name="Arsenal",
+        away_team_name="Chelsea",
+    )
     row.update(overrides)
     return row
+
+
+def _publish(cls: Any, pages: dict[tuple[int, int], dict | list[dict]], *, run_id: str) -> Path:
+    """Build the marts from `pages` and publish them into the test database's serving schema, where they
+    stay until the next publish (the serving tables are the pipeline's, outside the test transaction).
+    Returns the DuckDB path, in a temp directory removed after the class."""
+    import shutil
+
+    from data.publishing import serving_conninfo
+    from football.testing import publish_pages
+
+    tmp = Path(tempfile.mkdtemp())
+    cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
+    return publish_pages(tmp, pages, serving_conninfo(), run_id=run_id)
+
+
+def _unpublish() -> None:
+    """Drop the serving schema: the test database as before any publish."""
+    from data.publishing import serving_conninfo
+    from football.testing import drop_serving
+
+    drop_serving(serving_conninfo())
+
+
+def _page(league: int, season: int, rows: list[dict]) -> dict:
+    from football.testing import api_page
+
+    return api_page(league, season, rows)
 
 
 def _stage_result(
@@ -137,7 +169,9 @@ class DataViewTests(TestCase):
         self.assertContains(response, 'id="fd-race-chart"')
         self.assertContains(response, "data/js/season.js")
         html = response.content.decode()
-        self.assertLess(html.index("data/js/season_facts.js"), html.index("data/js/season.js"))
+        self.assertLess(html.index("data/js/football_models.js"), html.index("data/js/season.js"))
+        self.assertNotIn("season_facts.js", html)  # the facts come precomputed in the payload
+        self.assertIn(f'data-tables-url="{reverse("data:season_tables_api")}"', html)
         self.assertNotContains(response, "plotly")
 
     def test_data_page_opens_on_overview_tab(self) -> None:
@@ -175,28 +209,6 @@ class DataViewTests(TestCase):
         response = self.client.get(reverse("data:data_refresh"))
         self.assertEqual(response.status_code, 405)
 
-    def test_crest_serve_falls_back_to_monogram(self) -> None:
-        """A missing crest becomes a generated SVG badge, never a 404."""
-        Fixture.objects.create(
-            fixture_id=1,
-            league_id=39,
-            league_season=2025,
-            status_short="NS",
-            home_team_id=999,
-            home_team_name="Queens <Park>",
-            away_team_id=998,
-            away_team_name="Other",
-        )
-        with patch("data.views.get_client") as mock_get_client:
-            mock_get_client.return_value.get_object.side_effect = Exception("Not found")
-            response = self.client.get(reverse("data:crest", kwargs={"team_id": 999}))
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response["Content-Type"], "image/svg+xml")
-        self.assertIn("max-age", response["Cache-Control"])
-        body = response.content.decode()
-        self.assertIn(">QPA<", body)
-        self.assertNotIn("<Park>", body)
-
     @patch("data.views.get_sized_crest", return_value=b"RIFF-small-webp")
     def test_crest_serve_returns_small_webp_by_default(self, mock_sized: unittest.mock.MagicMock) -> None:
         """Crests are shown at 20-36 px, so the default is the 64 px WebP copy."""
@@ -228,6 +240,10 @@ class DataViewTests(TestCase):
 
 class RunFootballPipelineCommandTests(TestCase):
     """Management command run_football_pipeline."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        _unpublish()  # the check-only diffs below compare with an empty site
 
     def setUp(self) -> None:
         League.objects.get_or_create(
@@ -287,13 +303,13 @@ class RunFootballPipelineCommandTests(TestCase):
         self.assertTrue(PipelineRun.objects.filter(status=PipelineRun.Status.SUCCESS).exists())
 
     @patch("football.stages.run_or_raise")
-    def test_each_league_season_goes_through_the_stage_function_with_the_loader(
+    def test_each_league_season_goes_through_the_stage_function(
         self,
         mock_stage: unittest.mock.Mock,
     ) -> None:
         call_command("run_football_pipeline", stdout=StringIO())
         run = PipelineRun.objects.get()
-        mock_stage.assert_called_once_with(39, 2025, source=Source.API, load=load_fixtures, run_id=str(run.pk))
+        mock_stage.assert_called_once_with(39, 2025, source=Source.API, run_id=str(run.pk))
 
     @patch("football.stages.run_or_raise")
     def test_prunes_raw_once_after_a_successful_run(self, _stage) -> None:
@@ -408,7 +424,7 @@ class RunFootballPipelineCommandTests(TestCase):
         self.assertFalse(PipelineRun.objects.exists())
         mock_stage.assert_not_called()
         mock_notify.assert_not_called()
-        self.assertEqual(mock_check.call_args.kwargs["load"], None)
+        self.assertIs(mock_check.call_args.kwargs["check_only"], True)
         self.assertIn("soda: no_rows: 0 fixtures", out.getvalue())
 
     @patch("football.stages.run_league_season")
@@ -418,20 +434,6 @@ class RunFootballPipelineCommandTests(TestCase):
         call_command("run_football_pipeline", check_only=True, verbosity=2, stdout=out)
         self.assertIn("league=39 season=2025: ok db=0 new=0 added=0 removed=0 changed=0", out.getvalue())
         self.assertFalse(PipelineRun.objects.exists())
-
-    @patch("football.notify.notify")
-    @patch("football.stages.run_league_season")
-    def test_check_only_prints_the_diff_against_the_database(
-        self, mock_check: unittest.mock.Mock, mock_notify: unittest.mock.Mock
-    ) -> None:
-        load_fixtures([_row(1), _row(2)], 39, 2025)
-        mock_check.return_value = _stage_result(rows_under_test=[_row(1), _row(2, goals_home=3), _row(3)])
-        out = StringIO()
-        call_command("run_football_pipeline", check_only=True, stdout=out)
-        self.assertIn("league=39 season=2025: ok db=2 new=3 added=1 removed=0 changed=1", out.getvalue())
-        self.assertEqual(Fixture.objects.count(), 2)
-        self.assertFalse(PipelineRun.objects.exists())
-        mock_notify.assert_not_called()
 
     @patch("football.stages.run_or_raise")
     def test_from_storage_uses_raw_source(self, mock_stage: unittest.mock.Mock) -> None:
@@ -455,6 +457,10 @@ class RunFootballPipelineCommandTests(TestCase):
 
 
 class RebuildFootballFromStorageCommandTests(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        _unpublish()  # the check-only diffs below compare with an empty site
+
     """Management command rebuild_football_from_storage: the latest passed raw pull of each pair."""
 
     def setUp(self) -> None:
@@ -502,7 +508,7 @@ class RebuildFootballFromStorageCommandTests(TestCase):
     def test_loads_from_raw_with_the_run_id(self, mock_stage: unittest.mock.Mock) -> None:
         call_command("rebuild_football_from_storage", stdout=StringIO())
         run = PipelineRun.objects.get()
-        mock_stage.assert_called_once_with(39, 2025, source=Source.RAW, load=load_fixtures, run_id=str(run.pk))
+        mock_stage.assert_called_once_with(39, 2025, source=Source.RAW, run_id=str(run.pk))
         self.assertEqual((run.source, run.status), ("mgmt_cmd_rebuild_raw", PipelineRun.Status.SUCCESS))
 
     def test_handle_no_leagues_or_seasons_returns_early(self) -> None:
@@ -574,19 +580,11 @@ class RebuildFootballFromStorageCommandTests(TestCase):
         out = StringIO()
         call_command("rebuild_football_from_storage", check_only=True, verbosity=2, stdout=out)
         mock_stage.assert_not_called()
-        self.assertEqual(mock_check.call_args.kwargs["load"], None)
+        self.assertIs(mock_check.call_args.kwargs["check_only"], True)
         self.assertEqual(mock_check.call_args.kwargs["source"], Source.RAW)
         self.assertFalse(PipelineRun.objects.exists())
         mock_notify.assert_not_called()
         self.assertIn("league=39 season=2025: ok db=0 new=0 added=0 removed=0 changed=0", out.getvalue())
-
-    @patch("football.stages.run_league_season")
-    def test_rebuild_check_only_prints_the_diff(self, mock_check: unittest.mock.Mock) -> None:
-        load_fixtures([_row(1)], 39, 2025)
-        mock_check.return_value = _stage_result(rows_under_test=[_row(1), _row(2)])
-        out = StringIO()
-        call_command("rebuild_football_from_storage", check_only=True, stdout=out)
-        self.assertIn("league=39 season=2025: ok db=1 new=2 added=1 removed=0 changed=0", out.getvalue())
 
     def test_from_raw_option_is_gone(self) -> None:
         with self.assertRaises(CommandError):
@@ -686,10 +684,17 @@ class IngestFootballCommandTests(TestCase):
 
 
 class FixtureDiffTests(TestCase):
-    """data.fixture_diff.diff_against_db compares pull rows with the database."""
+    """data.fixture_diff.diff_against_db compares a pull's rows with serving.fct_matches."""
 
-    def setUp(self) -> None:
-        load_fixtures([_row(1), _row(2)], 39, 2025)
+    @classmethod
+    def setUpTestData(cls) -> None:
+        _publish(
+            cls,
+            {(39, 2025): _page(39, 2025, [_row(1), _row(2)]), (40, 2025): _page(40, 2025, [_row(9, league_id=40)])},
+            run_id="fixture-diff-tests",
+        )
+        League.objects.get_or_create(id=39, defaults={"name": "Premier League", "order": 0})
+        Season.objects.get_or_create(api_year=2025, defaults={"display": "2025/26", "order": 0})
 
     def _diff(self, rows: list) -> str:
         from data.fixture_diff import diff_against_db
@@ -702,81 +707,43 @@ class FixtureDiffTests(TestCase):
     def test_score_change_is_changed(self) -> None:
         self.assertEqual(self._diff([_row(1), _row(2, goals_home=2)]), "db=2 new=2 added=0 removed=0 changed=1")
 
+    def test_any_column_change_is_changed(self) -> None:
+        self.assertEqual(self._diff([_row(1, referee="Someone"), _row(2)]), "db=2 new=2 added=0 removed=0 changed=1")
+
     def test_extra_row_is_added(self) -> None:
         self.assertEqual(self._diff([_row(1), _row(2), _row(3)]), "db=2 new=3 added=1 removed=0 changed=0")
 
     def test_missing_row_is_removed(self) -> None:
         self.assertEqual(self._diff([_row(1)]), "db=2 new=1 added=0 removed=1 changed=0")
 
-    def test_none_referee_against_stored_blank_is_not_a_change(self) -> None:
-        self.assertEqual(self._diff([_row(1, referee=None), _row(2)]), "db=2 new=2 added=0 removed=0 changed=0")
-
     def test_other_leagues_rows_are_ignored(self) -> None:
-        load_fixtures([_row(9, league_id=40)], 40, 2025)
+        from data.fixture_diff import diff_against_db
+
         self.assertEqual(self._diff([_row(1), _row(2)]), "db=2 new=2 added=0 removed=0 changed=0")
-
-
-class LoadingTests(TestCase):
-    """load_fixtures loads fixture rows into the Fixture model."""
-
-    def setUp(self) -> None:
-        League.objects.get_or_create(
-            id=39,
-            defaults={"name": "Premier League", "order": 0},
-        )
-        Season.objects.get_or_create(
-            api_year=2025,
-            defaults={"display": "2025/26", "order": 0},
-        )
-
-    def _fixture_ids(self) -> list[int]:
-        return sorted(Fixture.objects.filter(league_id=39, league_season=2025).values_list("fixture_id", flat=True))
-
-    def test_load_fixtures_refuses_empty_rows(self) -> None:
-        load_fixtures([_row(1), _row(2)], league_id=39, season=2025)
-        with self.assertRaisesMessage(ValueError, "Refusing to replace fixtures with no rows"):
-            load_fixtures([], league_id=39, season=2025)
-        self.assertEqual(self._fixture_ids(), [1, 2])
-
-    def test_failed_insert_keeps_the_fixtures_already_loaded(self) -> None:
-        load_fixtures([_row(1), _row(2)], league_id=39, season=2025)
-        with self.assertRaises(Exception):  # noqa: B017 - the database's own error, which varies by backend
-            load_fixtures([_row(3), _row(4, goals_home=2**70)], league_id=39, season=2025)
-        self.assertEqual(self._fixture_ids(), [1, 2])
-
-    def test_load_fixtures_replaces_existing(self) -> None:
-        from django.utils import timezone
-
-        rows = [
-            {
-                "fixture_id": 1,
-                "date": timezone.now(),
-                "timestamp": 1736953200,
-                "league_id": 39,
-                "league_season": 2025,
-                "home_team_name": "TeamA",
-                "away_team_name": "TeamB",
-                "goals_home": 2,
-                "goals_away": 1,
-            },
-        ]
-        count = load_fixtures(rows, league_id=39, season=2025)
-        self.assertEqual(count, 1)
-        fixture = Fixture.objects.get(fixture_id=1, league_id=39, league_season=2025)
-        self.assertEqual(fixture.home_team_name, "TeamA")
-        self.assertEqual(fixture.goals_home, 2)
-
-    def test_load_replaces_same_league_season(self) -> None:
-        load_fixtures([_row(1)], league_id=39, season=2025)
-        load_fixtures([_row(2)], league_id=39, season=2025)
         self.assertEqual(
-            Fixture.objects.filter(league_id=39, league_season=2025).count(),
-            1,
+            str(diff_against_db([_row(9, league_id=40)], 40, 2025)), "db=1 new=1 added=0 removed=0 changed=0"
         )
-        self.assertEqual(
-            Fixture.objects.get(league_id=39, league_season=2025).fixture_id,
-            2,
-        )
+
+    def _command(self, name: str, rows: list) -> str:
+        out = StringIO()
+        with (
+            patch("football.stages.run_league_season", return_value=_stage_result(rows_under_test=rows)) as check,
+            patch("data.management.commands.rebuild_football_from_storage._has_passed_pull", return_value=True),
+            patch("football.notify.notify") as notify,
+        ):
+            call_command(name, check_only=True, stdout=out)
+        self.assertIs(check.call_args.kwargs["check_only"], True)
+        notify.assert_not_called()
+        self.assertFalse(PipelineRun.objects.exists())
+        return out.getvalue()
+
+    def test_pipeline_check_only_prints_the_diff_against_the_site(self) -> None:
+        text = self._command("run_football_pipeline", [_row(1), _row(2, goals_home=3), _row(3)])
+        self.assertIn("league=39 season=2025: ok db=2 new=3 added=1 removed=0 changed=1", text)
+
+    def test_rebuild_check_only_prints_the_diff_against_the_site(self) -> None:
+        text = self._command("rebuild_football_from_storage", [_row(1)])
+        self.assertIn("league=39 season=2025: ok db=2 new=1 added=0 removed=1 changed=0", text)
 
 
 class AdminViewsTests(TestCase):
@@ -891,10 +858,6 @@ class DataViewsExtendedTests(TestCase):
     """Theme support and refresh lock behaviour."""
 
     def setUp(self) -> None:
-        from django.utils import timezone
-
-        from data.models import Fixture
-
         League.objects.get_or_create(
             id=39,
             defaults={"name": "Premier League", "order": 0},
@@ -902,20 +865,6 @@ class DataViewsExtendedTests(TestCase):
         Season.objects.get_or_create(
             api_year=2025,
             defaults={"display": "2025/26", "order": 0},
-        )
-        Fixture.objects.create(
-            fixture_id=100,
-            date=timezone.now(),
-            timestamp=1736953200,
-            status_short="FT",
-            league_id=39,
-            league_season=2025,
-            home_team_id=1,
-            home_team_name="TeamA",
-            away_team_id=2,
-            away_team_name="TeamB",
-            goals_home=2,
-            goals_away=1,
         )
 
     def test_data_page_has_theme_support(self) -> None:
@@ -1181,6 +1130,25 @@ class PipelineServiceTests(TestCase):
         run_football_pipeline_task.call("test")
         mock_cmd.assert_called_once_with("run_football_pipeline", source="test")
 
+    def test_the_tasks_flush_the_run_summary_to_the_worker_log(self) -> None:
+        """Under systemd the worker's stdout is a pipe, so block-buffered: without a flush the run's
+        summary line ("...; published 12 tables, ...") sits in the buffer instead of reaching
+        journalctl -u beara-worker. It is flushed even when the command fails."""
+        from data.tasks import rebuild_football_task, run_football_pipeline_task
+
+        for task, error in ((run_football_pipeline_task, None), (rebuild_football_task, CommandError("boom"))):
+            with (
+                self.subTest(task=task.name),
+                patch("django.core.management.call_command", side_effect=error),
+                patch("sys.stdout") as stdout,
+            ):
+                if error is None:
+                    task.call()
+                else:
+                    with self.assertRaises(CommandError):
+                        task.call()
+                stdout.flush.assert_called_once_with()
+
 
 class PipelineWorkerTests(TransactionTestCase):
     """The real db_worker, which needs committed rows and its own connection handling.
@@ -1343,235 +1311,163 @@ class PipelineStatusApiTests(TestCase):
         self.assertContains(response, "pipeline-activity")
 
 
-def _fixture(fixture_id, round_no, home, away, hg=None, ag=None, *, days=0, status=None, season=2025, league=39):
-    from datetime import datetime, timedelta
+class SeasonHelperTests(SimpleTestCase):
+    """The pure helper the crest monogram uses."""
 
-    names = {1: "Arsenal", 2: "Brighton", 3: "Chelsea", 4: "Fulham"}
-    return Fixture.objects.create(
-        fixture_id=fixture_id,
-        date=datetime(2025, 8, 16, 15, tzinfo=UTC) + timedelta(days=days),
-        status_short=status or ("FT" if hg is not None else "NS"),
-        league_id=league,
-        league_name="Premier League",
-        league_season=season,
-        league_round=f"Regular Season - {round_no}",
-        venue_name="Ground",
-        home_team_id=home,
-        home_team_name=names[home],
-        away_team_id=away,
-        away_team_name=names[away],
-        goals_home=hg,
-        goals_away=ag,
-    )
+    def test_short_name(self) -> None:
+        from data.serving_payload import short_name
 
-
-class SeasonPayloadTests(TestCase):
-    """The season payload the football page is built from."""
-
-    def setUp(self) -> None:
-        from django.core.cache import cache
-
-        cache.clear()
-        League.objects.update_or_create(id=39, defaults={"name": "Premier League", "order": 0})
-        Season.objects.get_or_create(api_year=2025, defaults={"display": "2025/26"})
-        _fixture(1, 1, 1, 2, 2, 0)
-        _fixture(2, 1, 3, 4, 1, 1)
-        _fixture(3, 2, 2, 3, 0, 3, days=7)
-        _fixture(4, 2, 4, 1, 2, 2, days=7)
-        _fixture(5, 3, 1, 3, days=14)
-        _fixture(6, 3, 2, 4, 1, 0, days=14, status="2H")
-
-    def test_payload_shape(self) -> None:
-        from data.season import season_payload
-
-        payload = season_payload(39, 2025)
-        self.assertEqual(payload["league"], {"id": 39, "name": "Premier League"})
-        self.assertEqual(payload["season"], {"year": 2025, "label": "2025/26"})
-        self.assertEqual([t["name"] for t in payload["teams"]], ["Arsenal", "Brighton", "Chelsea", "Fulham"])
-        self.assertEqual(payload["teams"][0]["crest"], reverse("data:crest", args=[1]))
-        self.assertEqual(payload["total_rounds"], 3)
-        self.assertEqual(payload["zones"][0]["kind"], "ucl")
-        states = {m["id"]: m["state"] for m in payload["matches"]}
-        self.assertEqual(states, {1: "played", 2: "played", 3: "played", 4: "played", 5: "upcoming", 6: "live"})
-        first = payload["matches"][0]
-        self.assertEqual((first["home"], first["away"], first["hg"], first["ag"], first["round"]), (1, 2, 2, 0, 1))
-        json.dumps(payload)  # JSON-safe for json_script
-
-    def test_payload_is_cached_until_pipeline_invalidates(self) -> None:
-        from data.cache_utils import invalidate_football_dashboard_cache
-        from data.season import season_payload
-
-        season_payload(39, 2025)
-        _fixture(7, 3, 4, 2, 0, 0, days=15)
-        self.assertEqual(len(season_payload(39, 2025)["matches"]), 6)
-        invalidate_football_dashboard_cache()
-        self.assertEqual(len(season_payload(39, 2025)["matches"]), 7)
-
-    def test_empty_and_missing(self) -> None:
-        from data.season import season_payload
-
-        self.assertEqual(season_payload(39, 1999)["matches"], [])
-        self.assertEqual(season_payload(None, None)["teams"], [])
-
-    def test_standings_order_and_form(self) -> None:
-        from data.season import season_payload, standings
-
-        table = standings(season_payload(39, 2025))
-        self.assertEqual([r.team for r in table], ["Chelsea", "Arsenal", "Fulham", "Brighton"])
-        arsenal = table[1]
-        self.assertEqual(
-            (arsenal.played, arsenal.won, arsenal.drawn, arsenal.points, arsenal.goal_difference), (2, 1, 1, 4, 2)
-        )
-        self.assertEqual(arsenal.form, "WD")
-        # The live game (Brighton 1-0 Fulham, 2nd half) doesn't count yet.
-        self.assertEqual(table[3].points, 0)
-
-    def test_defaults_pick_latest_season_with_fixtures(self) -> None:
-        from data.season import league_season_defaults
-
-        Season.objects.get_or_create(api_year=2026, defaults={"display": "2026/27"})
-        self.assertEqual(league_season_defaults(), (39, 2025))
-
-    def test_helpers(self) -> None:
-        from data.season import default_zones, match_state, round_number, short_name
-
-        self.assertEqual(round_number("Regular Season - 12"), 12)
-        self.assertIsNone(round_number("Final"))
         self.assertEqual(short_name("Manchester City"), "MCI")
         self.assertEqual(short_name("Arsenal"), "ARS")
         self.assertEqual(short_name("AC Milan"), "AMI")
-        self.assertEqual(match_state("FT", 1, 0), "played")
-        self.assertEqual(match_state("HT", 1, 0), "live")
-        self.assertEqual(match_state("PST", None, None), "upcoming")
-        self.assertEqual(match_state("CANC", None, None), "cancelled")
-        self.assertEqual(default_zones(18)[-1][:2], (16, 18))
-        self.assertEqual(default_zones(4), [])
 
 
-class HeadToHeadTests(TestCase):
-    def setUp(self) -> None:
-        from django.core.cache import cache
+class SeedDemoFootballTests(TransactionTestCase):
+    """seed_demo_football loads demo pulls into the warehouse and publishes them (no network)."""
 
-        cache.clear()
-        _fixture(1, 1, 1, 2, 2, 0, season=2024)
-        _fixture(2, 20, 2, 1, 1, 1, season=2024, days=150)
-        _fixture(3, 1, 2, 1, 3, 1, season=2025, days=365)
-        _fixture(4, 20, 1, 2, season=2025, days=500)  # not played yet
-        _fixture(5, 1, 1, 3, 5, 0)
-
-    def test_record_from_both_sides(self) -> None:
-        from data.season import head_to_head
-
-        a = head_to_head(1, 2)
-        self.assertEqual((a["played"], a["a_wins"], a["draws"], a["b_wins"]), (3, 1, 1, 1))
-        self.assertEqual((a["a_goals"], a["b_goals"]), (4, 4))
-        self.assertEqual(a["meetings"][0]["season"], "2025/26")  # newest first
-        self.assertEqual(a["meetings"][0]["winner"], "b")
-        b = head_to_head(2, 1)  # served from the cache, flipped
-        self.assertEqual((b["team_a"], b["a_wins"], b["b_wins"]), (2, 1, 1))
-        self.assertEqual(b["meetings"][0]["winner"], "a")
-
-    def test_api(self) -> None:
-        response = self.client.get(reverse("data:h2h_api"), {"a": 1, "b": 2})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["played"], 3)
-        for bad in ({"a": 1}, {"a": 1, "b": 1}, {"a": "x", "b": 2}):
-            self.assertEqual(self.client.get(reverse("data:h2h_api"), bad).status_code, 400)
-
-
-class SeedDemoFootballTests(TestCase):
     def test_seeds_two_seasons(self) -> None:
-        from django.core.management import call_command
-
         from data.management.commands.seed_demo_football import DEMO_LEAGUE_ID
-        from data.season import season_payload, standings
+        from data.serving_payload import season_payload, season_tables
         from football.seasons import current_season
 
-        call_command("seed_demo_football", played=10, stdout=open("/dev/null", "w"))
-        this = season_payload(DEMO_LEAGUE_ID, current_season())
-        self.assertEqual(len(this["teams"]), 20)
-        self.assertEqual(len(this["matches"]), 380)
-        played = [m for m in this["matches"] if m["state"] == "played"]
-        self.assertTrue(90 <= len(played) <= 100)
-        last = season_payload(DEMO_LEAGUE_ID, current_season() - 1)
-        self.assertTrue(all(m["state"] == "played" for m in last["matches"]))
-        self.assertEqual(sum(r.played for r in standings(last)), 760)
-        call_command("seed_demo_football", played=10, stdout=open("/dev/null", "w"))  # idempotent
-        self.assertEqual(Fixture.objects.filter(league_id=DEMO_LEAGUE_ID).count(), 760)
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"FOOTBALL_DUCKDB_PATH": f"{tmp}/f.duckdb"}):
+            out = StringIO()
+            call_command("seed_demo_football", played=10, force=True, stdout=out)
+            self.assertIn("Seeded 760 fixtures for Demo League", out.getvalue())
+            this = season_payload(DEMO_LEAGUE_ID, current_season())
+            self.assertEqual(len(this["teams"]), 20)
+            self.assertEqual(len(this["matches"]), 380)
+            played = [m for m in this["matches"] if m["state"] == "played"]
+            self.assertTrue(90 <= len(played) <= 100)
+            last = season_payload(DEMO_LEAGUE_ID, current_season() - 1)
+            self.assertTrue(all(m["state"] == "played" for m in last["matches"]))
+            self.assertEqual(
+                sum(row[1] for row in season_tables(DEMO_LEAGUE_ID, current_season() - 1)["overall"][-1]), 760
+            )
+            with override_settings(DEBUG=True):  # DEBUG alone is enough; no --force needed
+                call_command("seed_demo_football", played=10, stdout=StringIO())  # idempotent: the newer pull wins
+            self.assertEqual(Fixture.objects.filter(league_id=DEMO_LEAGUE_ID).count(), 760)
+            self.assertIn(DEMO_LEAGUE_ID, League.objects.values_list("id", flat=True))
+
+    def test_refuses_without_debug_or_force(self) -> None:
+        """Run on the Pi by mistake, it would put a permanent demo league into the production warehouse."""
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"FOOTBALL_DUCKDB_PATH": f"{tmp}/f.duckdb"}):
+            with override_settings(DEBUG=False), self.assertRaisesMessage(CommandError, "--force"):
+                call_command("seed_demo_football", played=10, stdout=StringIO())
+            self.assertFalse(os.path.exists(f"{tmp}/f.duckdb"))
+        self.assertFalse(League.objects.filter(name="Demo League").exists())
+
+    def test_builds_its_pages_without_test_helpers(self) -> None:
+        import inspect
+
+        from data.management.commands import seed_demo_football
+
+        self.assertNotIn("football.testing", inspect.getsource(seed_demo_football))
 
 
-class HalfTimePayloadTests(TestCase):
-    """Half-time scores in the season payload."""
+class MonogramTests(TestCase):
+    """A team without a crest gets a badge with its initials: today's rule, now over serving.fct_matches.
+
+    The name is the first home_team_name for the id, else the first away_team_name, in Fixture's
+    ordering (league_id, league_season, date)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        from datetime import datetime
+
+        def game(fixture_id, season, home, away, day=16):
+            (home_id, home_name), (away_id, away_name) = home, away
+            when = datetime(season, 8, day, 15, tzinfo=UTC)
+            return _row(
+                fixture_id,
+                date=when,
+                timestamp=int(when.timestamp()),
+                league_season=season,
+                home_team_id=home_id,
+                home_team_name=home_name,
+                away_team_id=away_id,
+                away_team_name=away_name,
+            )
+
+        _publish(
+            cls,
+            {
+                (39, 2024): _page(
+                    39,
+                    2024,
+                    [
+                        game(1, 2024, (998, "Other"), (997, "Old Name")),
+                        game(2, 2024, (998, "Other"), (996, "Away Old")),
+                    ],
+                ),
+                (39, 2025): _page(
+                    39,
+                    2025,
+                    [
+                        game(3, 2025, (999, "Queens <Park>"), (998, "Other")),
+                        game(4, 2025, (997, "New Name"), (998, "Other"), day=17),
+                        game(5, 2025, (998, "Other"), (996, "Away New"), day=18),
+                    ],
+                ),
+            },
+            run_id="monogram-tests",
+        )
 
     def setUp(self) -> None:
         from django.core.cache import cache
 
         cache.clear()
-        League.objects.update_or_create(id=39, defaults={"name": "Premier League", "order": 0})
 
-    def test_played_games_carry_the_half_time_score(self) -> None:
-        from data.season import season_payload
-
-        played = _fixture(1, 1, 1, 2, 3, 1)
-        Fixture.objects.filter(pk=played.pk).update(halftime_home=1, halftime_away=1)
-        _fixture(2, 2, 3, 4)  # not played yet
-        matches = {m["id"]: m for m in season_payload(39, 2025)["matches"]}
-        self.assertEqual((matches[1]["hth"], matches[1]["hta"]), (1, 1))
-        self.assertEqual((matches[2]["hth"], matches[2]["hta"]), (None, None))
-
-
-class EloTests(TestCase):
-    """Elo ratings across a league's seasons."""
-
-    def setUp(self) -> None:
-        from django.core.cache import cache
-
-        cache.clear()
-
-    def test_update_moves_points_from_loser_to_winner(self) -> None:
-        from data.elo import margin_multiplier, update
-
-        home, away = update(1500, 1500, 2, 0)
-        self.assertGreater(home, 1500)
-        self.assertAlmostEqual(home + away, 3000)
-        # A home draw between equals costs the home side (it was expected to win).
-        self.assertLess(update(1500, 1500, 1, 1)[0], 1500)
-        self.assertEqual([margin_multiplier(n) for n in (0, 1, 2, 3)], [1.0, 1.0, 1.5, 1.75])
-
-    def test_history_covers_every_season_and_regresses_over_the_summer(self) -> None:
-        from data.elo import START, elo_history
-
-        _fixture(1, 1, 1, 2, 3, 0)
-        _fixture(2, 1, 3, 4, 0, 0)
-        _fixture(3, 1, 1, 2, 2, 0, season=2026, days=365)
-        _fixture(4, 1, 3, 4, None, None, season=2026, days=372)  # not played: ignored
-        history = elo_history(39)
-        self.assertEqual([s["year"] for s in history["seasons"]], [2025, 2026])
-        arsenal = history["teams"]["1"]["series"]
-        # Start, after game 1, start of 2026 (pulled back toward 1500), after game 3.
-        self.assertEqual([p[1] for p in arsenal], [2025, 2025, 2026, 2026])
-        self.assertEqual(arsenal[0][2], START)
-        self.assertLess(arsenal[2][2] - START, arsenal[1][2] - START)
-        # Chelsea's only 2026 game isn't played yet, so 2026 has no rating for it.
-        self.assertEqual([p[1] for p in history["teams"]["3"]["series"]], [2025, 2025])
-
-    def test_a_newcomer_starts_from_the_leavers_average(self) -> None:
-        from data.elo import elo_history
-
-        _fixture(1, 1, 1, 2, 4, 0)
-        _fixture(2, 1, 3, 2, 4, 0, days=7)
-        _fixture(3, 1, 1, 4, 1, 1, season=2026, days=365)  # Brighton and Chelsea left, Fulham came up
-        teams = elo_history(39)["teams"]
-        leavers = [teams[t]["series"][-1][2] for t in ("2", "3")]
-        expected = sum(1500 + 0.8 * (r - 1500) for r in leavers) / 2
-        self.assertAlmostEqual(teams["4"]["series"][0][2], expected, delta=1)
-
-    def test_api(self) -> None:
-        _fixture(1, 1, 1, 2, 1, 0)
-        response = self.client.get(reverse("data:elo_api"), {"league": 39})
+    def _badge(self, team_id: int) -> str:
+        with patch("data.views.get_client") as mock_get_client:
+            mock_get_client.return_value.get_object.side_effect = Exception("Not found")
+            response = self.client.get(reverse("data:crest", kwargs={"team_id": team_id}))
         self.assertEqual(response.status_code, 200)
-        self.assertIn("1", response.json()["teams"])
-        self.assertEqual(self.client.get(reverse("data:elo_api")).status_code, 400)
+        self.assertEqual(response["Content-Type"], "image/svg+xml")
+        self.assertIn("max-age", response["Cache-Control"])
+        body: str = response.content.decode()
+        return body
+
+    def test_crest_serve_falls_back_to_monogram(self) -> None:
+        """A missing crest becomes a generated SVG badge, never a 404."""
+        body = self._badge(999)
+        self.assertIn(">QPA<", body)
+        self.assertNotIn("<Park>", body)
+
+    def test_the_first_home_name_wins_over_an_earlier_away_name(self) -> None:
+        self.assertIn(">NNA<", self._badge(997))
+
+    def test_a_team_never_at_home_takes_its_first_away_name(self) -> None:
+        self.assertIn(">AOL<", self._badge(996))
+
+    def test_an_unknown_team_gets_a_question_mark(self) -> None:
+        self.assertIn(">?<", self._badge(12345))
+
+
+class NothingPublishedTests(TestCase):
+    """Before the first publish (a new database) the site shows its empty state; nothing raises."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        _unpublish()
+
+    def setUp(self) -> None:
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def test_pages_and_endpoints_are_empty(self) -> None:
+        from data.serving_payload import league_season_defaults, season_payload, season_tables
+
+        self.assertEqual(league_season_defaults(), (39, 2025))
+        self.assertEqual(season_payload(39, 2025)["matches"], [])
+        self.assertEqual(season_tables(39, 2025)["overall"], [])
+        self.assertEqual(self.client.get(reverse("data:data")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("data:season_tables_api"), {"league": 39}).status_code, 200)
+        self.assertEqual(self.client.get(reverse("data:h2h_api"), {"a": 1, "b": 2}).json()["played"], 0)
+        self.assertEqual(self.client.get(reverse("data:elo_api"), {"league": 39}).json()["teams"], {})
+        with patch("data.views.get_client", side_effect=Exception("no store")):
+            self.assertIn(">?<", self.client.get(reverse("data:crest", kwargs={"team_id": 5})).content.decode())
 
 
 class CurrentSeasonTests(TestCase):
@@ -1753,63 +1649,6 @@ class PipelineTimeFilterTests(unittest.TestCase):
         self.assertEqual(season_label(2017), "2017/18")
 
 
-class PlayoffRoundTests(TestCase):
-    """Playoff rounds are tagged on load and left out of the season view."""
-
-    def setUp(self) -> None:
-        from django.core.cache import cache
-
-        cache.clear()
-        League.objects.update_or_create(id=39, defaults={"name": "Premier League", "order": 0})
-
-    def test_round_stage(self) -> None:
-        from football.rounds import round_stage
-
-        self.assertEqual(round_stage("Regular Season - 18"), "regular")
-        self.assertEqual(round_stage("regular season - 3"), "regular")
-        self.assertEqual(round_stage(""), "regular")
-        self.assertEqual(round_stage(None), "regular")
-        self.assertEqual(round_stage("Final"), "playoff")
-        self.assertEqual(round_stage("Semi-finals"), "playoff")
-        self.assertEqual(round_stage("Relegation Round - 2"), "playoff")
-
-    def test_load_fixtures_tags_the_stage(self) -> None:
-        rows = [_row(1, league_round="Regular Season - 38"), _row(2, league_round="Final")]
-        load_fixtures(rows, league_id=39, season=2025)
-        stages = dict(Fixture.objects.values_list("fixture_id", "stage"))
-        self.assertEqual(stages, {1: "regular", 2: "playoff"})
-
-    def test_load_fixtures_stores_halftime_and_referee(self) -> None:
-        rows: list[dict[str, Any]] = [
-            _row(1, halftime_home=2, halftime_away=0, referee="Thomas Bramall, England"),
-            _row(2, halftime_home=float("nan"), halftime_away=None, referee=None),
-        ]
-        load_fixtures(rows, league_id=39, season=2025)
-        stored = {f.fixture_id: (f.halftime_home, f.halftime_away, f.referee) for f in Fixture.objects.all()}
-        self.assertEqual(stored, {1: (2, 0, "Thomas Bramall, England"), 2: (None, None, "")})
-
-    def test_season_payload_leaves_out_playoff_fixtures(self) -> None:
-        from data.season import season_payload, standings
-
-        _fixture(1, 1, 1, 2, 2, 0)
-        _fixture(2, 1, 3, 4, 1, 1)
-        final = _fixture(3, 2, 1, 3, 0, 1, days=30)
-        Fixture.objects.filter(pk=final.pk).update(league_round="Final", stage="playoff")
-
-        payload = season_payload(39, 2025)
-        self.assertEqual([m["id"] for m in payload["matches"]], [1, 2])
-        self.assertEqual(payload["total_rounds"], 1)
-        table = {row.team: row.points for row in standings(payload)}
-        self.assertEqual(table["Chelsea"], 1)  # the final's win doesn't count
-
-    def test_competition_without_a_regular_season_keeps_everything(self) -> None:
-        from data.season import season_payload
-
-        _fixture(1, 1, 1, 2, 2, 0)
-        Fixture.objects.update(league_round="Final", stage="playoff")
-        self.assertEqual(len(season_payload(39, 2025)["matches"]), 1)
-
-
 FIXTURE_RESULT_COLUMNS = [
     "fixture_id",
     "date",
@@ -1864,43 +1703,34 @@ def _view_columns(view: str) -> list[str]:
         return [row[0] for row in cursor.fetchall()]
 
 
-class ViewMigrationTests(TransactionTestCase):
-    def test_views_exist_with_expected_columns(self) -> None:
-        self.assertEqual(_view_columns("data_fixture_result"), FIXTURE_RESULT_COLUMNS)
-        self.assertEqual(_view_columns("data_team_game"), TEAM_GAME_COLUMNS)
+def _relation_exists(name: str) -> bool:
+    from django.db import connection
 
-    def test_team_game_view_gives_two_rows_per_finished_fixture(self) -> None:
-        from datetime import datetime
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT to_regclass(%s) IS NOT NULL", [f"public.{name}"])
+        return bool(cursor.fetchone()[0])
 
-        from django.db import connection
 
-        for fixture_id, status, goals in ((1, "FT", (2, 1)), (2, "NS", (None, None))):
-            Fixture.objects.create(
-                fixture_id=fixture_id,
-                date=datetime(2025, 8, 16, 15, tzinfo=UTC),
-                status_short=status,
-                league_id=39,
-                league_season=2025,
-                home_team_id=1,
-                home_team_name="Home FC",
-                away_team_id=2,
-                away_team_name="Away FC",
-                goals_home=goals[0],
-                goals_away=goals[1],
-            )
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT venue, pts, result_letter FROM data_team_game ORDER BY venue DESC")
-            rows = cursor.fetchall()
-        self.assertEqual(rows, [("Home", 3, "W"), ("Away", 0, "L")])
+class FixtureMigrationTests(TransactionTestCase):
+    """0009 drops data_fixture and the two views over it; Fixture now reads serving.fct_matches."""
 
-    def test_views_survive_migrating_back_and_forth(self) -> None:
+    OLD = ("data_fixture", "data_fixture_result", "data_team_game")
+
+    def test_data_fixture_and_its_views_are_gone(self) -> None:
+        self.assertEqual([name for name in self.OLD if _relation_exists(name)], [])
+        self.assertFalse(Fixture._meta.managed)
+        self.assertEqual(Fixture._meta.db_table, 'serving"."fct_matches')
+
+    def test_migrating_back_restores_them_and_forward_drops_them_again(self) -> None:
         try:
-            call_command("migrate", "data", "0005", verbosity=0)
+            call_command("migrate", "data", "0008", verbosity=0)
+            self.assertEqual([name for name in self.OLD if _relation_exists(name)], list(self.OLD))
+            self.assertEqual(_view_columns("data_fixture_result"), FIXTURE_RESULT_COLUMNS)
+            self.assertEqual(_view_columns("data_team_game"), TEAM_GAME_COLUMNS)
             call_command("migrate", "data", verbosity=0)
+            self.assertEqual([name for name in self.OLD if _relation_exists(name)], [])
         finally:
             call_command("migrate", verbosity=0)
-        self.assertEqual(_view_columns("data_fixture_result"), FIXTURE_RESULT_COLUMNS)
-        self.assertEqual(_view_columns("data_team_game"), TEAM_GAME_COLUMNS)
 
 
 class ImportLegacyRawCommandTests(TestCase):
@@ -1955,6 +1785,10 @@ class PruneRawCommandTests(SimpleTestCase):
 class CommandSummaryOutputTests(TestCase):
     """Commands over every league-season print problems and a summary; `-v 2` prints every line."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        _unpublish()  # the check-only diffs below compare with an empty site
+
     def setUp(self) -> None:
         for lid in (39, 40):
             League.objects.get_or_create(id=lid, defaults={"name": f"L{lid}", "order": 0})
@@ -1970,7 +1804,7 @@ class CommandSummaryOutputTests(TestCase):
         publish.start()
         self.addCleanup(publish.stop)
 
-    def _check(self, league, season, *, source, load, run_id=None):
+    def _check(self, league, season, *, source, check_only=False, run_id=None):
         # 39/2024 differs from the (empty) database; everything else is identical.
         rows = [_row(1)] if (league, season) == (39, 2024) else []
         return _stage_result(league=league, season=season, rows_under_test=rows)
@@ -2393,6 +2227,12 @@ class PublishAtEndOfRunTests(TestCase):
 # --- The serving marts read back (Task 9) ----------------------------------------------
 
 MARTS_FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "marts"
+GOLDEN = MARTS_FIXTURES / "golden"
+UPDATE_GOLDEN_ENV = "UPDATE_MARTS_GOLDEN"
+
+
+def _golden(name: str) -> Any:
+    return json.loads((GOLDEN / name).read_text())
 
 
 def _marts_page(name: str) -> dict:
@@ -2430,47 +2270,6 @@ def _marts_pages() -> dict[tuple[int, int], dict | list[dict]]:
         pages[(int(page["parameters"]["league"]), int(page["parameters"]["season"]))] = page
     pages[(998, 2024)] = _earlier_season(_marts_page("league39_six_teams"), 998, 2024, id_offset=2000, rename={6: 60})
     return pages
-
-
-def _by_date(record: dict) -> list[dict]:
-    """A head-to-head's meetings, newest first, same-date meetings in one fixed order."""
-    meetings = sorted(record["meetings"], key=lambda m: json.dumps(m, sort_keys=True))
-    return sorted(meetings, key=lambda m: m["date"] or "", reverse=True)
-
-
-def _publish_and_load_marts_fixtures(cls: Any, run_id: str) -> Path:
-    """Build the marts from every hand-made league-season, publish them into the test database's serving
-    schema and load the same fixtures_current rows into data_fixture, so today's builders see the same data.
-    Returns the DuckDB path (in a temp directory removed after the class)."""
-    import shutil
-
-    import duckdb
-
-    from data.publishing import serving_conninfo
-    from football.fixtures_table import COLUMNS
-    from football.serving import publish_marts
-    from football.testing import build_marts
-
-    tmp = Path(tempfile.mkdtemp())
-    cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
-    db = build_marts(tmp, _marts_pages())
-    result = publish_marts(db, serving_conninfo(), run_id=run_id)
-    assert result.published, result.failures
-    con = duckdb.connect(str(db), read_only=True)
-    try:
-        con.execute("SET TimeZone = 'UTC'")
-        for league, season in sorted(_marts_pages()):
-            select = ", ".join(f'"{c}"' for c in COLUMNS)
-            found = con.execute(
-                f"SELECT {select} FROM main.fixtures_current WHERE league = ? AND season = ?",  # nosec B608
-                [league, season],
-            ).fetchall()
-            rows = [dict(zip(COLUMNS, values, strict=True)) for values in found]
-            if rows:
-                load_fixtures(rows, league, season)
-    finally:
-        con.close()
-    return db
 
 
 class ServingModelContractTests(SimpleTestCase):
@@ -2512,53 +2311,58 @@ class ServingModelContractTests(SimpleTestCase):
 
 
 class ServingPayloadTests(TestCase):
-    """data.serving_payload over published marts gives today's JSON, plus the precomputed facts.
+    """data.serving_payload over published marts: today's JSON (golden files), plus the precomputed facts.
 
-    One warehouse, published once into the test database's serving schema; the same rows are loaded
-    into data_fixture so today's builders run on the same data.
+    One warehouse, published once into the test database's serving schema.
     """
 
     LEAGUE_SEASONS = sorted(_marts_pages())
 
     @classmethod
     def setUpTestData(cls) -> None:
-        _publish_and_load_marts_fixtures(cls, "serving-payload-tests")
+        _publish(cls, _marts_pages(), run_id="serving-payload-tests")
         Season.objects.get_or_create(api_year=2024, defaults={"display": "2024/25"})
+        League.objects.get_or_create(id=357, defaults={"name": "Empty League", "order": 9})
+        Season.objects.get_or_create(api_year=2010, defaults={"display": "2010/11"})
 
     def setUp(self) -> None:
         from django.core.cache import cache
 
         cache.clear()
 
-    def _both(self, old, new, *args):
-        """Today's result and the serving one, each built with a cold cache."""
-        from django.core.cache import cache
-
-        cache.clear()
-        before = old(*args)
-        cache.clear()
-        after = new(*args)
-        return before, after
-
-    def test_season_payload_equals_todays_on_every_key(self) -> None:
-        from data import season, serving_payload
+    def test_season_payload_has_todays_keys_plus_the_facts(self) -> None:
+        from data import serving_payload
 
         cases = [*self.LEAGUE_SEASONS, (39, 1999), (None, None)]
         self.assertIn((357, 2010), cases)  # an empty league-season
         self.assertIn((994, 2025), cases)  # a cup: no regular season
         self.assertIn((992, 2025), cases)  # accented names in a full tie
+        today = {"league", "season", "teams", "matches", "zones", "total_rounds", "h2h_url", "elo_url"}
+        facts = {"snapshots", "table", "series", "team_stats", "records", "game_state"}
         for league, year in cases:
             with self.subTest(league=league, season=year):
-                old, new = self._both(season.season_payload, serving_payload.season_payload, league, year)
-                for key, value in old.items():
-                    if key == "matches":
-                        self.assertEqual([{k: v for k, v in m.items() if k != "k"} for m in new[key]], value)
-                    else:
-                        self.assertEqual(new[key], value, key)
-                self.assertEqual(
-                    set(new) - set(old), {"snapshots", "table", "series", "team_stats", "records", "game_state"}
-                )
-                json.dumps(new)
+                payload = serving_payload.season_payload(league, year)
+                self.assertEqual(set(payload), today | facts)
+                for m in payload["matches"]:
+                    self.assertEqual(
+                        set(m),
+                        {
+                            "id",
+                            "date",
+                            "round",
+                            "home",
+                            "away",
+                            "hg",
+                            "ag",
+                            "hth",
+                            "hta",
+                            "state",
+                            "status",
+                            "venue",
+                            "k",
+                        },
+                    )
+                json.dumps(payload)  # JSON-safe for json_script
 
     def test_empty_league_season_has_empty_facts(self) -> None:
         from data.serving_payload import season_payload, season_tables, teaser
@@ -2598,8 +2402,7 @@ class ServingPayloadTests(TestCase):
         cup = season_payload(994, 2025)["snapshots"]
         self.assertEqual([s[:3] for s in cup], [["Start", None, 0], ["Week 1", "W1", 1]])
 
-    def test_overall_table_at_the_last_matchweek_agrees_with_python_standings(self) -> None:
-        from data.season import standings
+    def test_overall_table_at_the_last_matchweek_agrees_with_a_tally_of_the_matches(self) -> None:
         from data.serving_payload import season_payload, season_tables
 
         for league, year in self.LEAGUE_SEASONS:
@@ -2619,10 +2422,17 @@ class ServingPayloadTests(TestCase):
                         row = rows[at]
                         self.assertEqual((pos[k] if k else at + 1, pts[k], gd[k]), (at + 1, row[7], row[5] - row[6]))
                 self.assertEqual([s[0] for s in payload["series"]], [t["id"] for t in payload["teams"]])
-                expected = {
-                    r.team_id: [r.played, r.won, r.drawn, r.lost, r.goals_for, r.goals_against, r.points]
-                    for r in standings(payload)
-                }
+                expected: dict[int, list[int]] = {t["id"]: [0] * 7 for t in payload["teams"]}
+                for m in payload["matches"]:
+                    if m["state"] != "played":
+                        continue
+                    for team, scored, conceded in ((m["home"], m["hg"], m["ag"]), (m["away"], m["ag"], m["hg"])):
+                        row = expected[team]
+                        row[0] += 1
+                        row[1 if scored > conceded else 2 if scored == conceded else 3] += 1
+                        row[4] += scored
+                        row[5] += conceded
+                        row[6] += 3 if scored > conceded else 1 if scored == conceded else 0
                 last = tables[-1]
                 self.assertEqual({row[0]: row[1:8] for row in last}, expected)
                 ranked = [(-row[7], -(row[5] - row[6]), -row[5]) for row in last]
@@ -2731,23 +2541,6 @@ class ServingPayloadTests(TestCase):
         self.assertEqual(home, {t["id"]: sum(1 for m in played if m["home"] == t["id"]) for t in payload["teams"]})
         self.assertTrue(all(row[1] <= 6 for row in views["form"][-1]))
 
-    def test_head_to_head_equals_todays_for_every_pair(self) -> None:
-        from itertools import permutations
-
-        from data import season, serving_payload
-
-        ids = sorted(set(Fixture.objects.values_list("home_team_id", flat=True)) - {None})
-        self.assertGreater(len(ids), 10)
-        for a, b in permutations(ids, 2):
-            with self.subTest(a=a, b=b):
-                old, new = self._both(season.head_to_head, serving_payload.head_to_head, a, b)
-                # Today's order of meetings on the same kick-off is whatever Postgres returns; the serving
-                # one breaks the tie by fixture id. Compare with ties put in one order.
-                self.assertEqual(new | {"meetings": _by_date(new)}, old | {"meetings": _by_date(old)})
-                dates = [m["date"] for m in new["meetings"]]
-                self.assertEqual(dates, sorted(dates, reverse=True))
-        self.assertEqual(serving_payload.head_to_head(1, 2)["played"], season.head_to_head(1, 2)["played"])
-
     def test_head_to_head_is_cached_and_flipped(self) -> None:
         from data.serving_payload import head_to_head
 
@@ -2756,355 +2549,39 @@ class ServingPayloadTests(TestCase):
             flipped = head_to_head(2, 1)
         self.assertEqual((flipped["a_wins"], flipped["b_wins"]), (first["b_wins"], first["a_wins"]))
 
-    def test_elo_history_equals_todays_for_every_league(self) -> None:
-        from data import elo, serving_payload
-
-        leagues = sorted({league for league, _ in self.LEAGUE_SEASONS} | {12345})
-        for league in leagues:
-            with self.subTest(league=league):
-                old, new = self._both(elo.elo_history, serving_payload.elo_history, league)
-                self.assertEqual(new, old)
-                self.assertEqual(list(new["teams"]), list(old["teams"]))
-        self.assertEqual([s["year"] for s in serving_payload.elo_history(998)["seasons"]], [2024, 2025])
-
     def test_teaser_is_the_top_of_the_overall_table(self) -> None:
-        from data import season, serving_payload
+        from data import serving_payload
 
-        fields = (
-            *("team_id", "team", "crest", "played", "won", "drawn", "lost", "goals_for", "goals_against"),
-            *("points", "goal_difference", "form"),
-        )
         for league, year in self.LEAGUE_SEASONS:
             with self.subTest(league=league, season=year):
-                old = [
-                    {f: getattr(r, f) for f in fields} for r in season.standings(season.season_payload(league, year))
-                ]
-                new = [{f: r[f] for f in fields} for r in serving_payload.teaser(league, year, 4)]
-                if league in (991, 992):
-                    # A known disagreement (spec): in a full tie today's teaser sorts names in binary order,
-                    # the page (and now the teaser) in locale order.
-                    self.assertEqual([r["team"] for r in old[:2]], ["Mallorca", "Málaga"])
-                    self.assertEqual([r["team"] for r in new[:2]], ["Málaga", "Mallorca"])
-                    old[:2] = old[1::-1]
-                self.assertEqual(new, old[:4])
+                payload = serving_payload.season_payload(league, year)
+                teams = {t["id"]: t for t in payload["teams"]}
+                rows = serving_payload.teaser(league, year, 4)
+                self.assertEqual([r["team_id"] for r in rows], [row[0] for row in payload["table"][:4]])
+                for r, (team, p, w, d, l, gf, ga, pts, form) in zip(rows, payload["table"], strict=False):  # noqa: E741
+                    self.assertEqual(
+                        (r["team"], r["crest"], r["played"], r["won"], r["drawn"], r["lost"]),
+                        (teams[team]["name"], teams[team]["crest"], p, w, d, l),
+                    )
+                    self.assertEqual((r["goals_for"], r["goals_against"], r["points"]), (gf, ga, pts))
+                    self.assertEqual(r["goal_difference"], gf - ga)
+                    self.assertEqual(len(r["form"]), len(form))
+        # Review Focus 1: in a full tie the teaser now sorts names as the page does.
+        self.assertEqual([r["team"] for r in serving_payload.teaser(992, 2025, 2)], ["Málaga", "Mallorca"])
 
-    def test_payloads_are_cached_apart_from_todays(self) -> None:
-        from data import season, serving_payload
+    def test_payloads_are_cached(self) -> None:
+        from data import serving_payload
 
-        season.season_payload(39, 2025)
         new = serving_payload.season_payload(39, 2025)
-        self.assertIn("table", new)
         serving_payload.season_tables(39, 2025)
         with self.assertNumQueries(0):
             self.assertEqual(serving_payload.season_payload(39, 2025), new)
             serving_payload.season_tables(39, 2025)
-        self.assertNotIn("table", season.season_payload(39, 2025))
-
-
-# --- The marts parity check (Task 10) --------------------------------------------------
-
-GOLDEN = MARTS_FIXTURES / "golden"
-UPDATE_GOLDEN_ENV = "UPDATE_MARTS_GOLDEN"
-PARITY_SUMMARY = (
-    r"^(\d+) league-season\(s\): (\d+) identical, (\d+) differ, (\d+) inputs differ, (\d+) empty; "
-    r"Elo: .+; h2h: .+; payload: largest [\d.]+× today \(gzip, seasons ≥100 games\)$"
-)
-
-
-class MartsParityTests(TestCase):
-    """manage.py check_marts_parity over the hand-made league-seasons: today's code against the marts."""
-
-    LEAGUE_SEASONS = sorted(_marts_pages())
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.db = _publish_and_load_marts_fixtures(cls, "marts-parity-tests")
-        # Admin's grid is League × Season: {39, 357} × {2010, 2025}. (357, 2010) is the empty pull's
-        # league-season; (39, 2010) and (357, 2025) have no fixtures either. All three count as empty.
-        League.objects.get_or_create(id=357, defaults={"name": "Empty League", "order": 9})
-        Season.objects.get_or_create(api_year=2010, defaults={"display": "2010/11"})
-
-    def setUp(self) -> None:
-        from django.core.cache import cache
-
-        cache.clear()
-        env = patch.dict(os.environ, {"FOOTBALL_DUCKDB_PATH": str(self.db)})
-        env.start()
-        self.addCleanup(env.stop)
-
-    def _run(self, *args: str, **options: Any) -> tuple[str, CommandError | None]:
-        out = StringIO()
-        try:
-            call_command("check_marts_parity", *args, stdout=out, **options)
-        except CommandError as exc:
-            return out.getvalue(), exc
-        return out.getvalue(), None
-
-    def _summary(self, output: str) -> list[str]:
-        import re
-
-        return [line for line in output.splitlines() if re.match(PARITY_SUMMARY, line)]
-
-    def test_clean_on_the_fixtures(self) -> None:
-        output, error = self._run()
-        self.assertIsNone(error, output)
-        summary = self._summary(output)
-        self.assertEqual(len(summary), 1, output)
-        self.assertEqual(output.splitlines()[-1], summary[0])
-        self.assertRegex(
-            summary[0],
-            r"^14 league-season\(s\): 11 identical, 0 differ, 0 inputs differ, 3 empty; "
-            r"Elo: 11 leagues identical; h2h: [\d,]+ pairs identical; "
-            r"payload: largest [\d.]+× today \(gzip, seasons ≥100 games\)$",
-        )
-        # Teaser differences are the spec's known disagreement (binary vs locale order in a full tie),
-        # listed in their own group; nothing else is printed but the empty league-season's group.
-        lines = output.splitlines()
-        self.assertNotIn("league=39 season=2025", output)
-        teaser = [line for line in lines if " teaser " in line]
-        self.assertEqual(
-            {line.strip().split(" teaser ")[0] for line in teaser}, {"league=991 season=2025", "league=992 season=2025"}
-        )
-        self.assertTrue(all("Mallorca" in line and "Málaga" in line for line in teaser), teaser)
-        self.assertIn("  league=357: 2010, 2025", output)
-
-    def test_verbose_prints_a_line_per_league_season(self) -> None:
-        output, error = self._run(verbosity=2)
-        self.assertIsNone(error, output)
-        for league, year in self.LEAGUE_SEASONS:
-            outcome = "empty" if league == 357 else "identical"
-            self.assertRegex(output, rf"(?m)^league={league} season={year}: {outcome}")
-
-    def test_a_changed_score_in_data_fixture_is_inputs_differ(self) -> None:
-        fixture = Fixture.objects.filter(league_id=39, league_season=2025, goals_home__isnull=False).first()
-        assert fixture is not None
-        Fixture.objects.filter(pk=fixture.pk).update(goals_home=fixture.goals_home + 1)
-        output, error = self._run()
-        self.assertIsNotNone(error)
-        self.assertIn("league=39 season=2025 inputs differ: ", output)
-        self.assertRegex(self._summary(output)[0], r": 10 identical, 0 differ, 1 inputs differ, 3 empty;")
-        self.assertNotIn("league=39 season=2025 table", output)  # not compared further
-
-    def test_a_wrong_position_in_the_marts_is_one_difference_line(self) -> None:
-        from django.db import connection
-
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "UPDATE serving.fct_standings_by_round SET pos = 99"
-                " WHERE league = 39 AND season = 2025 AND view = 'home' AND k = 2 AND pos = 1"
-            )
-            self.assertEqual(cursor.rowcount, 1)
-        output, error = self._run()
-        self.assertIsNotNone(error)
-        differences = [line for line in output.splitlines() if line.startswith("league=39 season=2025 ")]
-        self.assertEqual(len(differences), 1, output)
-        self.assertRegex(differences[0], r"^league=39 season=2025 table view=home k=2: pos 1 .+ vs .+$")
-        self.assertRegex(self._summary(output)[0], r": 10 identical, 1 differ, 0 inputs differ, 3 empty;")
-
-    def test_a_teaser_difference_other_than_name_order_is_a_difference(self) -> None:
-        from data import serving_payload
-
-        real = serving_payload.teaser
-
-        def wrong_points(league, season, n):
-            rows = real(league, season, n)
-            if (league, season) == (39, 2025):
-                rows[-1] = {**rows[-1], "points": rows[-1]["points"] + 1}
-            return rows
-
-        with patch("data.serving_payload.teaser", side_effect=wrong_points):
-            output, error = self._run()
-        self.assertIsNotNone(error)
-        self.assertRegex(output, r"(?m)^league=39 season=2025 teaser ")
-        self.assertRegex(self._summary(output)[0], r": 10 identical, 1 differ, 0 inputs differ, 3 empty;")
-        self.assertNotRegex(output, r"(?m)^  league=39 season=2025 teaser")  # not in the expected group
-
-    def test_a_wrong_elo_rating_is_a_difference(self) -> None:
-        from django.db import connection
-
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "UPDATE serving.fct_elo_ratings SET rating = rating + 1 WHERE (league, team_key, seq) IN"
-                " (SELECT league, team_key, seq FROM serving.fct_elo_ratings WHERE league = 39"
-                " ORDER BY team_key, seq DESC LIMIT 1)"
-            )
-            self.assertEqual(cursor.rowcount, 1)
-        output, error = self._run()
-        self.assertIsNotNone(error)
-        self.assertRegex(output, r"(?m)^league=39 elo teams\.\d+\.series\[\d+\]\[2\]: \d+ vs \d+$")
-        self.assertIn("Elo: 10 leagues identical, 1 differ;", output)
-
-    def _played_pair_with_two_kickoffs(self) -> tuple[int, int]:
-        from collections import defaultdict
-
-        dates: dict[tuple[int, int], set] = defaultdict(set)
-        for home, away, when in Fixture.objects.filter(
-            goals_home__isnull=False, home_team_id__isnull=False, away_team_id__isnull=False
-        ).values_list("home_team_id", "away_team_id", "date"):
-            dates[(min(home, away), max(home, away))].add(when)
-        return next(pair for pair, found in sorted(dates.items()) if len(found) >= 2)
-
-    def test_a_wrong_head_to_head_count_is_a_difference(self) -> None:
-        from django.db import connection
-
-        a, b = self._played_pair_with_two_kickoffs()
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "UPDATE serving.fct_head_to_head SET draws = draws + 1 WHERE team_a = %s AND team_b = %s", [a, b]
-            )
-            self.assertEqual(cursor.rowcount, 1)
-        output, error = self._run()
-        self.assertIsNotNone(error)
-        self.assertIn(f"h2h {a} v {b}: draws: ", output)
-        self.assertRegex(self._summary(output)[0], r"h2h: [\d,]+ pairs identical, 1 differ;")
-
-    def test_meetings_in_another_order_across_kickoffs_are_a_difference(self) -> None:
-        from data import serving_payload
-
-        real = serving_payload.head_to_head
-        pair = self._played_pair_with_two_kickoffs()
-
-        def oldest_first(a, b):
-            record = real(a, b)
-            if tuple(sorted((a, b))) == pair:
-                record = {**record, "meetings": record["meetings"][::-1]}
-            return record
-
-        with patch("data.serving_payload.head_to_head", side_effect=oldest_first):
-            output, error = self._run()
-        self.assertIsNotNone(error)
-        self.assertRegex(output, rf"(?m)^h2h {pair[0]} v {pair[1]}: meetings\[0\]")
-
-    def test_meetings_on_one_kickoff_compare_in_any_order(self) -> None:
-        from data.parity import _by_kickoff
-
-        def meeting(day: str, hg: int) -> dict:
-            return {"date": day, "hg": hg}
-
-        swapped = [meeting("2025-08-02", 1), meeting("2025-08-02", 0), meeting("2025-08-01", 3)]
-        today = [meeting("2025-08-02", 0), meeting("2025-08-02", 1), meeting("2025-08-01", 3)]
-        self.assertEqual(_by_kickoff({"meetings": swapped}), _by_kickoff({"meetings": today}))
-        reordered = [today[2], today[0], today[1]]
-        self.assertNotEqual(_by_kickoff({"meetings": reordered}), _by_kickoff({"meetings": today}))
-
-    def test_a_real_sized_season_is_within_the_payload_budget(self) -> None:
-        """Ruling R9: the 2× gzip budget holds for seasons of 100 or more page games. synthetic_380.json is a
-        made-up 20-team, 380-game season (league 980) with half-time scores, venues and referees."""
-        from data import parity, season, serving_payload
-
-        new = serving_payload.season_payload(980, 2024)
-        self.assertGreaterEqual(len(new["matches"]), parity.BUDGET_MIN_FIXTURES)
-        ratio = parity._gzip_size(new) / parity._gzip_size(season.season_payload(980, 2024))
-        self.assertLessEqual(ratio, parity.MAX_PAYLOAD_RATIO)
-        output, error = self._run(verbosity=2)
-        self.assertIsNone(error, output)
-        self.assertIn(f"largest {ratio:.2f}× today (gzip, seasons ≥100 games)", output)
-
-    def test_the_shell_locale_does_not_reach_node(self) -> None:
-        """Node's localeCompare follows LANG/LC_ALL (sv_SE puts Zeta before Öster); the check pins en_GB."""
-        import subprocess  # nosec B404
-
-        envs: list[dict[str, str]] = []
-        real_run = subprocess.run
-
-        def spy(*args, **kwargs):
-            envs.append(kwargs["env"])
-            return real_run(*args, **kwargs)
-
-        swedish = {"LANG": "sv_SE.UTF-8", "LC_ALL": "sv_SE.UTF-8", "LC_COLLATE": "sv_SE.UTF-8"}
-        with patch.dict(os.environ, swedish), patch("data.parity.subprocess.run", side_effect=spy):
-            output, error = self._run()
-        self.assertIsNone(error, output)
-        self.assertRegex(self._summary(output)[0], r": 11 identical, 0 differ, 0 inputs differ, 3 empty;")
-        self.assertTrue(any("league=991 season=2025 teaser" in line for line in output.splitlines()))
-        [env] = envs
-        self.assertEqual((env["LC_ALL"], env["LANG"], env["TZ"]), ("en_GB.UTF-8", "en_GB.UTF-8", "Europe/London"))
-        self.assertNotIn("LC_COLLATE", env)
-
-    def test_a_node_failure_is_one_command_error_with_its_stderr(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            script = Path(tmp) / "broken.js"
-            script.write_text("process.stderr.write('compare.js: bad input\\n'); process.exit(3);\n")
-            with patch("data.parity.COMPARE_JS", script):
-                output, error = self._run()
-        assert error is not None
-        self.assertEqual(str(error), "node failed (exit 3): compare.js: bad input")
-        self.assertEqual(output, "")
-
-    def test_refuses_while_another_run_holds_the_lock(self) -> None:
-        with _pipeline_running():
-            output, error = self._run()
-        assert error is not None
-        self.assertEqual(str(error), "Another pipeline run is in progress; try again when it finishes.")
-        self.assertEqual(output, "")
-
-    def test_the_check_runs_inside_the_lock(self) -> None:
-        from data import parity
-
-        seen: list[bool] = []
-        real = parity.run_parity
-
-        def run_parity(*args, **kwargs):
-            seen.append(PipelineLock().acquire())
-            return real(*args, **kwargs)
-
-        with patch("data.parity.run_parity", side_effect=run_parity):
-            _, error = self._run()
-        self.assertIsNone(error)
-        self.assertEqual(seen, [False])
-
-    def test_many_differences_are_capped_and_all_go_to_the_file(self) -> None:
-        import re
-
-        from django.db import connection
-
-        from data import parity
-
-        with connection.cursor() as cursor:  # every position wrong (node side) and one h2h count (Python side)
-            cursor.execute("UPDATE serving.fct_standings_by_round SET pos = 99 - pos WHERE league = 39")
-            a, b = self._played_pair_with_two_kickoffs()
-            cursor.execute(
-                "UPDATE serving.fct_head_to_head SET draws = draws + 1 WHERE team_a = %s AND team_b = %s", [a, b]
-            )
-        with patch.object(parity, "MAX_PRINTED_LINES", 2):
-            output, error = self._run()
-        self.assertIsNotNone(error)
-        path = parity.parity_dir() / parity.DIFFERENCES_FILE
-        lines = output.splitlines()
-        differences = lines[: lines.index(next(line for line in lines if line.startswith("…")))]
-        self.assertEqual(len(differences), 2, output)
-        self.assertTrue(all(line.startswith("league=39 season=2025 ") for line in differences), differences)
-        stored = json.loads(path.read_text())["differences"]
-        more = [line for line in lines if line.startswith("…")]
-        self.assertEqual(len(more), 1, output)
-        self.assertRegex(more[0], rf"^… \d+ more \(all in {re.escape(parity.shown_path(path))}\)$")
-        self.assertGreater(len(stored), parity.LINES_PER_FACT * 2)  # uncapped per fact as well
-        self.assertIn(differences[0], stored)
-        self.assertTrue(any(line.startswith(f"h2h {a} v {b}: draws: ") for line in stored), stored[-3:])
-        self.assertTrue(any(" table view=home k=1: pos " in line for line in stored))
-
-    def test_a_clean_check_leaves_no_files(self) -> None:
-        from data import parity
-
-        _, error = self._run()
-        self.assertIsNone(error)
-        self.assertEqual(list(parity.parity_dir().glob("*.json")), [])
-
-    def test_without_node_it_stops_with_a_hint(self) -> None:
-        with tempfile.TemporaryDirectory() as empty, patch.dict(os.environ, {"PATH": empty}):
-            output, error = self._run()
-        assert error is not None
-        self.assertEqual(error.returncode, 2)
-        self.assertEqual(
-            str(error),
-            "node not found: sudo apt install -y nodejs "
-            "(remove after with: sudo apt purge -y nodejs && sudo apt autoremove -y)",
-        )
-        self.assertEqual(output, "")
 
     def test_golden_files(self) -> None:
-        """The new JSON for every fixture league-season, kept for D2 (which deletes today's builders) to
-        check against. Rewrite with UPDATE_MARTS_GOLDEN=1 after a deliberate change."""
+        """Every fixture league-season's JSON equals the golden files D1 recorded from today's builders (proven
+        equal by the parity check before they were deleted). Rewrite with UPDATE_MARTS_GOLDEN=1 only after a
+        deliberate change."""
         from data import serving_payload
 
         produced: dict[str, Any] = {}
@@ -3126,4 +2603,277 @@ class MartsParityTests(TestCase):
         self.assertEqual(sorted(p.name for p in GOLDEN.glob("*.json")), sorted(produced))
         for name, value in produced.items():
             with self.subTest(name=name):
-                self.assertEqual(value, json.loads((GOLDEN / name).read_text()))
+                self.assertEqual(value, _golden(name))
+
+    # --- What the site serves -----------------------------------------------------------
+
+    def _embedded(self, league: int, year: int) -> dict:
+        """The season payload the page embeds (json_script #fd-season-data)."""
+        import re
+        from html import unescape
+
+        response = self.client.get(reverse("data:data"), {"league": league, "season": year})
+        self.assertEqual(response.status_code, 200)
+        found = re.search(
+            r'<script id="fd-season-data" type="application/json">(.*?)</script>', response.content.decode(), re.S
+        )
+        assert found is not None
+        embedded: dict = json.loads(unescape(found.group(1)))
+        return embedded
+
+    def test_the_pages_embedded_payload_equals_the_golden_files(self) -> None:
+        for league, year in self.LEAGUE_SEASONS:
+            with self.subTest(league=league, season=year):
+                golden = _golden(f"season_{league}_{year}.json")
+                self.assertEqual(self._embedded(league, year), golden["season_payload"])
+                response = self.client.get(reverse("data:season_api"), {"league": league, "season": year})
+                self.assertEqual(response.json(), golden["season_payload"])
+
+    # The payload budget (spec Global Constraint: under 2x the pre-marts payload, gzipped; ruling R9
+    # gates seasons of 100+ games). D1's parity check measured synthetic_380 (league 980, 2024) with the
+    # old builder, data.season.season_payload, as 5,588 bytes gzipped (task-10 report), the R10 layout as
+    # 1.80x. The embedded payload is 10,065 bytes today, pinned below (2% slack for zlib versions).
+    OLD_PAYLOAD_GZIP_980_2024 = 5_588
+    PAYLOAD_GZIP_980_2024 = 10_065
+    MAX_PAYLOAD_RATIO = 2.0
+
+    def test_the_embedded_payload_stays_within_the_budget(self) -> None:
+        """After a deliberate payload change (UPDATE_MARTS_GOLDEN=1), re-measure and update the pin, and the
+        ratio must still hold: the golden files alone would let the payload grow unseen."""
+        import gzip
+
+        embedded = self._embedded(980, 2024)
+        self.assertGreaterEqual(len(embedded["matches"]), 100)
+        size = len(gzip.compress(json.dumps(embedded, separators=(",", ":")).encode(), mtime=0))
+        self.assertLessEqual(size / self.OLD_PAYLOAD_GZIP_980_2024, self.MAX_PAYLOAD_RATIO)
+        self.assertAlmostEqual(size, self.PAYLOAD_GZIP_980_2024, delta=self.PAYLOAD_GZIP_980_2024 * 0.02)
+
+    def test_a_season_with_no_games_played_has_a_start_table(self) -> None:
+        """Every July: every fixture NS, no goals (all_upcoming.json). The page's Start table needs a k = 0
+        row for every team, and season.js picks its first team from it."""
+        from data import serving_payload
+
+        payload = serving_payload.season_payload(981, 2025)
+        self.assertEqual({m["state"] for m in payload["matches"]}, {"upcoming"})
+        self.assertEqual([s[0] for s in payload["snapshots"]], ["Start"])
+        zero = [0, 0, 0, 0, 0, 0, 0, []]
+        self.assertEqual(payload["table"], [[t["id"], *zero] for t in payload["teams"]])
+        tables = serving_payload.season_tables(981, 2025)
+        for view, by_k in tables.items():
+            with self.subTest(view=view):
+                self.assertEqual(by_k, [payload["table"]])
+        self.assertEqual(self._embedded(981, 2025), payload)
+
+    def test_the_season_tables_endpoint_equals_the_golden_files(self) -> None:
+        url = reverse("data:season_tables_api")
+        self.assertEqual(url, "/data/api/season/tables")
+        for league, year in self.LEAGUE_SEASONS:
+            with self.subTest(league=league, season=year):
+                response = self.client.get(url, {"league": league, "season": year})
+                self.assertEqual(response.status_code, 200)
+                body = response.json()
+                self.assertEqual(list(body), ["overall", "home", "away", "form", "ht"])
+                self.assertEqual(body, _golden(f"season_{league}_{year}.json")["season_tables"])
+        # Without a season, the league's latest.
+        self.assertEqual(self.client.get(url, {"league": 998}).json(), _golden("season_998_2025.json")["season_tables"])
+        for bad in ({}, {"season": 2025}, {"league": "x"}):
+            with self.subTest(params=bad):
+                self.assertEqual(self.client.get(url, bad).status_code, 400)
+
+    def test_the_h2h_and_elo_endpoints_equal_the_golden_files(self) -> None:
+        from data.serving_payload import _flip
+
+        for pair, record in _golden("h2h.json").items():
+            a, b = map(int, pair.split("-"))
+            with self.subTest(pair=pair):
+                self.assertEqual(self.client.get(reverse("data:h2h_api"), {"a": a, "b": b}).json(), record)
+                self.assertEqual(self.client.get(reverse("data:h2h_api"), {"a": b, "b": a}).json(), _flip(record))
+        for bad in ({"a": 1}, {"a": 1, "b": 1}, {"a": "x", "b": 2}):
+            self.assertEqual(self.client.get(reverse("data:h2h_api"), bad).status_code, 400)
+        for league in sorted({league for league, _ in self.LEAGUE_SEASONS}):
+            with self.subTest(league=league):
+                response = self.client.get(reverse("data:elo_api"), {"league": league})
+                self.assertEqual(response.json(), _golden(f"elo_{league}.json"))
+        self.assertEqual(self.client.get(reverse("data:elo_api")).status_code, 400)
+
+    def test_defaults_and_the_season_fallback_read_serving(self) -> None:
+        from data.serving_payload import latest_season, league_season_defaults
+
+        Season.objects.get_or_create(api_year=2026, defaults={"display": "2026/27"})  # no fixtures: not picked
+        self.assertEqual(league_season_defaults(), (39, 2025))
+        self.assertEqual(latest_season(998), 2025)
+        self.assertIsNone(latest_season(12345))
+        # The page falls back to the league's latest season when none is given.
+        self.assertEqual(self._embedded_season(998), 2025)
+
+    def test_the_fixture_admin_is_read_only_over_serving(self) -> None:
+        from django.contrib.auth import get_user_model
+
+        self.client.force_login(get_user_model().objects.create_superuser("fixtures", "f@b.com", "pass"))
+        changelist = self.client.get(reverse("admin:data_fixture_changelist"), {"league_id": 992})
+        self.assertEqual(changelist.status_code, 200)
+        self.assertContains(changelist, "Málaga")
+        self.assertNotContains(changelist, "Add fixture")
+        # No unfiltered COUNT(*) over every league-season on each filtered page load.
+        self.assertFalse(changelist.context["cl"].show_full_result_count)
+        fixture = Fixture.objects.filter(league=992, season=2025).first()
+        assert fixture is not None
+        self.assertEqual(fixture.pk, f"992-2025-{fixture.fixture_id}")
+        change = self.client.get(reverse("admin:data_fixture_change", args=[fixture.pk]))
+        self.assertEqual(change.status_code, 200)
+        self.assertNotContains(change, 'name="_save"')
+        self.assertEqual(self.client.get(reverse("admin:data_fixture_add")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("admin:data_fixture_delete", args=[fixture.pk])).status_code, 403)
+
+    def _embedded_season(self, league: int) -> int:
+        import re
+
+        response = self.client.get(reverse("data:data"), {"league": league})
+        found = re.search(
+            r'<script id="fd-season-data" type="application/json">(.*?)</script>', response.content.decode(), re.S
+        )
+        assert found is not None
+        year: int = json.loads(found.group(1))["season"]["year"]
+        return year
+
+
+class PublishWhileReadingTests(TransactionTestCase):
+    """The site against publishes: a passed pull waits for the publish, and a read that straddles one re-reads.
+
+    TransactionTestCase, so each query commits at once as in production (a TestCase transaction would hold
+    the readers' locks and stall the swap)."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        import shutil
+
+        super().setUpClass()
+        page = _marts_page("league39_six_teams")
+        renamed = _earlier_season(page, 39, 2025, id_offset=5000, rename={t: 60 + t for t in range(1, 7)})
+        cls.tmp = Path(tempfile.mkdtemp())
+        cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
+        from football.testing import build_marts
+
+        (cls.tmp / "a").mkdir()
+        (cls.tmp / "b").mkdir()
+        cls.old = build_marts(cls.tmp / "a", {(39, 2025): page})
+        cls.new = build_marts(cls.tmp / "b", {(39, 2025): renamed})
+
+    def setUp(self) -> None:
+        from django.core.cache import cache
+
+        cache.clear()
+        League.objects.get_or_create(id=39, defaults={"name": "Premier League", "order": 0})
+        self._publish(self.old, "old")
+
+    def _publish(self, db: Path, run_id: str, *, rebuild: bool = False) -> None:
+        from contextlib import nullcontext
+
+        from data.publishing import serving_conninfo
+        from football import serving
+
+        with patch.object(serving, "run_dbt", return_value=[]) if not rebuild else nullcontext():
+            assert serving.publish_marts(db, serving_conninfo(), run_id=run_id).published
+
+    def _fresh(self, build, *args):
+        from django.core.cache import cache
+
+        cache.clear()
+        return build(*args)
+
+    def test_a_season_payload_read_across_a_publish_is_read_again(self) -> None:
+        from data import serving_payload
+
+        old = self._fresh(serving_payload.season_payload, 39, 2025)
+        real = serving_payload._snapshots
+        published: list[None] = []
+
+        def publish_then_read(*args):
+            if not published:  # matches and teams are read; the standings will come from the next publish
+                published.append(self._publish(self.new, "new"))
+            return real(*args)
+
+        from django.core.cache import cache
+
+        cache.clear()
+        with patch("data.serving_payload._snapshots", side_effect=publish_then_read):
+            straddled = serving_payload.season_payload(39, 2025)
+        self.assertTrue(published)
+        new = self._fresh(serving_payload.season_payload, 39, 2025)
+        self.assertNotEqual(new["teams"], old["teams"])
+        self.assertEqual(straddled, new)
+
+    def test_season_tables_read_across_a_publish_are_read_again(self) -> None:
+        from data import serving_payload
+
+        real = serving_payload._tables
+        published: list[None] = []
+
+        def publish_then_read(*args):
+            if not published:  # the fixture ids are read; the standings will come from the next publish
+                published.append(self._publish(self.new, "new"))
+            return real(*args)
+
+        with patch("data.serving_payload._tables", side_effect=publish_then_read):
+            straddled = serving_payload.season_tables(39, 2025)
+        self.assertTrue(published)
+        self.assertEqual(straddled, self._fresh(serving_payload.season_tables, 39, 2025))
+
+    def test_a_key_error_with_no_publish_is_a_bug_and_propagates(self) -> None:
+        from data import serving_payload
+
+        calls: list[None] = []
+
+        def broken(*args):
+            calls.append(None)
+            raise KeyError("no such team")
+
+        with patch("data.serving_payload._snapshots", side_effect=broken), self.assertRaises(KeyError):
+            serving_payload.season_payload(39, 2025)
+        self.assertEqual(len(calls), 1)  # not retried, not served empty
+
+    def test_a_passed_pull_is_not_on_the_site_until_the_publish(self) -> None:
+        import shutil
+        from copy import deepcopy
+        from datetime import datetime
+
+        from data.publishing import serving_conninfo
+        from football import stages
+        from football.raw_store import make_pull_id
+        from football.serving import publish_marts
+
+        (self.tmp / "c").mkdir(exist_ok=True)
+        db = Path(shutil.copy(self.old, self.tmp / "c" / "football.duckdb"))
+        page = deepcopy(_marts_page("league39_six_teams"))
+        first = page["response"][0]
+        first["goals"]["home"] += 5
+        pulled_at = datetime(2025, 9, 1, 6, tzinfo=UTC)
+        pull = stages._Pull(make_pull_id(39, 2025, pulled_at), pulled_at, [page], False)
+
+        def score() -> int:
+            match = next(
+                m
+                for m in self.client.get(reverse("data:season_api"), {"league": 39, "season": 2025}).json()["matches"]
+                if m["id"] == first["fixture"]["id"]
+            )
+            hg: int = match["hg"]
+            return hg
+
+        before = score()
+        with (
+            patch.dict(os.environ, {"FOOTBALL_DUCKDB_PATH": str(db)}),
+            patch("football.stages.get_s3_client"),
+            patch("football.stages.football_bucket", return_value="football"),
+            patch("football.stages._get_pull", return_value=pull),
+            patch("football.stages.write_outcome"),
+            patch("football.stages.sync_crests_from_response"),
+        ):
+            result = stages.run_league_season(39, 2025, source=stages.Source.API, run_id="r")
+        self.assertTrue(result.passed and result.loaded, result.failures)
+        from django.core.cache import cache
+
+        cache.clear()
+        self.assertEqual(score(), before)  # passed and current in the warehouse, but not on the site
+        self.assertTrue(publish_marts(db, serving_conninfo(), run_id="after").published)
+        cache.clear()
+        self.assertEqual(score(), before + 5)

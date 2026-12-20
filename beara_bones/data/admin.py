@@ -42,6 +42,8 @@ class SeasonAdmin(admin.ModelAdmin):
 
 @admin.register(Fixture)
 class FixtureAdmin(admin.ModelAdmin):
+    """Read-only: the fixtures the site serves, from the pipeline's serving.fct_matches (replaced on every publish)."""
+
     list_display = (
         "fixture_id",
         "league_id",
@@ -54,7 +56,9 @@ class FixtureAdmin(admin.ModelAdmin):
     )
     list_filter = ("league_id", "league_season", "stage")
     search_fields = ("home_team_name", "away_team_name", "league_name", "referee")
-    readonly_fields = (
+    # A filtered page would otherwise also COUNT(*) every league-season's fixtures (about 427k on the Pi).
+    show_full_result_count = False
+    fields = (
         "fixture_id",
         "date",
         "timestamp",
@@ -76,7 +80,19 @@ class FixtureAdmin(admin.ModelAdmin):
         "halftime_away",
         "referee",
         "stage",
+        "state",
+        "k",
     )
+    readonly_fields = fields
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
     def goals_display(self, obj):
         if obj.goals_home is not None and obj.goals_away is not None:

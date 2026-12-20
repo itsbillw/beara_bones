@@ -12,7 +12,8 @@ Fields mirror the dbt contracts in data_modelling/models/marts/schema.yml column
 order, type, nullability); a test keeps them in step. Types: bigint -> BigIntegerField, integer ->
 IntegerField, varchar -> TextField, boolean -> BooleanField, double -> FloatField, timestamptz ->
 DateTimeField. The marts have no surrogate id, so each model's primary key is a composite of its
-grain (as the mart's unique test states it). Reads should use .values()/.values_list().
+grain (as the mart's unique test states it), except Fixture's (match_key, for the admin). Reads should
+use .values()/.values_list().
 
 Ruling R7: query one serving table per SQL statement (no joins, no select_related across these
 tables), so a reader never holds locks on two tables in an order that could deadlock with the swap.
@@ -41,10 +42,18 @@ def _float() -> models.FloatField:
     return models.FloatField(null=True)
 
 
-class ServingMatch(models.Model):
-    """serving.fct_matches: every current fixture (every stage), with its derived columns and matchweek k."""
+class Fixture(models.Model):
+    """serving.fct_matches: every current fixture (every stage), with its derived columns and matchweek k.
 
-    pk = models.CompositePrimaryKey("league", "season", "fixture_id")
+    The site's fixture model (data.models re-exports it). Primary key: match_key, the mart's
+    "league-season-fixture_id" column, since the admin can't use a composite key. Its default ordering
+    (league_id, league_season, date) is the one the crest monogram has always read names in.
+    """
+
+    class Stage(models.TextChoices):
+        REGULAR = "regular", "Regular season"
+        PLAYOFF = "playoff", "Playoff"
+
     league = models.BigIntegerField()
     season = models.BigIntegerField()
     fixture_id = models.BigIntegerField()
@@ -64,10 +73,10 @@ class ServingMatch(models.Model):
     away_team_name = _text()
     goals_home = _bigint()
     goals_away = _bigint()
-    halftime_home = _bigint()
-    halftime_away = _bigint()
+    halftime_home = models.BigIntegerField("half-time home goals", null=True)
+    halftime_away = models.BigIntegerField("half-time away goals", null=True)
     referee = _text()
-    stage = _text()
+    stage = models.TextField(null=True, choices=Stage.choices)
     home_key = models.BigIntegerField()
     away_key = models.BigIntegerField()
     state = models.TextField()
@@ -78,10 +87,15 @@ class ServingMatch(models.Model):
     shown_hth = _bigint()
     shown_hta = _bigint()
     k = _bigint()
+    match_key = models.TextField(primary_key=True)
 
     class Meta:
         managed = False
         db_table = _serving("fct_matches")
+        ordering = ["league_id", "league_season", "date"]
+
+    def __str__(self) -> str:
+        return f"{self.home_team_name} v {self.away_team_name} ({self.league_season})"
 
 
 class ServingTeam(models.Model):
@@ -312,7 +326,7 @@ class ServingHeadToHead(models.Model):
 SERVING_MODELS: dict[str, type[models.Model]] = {
     model._meta.db_table.rsplit('"."', 1)[1]: model
     for model in (
-        ServingMatch,
+        Fixture,
         ServingTeam,
         ServingTeamSeason,
         ServingLeagueSeason,

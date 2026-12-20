@@ -1,3 +1,4 @@
+-- (Ported in Project D from the page's JavaScript, since removed: "the JS" below is that code.)
 -- Half-time game state per league-season: one row per team on the page (teamGameState in
 -- football_models.js) and one league row with team_key null (leagueGameState), over every played,
 -- dated page game (model.played) that has both half-time values.

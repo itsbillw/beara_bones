@@ -1,4 +1,4 @@
-"""Tests for the shared stage function: pull, dlt, dbt, Soda, then the decision (outcome, crests, load)."""
+"""Tests for the shared stage function: pull, dlt, dbt, Soda, then the decision (outcome, crests, fixtures_current)."""
 
 import itertools
 import json
@@ -57,7 +57,6 @@ class Harness:
 
     def __init__(self, monkeypatch, tmp_path, soda=None, dbt=None, dlt=None, outcome_in_warehouse=None, current=None):
         self.calls: list[str] = []
-        self.loaded: list[tuple] = []
         self.client = FakeMinio()
         self.outcome_in_warehouse = outcome_in_warehouse
         self.pull_id = raw_store.make_pull_id(LEAGUE, SEASON, T0)
@@ -105,17 +104,11 @@ class Harness:
         self.calls.append("crests")
         self.crest_items = raw["response"]
 
-    def loader(self, rows, league, season):
-        self.calls.append("load")
-        self.loaded.append((rows, league, season))
-        return len(rows)
-
     def run(self, source=Source.API, **kwargs):
-        kwargs.setdefault("load", self.loader)
         return run_league_season(LEAGUE, SEASON, source=source, **kwargs)
 
 
-def test_passing_writes_passed_outcome_then_crests_then_load(monkeypatch, tmp_path):
+def test_passing_writes_passed_outcome_then_crests_then_builds_current(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path)
     result = h.run(run_id="run-7")
     assert h.calls == [
@@ -127,16 +120,14 @@ def test_passing_writes_passed_outcome_then_crests_then_load(monkeypatch, tmp_pa
         "record passed",
         "bucket outcome passed",
         "crests",
-        "load",
         f"dbt {h.pull_id} select {POST_LOAD_SELECT}",
     ]
-    assert set(result.timings) == {"pull", "dlt", "dbt", "soda", "load", "current"}
+    assert set(result.timings) == {"pull", "dlt", "dbt", "soda", "decide", "current"}
     assert result.passed
     assert result.loaded
     assert result.pull_id == h.pull_id
     assert result.rows == 2
     assert result.rows_under_test == ROWS
-    assert h.loaded == [(ROWS, LEAGUE, SEASON)]
     assert h.crest_items == [{"marker": "page-1"}, {"marker": "page-2"}]
     assert h.dlt_args == (h.pull_id, LEAGUE, SEASON, T0, Harness.PAGES)
     outcome = _outcome(h.client, h.pull_id)
@@ -159,15 +150,15 @@ def test_run_id_defaults_to_a_uuid(monkeypatch, tmp_path):
     assert h.calls[0] == f"pull {run_id}"
 
 
-def test_failed_gate_writes_failed_outcome_and_skips_crests_and_load(monkeypatch, tmp_path):
+def test_failed_gate_writes_failed_outcome_and_skips_crests_and_current(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path, soda=[SODA_FAIL], dbt=[DBT_FAIL])
     result = h.run(run_id="run-1")
     assert result.failures == [DBT_FAIL, SODA_FAIL]
     assert not result.loaded
     assert result.rows == 2
     assert result.rows_under_test == []
-    assert not {"crests", "load"} & set(h.calls)
-    assert not any(c.startswith("record") for c in h.calls)
+    assert "crests" not in h.calls
+    assert not any(c.startswith("record") or POST_LOAD_SELECT in c for c in h.calls)
     outcome = _outcome(h.client, h.pull_id)
     assert outcome["status"] == "failed"
     assert outcome["failures"] == [str(DBT_FAIL), str(SODA_FAIL)]
@@ -181,18 +172,18 @@ def test_soda_runs_even_if_dbt_fails(monkeypatch, tmp_path):
     assert result.failures == [DBT_FAIL]
 
 
-def test_failed_current_build_after_load_raises(monkeypatch, tmp_path):
+def test_failed_current_build_after_the_pass_raises(monkeypatch, tmp_path):
     current_fail = GateFailure("dbt", "unique_fct_fixtures", "1 duplicate")
     h = Harness(monkeypatch, tmp_path, current=[current_fail])
     with pytest.raises(stages.CurrentBuildFailed, match="unique_fct_fixtures"):
         h.run()
-    assert h.calls[-2:] == ["load", f"dbt {h.pull_id} select {POST_LOAD_SELECT}"]
-    assert h.loaded == [(ROWS, LEAGUE, SEASON)]
+    assert h.calls[-2:] == ["crests", f"dbt {h.pull_id} select {POST_LOAD_SELECT}"]
+    assert _outcome(h.client, h.pull_id)["status"] == "passed"  # the pass stands
 
 
 def test_no_current_build_for_check_only_or_failed_runs(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path)
-    h.run(load=None)
+    h.run(check_only=True)
     failing = Harness(monkeypatch, tmp_path, soda=[SODA_FAIL])
     failing.run()
     assert not any(POST_LOAD_SELECT in c for c in h.calls + failing.calls)
@@ -206,23 +197,23 @@ def test_dlt_refusal_skips_dbt_and_soda_and_fails(monkeypatch, tmp_path):
     assert result.rows == 0
     assert not any(c.startswith("dbt") or c == "soda" for c in h.calls)
     assert _outcome(h.client, h.pull_id)["status"] == "failed"
-    assert h.loaded == []
+    assert "crests" not in h.calls
 
 
 def test_check_only_writes_no_outcome_and_fills_rows_under_test(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path)
-    result = h.run(load=None)
+    result = h.run(check_only=True)
     assert result.passed
     assert not result.loaded
     assert result.rows_under_test == ROWS
     assert _outcome(h.client, h.pull_id) is None
-    assert not {"crests", "load"} & set(h.calls)
-    assert not any(c.startswith("record") for c in h.calls)
+    assert "crests" not in h.calls
+    assert not any(c.startswith("record") or POST_LOAD_SELECT in c for c in h.calls)
 
 
 def test_check_only_with_failures_writes_no_outcome(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path, soda=[SODA_FAIL])
-    result = h.run(load=None)
+    result = h.run(check_only=True)
     assert result.failures == [SODA_FAIL]
     assert result.rows_under_test == []
     assert _outcome(h.client, h.pull_id) is None
@@ -246,7 +237,6 @@ def test_raw_pass_reads_latest_passed_pull_and_writes_no_outcome(monkeypatch, tm
         "record passed",
         "bucket outcome passed",
         "crests",
-        "load",
         f"dbt {older} select {POST_LOAD_SELECT}",
     ]
     assert h.client.objects == before  # nothing written to the bucket
@@ -258,7 +248,7 @@ def test_raw_pass_does_not_record_outcome_the_warehouse_already_has(monkeypatch,
     _seed_pull(h.client, T0, Harness.PAGES, status="passed")
     h.run(source=Source.RAW)
     assert not any(c.startswith("record") for c in h.calls)
-    assert h.calls[-3:-1] == ["crests", "load"]
+    assert h.calls[-2:] == ["crests", f"dbt {h.pull_id} select {POST_LOAD_SELECT}"]
 
 
 def test_raw_failure_writes_no_outcome(monkeypatch, tmp_path):
@@ -280,16 +270,16 @@ def test_raw_with_no_passed_pull_raises_file_not_found(monkeypatch, tmp_path):
 
 
 def test_run_or_raise_raises_gates_failed_with_lines(monkeypatch, tmp_path):
-    h = Harness(monkeypatch, tmp_path, soda=[SODA_FAIL], dbt=[DBT_FAIL])
+    Harness(monkeypatch, tmp_path, soda=[SODA_FAIL], dbt=[DBT_FAIL])
     with pytest.raises(GatesFailed) as excinfo:
-        run_or_raise(LEAGUE, SEASON, source=Source.API, load=h.loader, run_id="r")
+        run_or_raise(LEAGUE, SEASON, source=Source.API, run_id="r")
     assert str(excinfo.value) == f"{DBT_FAIL}\n{SODA_FAIL}"
     assert excinfo.value.result.failures == [DBT_FAIL, SODA_FAIL]
 
 
 def test_run_or_raise_returns_result_when_passing(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path)
-    result = run_or_raise(LEAGUE, SEASON, source=Source.API, load=h.loader, run_id="r")
+    result = run_or_raise(LEAGUE, SEASON, source=Source.API, run_id="r")
     assert result.loaded
     assert _outcome(h.client, h.pull_id)["run_id"] == "r"
 
@@ -339,7 +329,6 @@ class Chain:
     def __init__(self, monkeypatch, tmp_path):
         self.client = FakeMinio()
         self.db = tmp_path / "football.duckdb"
-        self.loaded: list[tuple] = []
         self.crests = 0
         self.body = _body(_four())
         clock = (T0 + timedelta(minutes=n) for n in itertools.count())
@@ -359,14 +348,10 @@ class Chain:
     def _crests(self, raw):
         self.crests += 1
 
-    def loader(self, rows, league, season):
-        self.loaded.append((rows, league, season))
-        return len(rows)
-
     def run(self, source=Source.API, items=None):
         if items is not None:
             self.body = _body(items)
-        return run_league_season(LEAGUE, SEASON, source=source, load=self.loader, run_id="run-1")
+        return run_league_season(LEAGUE, SEASON, source=source, run_id="run-1")
 
     def query(self, sql):
         con = duckdb.connect(str(self.db))
@@ -382,8 +367,7 @@ def test_api_end_to_end_loads_and_marks_passed(monkeypatch, tmp_path):
     assert result.failures == []
     assert result.loaded
     assert result.rows == 4
-    assert sorted(r["fixture_id"] for r in chain.loaded[0][0]) == [1, 2, 3, 4]
-    assert chain.loaded[0][0] == result.rows_under_test
+    assert sorted(r["fixture_id"] for r in result.rows_under_test) == [1, 2, 3, 4]
     assert chain.crests == 1
     assert _outcome(chain.client, result.pull_id)["status"] == "passed"
     latest = raw_store.latest_passed_pull(chain.client, BUCKET, LEAGUE, SEASON)
@@ -398,7 +382,6 @@ def test_duplicate_fixture_id_fails_soda_and_dbt_and_marks_failed(monkeypatch, t
     result = chain.run(items=[*_four(), _item(1, "FT", 3, 3, (1, 1), "Someone Else, England")])
     assert {f.tool for f in result.failures} == {"soda", "dbt"}
     assert not result.loaded
-    assert chain.loaded == []
     assert chain.crests == 0
     outcome = _outcome(chain.client, result.pull_id)
     assert outcome["status"] == "failed"
@@ -411,7 +394,6 @@ def test_finished_without_score_fails_soda_only(monkeypatch, tmp_path):
     result = chain.run(items=[*_four()[1:], _item(1, "FT")])
     assert {f.tool for f in result.failures} == {"soda"}
     assert not result.loaded
-    assert chain.loaded == []
     assert _outcome(chain.client, result.pull_id)["status"] == "failed"
 
 
@@ -421,7 +403,6 @@ def test_empty_api_response_is_saved_and_marked_empty_not_failed(monkeypatch, tm
     assert result.empty
     assert result.failures == []
     assert not result.loaded
-    assert chain.loaded == []
     assert chain.crests == 0
     assert result.rows == 0
     # The pull is saved, and marked empty: no gates ran, nothing was loaded into the warehouse.
@@ -436,7 +417,7 @@ def test_empty_api_response_is_saved_and_marked_empty_not_failed(monkeypatch, tm
 def test_empty_api_response_does_not_raise_from_run_or_raise(monkeypatch, tmp_path):
     chain = Chain(monkeypatch, tmp_path)
     chain.body = _body([])
-    result = run_or_raise(LEAGUE, SEASON, source=Source.API, load=chain.loader, run_id="r")
+    result = run_or_raise(LEAGUE, SEASON, source=Source.API, run_id="r")
     assert result.empty and not result.loaded
 
 
@@ -453,7 +434,7 @@ def test_empty_legacy_pull_on_rebuild_is_empty_not_failed(monkeypatch, tmp_path)
 def test_empty_check_only_writes_nothing(monkeypatch, tmp_path):
     chain = Chain(monkeypatch, tmp_path)
     chain.body = _body([])
-    result = run_league_season(LEAGUE, SEASON, source=Source.API, load=None, run_id="r")
+    result = run_league_season(LEAGUE, SEASON, source=Source.API, check_only=True, run_id="r")
     assert result.empty and result.failures == []
     assert _outcome(chain.client, result.pull_id) is None
 
@@ -550,3 +531,13 @@ def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
     assert chain.query("SELECT count(*) FROM main.fct_fixtures") == [(2,)]
     built = {name for (name,) in chain.query("SELECT table_name FROM information_schema.tables")}
     assert not built & {*SERVING_MARTS, "int_matches", "int_elo_ratings", "league_zones"}
+
+
+def test_the_stage_function_takes_check_only_and_no_loader():
+    import inspect
+
+    params = inspect.signature(run_league_season).parameters
+    assert list(params) == ["league", "season", "source", "check_only", "run_id"]
+    assert params["check_only"].default is False
+    assert "load" not in inspect.signature(run_or_raise).parameters
+    assert not hasattr(stages, "Loader")

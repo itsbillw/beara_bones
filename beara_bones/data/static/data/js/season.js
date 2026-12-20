@@ -1,9 +1,20 @@
 /*
  * Football page: an animated season race, a table you can scrub through time, a team
  * spotlight with form, fixtures and head-to-head, plus a results grid, an attack/defence
- * scatter and season records. Everything is computed in the browser from one season
- * payload (teams + matches), so scrubbing and playing need no round trips. The model,
- * tables, team stats and records come from season_facts.js (window.SeasonFacts).
+ * scatter and season records.
+ *
+ * Every football fact arrives precomputed (the dbt marts, served by
+ * data/serving_payload.py, whose docstring is the full contract). This file only reshapes
+ * and draws them; football_models.js adds the projection. The season payload:
+ *   teams, matches (each with k, the matchweek that first counts it), zones, total_rounds;
+ *   snapshots  [label, short, round, cutoff, count] per matchweek k (0 = Start);
+ *   table      the overall table at the last k: [team, p, w, d, l, gf, ga, pts, [m...]],
+ *              rows in position order, form as its last five games (indexes into matches);
+ *   series     [team, [pos], [pts], [gd]] per team, each list indexed by k;
+ *   team_stats TEAM_STATS_COLUMNS per team; records [record, m, team, value] in display
+ *              order; game_state {teams: GAME_STATE_TEAM_COLUMNS rows, league: row|null}.
+ * The tables at earlier matchweeks and the home, away, form and half-time views come from
+ * the tables endpoint ({view: [table per k]}), fetched once right after the first render.
  *
  * No libraries: plain SVG and DOM. Team names come from data, so text is only ever set
  * with textContent (the el() helper), never innerHTML.
@@ -14,9 +25,8 @@
   var root = document.getElementById("fd");
   if (!root) return;
 
-  var Facts = window.SeasonFacts;
   var SVG_NS = "http://www.w3.org/2000/svg";
-  var DAY = Facts.DAY;
+  var DAY = 86400000;
   var REDUCED_MOTION = window.matchMedia(
     "(prefers-reduced-motion: reduce)",
   ).matches;
@@ -195,7 +205,373 @@
   }
 
   // ---------------------------------------------------------------- model
-  // buildModel, the snapshots and tableAt live in season_facts.js.
+  // The payload reshaped for drawing: Maps and objects keyed by team, dates as Dates.
+
+  var TEAM_STATS_COLUMNS = [
+    "team",
+    "played",
+    "ppg",
+    "home_ppg",
+    "away_ppg",
+    "form_ppg",
+    "clean_sheets",
+    "failed_to_score",
+    "gf",
+    "ga",
+    "best_win_run",
+    "best_unbeaten_run",
+    "streak_kind",
+    "streak_n",
+    "last_result",
+  ];
+  var GAME_STATE_TEAM_COLUMNS = [
+    "team",
+    "games",
+    "lead_w",
+    "lead_d",
+    "lead_l",
+    "lead_n",
+    "level_w",
+    "level_d",
+    "level_l",
+    "level_n",
+    "behind_w",
+    "behind_d",
+    "behind_l",
+    "behind_n",
+    "points_won_from_behind",
+    "points_dropped_from_lead",
+    "goals_for_1",
+    "goals_for_2",
+    "goals_against_1",
+    "goals_against_2",
+  ];
+  var GAME_STATE_LEAGUE_COLUMNS = [
+    "games",
+    "leader_won",
+    "leader_drew",
+    "leader_lost",
+    "level_at_ht",
+    "first_half_goals",
+    "second_half_goals",
+  ];
+
+  function named(columns, row) {
+    var out = {};
+    columns.forEach(function (c, i) {
+      out[c] = row[i];
+    });
+    return out;
+  }
+
+  function resultOf(match, teamId) {
+    var gf = match.home === teamId ? match.hg : match.ag;
+    var ga = match.home === teamId ? match.ag : match.hg;
+    return {
+      gf: gf,
+      ga: ga,
+      r: gf > ga ? "W" : gf === ga ? "D" : "L",
+      home: match.home === teamId,
+    };
+  }
+
+  function buildModel(data) {
+    var teams = new Map();
+    data.teams.forEach(function (t, i) {
+      teams.set(
+        t.id,
+        Object.assign({}, t, { color: PALETTE[(i * 7) % PALETTE.length] }),
+      );
+    });
+    var matches = data.matches.map(function (m) {
+      return Object.assign({}, m, { when: m.date ? new Date(m.date) : null });
+    });
+    var played = matches
+      .filter(function (m) {
+        return m.state === "played" && m.when;
+      })
+      .sort(function (a, b) {
+        return a.when - b.when;
+      });
+    var upcoming = matches
+      .filter(function (m) {
+        return m.state === "upcoming";
+      })
+      .sort(function (a, b) {
+        return (a.when || Infinity) - (b.when || Infinity);
+      });
+    var live = matches.filter(function (m) {
+      return m.state === "live";
+    });
+    var snapshots = data.snapshots.map(function (s) {
+      return {
+        label: s[0],
+        short: s[1],
+        round: s[2],
+        cutoff: new Date(s[3]),
+        count: s[4],
+      };
+    });
+
+    // Each team's position, points and goal difference at every k, and the games that
+    // moved it there (the race chart's hover).
+    var series = {};
+    data.series.forEach(function (row) {
+      series[row[0]] = {
+        pos: row[1],
+        pts: row[2],
+        gd: row[3],
+        games: snapshots.map(function () {
+          return [];
+        }),
+      };
+    });
+    played.forEach(function (m) {
+      if (m.k === null || m.k === undefined) return;
+      series[m.home].games[m.k].push(m);
+      series[m.away].games[m.k].push(m);
+    });
+
+    var stats = new Map();
+    data.team_stats.forEach(function (row) {
+      stats.set(row[0], named(TEAM_STATS_COLUMNS, row));
+    });
+    var gameState = new Map();
+    data.game_state.teams.forEach(function (row) {
+      gameState.set(row[0], named(GAME_STATE_TEAM_COLUMNS, row));
+    });
+
+    var ids = Array.from(teams.keys());
+    var rounds = data.total_rounds || Math.max(snapshots.length - 1, 1);
+    return {
+      teams: teams,
+      ids: ids,
+      matches: matches,
+      played: played,
+      upcoming: upcoming,
+      live: live,
+      snapshots: snapshots,
+      series: series,
+      table: data.table, // the overall table at the last k
+      tables: null, // every view at every k, once the tables endpoint answers
+      tablesLoading: false,
+      tablesWanted: false, // a table waits for them
+      stats: stats,
+      gameState: gameState,
+      leagueGameState: leagueGameStateOf(data.game_state.league),
+      records: data.records,
+      rounds: rounds,
+      gamesPerTeam: ids.length > 1 ? (ids.length - 1) * 2 : rounds,
+      zones: data.zones || [],
+      hasHt: played.some(function (m) {
+        return m.hth !== null && m.hth !== undefined;
+      }),
+    };
+  }
+
+  /* How often the half-time leader won, drew or lost, and goals by half; null without. */
+  function leagueGameStateOf(row) {
+    if (!row) return null;
+    var g = named(GAME_STATE_LEAGUE_COLUMNS, row);
+    return {
+      games: g.games,
+      leaderWon: g.leader_won,
+      leaderDrew: g.leader_drew,
+      leaderLost: g.leader_lost,
+      levelAtHt: g.level_at_ht,
+      firstHalfGoals: g.first_half_goals,
+      secondHalfGoals: g.second_half_goals,
+    };
+  }
+
+  /*
+   * The table in `view` at matchweek k: rows {id, pos, p, w, d, l, gf, ga, gd, pts, form}
+   * in position order, form as [{r, match}] (the half-time view's at the half-time score).
+   * Null until the tables endpoint has answered, except the overall table at the last k.
+   */
+  function standings(k, view) {
+    var model = state.model;
+    var raw =
+      view === "overall" && k === lastIndex()
+        ? model.table
+        : model.tables
+          ? model.tables[view][k]
+          : null;
+    if (!raw) return null;
+    return raw.map(function (row, i) {
+      var id = row[0];
+      return {
+        id: id,
+        pos: i + 1,
+        p: row[1],
+        w: row[2],
+        d: row[3],
+        l: row[4],
+        gf: row[5],
+        ga: row[6],
+        gd: row[5] - row[6],
+        pts: row[7],
+        form: row[8].map(function (index) {
+          var match = model.matches[index];
+          if (view === "ht")
+            match = Object.assign({}, match, { hg: match.hth, ag: match.hta });
+          return { r: resultOf(match, id).r, match: match };
+        }),
+      };
+    });
+  }
+
+  function currentTable() {
+    return standings(lastIndex(), "overall");
+  }
+
+  /*
+   * Fetch every view's table at every k, once per season (a call while they are in or on
+   * their way does nothing). A table that waited for them draws when they land. If they
+   * can't be had, a table that waited falls back to the overall table as it stands (the one
+   * the payload carries) and says so; the next table that needs them asks again.
+   */
+  function loadTables() {
+    var model = state.model;
+    if (model.tables || model.tablesLoading) return;
+    var data = state.data;
+    model.tablesLoading = true;
+    var url =
+      root.dataset.tablesUrl +
+      "?league=" +
+      encodeURIComponent(data.league.id) +
+      "&season=" +
+      encodeURIComponent(data.season.year);
+    fetch(url, { headers: { Accept: "application/json" } })
+      .then(function (r) {
+        return r.ok ? r.json() : Promise.reject(r.status);
+      })
+      .then(function (tables) {
+        // Every view at every matchweek, or none.
+        var complete = ["overall", "home", "away", "form", "ht"].every(
+          function (view) {
+            return (
+              tables[view] && tables[view].length === model.snapshots.length
+            );
+          },
+        );
+        if (!complete) return Promise.reject("incomplete");
+        model.tablesLoading = false;
+        if (state.model !== model) return; // a season since switched away from
+        model.tables = tables;
+        if (model.tablesWanted) renderTable(false);
+      })
+      .catch(function () {
+        model.tablesLoading = false;
+        if (state.model !== model || !model.tablesWanted) return;
+        tablesFallback();
+      });
+  }
+
+  /* Back to the overall table at the last matchweek, the one the payload carries. */
+  function tablesFallback() {
+    pause();
+    state.tableView = "overall";
+    pressed(
+      "[data-table-view]",
+      document.querySelector('[data-table-view="overall"]'),
+    );
+    if (state.k !== lastIndex()) goTo(lastIndex(), false);
+    else renderTable(false);
+    if (window.Feedback)
+      window.Feedback.toast(
+        "Couldn't load the earlier tables; showing the table as it stands.",
+        { variant: "warning" },
+      );
+  }
+
+  /* A team's season: its results (oldest first) and upcoming games, and its stats. */
+  function teamSeason(id) {
+    var model = state.model;
+    var results = model.played
+      .filter(function (m) {
+        return m.home === id || m.away === id;
+      })
+      .map(function (m) {
+        return Object.assign(resultOf(m, id), { match: m });
+      });
+    var s = model.stats.get(id) || {};
+    return {
+      results: results,
+      homeGames: results.filter(function (r) {
+        return r.home;
+      }).length,
+      awayGames: results.filter(function (r) {
+        return !r.home;
+      }).length,
+      ppg: s.ppg || 0,
+      homePpg: s.home_ppg || 0,
+      awayPpg: s.away_ppg || 0,
+      cleanSheets: s.clean_sheets || 0,
+      failedToScore: s.failed_to_score || 0,
+      streak: streakLabel(s),
+      upcoming: model.upcoming.filter(function (m) {
+        return m.home === id || m.away === id;
+      }),
+    };
+  }
+
+  var LAST_RESULT = {
+    W: "Won last time out",
+    D: "Drew last time out",
+    L: "Lost last time out",
+  };
+
+  /* The streak badge: its words and tone from the team's streak kind and length. */
+  function streakLabel(s) {
+    var n = s.streak_n;
+    switch (s.streak_kind) {
+      case "won_run":
+        return { tone: "w", text: "Won " + n + " in a row" };
+      case "unbeaten":
+        return { tone: "w", text: "Unbeaten in " + n };
+      case "lost_run":
+        return { tone: "l", text: "Lost " + n + " in a row" };
+      case "winless":
+        return { tone: "l", text: "Winless in " + n };
+      case "last_result":
+        return {
+          tone: s.last_result.toLowerCase(),
+          text: LAST_RESULT[s.last_result],
+        };
+      default:
+        return null;
+    }
+  }
+
+  /* A team's half-time record: W/D/L after leading, level and behind, and goals by half. */
+  function gameStateOf(id) {
+    var g = state.model.gameState.get(id);
+    var rec = function (side) {
+      return g
+        ? {
+            W: g[side + "_w"],
+            D: g[side + "_d"],
+            L: g[side + "_l"],
+            n: g[side + "_n"],
+          }
+        : { W: 0, D: 0, L: 0, n: 0 };
+    };
+    return {
+      games: g ? g.games : 0,
+      lead: rec("lead"),
+      level: rec("level"),
+      behind: rec("behind"),
+      pointsWonFromBehind: g ? g.points_won_from_behind : 0,
+      pointsDroppedFromLead: g ? g.points_dropped_from_lead : 0,
+      goals: {
+        for1: g ? g.goals_for_1 : 0,
+        for2: g ? g.goals_for_2 : 0,
+        against1: g ? g.goals_against_1 : 0,
+        against2: g ? g.goals_against_2 : 0,
+      },
+    };
+  }
 
   function zoneFor(pos) {
     var zones = state.model.zones;
@@ -232,7 +608,7 @@
   }
 
   function matchLine(match, teamId) {
-    var res = Facts.resultOf(match, teamId);
+    var res = resultOf(match, teamId);
     var opp = opponentOf(match, teamId);
     return el(
       "div",
@@ -264,7 +640,7 @@
       return m.hg === m.ag;
     }).length;
     var awayWins = games.length - homeWins - draws;
-    var table = Facts.tableAt(state.model, lastIndex(), "overall");
+    var table = currentTable();
     var leader = table[0];
     var finished = !model.upcoming.length && !model.live.length;
 
@@ -907,15 +1283,18 @@
   function renderTable(animate) {
     var model = state.model;
     var tbody = document.querySelector("#fd-table tbody");
-    var rows = Facts.tableAt(state.model, state.k, state.tableView);
-    var prev =
-      state.k > 1 && state.tableView === "overall"
-        ? Facts.tableAt(state.model, state.k - 1, "overall")
-        : null;
+    var rows = standings(state.k, state.tableView);
+    if (!rows) {
+      // An earlier matchweek or another view, before the tables have landed: they draw it.
+      model.tablesWanted = true;
+      if (!model.tables && !model.tablesLoading) loadTables();
+      return;
+    }
+    model.tablesWanted = false;
     var prevPos = new Map();
-    if (prev)
-      prev.forEach(function (r) {
-        prevPos.set(r.id, r.pos);
+    if (state.k > 1 && state.tableView === "overall")
+      model.ids.forEach(function (id) {
+        prevPos.set(id, model.series[id].pos[state.k - 1]);
       });
     var showNext = state.k === lastIndex() && state.tableView === "overall";
     var nextGame = nextFixtures();
@@ -1078,7 +1457,7 @@
       "span",
       { class: "fd-form" },
       entries.map(function (f, i) {
-        var res = Facts.resultOf(f.match, teamId);
+        var res = resultOf(f.match, teamId);
         var opp = opponentOf(f.match, teamId);
         return el("span", {
           class:
@@ -1198,8 +1577,8 @@
     }
     var id = state.team;
     var team = model.teams.get(id);
-    var stats = Facts.teamStats(state.model, id);
-    var table = Facts.tableAt(state.model, lastIndex(), "overall");
+    var stats = teamSeason(id);
+    var table = currentTable();
     var row = table.find(function (r) {
       return r.id === id;
     });
@@ -1255,13 +1634,13 @@
       statTile(
         "Home",
         fmt(stats.homePpg),
-        stats.home.length + " games · ppg",
+        stats.homeGames + " games · ppg",
         splitBar(stats.homePpg),
       ),
       statTile(
         "Away",
         fmt(stats.awayPpg),
-        stats.away.length + " games · ppg",
+        stats.awayGames + " games · ppg",
         splitBar(stats.awayPpg),
       ),
       statTile(
@@ -1296,7 +1675,7 @@
           "div",
           { class: "fd-team-insight" },
           el("h4", { class: "fd-subhead", text: "Game state" }),
-          teamGameStatePanel(id),
+          halfTimePanel(id),
         ),
       ),
     );
@@ -1804,11 +2183,9 @@
   function renderScatter() {
     var model = state.model;
     var box = clear(document.getElementById("fd-scatter"));
-    var rows = Facts.tableAt(state.model, lastIndex(), "overall").filter(
-      function (r) {
-        return r.p > 0;
-      },
-    );
+    var rows = currentTable().filter(function (r) {
+      return r.p > 0;
+    });
     if (!rows.length) {
       box.appendChild(
         el("p", { class: "fd-muted", text: "Waiting for the first results." }),
@@ -2023,11 +2400,69 @@
 
   // ---------------------------------------------------------------- records
 
+  /* Each record's label and how its value reads; a match record without a note. */
+  var RECORDS = {
+    biggest_win: ["Biggest win", null],
+    goal_fest: [
+      "Goal-fest",
+      function (v) {
+        return v + " goals";
+      },
+    ],
+    longest_winning_run: [
+      "Longest winning run",
+      function (v) {
+        return v + " wins";
+      },
+    ],
+    longest_unbeaten_run: [
+      "Longest unbeaten run",
+      function (v) {
+        return v + " games";
+      },
+    ],
+    form_team: [
+      "Form team",
+      function (v) {
+        return fmt(v) + " pts a game, last six";
+      },
+    ],
+    most_goals: [
+      "Most goals",
+      function (v) {
+        return v + " scored";
+      },
+    ],
+    meanest_defence: [
+      "Meanest defence",
+      function (v) {
+        return v + " conceded";
+      },
+    ],
+    most_clean_sheets: [
+      "Most clean sheets",
+      function (v) {
+        return v + " shut-outs";
+      },
+    ],
+    fortress: [
+      "Fortress",
+      function (v) {
+        return fmt(v) + " pts a game at home";
+      },
+    ],
+    best_travellers: [
+      "Best travellers",
+      function (v) {
+        return fmt(v) + " pts a game away";
+      },
+    ],
+  };
+
   function renderRecords() {
     var model = state.model;
     var list = clear(document.getElementById("fd-records"));
-    var games = model.played;
-    if (!games.length) {
+    if (!model.played.length || !model.records.length) {
       list.appendChild(
         el("li", {
           class: "fd-muted",
@@ -2036,47 +2471,16 @@
       );
       return;
     }
-    var records = Facts.seasonRecords(model);
-    var biggest = records.biggest,
-      goalfest = records.goalfest,
-      runs = records.runs;
-    var top = function (key, asc) {
-      return runs.slice().sort(function (a, b) {
-        return asc ? a[key] - b[key] : b[key] - a[key];
-      })[0];
-    };
-
-    list.appendChild(recordMatch("Biggest win", biggest));
-    list.appendChild(
-      recordMatch("Goal-fest", goalfest, goalfest.hg + goalfest.ag + " goals"),
-    );
-    var r;
-    r = top("win");
-    list.appendChild(recordTeam("Longest winning run", r.id, r.win + " wins"));
-    r = top("unbeaten");
-    list.appendChild(
-      recordTeam("Longest unbeaten run", r.id, r.unbeaten + " games"),
-    );
-    r = top("formPpg");
-    list.appendChild(
-      recordTeam("Form team", r.id, fmt(r.formPpg) + " pts a game, last six"),
-    );
-    r = top("gf");
-    list.appendChild(recordTeam("Most goals", r.id, r.gf + " scored"));
-    r = top("ga", true);
-    list.appendChild(recordTeam("Meanest defence", r.id, r.ga + " conceded"));
-    r = top("clean");
-    list.appendChild(
-      recordTeam("Most clean sheets", r.id, r.clean + " shut-outs"),
-    );
-    r = top("homePpg");
-    list.appendChild(
-      recordTeam("Fortress", r.id, fmt(r.homePpg) + " pts a game at home"),
-    );
-    r = top("awayPpg");
-    list.appendChild(
-      recordTeam("Best travellers", r.id, fmt(r.awayPpg) + " pts a game away"),
-    );
+    model.records.forEach(function (row) {
+      var spec = RECORDS[row[0]];
+      if (!spec) return;
+      var note = spec[1] ? spec[1](row[3]) : null;
+      list.appendChild(
+        row[1] !== null
+          ? recordMatch(spec[0], model.matches[row[1]], note)
+          : recordTeam(spec[0], row[2], note),
+      );
+    });
   }
 
   function recordTeam(label, id, value) {
@@ -2113,8 +2517,6 @@
 
   // ---------------------------------------------------------------- game state
 
-  var Models = window.FootballModels;
-
   function pct(part, whole) {
     return whole ? Math.round((part / whole) * 100) + "%" : "–";
   }
@@ -2122,7 +2524,8 @@
   function renderGameState() {
     var box = clear(document.getElementById("fd-gamestate"));
     var model = state.model;
-    if (!model.hasHt) {
+    var league = model.leagueGameState;
+    if (!model.hasHt || !league) {
       box.appendChild(
         el("p", {
           class: "fd-muted",
@@ -2131,11 +2534,10 @@
       );
       return;
     }
-    var league = Models.leagueGameState(model.played);
     var decided = league.leaderWon + league.leaderDrew + league.leaderLost;
     var goals = league.firstHalfGoals + league.secondHalfGoals;
     var perTeam = model.ids.map(function (id) {
-      return { id: id, gs: Models.teamGameState(model.played, id) };
+      return { id: id, gs: gameStateOf(id) };
     });
     var comebacks = perTeam.reduce(function (s, t) {
       return s + t.gs.behind.W;
@@ -2232,13 +2634,13 @@
   }
 
   /* Team tab: W/D/L after leading, level and behind at half time, and goals by half. */
-  function teamGameStatePanel(id) {
+  function halfTimePanel(id) {
     if (!state.model.hasHt)
       return el("p", {
         class: "fd-muted",
         text: "No half-time scores stored for this season.",
       });
-    var gs = Models.teamGameState(state.model.played, id);
+    var gs = gameStateOf(id);
     if (!gs.games) return el("p", { class: "fd-muted", text: "No games yet." });
     var rows = [
       ["lead", "Ahead at half time"],
@@ -2301,6 +2703,7 @@
 
   // ---------------------------------------------------------------- projection
 
+  var Models = window.FootballModels;
   var SIM_RUNS = 5000;
 
   function scheduleProjection(eloReady) {
@@ -2356,7 +2759,7 @@
       model.played,
       model.ids,
     );
-    var current = Facts.tableAt(state.model, lastIndex(), "overall");
+    var current = currentTable();
     var table = {};
     current.forEach(function (r) {
       table[r.id] = r;
@@ -3056,11 +3459,9 @@
   function renderGrid() {
     var model = state.model;
     var grid = clear(document.getElementById("fd-grid"));
-    var order = Facts.tableAt(state.model, lastIndex(), "overall").map(
-      function (r) {
-        return r.id;
-      },
-    );
+    var order = currentTable().map(function (r) {
+      return r.id;
+    });
     var lookup = new Map();
     model.matches.forEach(function (m) {
       lookup.set(m.home + ":" + m.away, m);
@@ -3368,7 +3769,7 @@
       data.season.label || "";
     if (!hasData) return;
 
-    state.model = Facts.buildModel(data, PALETTE);
+    state.model = buildModel(data);
     state.projection = null;
     var htButton = document.querySelector('[data-table-view="ht"]');
     htButton.hidden = !state.model.hasHt;
@@ -3397,8 +3798,7 @@
       state.picked = true;
     }
     root.dataset.team = "";
-    if (state.team === null)
-      state.team = Facts.tableAt(state.model, lastIndex(), "overall")[0].id;
+    if (state.team === null) state.team = currentTable()[0].id;
     state.teamSeen = currentView() === "team";
 
     renderKpis();
@@ -3416,6 +3816,7 @@
     renderGameState();
     scheduleProjection(loadElo());
     root.classList.add("is-ready");
+    loadTables();
   }
 
   var initial = document.getElementById("fd-season-data");

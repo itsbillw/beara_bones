@@ -1,3 +1,4 @@
+-- (Ported in Project D from the page's JavaScript, since removed: "the JS" below is that code.)
 -- One row per team on the page per league-season: points per game, goals, clean sheets, best runs
 -- and the current streak. Ports teamStats, currentStreak and the per-team pass of renderRecords
 -- from season.js, over every played, dated page game (model.played) in date, fixture_id order.

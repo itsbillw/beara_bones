@@ -29,7 +29,7 @@ def _query(db: Path, sql: str) -> list:
         con.close()
 
 
-# Expected values come from the retired data.season.short_name.
+# Expected values are the short names the site showed before the marts (Project D).
 SHORT_NAMES = {
     "1. FC Köln": "1KÖ",
     "AC Milan": "AMI",
@@ -190,6 +190,8 @@ def test_fct_matches_keeps_every_fixture_and_gives_played_page_games_a_k(tmp_pat
         (995, 401, "regular", True, 2),
         (995, 402, "playoff", False, None),
     ]
+    keys = _query(db, "select match_key from main.fct_matches order by league, fixture_id")
+    assert keys == [("994-2025-500",), ("995-2025-400",), ("995-2025-401",), ("995-2025-402",)]
 
 
 def test_team_season_has_every_page_team_and_totals_its_played_games(tmp_path):
@@ -257,9 +259,9 @@ def test_game_state_has_a_league_row_and_a_row_per_team(tmp_path):
     ]
 
 
-def test_elo_marts_equal_the_legacy_series_with_every_stage_and_negative_keys(tmp_path):
+def test_elo_marts_equal_the_python_series_with_every_stage_and_negative_keys(tmp_path):
     from football.elo import EloGame, rate  # noqa: PLC0415
-    from tests.test_elo import _series_of, legacy_series  # noqa: PLC0415
+    from tests.test_elo import _series_of  # noqa: PLC0415
 
     db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages"), (39, 2025): _page("league39_six_teams")})
     some_fc = team_key(None, "Some FC")
@@ -270,7 +272,7 @@ def test_elo_marts_equal_the_legacy_series_with_every_stage_and_negative_keys(tm
         EloGame(2025, day("2025-08-23"), 401, some_fc, 1, 0, 0),
         EloGame(2025, day("2025-08-30"), 402, 1, some_fc, 1, 0),
     ]
-    expected = legacy_series(games)
+    expected = _series_of(rate(games)[0])  # football.elo.rate is itself pinned to the old numbers in test_elo
     rows = _query(db, "select team_key, seq, day, season, rating from main.fct_elo_ratings where league = 995")
     got: dict[int, list[list[int]]] = {}
     for team, _seq, d, season, rating in sorted(rows, key=lambda r: (r[0], r[1])):
