@@ -2772,6 +2772,19 @@ class PublishWhileReadingTests(TransactionTestCase):
         self.assertTrue(published)
         self.assertEqual(straddled, self._fresh(serving_payload.season_tables, 39, 2025))
 
+    def test_a_key_error_with_no_publish_is_a_bug_and_propagates(self) -> None:
+        from data import serving_payload
+
+        calls: list[None] = []
+
+        def broken(*args):
+            calls.append(None)
+            raise KeyError("no such team")
+
+        with patch("data.serving_payload._snapshots", side_effect=broken), self.assertRaises(KeyError):
+            serving_payload.season_payload(39, 2025)
+        self.assertEqual(len(calls), 1)  # not retried, not served empty
+
     def test_a_passed_pull_is_not_on_the_site_until_the_publish(self) -> None:
         import shutil
         from copy import deepcopy

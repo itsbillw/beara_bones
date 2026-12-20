@@ -181,8 +181,9 @@ def published_version() -> int | None:
 def _read[T](build: Callable[[], T], empty: T, what: str) -> tuple[T, bool]:
     """build() over one publish's tables: (result, True); (empty, True) before the first publish.
 
-    A publish between two of build's statements shows as a new publish id afterwards, or as rows that
-    don't fit together (a KeyError); either way it reads again. (empty, False) if it never settles.
+    A publish between two of build's statements shows as a new publish id afterwards (rows that don't fit
+    together, a KeyError, count only then; otherwise the KeyError is a bug and propagates); either way it
+    reads again. (empty, False) if it never settles.
     """
     for _ in range(READ_ATTEMPTS):
         version = published_version()
@@ -191,6 +192,8 @@ def _read[T](build: Callable[[], T], empty: T, what: str) -> tuple[T, bool]:
         try:
             result = build()
         except KeyError:
+            if published_version() == version:  # no publish landed: a real bug, not a straddled read
+                raise
             continue
         if published_version() == version:
             return result, True
