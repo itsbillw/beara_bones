@@ -106,14 +106,16 @@ Any console error fails a test, which catches broken scripts and Content Securit
 ## Football data pipeline
 
 ```
-API-Football ─▶ extractor ─▶ raw pulls (S3, immutable) ─▶ dlt ─▶ DuckDB warehouse ─▶ dbt staging ─▶ Soda + dbt tests ─▶ database
-                                                                        │
-                                                                        └─▶ dbt marts ─▶ publish ─▶ Postgres serving.* ─▶ site
+API-Football ─▶ extractor ─▶ raw pulls (S3, immutable) ─▶ dlt ─▶ DuckDB warehouse ─▶ dbt staging ─▶ Soda + dbt tests ─▶ outcome
+                                                                                                                       │
+                          post-load build of fixtures_current ◀────────────────────────────────────────────────────────┘
+                                                │
+                                                └─▶ (end of run) dbt marts ─▶ publish ─▶ Postgres serving.* ─▶ site
 ```
 
 An extractor (`football/extract.py`) saves each API pull once, as the exact pages plus a manifest, under its own prefix: `raw/api_football/fixtures/league=<L>/season=<S>/pulled_at=<UTC time>/`. Nothing under a pull is ever rewritten, and `football/raw_store.py` is the only module that knows the layout. dlt appends the pull's fixtures to a persistent DuckDB warehouse (`data/football/football.duckdb`), and dbt staging in `data_modelling/` flattens them. The gates check only the rows of the pull under test: the Soda contract (`football/soda/`) and the dbt tests are both blocking, and a crash in either counts as a failure.
 
-Every load goes through one stage function (`football/stages.py`). Only after both gates pass does it write a `passed` outcome next to the pull, then sync crests and load the database. The database delete and insert run in one transaction, so the old fixtures stay if anything goes wrong. It then runs a second dbt build (`fixtures_current` and `fct_fixtures`, with their tests) so the warehouse's current view is up to date; if that fails the run fails and alerts, though the site rows are already loaded. This build never touches the marts: they are built once, by the publish at the end of the run, so a failing mart stops only the publish, never a league-season. A failed league-season gets a `failed` outcome with the reason, sends one Telegram alert (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) and makes the command exit non-zero. The failed pull stays in S3, and the site keeps the rows of the last passed pull.
+Every load goes through one stage function (`football/stages.py`). Only after both gates pass does it write a `passed` outcome next to the pull, then sync crests. It then runs a second dbt build (`fixtures_current` and `fct_fixtures`, with their tests) so the warehouse's current view is up to date; if that fails the run fails and alerts. This build never touches the marts: they are built once, by the publish at the end of the run, so a failing mart stops only the publish, never a league-season. The flow is: pull, dlt, dbt staging and gates, outcome, post-load build of `fixtures_current`, then at the end of the run the publish of the marts; the site reads `serving.*`, and there is no separate site table to load. A failed league-season gets a `failed` outcome with the reason, sends one Telegram alert (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) and makes the command exit non-zero. The failed pull stays in S3, and the site keeps serving the marts of the last publish.
 
 Retention keeps 90 days of pulls (`FOOTBALL_RAW_RETENTION_DAYS`) plus the newest passed pull of every league-season. Every run that is not check-only applies it at the end; `make prune-raw` is the manual form, and `make prune-raw DRY_RUN=1` only counts what it would delete. `make ingest` (`ingest_football`) is a diagnostic pull: it takes the lock, writes no outcome, nothing loads it, and retention removes it. Use `make pipeline` or `run_football_pipeline` to load. A league-season takes about 3 s on a dev machine, including dlt and both dbt builds; the publish at the end of the run adds one marts build and the copy.
 

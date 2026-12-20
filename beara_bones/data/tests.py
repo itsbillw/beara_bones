@@ -1293,32 +1293,14 @@ class PipelineStatusApiTests(TestCase):
 
 
 class SeasonHelperTests(SimpleTestCase):
-    """The pure helpers data.season still has (the monogram uses short_name)."""
+    """The pure helper the crest monogram uses."""
 
-    def test_helpers(self) -> None:
-        from data.season import default_zones, match_state, round_number, short_name
+    def test_short_name(self) -> None:
+        from data.serving_payload import short_name
 
-        self.assertEqual(round_number("Regular Season - 12"), 12)
-        self.assertIsNone(round_number("Final"))
         self.assertEqual(short_name("Manchester City"), "MCI")
         self.assertEqual(short_name("Arsenal"), "ARS")
         self.assertEqual(short_name("AC Milan"), "AMI")
-        self.assertEqual(match_state("FT", 1, 0), "played")
-        self.assertEqual(match_state("HT", 1, 0), "live")
-        self.assertEqual(match_state("PST", None, None), "upcoming")
-        self.assertEqual(match_state("CANC", None, None), "cancelled")
-        self.assertEqual(default_zones(18)[-1][:2], (16, 18))
-        self.assertEqual(default_zones(4), [])
-
-    def test_elo_update_moves_points_from_loser_to_winner(self) -> None:
-        from data.elo import margin_multiplier, update
-
-        home, away = update(1500, 1500, 2, 0)
-        self.assertGreater(home, 1500)
-        self.assertAlmostEqual(home + away, 3000)
-        # A home draw between equals costs the home side (it was expected to win).
-        self.assertLess(update(1500, 1500, 1, 1)[0], 1500)
-        self.assertEqual([margin_multiplier(n) for n in (0, 1, 2, 3)], [1.0, 1.0, 1.5, 1.75])
 
 
 class SeedDemoFootballTests(TransactionTestCase):
@@ -1630,21 +1612,6 @@ class PipelineTimeFilterTests(unittest.TestCase):
         self.assertEqual(duration({**run, "finished_at": "2026-12-14T16:42:08+00:00"}), "3m")
         self.assertEqual(duration({**run, "finished_at": None}), "")
         self.assertEqual(season_label(2017), "2017/18")
-
-
-class PlayoffRoundTests(SimpleTestCase):
-    """Round names: 'Regular Season - N' is regular, anything else a playoff (the payload leaves those out)."""
-
-    def test_round_stage(self) -> None:
-        from football.rounds import round_stage
-
-        self.assertEqual(round_stage("Regular Season - 18"), "regular")
-        self.assertEqual(round_stage("regular season - 3"), "regular")
-        self.assertEqual(round_stage(""), "regular")
-        self.assertEqual(round_stage(None), "regular")
-        self.assertEqual(round_stage("Final"), "playoff")
-        self.assertEqual(round_stage("Semi-finals"), "playoff")
-        self.assertEqual(round_stage("Relegation Round - 2"), "playoff")
 
 
 FIXTURE_RESULT_COLUMNS = [
@@ -2400,8 +2367,7 @@ class ServingPayloadTests(TestCase):
         cup = season_payload(994, 2025)["snapshots"]
         self.assertEqual([s[:3] for s in cup], [["Start", None, 0], ["Week 1", "W1", 1]])
 
-    def test_overall_table_at_the_last_matchweek_agrees_with_python_standings(self) -> None:
-        from data.season import standings
+    def test_overall_table_at_the_last_matchweek_agrees_with_a_tally_of_the_matches(self) -> None:
         from data.serving_payload import season_payload, season_tables
 
         for league, year in self.LEAGUE_SEASONS:
@@ -2421,10 +2387,17 @@ class ServingPayloadTests(TestCase):
                         row = rows[at]
                         self.assertEqual((pos[k] if k else at + 1, pts[k], gd[k]), (at + 1, row[7], row[5] - row[6]))
                 self.assertEqual([s[0] for s in payload["series"]], [t["id"] for t in payload["teams"]])
-                expected = {
-                    r.team_id: [r.played, r.won, r.drawn, r.lost, r.goals_for, r.goals_against, r.points]
-                    for r in standings(payload)
-                }
+                expected: dict[int, list[int]] = {t["id"]: [0] * 7 for t in payload["teams"]}
+                for m in payload["matches"]:
+                    if m["state"] != "played":
+                        continue
+                    for team, scored, conceded in ((m["home"], m["hg"], m["ag"]), (m["away"], m["ag"], m["hg"])):
+                        row = expected[team]
+                        row[0] += 1
+                        row[1 if scored > conceded else 2 if scored == conceded else 3] += 1
+                        row[4] += scored
+                        row[5] += conceded
+                        row[6] += 3 if scored > conceded else 1 if scored == conceded else 0
                 last = tables[-1]
                 self.assertEqual({row[0]: row[1:8] for row in last}, expected)
                 ranked = [(-row[7], -(row[5] - row[6]), -row[5]) for row in last]

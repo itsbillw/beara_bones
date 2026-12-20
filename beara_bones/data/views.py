@@ -19,7 +19,6 @@ from football.object_store import football_bucket
 from .models import Fixture, League, Season
 from .pipeline_service import enqueue_pipeline_refresh
 from .pipeline_status import get_pipeline_status
-from .season import short_name
 from .serving_payload import (
     elo_history,
     head_to_head,
@@ -28,6 +27,7 @@ from .serving_payload import (
     published_version,
     season_payload,
     season_tables,
+    short_name,
 )
 
 logger = logging.getLogger(__name__)

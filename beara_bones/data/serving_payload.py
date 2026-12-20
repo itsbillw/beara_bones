@@ -17,7 +17,7 @@ builder returns its empty result without touching them.
 Payload layout
 ==============
 
-``season_payload(league, season)`` has every key today's ``data.season.season_payload`` has, with the
+``season_payload(league, season)`` has every key the retired ``data.season.season_payload`` had, with the
 same values, plus the facts season.js used to compute. Repeated rows are arrays, not objects, to keep
 the embedded payload small; a "team" is a team key (``teams[].id``), an "m" is an index into
 ``matches``.
@@ -62,6 +62,7 @@ after every publish) drops them.
 
 import json
 import logging
+import re
 from collections.abc import Callable, Iterable
 from typing import Any
 
@@ -199,6 +200,18 @@ def _read[T](build: Callable[[], T], empty: T, what: str) -> tuple[T, bool]:
             return result, True
     logger.warning("Serving tables kept changing while reading %s; served it empty", what)
     return empty, False
+
+
+def short_name(name: str) -> str:
+    """Three-letter code for tight spaces: 'Manchester City' -> 'MCI', 'Arsenal' -> 'ARS'."""
+    words = [w for w in re.split(r"[^\w]+", name) if w and w.lower() not in {"fc", "afc", "cf", "the", "de"}]
+    if not words:
+        return name[:3].upper()
+    if len(words) == 1:
+        return words[0][:3].upper()
+    if len(words[0]) <= 3 and len(words) > 1:  # "Man City", "AC Milan"
+        return (words[0][0] + words[1][:2]).upper()
+    return (words[0][:1] + words[1][:2]).upper()
 
 
 def _cache_key(*parts: Any) -> str:
@@ -575,7 +588,7 @@ def _flip(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def elo_history(league_id: int) -> dict[str, Any]:
-    """Every team's rating after each game of every stored season of the league, as data.elo gives it. Cached.
+    """Every team's rating after each game of every stored season of the league, as the old data.elo gave it. Cached.
 
     Returns {"league", "seasons": [{year, label, start, end}], "teams": {id: {name, series}}}, with
     days since 1970-01-01 and each series point [day, season year, rating]. Teams are in the order

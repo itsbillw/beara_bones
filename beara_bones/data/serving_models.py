@@ -21,8 +21,6 @@ tables), so a reader never holds locks on two tables in an order that could dead
 
 from django.db import models
 
-from football.rounds import PLAYOFF, REGULAR
-
 
 def _serving(mart: str) -> str:
     return f'serving"."{mart}'
@@ -53,8 +51,8 @@ class Fixture(models.Model):
     """
 
     class Stage(models.TextChoices):
-        REGULAR = REGULAR, "Regular season"
-        PLAYOFF = PLAYOFF, "Playoff"
+        REGULAR = "regular", "Regular season"
+        PLAYOFF = "playoff", "Playoff"
 
     league = models.BigIntegerField()
     season = models.BigIntegerField()

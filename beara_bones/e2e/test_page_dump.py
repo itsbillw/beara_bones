@@ -99,7 +99,8 @@ class PageDumpTests(BrowserTestCase):
             return out
         last = page.evaluate("Number(document.getElementById('fd-scrub').max)")
         views = page.evaluate(
-            "[...document.querySelectorAll('[data-table-view]')].filter((b) => !b.hidden).map((b) => b.dataset.tableView)"
+            "[...document.querySelectorAll('[data-table-view]')]"
+            ".filter((b) => !b.hidden).map((b) => b.dataset.tableView)"
         )
         for view in views:
             page.evaluate(CLICK, f"[data-table-view={view}]")
