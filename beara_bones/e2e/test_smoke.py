@@ -48,8 +48,8 @@ _NO_OBJECT_STORE = {
 @tag("e2e")
 @unittest.skipUnless(E2E_ENABLED, "browser tests: set E2E=1 (see make test-e2e)")
 @override_settings(UPTIME_KUMA_URL="", TASK_WORKER=False)
-class BrowserSmokeTests(StaticLiveServerTestCase):
-    """One browser for the class; a fresh page (and error log) per test."""
+class BrowserTestCase(StaticLiveServerTestCase):
+    """One browser for the class; a fresh page (and error log) per test; the seeded football season."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -111,58 +111,6 @@ class BrowserSmokeTests(StaticLiveServerTestCase):
             [{"name": "sessionid", "value": self.client.cookies["sessionid"].value, "url": self.live_server_url}]
         )
         return user
-
-    # --- Public pages -----------------------------------------------------------
-
-    def test_public_pages_load_without_errors(self) -> None:
-        for path in ("/", "/about", "/data", "/learning/login/"):
-            with self.subTest(path=path):
-                response = self.page.goto(self.url(path))
-                self.assertEqual(response.status, 200)
-                self.page.wait_for_load_state("networkidle")
-        self.assertNoBrowserErrors()
-
-    def test_theme_toggle_switches_and_persists(self) -> None:
-        page = self.page
-        page.goto(self.url("/"))
-        page.get_by_role("button", name="Dark mode").click()
-        self.assertEqual(page.locator("html").get_attribute("data-theme"), "dark")
-        page.reload()
-        self.assertEqual(page.locator("html").get_attribute("data-theme"), "dark")
-        page.get_by_role("button", name="Light mode").click()
-        self.assertEqual(page.locator("html").get_attribute("data-theme"), "light")
-        self.assertNoBrowserErrors()
-
-    def test_services_menu_opens_and_closes(self) -> None:
-        page = self.page
-        page.goto(self.url("/about"))
-        menu = page.locator("#services-menu")
-        page.get_by_role("button", name="Services").click()
-        menu.get_by_role("link", name="Jellyfin").wait_for()
-        self.assertTrue(menu.is_visible())
-        page.keyboard.press("Escape")
-        menu.wait_for(state="hidden")
-        self.assertNoBrowserErrors()
-
-    def test_mobile_navbar_toggles_without_horizontal_overflow(self) -> None:
-        context = self._new_context(viewport={"width": 375, "height": 812}, is_mobile=True)
-        page = self._new_page(context)
-        try:
-            page.goto(self.url("/"))
-            nav = page.locator("#navbarNav")
-            self.assertFalse(nav.is_visible())
-            page.get_by_role("button", name="Toggle navigation").click()
-            nav.get_by_role("link", name="Learning").wait_for()
-            overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
-            self.assertFalse(overflow, "page scrolls sideways at 375px")
-        finally:
-            context.close()
-        self.assertNoBrowserErrors()
-
-    def test_learning_requires_sign_in(self) -> None:
-        self.page.goto(self.url("/learning/"))
-        self.assertIn("/learning/login/", self.page.url)
-        self.assertNoBrowserErrors()
 
     # --- Data page -------------------------------------------------------------
 
@@ -260,6 +208,65 @@ class BrowserSmokeTests(StaticLiveServerTestCase):
             page = json.loads(path.read_text())
             pages.setdefault((int(page["parameters"]["league"]), int(page["parameters"]["season"])), page)
         publish_pages(tmp, pages, serving_conninfo(), run_id="e2e")
+
+
+@tag("e2e")
+@unittest.skipUnless(E2E_ENABLED, "browser tests: set E2E=1 (see make test-e2e)")
+@override_settings(UPTIME_KUMA_URL="", TASK_WORKER=False)
+class BrowserSmokeTests(BrowserTestCase):
+    """The pages load cleanly and the interactive pieces work."""
+
+    # --- Public pages -----------------------------------------------------------
+
+    def test_public_pages_load_without_errors(self) -> None:
+        for path in ("/", "/about", "/data", "/learning/login/"):
+            with self.subTest(path=path):
+                response = self.page.goto(self.url(path))
+                self.assertEqual(response.status, 200)
+                self.page.wait_for_load_state("networkidle")
+        self.assertNoBrowserErrors()
+
+    def test_theme_toggle_switches_and_persists(self) -> None:
+        page = self.page
+        page.goto(self.url("/"))
+        page.get_by_role("button", name="Dark mode").click()
+        self.assertEqual(page.locator("html").get_attribute("data-theme"), "dark")
+        page.reload()
+        self.assertEqual(page.locator("html").get_attribute("data-theme"), "dark")
+        page.get_by_role("button", name="Light mode").click()
+        self.assertEqual(page.locator("html").get_attribute("data-theme"), "light")
+        self.assertNoBrowserErrors()
+
+    def test_services_menu_opens_and_closes(self) -> None:
+        page = self.page
+        page.goto(self.url("/about"))
+        menu = page.locator("#services-menu")
+        page.get_by_role("button", name="Services").click()
+        menu.get_by_role("link", name="Jellyfin").wait_for()
+        self.assertTrue(menu.is_visible())
+        page.keyboard.press("Escape")
+        menu.wait_for(state="hidden")
+        self.assertNoBrowserErrors()
+
+    def test_mobile_navbar_toggles_without_horizontal_overflow(self) -> None:
+        context = self._new_context(viewport={"width": 375, "height": 812}, is_mobile=True)
+        page = self._new_page(context)
+        try:
+            page.goto(self.url("/"))
+            nav = page.locator("#navbarNav")
+            self.assertFalse(nav.is_visible())
+            page.get_by_role("button", name="Toggle navigation").click()
+            nav.get_by_role("link", name="Learning").wait_for()
+            overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
+            self.assertFalse(overflow, "page scrolls sideways at 375px")
+        finally:
+            context.close()
+        self.assertNoBrowserErrors()
+
+    def test_learning_requires_sign_in(self) -> None:
+        self.page.goto(self.url("/learning/"))
+        self.assertIn("/learning/login/", self.page.url)
+        self.assertNoBrowserErrors()
 
     def _results_layout(self, width: int) -> dict[str, float]:
         context = self._new_context(viewport={"width": width, "height": 900})
@@ -372,6 +379,41 @@ class BrowserSmokeTests(StaticLiveServerTestCase):
         self.assertEqual(self._table_rows(), self._expected_rows("home", last - 1))
         self.assertEqual(len(held), 1)
         self.assertNoBrowserErrors()
+
+    def test_a_season_switch_in_another_view_fetches_its_tables_once(self) -> None:
+        self._golden_page()
+        asked: list[str] = []
+
+        def note(request) -> None:
+            if "/data/api/season/tables" in request.url:
+                asked.append(request.url)
+
+        self.page.on("request", note)
+        self.page.locator("[data-table-view=home]").click()
+        with self.page.expect_response(lambda r: "/data/api/season/tables" in r.url):
+            self.page.select_option("#fd-league", "39")  # Premier League 2024: one meeting of teams 1 and 7
+        expect(self.page.locator("#fd-league-name")).to_have_text("Premier League")
+        expect(self.page.locator("#fd-table tbody tr")).to_have_count(2)
+        expect(self.page.locator("[data-table-view=home]")).to_have_attribute("aria-pressed", "true")
+        self.page.wait_for_timeout(300)  # time for a second request, if one were coming
+        self.assertEqual(len(asked), 1, asked)
+        self.assertIn("league=39&season=2024", asked[0])
+        self.assertNoBrowserErrors()
+
+    def test_tables_that_cannot_load_leave_the_overall_table_and_say_so(self) -> None:
+        self._seed_season()
+        self.page.route("**/data/api/season/tables?*", lambda route: route.fulfill(status=503, body=""))
+        self.page.goto(self.url(f"/data?league={GOLDEN_LEAGUE}&season={GOLDEN_SEASON}"))
+        last = len(_golden_season()["season_payload"]["snapshots"]) - 1
+        expected = self._expected_rows("overall", last)
+        expect(self.page.locator("#fd-table tbody tr")).to_have_count(20)
+        self.page.locator("[data-table-view=home]").click()
+        expect(self.page.locator(".toast")).to_contain_text("Couldn't load the earlier tables")
+        expect(self.page.locator("[data-table-view=overall]")).to_have_attribute("aria-pressed", "true")
+        self.assertEqual(self._table_rows(), expected)
+        expect(self.page.locator("#fd-mw")).to_contain_text("latest")
+        # The browser reports the failed responses itself; the page adds no error of its own.
+        self.assertEqual([e for e in self.errors if "503" not in e], [], "browser console errors")
 
     def test_records_show_the_golden_values(self) -> None:
         self._golden_page()

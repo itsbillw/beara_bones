@@ -425,9 +425,15 @@
     return standings(lastIndex(), "overall");
   }
 
-  /* Fetch every view's table at every k; a table that waited for them draws when they land. */
+  /*
+   * Fetch every view's table at every k, once per season (a call while they are in or on
+   * their way does nothing). A table that waited for them draws when they land. If they
+   * can't be had, a table that waited falls back to the overall table as it stands (the one
+   * the payload carries) and says so; the next table that needs them asks again.
+   */
   function loadTables() {
     var model = state.model;
+    if (model.tables || model.tablesLoading) return;
     var data = state.data;
     model.tablesLoading = true;
     var url =
@@ -441,8 +447,7 @@
         return r.ok ? r.json() : Promise.reject(r.status);
       })
       .then(function (tables) {
-        if (state.model !== model) return;
-        // Every view at every matchweek, or nothing (the next table that needs them asks again).
+        // Every view at every matchweek, or none.
         var complete = ["overall", "home", "away", "form", "ht"].every(
           function (view) {
             return (
@@ -450,14 +455,34 @@
             );
           },
         );
-        if (!complete) return;
+        if (!complete) return Promise.reject("incomplete");
+        model.tablesLoading = false;
+        if (state.model !== model) return; // a season since switched away from
         model.tables = tables;
         if (model.tablesWanted) renderTable(false);
       })
-      .catch(function () {})
-      .finally(function () {
+      .catch(function () {
         model.tablesLoading = false;
+        if (state.model !== model || !model.tablesWanted) return;
+        tablesFallback();
       });
+  }
+
+  /* Back to the overall table at the last matchweek, the one the payload carries. */
+  function tablesFallback() {
+    pause();
+    state.tableView = "overall";
+    pressed(
+      "[data-table-view]",
+      document.querySelector('[data-table-view="overall"]'),
+    );
+    if (state.k !== lastIndex()) goTo(lastIndex(), false);
+    else renderTable(false);
+    if (window.Feedback)
+      window.Feedback.toast(
+        "Couldn't load the earlier tables; showing the table as it stands.",
+        { variant: "warning" },
+      );
   }
 
   /* A team's season: its results (oldest first) and upcoming games, and its stats. */
