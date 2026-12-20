@@ -17,10 +17,10 @@ builder returns its empty result without touching them.
 Payload layout
 ==============
 
-``season_payload(league, season)`` has every key the retired ``data.season.season_payload`` had, with the
-same values, plus the facts season.js used to compute. Repeated rows are arrays, not objects, to keep
-the embedded payload small; a "team" is a team key (``teams[].id``), an "m" is an index into
-``matches``.
+``season_payload(league, season)`` has every key the season payload had before the marts (Project D), with
+the same values, as the golden files pin, plus the facts season.js used to compute. Repeated rows are
+arrays, not objects, to keep the embedded payload small; a "team" is a team key (``teams[].id``), an "m"
+is an index into ``matches``.
 
 - ``league``, ``season``, ``teams``, ``zones``, ``total_rounds``, ``h2h_url``, ``elo_url``: as today.
   ``teams`` come from dim_team_season: [{id, name, short, crest}] in its ``team_order`` (today's
@@ -588,7 +588,7 @@ def _flip(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def elo_history(league_id: int) -> dict[str, Any]:
-    """Every team's rating after each game of every stored season of the league, as the old data.elo gave it. Cached.
+    """Every team's rating after each game of every stored season of the league (golden elo_*.json). Cached.
 
     Returns {"league", "seasons": [{year, label, start, end}], "teams": {id: {name, series}}}, with
     days since 1970-01-01 and each series point [day, season year, rating]. Teams are in the order

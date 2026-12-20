@@ -157,6 +157,7 @@ def test_published_values_round_trip(tmp_path, big_warehouse, pg_conninfo, no_db
     assert {
         "fct_matches_league_season_idx",
         "fct_matches_home_team_id_idx",
+        "fct_matches_league_id_league_season_date_idx",  # the Fixture admin's default ordering and filters
         "fct_head_to_head_team_a_team_b_idx",
     } <= indexes
     assert not any("_next" in name for name in indexes)

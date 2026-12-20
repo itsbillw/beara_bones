@@ -123,16 +123,16 @@ Retention keeps 90 days of pulls (`FOOTBALL_RAW_RETENTION_DAYS`) plus the newest
 
 Only one run happens at a time. A run holds a lock that the system releases if it crashes or is killed, and the next run marks any rows a dead run left as running as failed.
 
-| Command                 | What it does                                                      |
-| ----------------------- | ----------------------------------------------------------------- |
-| `make pipeline`         | The whole pipeline for one league and season (default 39)         |
-| `make pipeline-all`     | The pipeline for every league in the admin, current season        |
-| `make ingest`           | Diagnostic pull saved as a raw pull; nothing loads it             |
-| `make soda-check`       | `PULL_ID=...`: build and check that pull's rows in the warehouse  |
-| `make dbt-build`        | Build and test the dbt models in `data_modelling/`                |
-| `make rebuild-football` | Refill the warehouse and database from raw pulls, without the API |
-| `make prune-raw`        | Delete raw pulls past retention (`DRY_RUN=1` counts only)         |
-| `make publish-marts`    | Rebuild the dbt marts and publish them into Postgres `serving.*`  |
+| Command                 | What it does                                                       |
+| ----------------------- | ------------------------------------------------------------------ |
+| `make pipeline`         | The whole pipeline for one league and season (default 39)          |
+| `make pipeline-all`     | The pipeline for every league in the admin, current season         |
+| `make ingest`           | Diagnostic pull saved as a raw pull; nothing loads it              |
+| `make soda-check`       | `PULL_ID=...`: build and check that pull's rows in the warehouse   |
+| `make dbt-build`        | Build and test the dbt models in `data_modelling/`                 |
+| `make rebuild-football` | Rebuild the warehouse and the site from raw pulls, without the API |
+| `make prune-raw`        | Delete raw pulls past retention (`DRY_RUN=1` counts only)          |
+| `make publish-marts`    | Rebuild the dbt marts and publish them into Postgres `serving.*`   |
 
 `LEAGUE` and `SEASON` take API-Football ids. A season is its starting year, so `2026` is 2026/27. They default to the Premier League (39) and the current season, which rolls over in July.
 

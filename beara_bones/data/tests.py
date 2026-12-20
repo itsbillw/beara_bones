@@ -1130,6 +1130,25 @@ class PipelineServiceTests(TestCase):
         run_football_pipeline_task.call("test")
         mock_cmd.assert_called_once_with("run_football_pipeline", source="test")
 
+    def test_the_tasks_flush_the_run_summary_to_the_worker_log(self) -> None:
+        """Under systemd the worker's stdout is a pipe, so block-buffered: without a flush the run's
+        summary line ("...; published 12 tables, ...") sits in the buffer instead of reaching
+        journalctl -u beara-worker. It is flushed even when the command fails."""
+        from data.tasks import rebuild_football_task, run_football_pipeline_task
+
+        for task, error in ((run_football_pipeline_task, None), (rebuild_football_task, CommandError("boom"))):
+            with (
+                self.subTest(task=task.name),
+                patch("django.core.management.call_command", side_effect=error),
+                patch("sys.stdout") as stdout,
+            ):
+                if error is None:
+                    task.call()
+                else:
+                    with self.assertRaises(CommandError):
+                        task.call()
+                stdout.flush.assert_called_once_with()
+
 
 class PipelineWorkerTests(TransactionTestCase):
     """The real db_worker, which needs committed rows and its own connection handling.
@@ -1313,7 +1332,7 @@ class SeedDemoFootballTests(TransactionTestCase):
 
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"FOOTBALL_DUCKDB_PATH": f"{tmp}/f.duckdb"}):
             out = StringIO()
-            call_command("seed_demo_football", played=10, stdout=out)
+            call_command("seed_demo_football", played=10, force=True, stdout=out)
             self.assertIn("Seeded 760 fixtures for Demo League", out.getvalue())
             this = season_payload(DEMO_LEAGUE_ID, current_season())
             self.assertEqual(len(this["teams"]), 20)
@@ -1325,9 +1344,25 @@ class SeedDemoFootballTests(TransactionTestCase):
             self.assertEqual(
                 sum(row[1] for row in season_tables(DEMO_LEAGUE_ID, current_season() - 1)["overall"][-1]), 760
             )
-            call_command("seed_demo_football", played=10, stdout=StringIO())  # idempotent: the newer pull wins
+            with override_settings(DEBUG=True):  # DEBUG alone is enough; no --force needed
+                call_command("seed_demo_football", played=10, stdout=StringIO())  # idempotent: the newer pull wins
             self.assertEqual(Fixture.objects.filter(league_id=DEMO_LEAGUE_ID).count(), 760)
             self.assertIn(DEMO_LEAGUE_ID, League.objects.values_list("id", flat=True))
+
+    def test_refuses_without_debug_or_force(self) -> None:
+        """Run on the Pi by mistake, it would put a permanent demo league into the production warehouse."""
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"FOOTBALL_DUCKDB_PATH": f"{tmp}/f.duckdb"}):
+            with override_settings(DEBUG=False), self.assertRaisesMessage(CommandError, "--force"):
+                call_command("seed_demo_football", played=10, stdout=StringIO())
+            self.assertFalse(os.path.exists(f"{tmp}/f.duckdb"))
+        self.assertFalse(League.objects.filter(name="Demo League").exists())
+
+    def test_builds_its_pages_without_test_helpers(self) -> None:
+        import inspect
+
+        from data.management.commands import seed_demo_football
+
+        self.assertNotIn("football.testing", inspect.getsource(seed_demo_football))
 
 
 class MonogramTests(TestCase):
@@ -2594,6 +2629,41 @@ class ServingPayloadTests(TestCase):
                 response = self.client.get(reverse("data:season_api"), {"league": league, "season": year})
                 self.assertEqual(response.json(), golden["season_payload"])
 
+    # The payload budget (spec Global Constraint: under 2x the pre-marts payload, gzipped; ruling R9
+    # gates seasons of 100+ games). D1's parity check measured synthetic_380 (league 980, 2024) with the
+    # old builder, data.season.season_payload, as 5,588 bytes gzipped (task-10 report), the R10 layout as
+    # 1.80x. The embedded payload is 10,065 bytes today, pinned below (2% slack for zlib versions).
+    OLD_PAYLOAD_GZIP_980_2024 = 5_588
+    PAYLOAD_GZIP_980_2024 = 10_065
+    MAX_PAYLOAD_RATIO = 2.0
+
+    def test_the_embedded_payload_stays_within_the_budget(self) -> None:
+        """After a deliberate payload change (UPDATE_MARTS_GOLDEN=1), re-measure and update the pin, and the
+        ratio must still hold: the golden files alone would let the payload grow unseen."""
+        import gzip
+
+        embedded = self._embedded(980, 2024)
+        self.assertGreaterEqual(len(embedded["matches"]), 100)
+        size = len(gzip.compress(json.dumps(embedded, separators=(",", ":")).encode(), mtime=0))
+        self.assertLessEqual(size / self.OLD_PAYLOAD_GZIP_980_2024, self.MAX_PAYLOAD_RATIO)
+        self.assertAlmostEqual(size, self.PAYLOAD_GZIP_980_2024, delta=self.PAYLOAD_GZIP_980_2024 * 0.02)
+
+    def test_a_season_with_no_games_played_has_a_start_table(self) -> None:
+        """Every July: every fixture NS, no goals (all_upcoming.json). The page's Start table needs a k = 0
+        row for every team, and season.js picks its first team from it."""
+        from data import serving_payload
+
+        payload = serving_payload.season_payload(981, 2025)
+        self.assertEqual({m["state"] for m in payload["matches"]}, {"upcoming"})
+        self.assertEqual([s[0] for s in payload["snapshots"]], ["Start"])
+        zero = [0, 0, 0, 0, 0, 0, 0, []]
+        self.assertEqual(payload["table"], [[t["id"], *zero] for t in payload["teams"]])
+        tables = serving_payload.season_tables(981, 2025)
+        for view, by_k in tables.items():
+            with self.subTest(view=view):
+                self.assertEqual(by_k, [payload["table"]])
+        self.assertEqual(self._embedded(981, 2025), payload)
+
     def test_the_season_tables_endpoint_equals_the_golden_files(self) -> None:
         url = reverse("data:season_tables_api")
         self.assertEqual(url, "/data/api/season/tables")
@@ -2644,6 +2714,8 @@ class ServingPayloadTests(TestCase):
         self.assertEqual(changelist.status_code, 200)
         self.assertContains(changelist, "Málaga")
         self.assertNotContains(changelist, "Add fixture")
+        # No unfiltered COUNT(*) over every league-season on each filtered page load.
+        self.assertFalse(changelist.context["cl"].show_full_result_count)
         fixture = Fixture.objects.filter(league=992, season=2025).first()
         assert fixture is not None
         self.assertEqual(fixture.pk, f"992-2025-{fixture.fixture_id}")

@@ -56,6 +56,8 @@ class FixtureAdmin(admin.ModelAdmin):
     )
     list_filter = ("league_id", "league_season", "stage")
     search_fields = ("home_team_name", "away_team_name", "league_name", "referee")
+    # A filtered page would otherwise also COUNT(*) every league-season's fixtures (about 427k on the Pi).
+    show_full_result_count = False
     fields = (
         "fixture_id",
         "date",

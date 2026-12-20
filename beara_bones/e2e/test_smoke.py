@@ -499,6 +499,31 @@ class BrowserSmokeTests(BrowserTestCase):
         self.assertEqual(self.page.evaluate("typeof window.SeasonFacts"), "undefined")
         self.assertNoBrowserErrors()
 
+    def test_every_hand_made_league_season_loads_without_errors(self) -> None:
+        """Each fixture league-season with a golden file (tests/fixtures/marts) draws its page cleanly."""
+        self._seed_season()
+        for path in sorted((MARTS_FIXTURES / "golden").glob("season_*.json")):
+            _, league, year = path.stem.split("_")
+            with self.subTest(league=league, season=year):
+                response = self.page.goto(self.url(f"/data?league={league}&season={year}"))
+                self.assertEqual(response.status, 200)
+                self.page.wait_for_load_state("networkidle")
+                self.assertNoBrowserErrors()
+
+    def test_a_season_with_no_games_played_draws_its_start_table(self) -> None:
+        """Every July: all fixtures NS (all_upcoming.json, league 981). The Start table lists every team
+        on 0 points with no form, and the page picks a first team from it."""
+        self._seed_season()
+        teams = json.loads((MARTS_FIXTURES / "golden" / "season_981_2025.json").read_text())["season_payload"]["teams"]
+        with self.page.expect_response(lambda r: "/data/api/season/tables" in r.url):
+            self.page.goto(self.url("/data?league=981&season=2025"))
+        expect(self.page.locator("#fd-table tbody tr")).to_have_count(len(teams))
+        self.assertEqual(sorted(self._table_rows()), sorted((t["id"], 0, "") for t in teams))
+        self.assertEqual(self.page.locator("#fd-scrub").input_value(), "0")
+        self.page.locator("[data-table-view=home]").click()
+        expect(self.page.locator("#fd-table tbody tr")).to_have_count(len(teams))
+        self.assertNoBrowserErrors()
+
     def test_team_results_fill_the_column_beside_the_fixtures(self) -> None:
         self._seed_season()
         box = self._results_layout(1280)

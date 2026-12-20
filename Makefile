@@ -107,7 +107,7 @@ pipeline-all:  ## Pipeline for leagues/seasons in Admin (all leagues, current se
 	cd beara_bones && $(RUN) python manage.py run_football_pipeline $(PIPELINE_ALL_ARGS)
 
 .PHONY: rebuild-football
-rebuild-football:  ## Rebuild the warehouse and database from the raw pulls (no API; CHECK_ONLY=1 to gate only)
+rebuild-football:  ## Rebuild the warehouse and the site from the raw pulls (no API; CHECK_ONLY=1 to gate only)
 	cd beara_bones && $(RUN) python manage.py rebuild_football_from_storage $(if $(CHECK_ONLY),--check-only)
 
 .PHONY: prune-raw

@@ -1,0 +1,187 @@
+{
+  "get": "fixtures",
+  "parameters": {
+    "league": "981",
+    "season": "2025"
+  },
+  "errors": [],
+  "results": 4,
+  "paging": {
+    "current": 1,
+    "total": 1
+  },
+  "response": [
+    {
+      "fixture": {
+        "id": 900,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-16T14:00:00+00:00",
+        "timestamp": 1755352800,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "Not Started",
+          "short": "NS"
+        }
+      },
+      "league": {
+        "id": 981,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 1"
+      },
+      "teams": {
+        "home": {
+          "id": 9811,
+          "name": "Upcoming Albion"
+        },
+        "away": {
+          "id": 9812,
+          "name": "Upcoming Borough"
+        }
+      },
+      "goals": {
+        "home": null,
+        "away": null
+      },
+      "score": {
+        "halftime": {
+          "home": null,
+          "away": null
+        }
+      }
+    },
+    {
+      "fixture": {
+        "id": 901,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-16T16:30:00+00:00",
+        "timestamp": 1755361800,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "Not Started",
+          "short": "NS"
+        }
+      },
+      "league": {
+        "id": 981,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 1"
+      },
+      "teams": {
+        "home": {
+          "id": 9813,
+          "name": "Upcoming City"
+        },
+        "away": {
+          "id": 9814,
+          "name": "Upcoming Dynamo"
+        }
+      },
+      "goals": {
+        "home": null,
+        "away": null
+      },
+      "score": {
+        "halftime": {
+          "home": null,
+          "away": null
+        }
+      }
+    },
+    {
+      "fixture": {
+        "id": 902,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-23T14:00:00+00:00",
+        "timestamp": 1755957600,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "Not Started",
+          "short": "NS"
+        }
+      },
+      "league": {
+        "id": 981,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 2"
+      },
+      "teams": {
+        "home": {
+          "id": 9812,
+          "name": "Upcoming Borough"
+        },
+        "away": {
+          "id": 9813,
+          "name": "Upcoming City"
+        }
+      },
+      "goals": {
+        "home": null,
+        "away": null
+      },
+      "score": {
+        "halftime": {
+          "home": null,
+          "away": null
+        }
+      }
+    },
+    {
+      "fixture": {
+        "id": 903,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-23T16:30:00+00:00",
+        "timestamp": 1755966600,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "Not Started",
+          "short": "NS"
+        }
+      },
+      "league": {
+        "id": 981,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 2"
+      },
+      "teams": {
+        "home": {
+          "id": 9814,
+          "name": "Upcoming Dynamo"
+        },
+        "away": {
+          "id": 9811,
+          "name": "Upcoming Albion"
+        }
+      },
+      "goals": {
+        "home": null,
+        "away": null
+      },
+      "score": {
+        "halftime": {
+          "home": null,
+          "away": null
+        }
+      }
+    }
+  ]
+}

@@ -29,7 +29,7 @@ def _query(db: Path, sql: str) -> list:
         con.close()
 
 
-# Expected values come from the retired data.season.short_name.
+# Expected values are the short names the site showed before the marts (Project D).
 SHORT_NAMES = {
     "1. FC Köln": "1KÖ",
     "AC Milan": "AMI",

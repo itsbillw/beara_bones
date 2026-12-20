@@ -10,6 +10,9 @@ the network.
 Each season goes into the warehouse as a passed pull (API-shaped pages, as a real pull would
 be), then the marts are published, so the site shows the demo league like any other. Running
 it again adds newer pulls, which replace the older ones. It takes the pipeline lock.
+
+It refuses unless settings.DEBUG is on or --force is given: the pulls can't be taken back out of a
+warehouse, so on the Pi it would leave a permanent "Demo League" in every later publish.
 """
 
 import math
@@ -18,6 +21,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
@@ -108,8 +112,18 @@ class Command(BaseCommand):
         parser.add_argument("--played", type=int, default=24, help="Rounds played this season (default 24 of 38)")
         parser.add_argument("--seed", type=int, default=7)
         parser.add_argument("--seasons", type=int, default=2, help="Seasons to seed, this one included (default 2)")
+        parser.add_argument(
+            "--force",
+            action="store_true",
+            help="Seed even with DEBUG off (the demo pulls stay in that warehouse for good)",
+        )
 
     def handle(self, *args, **options):
+        if not (settings.DEBUG or options["force"]):
+            raise CommandError(
+                "seed_demo_football is for local development: DEBUG is off, so this looks like production. "
+                "The demo pulls can't be removed from the warehouse afterwards; pass --force to seed anyway."
+            )
         lock = PipelineLock()
         if not lock.acquire():
             raise CommandError("Another pipeline run is in progress; try again when it finishes.")
@@ -144,9 +158,9 @@ class Command(BaseCommand):
     def _load_and_publish(self, by_season: dict[int, list[dict[str, Any]]]) -> None:
         """Each season as a passed pull in the warehouse, fixtures_current rebuilt, then one publish."""
         from data import publishing
+        from football.api_pages import api_page
         from football.gates import run_dbt
         from football.raw_store import make_pull_id
-        from football.testing import api_page
         from football.warehouse import duckdb_path, load_pull, record_outcome
 
         db = duckdb_path()

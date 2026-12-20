@@ -44,9 +44,10 @@ PG_TYPES = {
 
 _LEAGUE_SEASON = ("league", "season")
 # The indexes each serving table gets. The Elo tables carry season too, so (league, season) also
-# serves lookups by league alone (its leading column).
+# serves lookups by league alone (its leading column). fct_matches also gets the Fixture admin's
+# default ordering, whose leading columns serve its league_id/league_season filters.
 SERVING_INDEXES: dict[str, list[tuple[str, ...]]] = {
-    "fct_matches": [_LEAGUE_SEASON, ("home_team_id",), ("away_team_id",)],
+    "fct_matches": [_LEAGUE_SEASON, ("home_team_id",), ("away_team_id",), ("league_id", "league_season", "date")],
     "dim_team": [],
     "dim_team_season": [_LEAGUE_SEASON],
     "dim_league_season": [_LEAGUE_SEASON],

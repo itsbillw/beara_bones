@@ -153,7 +153,7 @@ Rules:
 - **Column types come from the dbt contracts**, the single source of truth. The publisher maps DuckDB types to Postgres types from the mart's columns. A test asserts that every `managed = False` Django model's fields match its mart's contract, so the two can't drift.
 - **Indexes** the views need (league and season on most tables, team pair on head-to-head, team key on the matches) are created on `_next` before the swap.
 - **When it runs**: once at the end of every `run_football_pipeline` and `rebuild_football_from_storage` that loaded at least one league-season, not once per league-season. A rebuild of every league-season publishes once. It takes `PipelineLock`, since it reads the warehouse.
-- **Budget**: the whole publish (all leagues and seasons, roughly half a million rows) should take under 30 s on the Pi. The builder measures it in D1's rollout. If it's over, publishing only the changed leagues is the fallback, decided then with the measurement in hand.
+- **Budget**: the whole publish (all leagues and seasons, roughly half a million rows) should take under 90 s (ruling R12: dbt is 52 of the Pi's 61 s, so the per-league fallback can't help). D1's rollout measured it.
 - **After a publish**, the command bumps the football cache version (Django side), so cached payloads are dropped.
 - `make publish-marts` runs it by hand.
 
@@ -229,7 +229,7 @@ Each PR's description carries its steps, written for `bill@itsbillw.eu` and `~/w
 ```
 cd ~/website/beara_bones && git pull && make deploy
 cd beara_bones && uv run --no-dev python manage.py rebuild_football_from_storage   # good: "... 0 failed"; site rows and marts now come from the same pulls, and it publishes at the end
-uv run --no-dev python manage.py publish_marts                       # good: "published 11 tables, N rows in Xs", X under 30 (a timed rerun of the publish)
+uv run --no-dev python manage.py publish_marts                       # good: "published 11 tables, N rows in Xs", X under 90 s (ruling R12: dbt is 52 of the Pi's 61 s, so the per-league fallback can't help) (a timed rerun of the publish)
 sudo apt install -y nodejs                                           # temporary, for the next line only
 uv run --no-dev python manage.py check_marts_parity                  # good: "102 league-season(s): 93 identical, 0 differ, 0 inputs differ, 9 empty" and Elo/h2h identical
 sudo apt purge -y nodejs && sudo apt autoremove -y                   # Node off the Pi again
@@ -241,7 +241,7 @@ If the parity check shows differences, paste only its output: each difference is
 
 ```
 cd ~/website/beara_bones && git pull && make deploy                  # backs up, then drops data_fixture
-cd beara_bones && uv run --no-dev python manage.py publish_marts     # good: same table count, row counts as D1
+cd beara_bones && uv run --no-dev python manage.py publish_marts     # good: same table count, row counts as D1, X under 90 s (ruling R12: dbt is 52 of the Pi's 61 s, so the per-league fallback can't help)
 ```
 
 Then open `/data` and the landing page: they should look exactly as before. A refresh from the admin should end with a new publish (`publish_log` row; the command prints it).
