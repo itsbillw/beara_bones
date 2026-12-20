@@ -64,10 +64,27 @@ FLOAT_TOLERANCE = 1e-9
 PAYLOADS_FILE, DIFFERENCES_FILE = "payloads.json", "differences.json"  # compare.js's input and output
 # Differences printed per league-season and fact before the rest are counted in one line.
 LINES_PER_FACT = 3
+# Difference lines printed in all; every line, uncapped, is in DIFFERENCES_FILE when the check isn't clean.
+MAX_PRINTED_LINES = 60
+# Node's collation follows the shell's locale (sv_SE sorts Zeta before Öster); the marts collate as en.
+# ICU reads the variable itself, so the glibc locale needn't be installed.
+NODE_LOCALE = "en_GB.UTF-8"
 TEASER_FIELDS = (
     *("team_id", "team", "crest", "played", "won", "drawn", "lost", "goals_for", "goals_against"),
     *("goal_difference", "points", "form"),
 )
+
+
+class NodeFailed(RuntimeError):
+    """compare.js exited non-zero; the message carries its exit code and stderr."""
+
+
+def shown_path(path: Path) -> str:
+    """The path as the user would type it from the repo root, or absolute when it is elsewhere."""
+    try:
+        return str(path.relative_to(REPO_ROOT))
+    except ValueError:
+        return str(path)
 
 
 def node_path() -> str | None:
@@ -154,7 +171,8 @@ class ParityReport:
     differ, empty); differences are lines, already prefixed with their league-season or league."""
 
     batch: BatchReport = field(default_factory=BatchReport)
-    differences: list[str] = field(default_factory=list)
+    differences: list[str] = field(default_factory=list)  # to print: at most LINES_PER_FACT per fact
+    all_differences: list[str] = field(default_factory=list)  # every line, for DIFFERENCES_FILE
     teaser: list[str] = field(default_factory=list)
     per_league_season: dict[tuple[int, int], str] = field(default_factory=dict)  # for -v 2
     elo: dict[str, int] = field(default_factory=lambda: {"identical": 0, "differ": 0, "skipped": 0})
@@ -171,6 +189,19 @@ class ParityReport:
             and self.h2h["differ"] == 0
             and self.largest_ratio <= MAX_PAYLOAD_RATIO
         )
+
+    def add(self, line: str) -> None:
+        """A difference line, printed and kept."""
+        self.differences.append(line)
+        self.all_differences.append(line)
+
+    def printed_differences(self, differences_file: Path) -> list[str]:
+        """At most MAX_PRINTED_LINES difference lines, then one line saying how many more and where."""
+        lines = self.differences[:MAX_PRINTED_LINES]
+        if len(self.differences) > MAX_PRINTED_LINES:
+            more = len(self.differences) - MAX_PRINTED_LINES
+            lines.append(f"… {more} more (all in {shown_path(differences_file)})")
+        return lines
 
     def _payload(self) -> str:
         gated = f"seasons ≥{BUDGET_MIN_FIXTURES} games"
@@ -283,6 +314,9 @@ def run_parity(work_dir: Path, *, node: str) -> ParityReport:
     if report.clean:  # keep the exchange files only when there is something to look into
         for name in (PAYLOADS_FILE, DIFFERENCES_FILE):
             (work_dir / name).unlink(missing_ok=True)
+    else:  # every difference line, Python's and node's, uncapped
+        content = {"differences": report.all_differences, "teaser": report.teaser}
+        (work_dir / DIFFERENCES_FILE).write_text(json.dumps(content, ensure_ascii=False, indent=1) + "\n")
     return report
 
 
@@ -293,7 +327,7 @@ def _check_league_seasons(report: ParityReport, work_dir: Path, node: str) -> No
         inputs = compare_inputs(league, year)
         if inputs is not None:
             report.batch.count(league, year, "inputs differ")
-            report.differences.append(f"league={league} season={year} inputs differ: {inputs}")
+            report.add(f"league={league} season={year} inputs differ: {inputs}")
             report.per_league_season[(league, year)] = f"league={league} season={year}: inputs differ"
             continue
         if not Fixture.objects.filter(league_id=league, league_season=year).exists():
@@ -321,7 +355,7 @@ def _check_league_seasons(report: ParityReport, work_dir: Path, node: str) -> No
         if gated:
             report.largest_ratio = max(report.largest_ratio, ratio)
             if ratio > MAX_PAYLOAD_RATIO:
-                report.differences.append(
+                report.add(
                     f"league={league} season={year} payload size: {ratio:.2f}× today (gzip), over {MAX_PAYLOAD_RATIO}×"
                 )
         else:
@@ -334,11 +368,13 @@ def _check_league_seasons(report: ParityReport, work_dir: Path, node: str) -> No
     for item in to_compare:
         key = (item["league"], item["season"])
         prefix = f"league={key[0]} season={key[1]}"
-        lines = _capped(python_lines[key] + js_lines.get(key, []), prefix)
+        every = python_lines[key] + js_lines.get(key, [])
+        lines = _capped(every, prefix)
         report.differences.extend(lines)
+        report.all_differences.extend(f"{prefix} {line}" for line in every)
         outcome = "differ" if lines else "identical"
         report.batch.count(*key, outcome)
-        detail = f", {len(python_lines[key]) + len(js_lines.get(key, []))} difference(s)" if lines else ""
+        detail = f", {len(every)} difference(s)" if lines else ""
         note = "" if item["gated"] else f", under {BUDGET_MIN_FIXTURES} games so not gated"
         report.per_league_season[key] = f"{prefix}: {outcome}{detail}, payload {item['ratio']:.2f}× today (gzip{note})"
 
@@ -350,8 +386,13 @@ def _run_node(items: list[dict[str, Any]], work_dir: Path, node: str) -> dict[tu
     source, target = work_dir / PAYLOADS_FILE, work_dir / DIFFERENCES_FILE
     source.write_text(json.dumps({"league_seasons": items}, cls=DjangoJSONEncoder))
     target.unlink(missing_ok=True)
-    env = {**os.environ, "TZ": "Europe/London"}
-    subprocess.run([node, str(COMPARE_JS), str(source), str(target)], check=True, env=env)  # nosec B603
+    inherited = {k: v for k, v in os.environ.items() if not k.startswith("LC_")}
+    env = {**inherited, "TZ": "Europe/London", "LC_ALL": NODE_LOCALE, "LANG": NODE_LOCALE}
+    done = subprocess.run(  # nosec B603
+        [node, str(COMPARE_JS), str(source), str(target)], env=env, stderr=subprocess.PIPE, text=True, check=False
+    )
+    if done.returncode != 0:
+        raise NodeFailed(f"node failed (exit {done.returncode}): {done.stderr.strip()}")
     results = json.loads(target.read_text())["results"]
     return {(r["league"], r["season"]): r["differences"] for r in results}
 
@@ -367,7 +408,7 @@ def _check_elo(report: ParityReport) -> None:
         found = first_difference(old, new)  # dict key order counts: it is the order of the teams
         if found:
             report.elo["differ"] += 1
-            report.differences.append(f"league={league} elo {found}")
+            report.add(f"league={league} elo {found}")
         else:
             report.elo["identical"] += 1
 
@@ -420,6 +461,6 @@ def _check_h2h(report: ParityReport) -> None:
         found = first_difference(old, new)
         if found:
             report.h2h["differ"] += 1
-            report.differences.append(f"h2h {a} v {b}: {found}")
+            report.add(f"h2h {a} v {b}: {found}")
         else:
             report.h2h["identical"] += 1

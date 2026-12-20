@@ -19,7 +19,7 @@ from typing import Any
 from football.crests import sync_crests_from_response
 from football.extract import pages_response, pull_fixtures
 from football.fixtures_table import Rows
-from football.gates import CURRENT_SELECT, GateFailure, run_dbt, run_soda
+from football.gates import POST_LOAD_SELECT, GateFailure, run_dbt, run_soda
 from football.object_store import ensure_bucket, football_bucket, get_s3_client
 from football.raw_store import latest_passed_pull, parse_pull_id, read_pages, write_outcome
 from football.warehouse import drop_under_test, duckdb_path, load_pull, pull_outcome, read_under_test, record_outcome
@@ -61,7 +61,7 @@ class GatesFailed(RuntimeError):
 
 
 class CurrentBuildFailed(RuntimeError):
-    """The dbt build of fixtures_current and its dependants failed after the site load."""
+    """The post-load dbt build (fixtures_current and fct_fixtures) failed after the site load."""
 
     def __init__(self, pull_id: str, failures: list[GateFailure]) -> None:
         lines = "\n".join(str(failure) for failure in failures)
@@ -106,7 +106,8 @@ def run_league_season(
     an `_outcome.json` (passed, failed, or empty when the API returned no fixtures); a RAW re-check
     never changes an old pull's outcome. An empty pull skips dlt and the gates and loads nothing.
     On a pass the outcome is written first, then the warehouse outcome, crests, the load, and a
-    dbt build of fixtures_current+ (raising CurrentBuildFailed if it fails; the load stands).
+    dbt build of fixtures_current and fct_fixtures (raising CurrentBuildFailed if it fails; the load
+    stands). The serving marts are not built here: the publish at the end of the run builds them.
     """
     run_id = run_id or str(uuid.uuid4())
     client = get_s3_client()
@@ -185,10 +186,10 @@ def run_league_season(
     result.loaded = True
     timings["load"] = time.monotonic() - started
 
-    # The gate build ran before the outcome was recorded; rebuild fixtures_current and what
-    # depends on it now that this pull has passed. The site rows are loaded either way.
+    # The gate build ran before the outcome was recorded; rebuild fixtures_current (and fct_fixtures)
+    # now that this pull has passed. The site rows are loaded either way.
     started = time.monotonic()
-    current_failures = run_dbt(db_path, pull.pull_id, select=CURRENT_SELECT)
+    current_failures = run_dbt(db_path, pull.pull_id, select=POST_LOAD_SELECT)
     timings["current"] = time.monotonic() - started
     if current_failures:
         raise CurrentBuildFailed(pull.pull_id, current_failures)

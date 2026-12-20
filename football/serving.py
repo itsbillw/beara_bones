@@ -58,9 +58,14 @@ SERVING_INDEXES: dict[str, list[tuple[str, ...]]] = {
 
 @dataclass
 class PublishResult:
+    """`seconds` is the whole publish: `dbt_seconds` (build and test the marts) plus `copy_seconds`
+    (copy, index, swap). Only the copy shrinks if publishing changed leagues alone (spec §3's fallback)."""
+
     rows: dict[str, int]
     seconds: float
     failures: list[GateFailure]
+    dbt_seconds: float = 0.0
+    copy_seconds: float = 0.0
 
     @property
     def published(self) -> bool:
@@ -68,8 +73,11 @@ class PublishResult:
 
     def __str__(self) -> str:
         if not self.published:
-            return f"not published: {len(self.failures)} failure(s)"
-        return f"published {len(self.rows)} tables, {sum(self.rows.values()):,} rows in {self.seconds:.1f}s"
+            return f"not published: {len(self.failures)} failure(s): {self.failures[0]}"
+        return (
+            f"published {len(self.rows)} tables, {sum(self.rows.values()):,} rows in {self.seconds:.1f}s"
+            f" (dbt {self.dbt_seconds:.1f}s, copy {self.copy_seconds:.1f}s)"
+        )
 
 
 def ensure_serving_schema(conninfo: str) -> None:
@@ -83,9 +91,17 @@ def ensure_serving_schema(conninfo: str) -> None:
                 " run_id text NOT NULL,"
                 " finished_at timestamptz NOT NULL DEFAULT now(),"
                 " rows jsonb NOT NULL,"
-                " seconds double precision NOT NULL)"
+                " seconds double precision NOT NULL,"
+                " dbt_seconds double precision,"
+                " copy_seconds double precision)"
             ).format(sql.Identifier(SCHEMA))
         )
+        for column in ("dbt_seconds", "copy_seconds"):  # a log made before the split was recorded
+            conn.execute(
+                sql.SQL("ALTER TABLE {}.publish_log ADD COLUMN IF NOT EXISTS {} double precision").format(
+                    sql.Identifier(SCHEMA), sql.Identifier(column)
+                )
+            )
 
 
 def publish_marts(db_path: Path, conninfo: str, *, run_id: str) -> PublishResult:
@@ -95,8 +111,9 @@ def publish_marts(db_path: Path, conninfo: str, *, run_id: str) -> PublishResult
     """
     started = time.perf_counter()
     failures = run_dbt(db_path, None, select=CURRENT_SELECT)
+    dbt_seconds = time.perf_counter() - started
     if failures:
-        return PublishResult(rows={}, seconds=time.perf_counter() - started, failures=failures)
+        return PublishResult(rows={}, seconds=dbt_seconds, failures=failures, dbt_seconds=dbt_seconds)
 
     ensure_serving_schema(conninfo)
     duck = duckdb.connect(str(db_path), read_only=True)
@@ -107,15 +124,17 @@ def publish_marts(db_path: Path, conninfo: str, *, run_id: str) -> PublishResult
             rows = {mart: _copy_mart(cur, duck, mart) for mart in SERVING_MARTS}
             _swap(cur, SERVING_MARTS)
             seconds = time.perf_counter() - started
+            copy_seconds = seconds - dbt_seconds
             cur.execute(
                 sql.SQL(
-                    "INSERT INTO {}.publish_log (run_id, finished_at, rows, seconds) VALUES (%s, now(), %s, %s)"
+                    "INSERT INTO {}.publish_log (run_id, finished_at, rows, seconds, dbt_seconds, copy_seconds)"
+                    " VALUES (%s, now(), %s, %s, %s, %s)"
                 ).format(sql.Identifier(SCHEMA)),
-                (run_id, json.dumps(rows), seconds),
+                (run_id, json.dumps(rows), seconds, dbt_seconds, copy_seconds),
             )
     finally:
         duck.close()
-    return PublishResult(rows=rows, seconds=seconds, failures=[])
+    return PublishResult(rows=rows, seconds=seconds, failures=[], dbt_seconds=dbt_seconds, copy_seconds=copy_seconds)
 
 
 def _table(name: str) -> sql.Composable:

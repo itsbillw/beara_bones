@@ -71,7 +71,9 @@ def _serving_counts(conninfo: str) -> dict[str, int]:
 
 def _log_rows(conninfo: str) -> list[tuple]:
     with psycopg.connect(conninfo) as conn:
-        rows: list[tuple] = conn.execute("select run_id, rows, seconds from serving.publish_log order by id").fetchall()
+        rows: list[tuple] = conn.execute(
+            "select run_id, rows, seconds, dbt_seconds, copy_seconds from serving.publish_log order by id"
+        ).fetchall()
         return rows
 
 
@@ -102,11 +104,17 @@ def test_publish_creates_tables_and_log(tmp_path, big_warehouse, pg_conninfo, mo
     assert list(result.rows) == list(SERVING_MARTS)
     assert _serving_tables(pg_conninfo) == set(SERVING_MARTS) | {"publish_log"}
     assert _serving_counts(pg_conninfo) == expected
-    [(run_id, rows, seconds)] = _log_rows(pg_conninfo)
+    [(run_id, rows, seconds, dbt_seconds, copy_seconds)] = _log_rows(pg_conninfo)
     assert (run_id, rows) == ("run-1", expected)
     assert seconds == pytest.approx(result.seconds)
+    assert (dbt_seconds, copy_seconds) == pytest.approx((result.dbt_seconds, result.copy_seconds))
+    assert result.dbt_seconds > 0 and result.copy_seconds > 0
+    assert result.seconds == pytest.approx(result.dbt_seconds + result.copy_seconds)
     total = sum(expected.values())
-    assert str(result) == f"published {len(SERVING_MARTS)} tables, {total:,} rows in {result.seconds:.1f}s"
+    assert str(result) == (
+        f"published {len(SERVING_MARTS)} tables, {total:,} rows in {result.seconds:.1f}s"
+        f" (dbt {result.dbt_seconds:.1f}s, copy {result.copy_seconds:.1f}s)"
+    )
 
 
 def test_published_values_round_trip(tmp_path, big_warehouse, pg_conninfo, no_dbt):
@@ -164,7 +172,7 @@ def test_failed_marts_do_not_publish(tmp_path, big_warehouse, pg_conninfo, monke
     assert not result.published
     assert result.failures == [failure]
     assert result.rows == {}
-    assert str(result) == "not published: 1 failure(s)"
+    assert str(result) == "not published: 1 failure(s): dbt: fct_matches: boom"
     with psycopg.connect(pg_conninfo) as conn:
         assert conn.execute("select count(*) from pg_namespace where nspname = 'serving'").fetchone() == (0,)
 
@@ -292,11 +300,24 @@ def test_ensure_serving_schema_is_idempotent(pg_conninfo):
 
 
 def test_result_strings():
-    assert str(PublishResult(rows={"a": 1000, "b": 234}, seconds=14.24, failures=[])) == (
-        "published 2 tables, 1,234 rows in 14.2s"
+    published = PublishResult(
+        rows={"a": 1000, "b": 234}, seconds=14.24, failures=[], dbt_seconds=9.0, copy_seconds=5.24
     )
+    assert str(published) == "published 2 tables, 1,234 rows in 14.2s (dbt 9.0s, copy 5.2s)"
     failures = [GateFailure("dbt", "x", "y"), GateFailure("dbt", "z", "w")]
-    assert str(PublishResult(rows={}, seconds=1.0, failures=failures)) == "not published: 2 failure(s)"
+    assert str(PublishResult(rows={}, seconds=1.0, failures=failures)) == "not published: 2 failure(s): dbt: x: y"
+
+
+def test_ensure_serving_schema_adds_the_split_to_an_older_publish_log(pg_conninfo):
+    with psycopg.connect(pg_conninfo) as conn:
+        conn.execute("CREATE SCHEMA serving")
+        conn.execute(
+            "CREATE TABLE serving.publish_log (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,"
+            " run_id text NOT NULL, finished_at timestamptz NOT NULL DEFAULT now(), rows jsonb NOT NULL,"
+            " seconds double precision NOT NULL)"
+        )
+    ensure_serving_schema(pg_conninfo)
+    assert _log_rows(pg_conninfo) == []  # the query names dbt_seconds and copy_seconds
 
 
 def test_every_serving_mart_has_an_index_entry():

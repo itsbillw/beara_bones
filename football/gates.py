@@ -10,8 +10,11 @@ os.environ.setdefault("SODA_CORE_TELEMETRY_ENABLED", "false")
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DBT_PROJECT_DIR = REPO_ROOT / "data_modelling"
-# What rebuilds once a pull has passed: fixtures_current, everything downstream, and the seeds the marts read.
+# What the publisher builds: fixtures_current, everything downstream (the marts), and the seed the marts read.
 CURRENT_SELECT = "fixtures_current+ league_zones"
+# What rebuilds after each league-season's load: fixtures_current and fct_fixtures, with their tests; never
+# the serving marts, so a mart failure stops only the publish (spec §3.1), never a league-season's load.
+POST_LOAD_SELECT = "fixtures_current fct_fixtures"
 # The marts the publisher copies into Postgres serving.*, in order. Each carries the dbt tag `serving`.
 SERVING_MARTS = (
     "fct_matches",

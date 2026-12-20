@@ -49,9 +49,11 @@ def publish(run_id: str) -> PublishResult:
     return result
 
 
-def publish_at_end(command_stdout) -> bool:
-    """Publish once, under the lock the caller holds. Prints the result line; True when published.
-    Any error other than gate failures is logged and alerted, never raised: the run's outcomes stand."""
+def publish_at_end(command_stdout) -> PublishResult | None:
+    """Publish once, under the lock the caller holds. A good publish prints nothing: the caller folds
+    str(result) into its one summary line. A failed one prints its own line, with the first failure,
+    and returns the result (None after an error other than gate failures, which is logged and alerted,
+    never raised: the run's outcomes stand)."""
     import logging
     import uuid
 
@@ -64,6 +66,12 @@ def publish_at_end(command_stdout) -> bool:
         logging.getLogger(__name__).exception("Football publish failed")
         notify.notify(f"Football publish failed: {exc}")
         command_stdout.write(f"not published: {exc}")
-        return False
-    command_stdout.write(str(result))
-    return result.published
+        return None
+    if not result.published:
+        command_stdout.write(str(result))
+    return result
+
+
+def published_suffix(result: PublishResult | None) -> str:
+    """'; published 12 tables, ...' for a run's summary line after a good publish, else ''."""
+    return f"; {result}" if result is not None and result.published else ""

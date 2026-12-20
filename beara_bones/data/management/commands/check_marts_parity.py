@@ -6,6 +6,9 @@ Compares data_fixture with serving.fct_matches, then today's Python builders and
 differences in their own group, then one summary line; -v 2 adds a line per league-season.
 Exits 0 only with 0 differ, 0 inputs differ, Elo and head-to-head identical, and every payload
 within 2x today's gzipped size. Needs node (only for this command): exits 2 without it.
+Prints at most parity.MAX_PRINTED_LINES difference lines; all of them are in data/football/parity/
+differences.json, kept when the check isn't clean. Takes the pipeline lock, as publish_marts does, so
+a refresh can't reload data_fixture or republish serving between the two sides' reads.
 See data/parity.py.
 """
 
@@ -13,6 +16,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from data import parity
 from data.batch_report import quiet_pipeline_logs
+from football.locking import PipelineLock
 
 
 class Command(BaseCommand):
@@ -23,12 +27,19 @@ class Command(BaseCommand):
         if node is None:
             raise CommandError(parity.NODE_HINT, returncode=2)
         verbosity = options.get("verbosity", 1)
-        with quiet_pipeline_logs(verbosity):
-            report = parity.run_parity(parity.parity_dir(), node=node)
+        lock = PipelineLock()
+        if not lock.acquire():
+            raise CommandError("Another pipeline run is in progress; try again when it finishes.")
+        work_dir = parity.parity_dir()
+        with lock, quiet_pipeline_logs(verbosity):
+            try:
+                report = parity.run_parity(work_dir, node=node)
+            except parity.NodeFailed as exc:
+                raise CommandError(str(exc)) from exc
         if verbosity >= 2:
             for _, line in sorted(report.per_league_season.items()):
                 self.stdout.write(line)
-        for line in report.differences:
+        for line in report.printed_differences(work_dir / parity.DIFFERENCES_FILE):
             self.stdout.write(line)
         if report.teaser:
             self.stdout.write(

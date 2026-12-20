@@ -193,14 +193,16 @@ class Command(BaseCommand):
                     pass
             if not check_only:
                 self._prune_raw()
+            published = None
             publish_failed = False
             if loaded_any and not check_only:
-                publish_failed = not publishing.publish_at_end(self.stdout)
+                published = publishing.publish_at_end(self.stdout)
+                publish_failed = published is None or not published.published
             for heading, lines in report.grouped():
                 self.stdout.write(self.style.WARNING(heading))
                 for line in lines:
                     self.stdout.write(line)
-            self.stdout.write(report.summary(check_only=check_only))
+            self.stdout.write(report.summary(check_only=check_only) + publishing.published_suffix(published))
             if failed:
                 if not check_only:
                     notify.notify(alert_text(trigger, failed, total))

@@ -85,7 +85,9 @@ def _published(failures=()):
     """A PublishResult for tests: published unless failures are given."""
     from football.serving import PublishResult
 
-    return PublishResult(rows={"fct_matches": 3}, seconds=0.1, failures=list(failures))
+    return PublishResult(
+        rows={"fct_matches": 3}, seconds=0.1, failures=list(failures), dbt_seconds=0.06, copy_seconds=0.04
+    )
 
 
 def _leave_lock_file_behind() -> None:
@@ -2262,7 +2264,9 @@ class PublishMartsCommandTests(TestCase):
             out = StringIO()
             with patch.dict(os.environ, {"FOOTBALL_DUCKDB_PATH": str(db)}):
                 call_command("publish_marts", stdout=out)
-        self.assertRegex(out.getvalue(), r"^published \d+ tables, [\d,]+ rows in [\d.]+s\n$")
+        self.assertRegex(
+            out.getvalue(), r"^published \d+ tables, [\d,]+ rows in [\d.]+s \(dbt [\d.]+s, copy [\d.]+s\)\n$"
+        )
 
     @patch("football.notify.notify")
     @patch("data.publishing.publish_marts")
@@ -2271,7 +2275,7 @@ class PublishMartsCommandTests(TestCase):
         out = StringIO()
         with self.assertRaises(CommandError):
             call_command("publish_marts", stdout=out)
-        self.assertEqual(out.getvalue(), "not published: 1 failure(s)\n")
+        self.assertEqual(out.getvalue(), "not published: 1 failure(s): dbt: c: d\n")
 
     @patch("data.publishing.publish_marts")
     def test_refuses_while_another_run_holds_the_lock(self, mock_publish) -> None:
@@ -2343,6 +2347,35 @@ class PublishAtEndOfRunTests(TestCase):
         self.assertFalse(PipelineRun.objects.filter(status=PipelineRun.Status.FAILED).exists())
         with self.assertRaises(CommandError):
             call_command("rebuild_football_from_storage", stdout=StringIO())
+
+    @patch("football.stages.run_or_raise")
+    def test_a_good_publish_is_part_of_the_one_summary_line(self, _stage) -> None:
+        for command in ("run_football_pipeline", "rebuild_football_from_storage"):
+            with self.subTest(command=command):
+                out = StringIO()
+                call_command(command, stdout=out)
+                lines = out.getvalue().splitlines()
+                self.assertFalse([line for line in lines if line.startswith(("published", "not published"))])
+                [summary] = [line for line in lines if "league-season(s):" in line]
+                self.assertTrue(
+                    summary.endswith(" 0 failed; published 1 tables, 3 rows in 0.1s (dbt 0.1s, copy 0.0s)"), summary
+                )
+
+    @patch("football.notify.notify")
+    @patch("football.stages.run_or_raise")
+    def test_a_failed_publish_prints_its_first_failure_on_its_own_line(self, _stage, _notify) -> None:
+        self.publish.return_value = _published(
+            [GateFailure("dbt", "not_null_x", "2 rows"), GateFailure("dbt", "y", "z")]
+        )
+        for command in ("run_football_pipeline", "rebuild_football_from_storage"):
+            with self.subTest(command=command):
+                out = StringIO()
+                with self.assertRaises(CommandError):
+                    call_command(command, stdout=out)
+                lines = out.getvalue().splitlines()
+                self.assertIn("not published: 2 failure(s): dbt: not_null_x: 2 rows", lines)
+                [summary] = [line for line in lines if "league-season(s):" in line]
+                self.assertNotIn("published", summary)
 
     @patch("football.stages.run_or_raise")
     def test_the_publish_runs_inside_the_lock(self, _stage) -> None:
@@ -2966,6 +2999,96 @@ class MartsParityTests(TestCase):
         output, error = self._run(verbosity=2)
         self.assertIsNone(error, output)
         self.assertIn(f"largest {ratio:.2f}× today (gzip, seasons ≥100 games)", output)
+
+    def test_the_shell_locale_does_not_reach_node(self) -> None:
+        """Node's localeCompare follows LANG/LC_ALL (sv_SE puts Zeta before Öster); the check pins en_GB."""
+        import subprocess  # nosec B404
+
+        envs: list[dict[str, str]] = []
+        real_run = subprocess.run
+
+        def spy(*args, **kwargs):
+            envs.append(kwargs["env"])
+            return real_run(*args, **kwargs)
+
+        swedish = {"LANG": "sv_SE.UTF-8", "LC_ALL": "sv_SE.UTF-8", "LC_COLLATE": "sv_SE.UTF-8"}
+        with patch.dict(os.environ, swedish), patch("data.parity.subprocess.run", side_effect=spy):
+            output, error = self._run()
+        self.assertIsNone(error, output)
+        self.assertRegex(self._summary(output)[0], r": 11 identical, 0 differ, 0 inputs differ, 3 empty;")
+        self.assertTrue(any("league=991 season=2025 teaser" in line for line in output.splitlines()))
+        [env] = envs
+        self.assertEqual((env["LC_ALL"], env["LANG"], env["TZ"]), ("en_GB.UTF-8", "en_GB.UTF-8", "Europe/London"))
+        self.assertNotIn("LC_COLLATE", env)
+
+    def test_a_node_failure_is_one_command_error_with_its_stderr(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "broken.js"
+            script.write_text("process.stderr.write('compare.js: bad input\\n'); process.exit(3);\n")
+            with patch("data.parity.COMPARE_JS", script):
+                output, error = self._run()
+        assert error is not None
+        self.assertEqual(str(error), "node failed (exit 3): compare.js: bad input")
+        self.assertEqual(output, "")
+
+    def test_refuses_while_another_run_holds_the_lock(self) -> None:
+        with _pipeline_running():
+            output, error = self._run()
+        assert error is not None
+        self.assertEqual(str(error), "Another pipeline run is in progress; try again when it finishes.")
+        self.assertEqual(output, "")
+
+    def test_the_check_runs_inside_the_lock(self) -> None:
+        from data import parity
+
+        seen: list[bool] = []
+        real = parity.run_parity
+
+        def run_parity(*args, **kwargs):
+            seen.append(PipelineLock().acquire())
+            return real(*args, **kwargs)
+
+        with patch("data.parity.run_parity", side_effect=run_parity):
+            _, error = self._run()
+        self.assertIsNone(error)
+        self.assertEqual(seen, [False])
+
+    def test_many_differences_are_capped_and_all_go_to_the_file(self) -> None:
+        import re
+
+        from django.db import connection
+
+        from data import parity
+
+        with connection.cursor() as cursor:  # every position wrong (node side) and one h2h count (Python side)
+            cursor.execute("UPDATE serving.fct_standings_by_round SET pos = 99 - pos WHERE league = 39")
+            a, b = self._played_pair_with_two_kickoffs()
+            cursor.execute(
+                "UPDATE serving.fct_head_to_head SET draws = draws + 1 WHERE team_a = %s AND team_b = %s", [a, b]
+            )
+        with patch.object(parity, "MAX_PRINTED_LINES", 2):
+            output, error = self._run()
+        self.assertIsNotNone(error)
+        path = parity.parity_dir() / parity.DIFFERENCES_FILE
+        lines = output.splitlines()
+        differences = lines[: lines.index(next(line for line in lines if line.startswith("…")))]
+        self.assertEqual(len(differences), 2, output)
+        self.assertTrue(all(line.startswith("league=39 season=2025 ") for line in differences), differences)
+        stored = json.loads(path.read_text())["differences"]
+        more = [line for line in lines if line.startswith("…")]
+        self.assertEqual(len(more), 1, output)
+        self.assertRegex(more[0], rf"^… \d+ more \(all in {re.escape(parity.shown_path(path))}\)$")
+        self.assertGreater(len(stored), parity.LINES_PER_FACT * 2)  # uncapped per fact as well
+        self.assertIn(differences[0], stored)
+        self.assertTrue(any(line.startswith(f"h2h {a} v {b}: draws: ") for line in stored), stored[-3:])
+        self.assertTrue(any(" table view=home k=1: pos " in line for line in stored))
+
+    def test_a_clean_check_leaves_no_files(self) -> None:
+        from data import parity
+
+        _, error = self._run()
+        self.assertIsNone(error)
+        self.assertEqual(list(parity.parity_dir().glob("*.json")), [])
 
     def test_without_node_it_stops_with_a_hint(self) -> None:
         with tempfile.TemporaryDirectory() as empty, patch.dict(os.environ, {"PATH": empty}):
