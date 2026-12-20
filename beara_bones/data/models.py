@@ -160,3 +160,8 @@ class PipelineRun(models.Model):
             scope.append(f"season={self.season_year}")
         scope_str = " ".join(scope) if scope else "global"
         return f"PipelineRun({scope_str}, status={self.status})"
+
+
+# The read models over the pipeline's serving.* tables live in their own module; importing them
+# here registers them with the app (they are managed = False: Django never creates those tables).
+from .serving_models import SERVING_MODELS  # noqa: E402, F401

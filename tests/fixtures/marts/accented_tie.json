@@ -1,0 +1,187 @@
+{
+  "get": "fixtures",
+  "parameters": {
+    "league": "992",
+    "season": "2025"
+  },
+  "errors": [],
+  "results": 4,
+  "paging": {
+    "current": 1,
+    "total": 1
+  },
+  "response": [
+    {
+      "fixture": {
+        "id": 700,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-16T14:00:00+00:00",
+        "timestamp": 1755352800,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "Match Finished",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 992,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 1"
+      },
+      "teams": {
+        "home": {
+          "id": 71,
+          "name": "Málaga"
+        },
+        "away": {
+          "id": 73,
+          "name": "Cardiff"
+        }
+      },
+      "goals": {
+        "home": 1,
+        "away": 0
+      },
+      "score": {
+        "halftime": {
+          "home": 1,
+          "away": 0
+        }
+      }
+    },
+    {
+      "fixture": {
+        "id": 701,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-16T16:30:00+00:00",
+        "timestamp": 1755361800,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "Match Finished",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 992,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 1"
+      },
+      "teams": {
+        "home": {
+          "id": 72,
+          "name": "Mallorca"
+        },
+        "away": {
+          "id": 74,
+          "name": "Derby"
+        }
+      },
+      "goals": {
+        "home": 1,
+        "away": 0
+      },
+      "score": {
+        "halftime": {
+          "home": 1,
+          "away": 0
+        }
+      }
+    },
+    {
+      "fixture": {
+        "id": 702,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-23T14:00:00+00:00",
+        "timestamp": 1755957600,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "Match Finished",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 992,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 2"
+      },
+      "teams": {
+        "home": {
+          "id": 71,
+          "name": "Málaga"
+        },
+        "away": {
+          "id": 72,
+          "name": "Mallorca"
+        }
+      },
+      "goals": {
+        "home": 1,
+        "away": 1
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
+    },
+    {
+      "fixture": {
+        "id": 703,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-23T16:30:00+00:00",
+        "timestamp": 1755966600,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "Match Finished",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 992,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Regular Season - 2"
+      },
+      "teams": {
+        "home": {
+          "id": 73,
+          "name": "Cardiff"
+        },
+        "away": {
+          "id": 74,
+          "name": "Derby"
+        }
+      },
+      "goals": {
+        "home": 0,
+        "away": 0
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
+    }
+  ]
+}

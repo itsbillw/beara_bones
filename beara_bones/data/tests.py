@@ -2355,3 +2355,394 @@ class PublishAtEndOfRunTests(TestCase):
         self.publish.side_effect = publish
         call_command("run_football_pipeline", stdout=StringIO())
         self.assertEqual(seen, [False])
+
+
+# --- The serving marts read back (Task 9) ----------------------------------------------
+
+MARTS_FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "marts"
+
+
+def _marts_page(name: str) -> dict:
+    page: dict = json.loads((MARTS_FIXTURES / f"{name}.json").read_text())
+    return page
+
+
+def _earlier_season(page: dict, league: int, season: int, *, id_offset: int, rename: dict[int, int]) -> dict:
+    """The page moved a year back into (league, season), with new fixture ids and some teams swapped for others."""
+    from copy import deepcopy
+    from datetime import datetime, timedelta
+
+    moved = deepcopy(page)
+    moved["parameters"] = {"league": str(league), "season": str(season)}
+    for item in moved["response"]:
+        item["fixture"]["id"] += id_offset
+        when = datetime.fromisoformat(item["fixture"]["date"]) - timedelta(days=365)
+        item["fixture"]["date"] = when.isoformat()
+        item["fixture"]["timestamp"] = int(when.timestamp())
+        item["league"].update(id=league, season=season)
+        for side in ("home", "away"):
+            team = item["teams"][side]
+            if team["id"] in rename:
+                team["id"] = rename[team["id"]]
+                team["name"] = f"Team {team['id']}"
+    return moved
+
+
+def _marts_pages() -> dict[tuple[int, int], dict | list[dict]]:
+    """Every hand-made league-season, plus an earlier season of league 998 (so Elo carries over the summer:
+    one team leaves, several come up)."""
+    pages: dict[tuple[int, int], dict | list[dict]] = {}
+    for path in sorted(MARTS_FIXTURES.glob("*.json")):
+        page = json.loads(path.read_text())
+        pages[(int(page["parameters"]["league"]), int(page["parameters"]["season"]))] = page
+    pages[(998, 2024)] = _earlier_season(_marts_page("league39_six_teams"), 998, 2024, id_offset=2000, rename={6: 60})
+    return pages
+
+
+def _by_date(record: dict) -> list[dict]:
+    """A head-to-head's meetings, newest first, same-date meetings in one fixed order."""
+    meetings = sorted(record["meetings"], key=lambda m: json.dumps(m, sort_keys=True))
+    return sorted(meetings, key=lambda m: m["date"] or "", reverse=True)
+
+
+class ServingModelContractTests(SimpleTestCase):
+    """Every serving read model matches its mart's dbt contract: names, order, types and nullability."""
+
+    TYPES = {
+        "BigIntegerField": "bigint",
+        "IntegerField": "integer",
+        "TextField": "varchar",
+        "BooleanField": "boolean",
+        "FloatField": "double",
+        "DateTimeField": "timestamptz",
+    }
+
+    def test_models_match_the_contracts(self) -> None:
+        import yaml
+
+        from data.serving_models import SERVING_MODELS
+        from football.gates import DBT_PROJECT_DIR, SERVING_MARTS
+
+        schema = yaml.safe_load((DBT_PROJECT_DIR / "models" / "marts" / "schema.yml").read_text())
+        contracts = {m["name"]: m for m in schema["models"]}
+        self.assertEqual(sorted(SERVING_MODELS), sorted(SERVING_MARTS))
+        for mart, model in SERVING_MODELS.items():
+            with self.subTest(mart=mart):
+                self.assertFalse(model._meta.managed)
+                self.assertEqual(model._meta.db_table, f'serving"."{mart}')
+                expected = [
+                    (
+                        c["name"],
+                        c["data_type"],
+                        not any(k.get("type") == "not_null" for k in c.get("constraints", [])),
+                    )
+                    for c in contracts[mart]["columns"]
+                ]
+                fields = [f for f in model._meta.concrete_fields]
+                actual = [(f.column, self.TYPES[type(f).__name__], f.null) for f in fields]
+                self.assertEqual(actual, expected)
+
+
+class ServingPayloadTests(TestCase):
+    """data.serving_payload over published marts gives today's JSON, plus the precomputed facts.
+
+    One warehouse, published once into the test database's serving schema; the same rows are loaded
+    into data_fixture so today's builders run on the same data.
+    """
+
+    LEAGUE_SEASONS = sorted(_marts_pages())
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        import shutil
+
+        import duckdb
+
+        from data.publishing import serving_conninfo
+        from football.fixtures_table import COLUMNS
+        from football.serving import publish_marts
+        from football.testing import build_marts
+
+        tmp = Path(tempfile.mkdtemp())
+        cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        db = build_marts(tmp, _marts_pages())
+        result = publish_marts(db, serving_conninfo(), run_id="serving-payload-tests")
+        assert result.published, result.failures
+        con = duckdb.connect(str(db), read_only=True)
+        try:
+            con.execute("SET TimeZone = 'UTC'")
+            for league, season in cls.LEAGUE_SEASONS:
+                select = ", ".join(f'"{c}"' for c in COLUMNS)
+                found = con.execute(
+                    f"SELECT {select} FROM main.fixtures_current WHERE league = ? AND season = ?",  # nosec B608
+                    [league, season],
+                ).fetchall()
+                rows = [dict(zip(COLUMNS, values, strict=True)) for values in found]
+                if rows:
+                    load_fixtures(rows, league, season)
+        finally:
+            con.close()
+        Season.objects.get_or_create(api_year=2024, defaults={"display": "2024/25"})
+
+    def setUp(self) -> None:
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def _both(self, old, new, *args):
+        """Today's result and the serving one, each built with a cold cache."""
+        from django.core.cache import cache
+
+        cache.clear()
+        before = old(*args)
+        cache.clear()
+        after = new(*args)
+        return before, after
+
+    def test_season_payload_equals_todays_on_every_key(self) -> None:
+        from data import season, serving_payload
+
+        cases = [*self.LEAGUE_SEASONS, (39, 1999), (None, None)]
+        self.assertIn((357, 2010), cases)  # an empty league-season
+        self.assertIn((994, 2025), cases)  # a cup: no regular season
+        self.assertIn((992, 2025), cases)  # accented names in a full tie
+        for league, year in cases:
+            with self.subTest(league=league, season=year):
+                old, new = self._both(season.season_payload, serving_payload.season_payload, league, year)
+                for key, value in old.items():
+                    if key == "matches":
+                        self.assertEqual([{k: v for k, v in m.items() if k != "k"} for m in new[key]], value)
+                    else:
+                        self.assertEqual(new[key], value, key)
+                self.assertEqual(set(new) - set(old), {"snapshots", "tables", "team_stats", "records", "game_state"})
+                json.dumps(new)
+
+    def test_empty_league_season_has_empty_facts(self) -> None:
+        from data.serving_payload import season_payload, season_tables, teaser
+
+        for league, year in ((357, 2010), (None, None)):
+            payload = season_payload(league, year)
+            self.assertEqual([payload[k] for k in ("snapshots", "tables", "team_stats", "records")], [[], [], [], []])
+            self.assertEqual(payload["game_state"], {"teams": [], "league": None})
+            self.assertEqual(season_tables(league, year), {"home": [], "away": [], "form": [], "ht": []})
+            self.assertEqual(teaser(league, year, 5), [])
+
+    def test_each_match_has_the_matchweek_that_first_counts_it(self) -> None:
+        from datetime import datetime
+
+        from data.serving_payload import season_payload
+
+        for league, year in self.LEAGUE_SEASONS:
+            payload = season_payload(league, year)
+            cutoffs = [datetime.fromisoformat(s[3]) for s in payload["snapshots"]]
+            for m in payload["matches"]:
+                with self.subTest(league=league, match=m["id"]):
+                    if m["state"] != "played" or m["date"] is None:
+                        self.assertIsNone(m["k"])
+                        continue
+                    when = datetime.fromisoformat(m["date"])
+                    self.assertGreaterEqual(m["k"], 1)
+                    self.assertLessEqual(when, cutoffs[m["k"]])
+                    self.assertGreater(when, cutoffs[m["k"] - 1])
+
+    def test_snapshots(self) -> None:
+        from data.serving_payload import season_payload
+
+        snapshots = season_payload(39, 2025)["snapshots"]
+        self.assertEqual(snapshots[0], ["Start", None, 0, "1970-01-01T00:00:00.000+00:00", 0])
+        self.assertEqual(snapshots[1], ["Matchweek 1", "MW1", 1, "2025-08-17T22:59:59.999+00:00", 2])
+        self.assertEqual(snapshots[-1][4], 15)  # every game counted by the last matchweek
+        cup = season_payload(994, 2025)["snapshots"]
+        self.assertEqual([s[:3] for s in cup], [["Start", None, 0], ["Week 1", "W1", 1]])
+
+    def test_overall_table_at_the_last_matchweek_agrees_with_python_standings(self) -> None:
+        from data.season import standings
+        from data.serving_payload import season_payload
+
+        for league, year in self.LEAGUE_SEASONS:
+            payload = season_payload(league, year)
+            if not payload["matches"]:
+                continue
+            with self.subTest(league=league, season=year):
+                tables = payload["tables"]
+                self.assertEqual(len(tables), len(payload["snapshots"]))
+                self.assertTrue(all(len(rows) == len(payload["teams"]) for rows in tables))
+                expected = {
+                    r.team_id: [r.played, r.won, r.drawn, r.lost, r.goals_for, r.goals_against, r.points]
+                    for r in standings(payload)
+                }
+                last = tables[-1]
+                self.assertEqual({row[0]: row[1:8] for row in last}, expected)
+                ranked = [(-row[7], -(row[5] - row[6]), -row[5]) for row in last]
+                self.assertEqual(ranked, sorted(ranked))
+                for row in last:
+                    form = [payload["matches"][i] for i in row[8]]
+                    self.assertLessEqual(len(form), 5)
+                    self.assertTrue(all(row[0] in (m["home"], m["away"]) for m in form))
+                    self.assertEqual(row[8], sorted(row[8]))  # oldest first: matches are in date, fixture_id order
+
+    def test_accented_names_tied_sort_in_locale_order_in_every_view(self) -> None:
+        """Review Focus 1: Málaga and Mallorca, both 1-0 winners at matchweek 1, then 1-1 with each other."""
+        from data.serving_payload import season_payload, season_tables
+
+        payload = season_payload(992, 2025)
+        names = {t["id"]: t["name"] for t in payload["teams"]}
+        tables = {"overall": payload["tables"], **season_tables(992, 2025)}
+        tied = []
+        for view, by_k in tables.items():
+            for k in (1, 2):
+                rows = {names[row[0]]: row for row in by_k[k]}
+                totals = [(row[7], row[5] - row[6], row[5]) for row in (rows["Málaga"], rows["Mallorca"])]
+                if totals[0] != totals[1]:  # points, goal difference, goals
+                    continue
+                tied.append((view, k))
+                order = [names[row[0]] for row in by_k[k]]
+                self.assertLess(order.index("Málaga"), order.index("Mallorca"), (view, k))
+        self.assertEqual(
+            tied,
+            [("overall", 1), ("overall", 2), ("home", 1), ("away", 1), ("form", 1), ("form", 2), ("ht", 1), ("ht", 2)],
+        )
+        self.assertEqual([names[row[0]] for row in payload["tables"][1][:2]], ["Málaga", "Mallorca"])
+
+    def test_team_stats_agree_with_the_matches(self) -> None:
+        from data.serving_payload import TEAM_STATS_COLUMNS, season_payload
+
+        payload = season_payload(998, 2025)
+        self.assertEqual([s[0] for s in payload["team_stats"]], [t["id"] for t in payload["teams"]])
+        for stats in payload["team_stats"]:
+            row = dict(zip(TEAM_STATS_COLUMNS, stats, strict=True))
+            games = [m for m in payload["matches"] if m["state"] == "played" and row["team"] in (m["home"], m["away"])]
+            scores = [(m["hg"], m["ag"]) if m["home"] == row["team"] else (m["ag"], m["hg"]) for m in games]
+            points = [3 if f > a else 1 if f == a else 0 for f, a in scores]
+            with self.subTest(team=row["team"]):
+                self.assertEqual(row["played"], len(games))
+                self.assertAlmostEqual(row["ppg"], sum(points) / len(points))
+                self.assertAlmostEqual(row["form_ppg"], sum(points[-6:]) / len(points[-6:]))
+                self.assertEqual((row["gf"], row["ga"]), (sum(f for f, _ in scores), sum(a for _, a in scores)))
+                self.assertEqual(row["clean_sheets"], sum(1 for _, a in scores if a == 0))
+                self.assertEqual(row["last_result"], "WDL"[[3, 1, 0].index(points[-1])])
+                self.assertIn(row["streak_kind"], {"won_run", "unbeaten", "lost_run", "winless", "last_result"})
+
+    def test_records_point_at_matches_and_teams(self) -> None:
+        from data.serving_payload import season_payload
+
+        payload = season_payload(39, 2025)
+        records = payload["records"]
+        self.assertEqual(
+            [r[0] for r in records],
+            [
+                "biggest_win",
+                "goal_fest",
+                "longest_winning_run",
+                "longest_unbeaten_run",
+                "form_team",
+                "most_goals",
+                "meanest_defence",
+                "most_clean_sheets",
+                "fortress",
+                "best_travellers",
+            ],
+        )
+        biggest = payload["matches"][records[0][1]]
+        self.assertEqual(abs(biggest["hg"] - biggest["ag"]), records[0][3])
+        self.assertIsNone(records[0][2])
+        teams = {t["id"] for t in payload["teams"]}
+        for record in records[2:]:
+            self.assertIsNone(record[1])
+            self.assertIn(record[2], teams)
+
+    def test_game_state_has_a_row_per_team_and_a_league_row(self) -> None:
+        from data.serving_payload import GAME_STATE_LEAGUE_COLUMNS, GAME_STATE_TEAM_COLUMNS, season_payload
+
+        payload = season_payload(39, 2025)
+        state = payload["game_state"]
+        self.assertEqual([r[0] for r in state["teams"]], [t["id"] for t in payload["teams"]])
+        self.assertTrue(all(len(r) == len(GAME_STATE_TEAM_COLUMNS) for r in state["teams"]))
+        league = dict(zip(GAME_STATE_LEAGUE_COLUMNS, state["league"], strict=True))
+        with_ht = [m for m in payload["matches"] if m["hth"] is not None]
+        self.assertEqual(league["games"], len(with_ht))
+        self.assertEqual(league["first_half_goals"], sum(m["hth"] + m["hta"] for m in with_ht))
+
+    def test_season_tables_give_the_other_four_views_in_the_same_layout(self) -> None:
+        from data.serving_payload import season_payload, season_tables
+
+        payload = season_payload(39, 2025)
+        views = season_tables(39, 2025)
+        self.assertEqual(sorted(views), ["away", "form", "home", "ht"])
+        played = [m for m in payload["matches"] if m["state"] == "played"]
+        for view, rows_by_k in views.items():
+            with self.subTest(view=view):
+                self.assertEqual(len(rows_by_k), len(payload["snapshots"]))
+                self.assertTrue(all(len(rows) == len(payload["teams"]) for rows in rows_by_k))
+        home = {row[0]: row[1] for row in views["home"][-1]}
+        self.assertEqual(home, {t["id"]: sum(1 for m in played if m["home"] == t["id"]) for t in payload["teams"]})
+        self.assertTrue(all(row[1] <= 6 for row in views["form"][-1]))
+
+    def test_head_to_head_equals_todays_for_every_pair(self) -> None:
+        from itertools import permutations
+
+        from data import season, serving_payload
+
+        ids = sorted(set(Fixture.objects.values_list("home_team_id", flat=True)) - {None})
+        self.assertGreater(len(ids), 10)
+        for a, b in permutations(ids, 2):
+            with self.subTest(a=a, b=b):
+                old, new = self._both(season.head_to_head, serving_payload.head_to_head, a, b)
+                # Today's order of meetings on the same kick-off is whatever Postgres returns; the serving
+                # one breaks the tie by fixture id. Compare with ties put in one order.
+                self.assertEqual(new | {"meetings": _by_date(new)}, old | {"meetings": _by_date(old)})
+                dates = [m["date"] for m in new["meetings"]]
+                self.assertEqual(dates, sorted(dates, reverse=True))
+        self.assertEqual(serving_payload.head_to_head(1, 2)["played"], season.head_to_head(1, 2)["played"])
+
+    def test_head_to_head_is_cached_and_flipped(self) -> None:
+        from data.serving_payload import head_to_head
+
+        first = head_to_head(1, 2)
+        with self.assertNumQueries(0):
+            flipped = head_to_head(2, 1)
+        self.assertEqual((flipped["a_wins"], flipped["b_wins"]), (first["b_wins"], first["a_wins"]))
+
+    def test_elo_history_equals_todays_for_every_league(self) -> None:
+        from data import elo, serving_payload
+
+        leagues = sorted({league for league, _ in self.LEAGUE_SEASONS} | {12345})
+        for league in leagues:
+            with self.subTest(league=league):
+                old, new = self._both(elo.elo_history, serving_payload.elo_history, league)
+                self.assertEqual(new, old)
+                self.assertEqual(list(new["teams"]), list(old["teams"]))
+        self.assertEqual([s["year"] for s in serving_payload.elo_history(998)["seasons"]], [2024, 2025])
+
+    def test_teaser_is_the_top_of_the_overall_table(self) -> None:
+        from data import season, serving_payload
+
+        fields = (
+            *("team_id", "team", "crest", "played", "won", "drawn", "lost", "goals_for", "goals_against"),
+            *("points", "goal_difference", "form"),
+        )
+        for league, year in self.LEAGUE_SEASONS:
+            with self.subTest(league=league, season=year):
+                old = [
+                    {f: getattr(r, f) for f in fields} for r in season.standings(season.season_payload(league, year))
+                ]
+                new = [{f: r[f] for f in fields} for r in serving_payload.teaser(league, year, 4)]
+                if league == 992:
+                    # A known disagreement (spec): in a full tie today's teaser sorts names in binary order,
+                    # the page (and now the teaser) in locale order.
+                    self.assertEqual([r["team"] for r in old[:2]], ["Mallorca", "Málaga"])
+                    self.assertEqual([r["team"] for r in new[:2]], ["Málaga", "Mallorca"])
+                    old[:2] = old[1::-1]
+                self.assertEqual(new, old[:4])
+
+    def test_payloads_are_cached_apart_from_todays(self) -> None:
+        from data import season, serving_payload
+
+        season.season_payload(39, 2025)
+        new = serving_payload.season_payload(39, 2025)
+        self.assertIn("tables", new)
+        serving_payload.season_tables(39, 2025)
+        with self.assertNumQueries(0):
+            self.assertEqual(serving_payload.season_payload(39, 2025), new)
+            serving_payload.season_tables(39, 2025)
+        self.assertNotIn("tables", season.season_payload(39, 2025))
