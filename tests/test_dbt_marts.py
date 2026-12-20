@@ -1,0 +1,466 @@
+"""The dbt marts (team identity, league-seasons, matchweeks, tables, team stats, records, game state)
+built from hand-made fixture pages."""
+
+import json
+import zlib
+from datetime import date, datetime
+from pathlib import Path
+
+import duckdb
+
+from football.gates import SERVING_MARTS
+from football.team_keys import team_key
+from football.testing import build_marts
+from tests.test_elo import _fixture_games
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "marts"
+
+
+def _page(name: str) -> dict:
+    page: dict = json.loads((FIXTURES / f"{name}.json").read_text())
+    return page
+
+
+def _query(db: Path, sql: str) -> list:
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        return list(con.execute(sql).fetchall())
+    finally:
+        con.close()
+
+
+# Expected values come from the retired data.season.short_name.
+SHORT_NAMES = {
+    "1. FC Köln": "1KÖ",
+    "AC Milan": "AMI",
+    "AFC Bournemouth": "BOU",
+    "Arsenal": "ARS",
+    "Borussia Dortmund": "BDO",
+    "Juventus": "JUV",
+    "Liverpool": "LIV",
+    "Manchester City": "MCI",
+    "Manchester United": "MUN",
+    "Paris Saint Germain": "PSA",
+    "Real Madrid": "RMA",
+    "Tottenham": "TOT",
+}
+
+
+def test_short_names_match_python(tmp_path):
+    db = build_marts(tmp_path, {(996, 2025): _page("names")})
+    assert dict(_query(db, "select name, short_name from main.dim_team")) == SHORT_NAMES
+
+
+def test_zones_seed_and_default(tmp_path):
+    db = build_marts(
+        tmp_path,
+        {
+            (39, 2025): _page("league39_six_teams"),
+            (998, 2025): _page("league998_ten_teams"),
+            (997, 2025): _page("league997_six_teams"),
+        },
+    )
+    zones = {league: json.loads(z) for league, z in _query(db, "select league, zones from main.dim_league_season")}
+    assert zones[39] == [
+        {"from": 1, "to": 4, "label": "Champions League", "kind": "ucl"},
+        {"from": 5, "to": 5, "label": "Europa League", "kind": "uel"},
+        {"from": 18, "to": 20, "label": "Relegation", "kind": "rel"},
+    ]
+    assert zones[998] == [
+        {"from": 1, "to": 4, "label": "Top four", "kind": "ucl"},
+        {"from": 8, "to": 10, "label": "Relegation", "kind": "rel"},
+    ]
+    assert zones[997] == []
+
+
+def test_empty_league_season_has_no_rows(tmp_path):
+    db = build_marts(tmp_path, {(357, 2010): _page("empty"), (997, 2025): _page("league997_six_teams")})
+    assert _query(db, "select count(*) from main.dim_league_season where league = 357") == [(0,)]
+    assert _query(db, "select count(*) from main.int_matches where league = 357") == [(0,)]
+    assert _query(db, "select count(*) from main.int_team_matches where league = 357") == [(0,)]
+
+
+def test_empty_only_warehouse_builds_with_no_rows(tmp_path):
+    db = build_marts(tmp_path, {(357, 2010): _page("empty")})
+    for model in (
+        "int_matches",
+        "int_team_matches",
+        "int_team_keys",
+        "dim_team",
+        "dim_league_season",
+        "fct_matches",
+        "fct_matchweeks",
+        "fct_standings_by_round",
+        "fct_team_season",
+        "fct_season_records",
+        "fct_game_state",
+    ):
+        assert _query(db, f"select count(*) from main.{model}") == [(0,)], model
+
+
+def test_team_without_api_id_gets_the_python_key_and_no_crest(tmp_path):
+    db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages")})
+    expected = -(zlib.crc32(b"Some FC") % 10**8) - 1
+    assert team_key(None, "Some FC") == expected
+    assert _query(db, "select team_key, team_id, has_crest from main.dim_team where name = 'Some FC'") == [
+        (expected, None, False)
+    ]
+    # It appears on both sides of the regular matches and is never given a positive key.
+    assert _query(db, "select count(*) from main.int_team_matches where team_key = " + str(expected)) == [(2,)]
+    assert _query(db, "select has_crest from main.dim_team where name = 'Alpha'") == [(True,)]
+
+
+def test_playoff_rows_leave_the_page_unless_nothing_is_regular(tmp_path):
+    db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages"), (994, 2025): _page("cup_only")})
+    rows = _query(db, "select league, stage, in_page from main.int_matches order by league, fixture_id")
+    assert rows == [(994, "playoff", True), (995, "regular", True), (995, "regular", True), (995, "playoff", False)]
+    assert _query(db, "select team_count, total_rounds from main.dim_league_season where league = 995") == [(2, 2)]
+
+
+def test_team_matches_have_two_ordered_sides_with_half_time_state(tmp_path):
+    db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages")})
+    rows = _query(
+        db,
+        "select seq, is_home, gf, ga, result, points, ht_state from main.int_team_matches "
+        "where team_key = 1 order by seq",
+    )
+    assert rows == [(1, True, 2, 1, "W", 3, "lead"), (2, False, 0, 0, "D", 1, "level")]
+
+
+VIEWS = ("overall", "home", "away", "form", "ht")
+
+
+def test_matchweeks_of_a_numbered_season(tmp_path):
+    db = build_marts(tmp_path, {(39, 2025): _page("league39_six_teams")})
+    weeks = _query(db, "select k, label, short, round, games from main.fct_matchweeks order by k")
+    assert weeks[0] == (0, "Start", None, 0, 0)
+    rounds = _query(db, "select total_rounds from main.dim_league_season")[0][0]
+    assert [w[1:4] for w in weeks[1:]] == [(f"Matchweek {r}", f"MW{r}", r) for r in range(1, rounds + 1)]
+    games = [w[4] for w in weeks]
+    assert games == sorted(games)
+    assert games[-1] == _query(db, "select count(*) from main.int_matches where state = 'played' and in_page")[0][0]
+
+
+def test_every_team_has_one_row_per_matchweek_and_view_with_positions_1_to_n(tmp_path):
+    db = build_marts(tmp_path, {(39, 2025): _page("league39_six_teams"), (995, 2025): _page("mixed_stages")})
+    for league, teams in ((39, 6), (995, 2)):
+        ks = _query(db, f"select count(*) from main.fct_matchweeks where league = {league}")[0][0]
+        assert _query(db, f"select count(*) from main.fct_standings_by_round where league = {league}") == [
+            (teams * ks * len(VIEWS),)
+        ]
+        positions = _query(
+            db,
+            f"select k, view, list(pos order by pos) from main.fct_standings_by_round "
+            f"where league = {league} group by all",
+        )
+        assert len(positions) == ks * len(VIEWS)
+        assert all(p == list(range(1, teams + 1)) for _, _, p in positions)
+
+
+def test_last_overall_table_totals_every_counted_game(tmp_path):
+    db = build_marts(tmp_path, {(998, 2025): _page("league998_ten_teams")})
+    table = _query(
+        db,
+        "select team_key, p, gf, ga, pts from main.fct_standings_by_round "
+        "where view = 'overall' and k = (select max(k) from main.fct_matchweeks) order by team_key",
+    )
+    totals = _query(
+        db,
+        "select team_key, count(*), sum(gf), sum(ga), sum(points) from main.int_team_matches "
+        "group by team_key order by team_key",
+    )
+    assert table == totals
+    pts = [
+        r[0]
+        for r in _query(
+            db,
+            "select pts from main.fct_standings_by_round where view = 'overall' "
+            "and k = (select max(k) from main.fct_matchweeks) order by pos",
+        )
+    ]
+    assert pts == sorted(pts, reverse=True)
+
+
+def test_fct_matches_keeps_every_fixture_and_gives_played_page_games_a_k(tmp_path):
+    db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages"), (994, 2025): _page("cup_only")})
+    rows = _query(db, "select league, fixture_id, stage, in_page, k from main.fct_matches order by league, fixture_id")
+    assert rows == [
+        (994, 500, "playoff", True, 1),
+        (995, 400, "regular", True, 1),
+        (995, 401, "regular", True, 2),
+        (995, 402, "playoff", False, None),
+    ]
+
+
+def test_team_season_has_every_page_team_and_totals_its_played_games(tmp_path):
+    db = build_marts(tmp_path, {(39, 2025): _page("league39_six_teams"), (995, 2025): _page("mixed_stages")})
+    assert _query(db, "select league, count(*) from main.fct_team_season group by league order by league") == [
+        (39, 6),
+        (995, 2),
+    ]
+    stats = _query(
+        db,
+        "select league, team_key, played, gf, ga, round(ppg * played) from main.fct_team_season "
+        "order by league, team_key",
+    )
+    totals = _query(
+        db,
+        "select league, team_key, count(*), sum(gf), sum(ga), sum(points) from main.int_team_matches "
+        "group by league, team_key order by league, team_key",
+    )
+    assert stats == totals
+
+
+def test_season_records_list_the_ten_records_in_order(tmp_path):
+    db = build_marts(tmp_path, {(39, 2025): _page("league39_six_teams")})
+    rows = _query(
+        db, "select record, fixture_id is null, team_key is null from main.fct_season_records order by ordinal"
+    )
+    assert rows == [
+        ("biggest_win", False, True),
+        ("goal_fest", False, True),
+        *[
+            (record, True, False)
+            for record in (
+                "longest_winning_run",
+                "longest_unbeaten_run",
+                "form_team",
+                "most_goals",
+                "meanest_defence",
+                "most_clean_sheets",
+                "fortress",
+                "best_travellers",
+            )
+        ],
+    ]
+    # The most goals record is the highest gf in fct_team_season.
+    assert _query(
+        db,
+        "select r.value = (select max(gf) from main.fct_team_season where league = 39) "
+        "from main.fct_season_records as r where league = 39 and record = 'most_goals'",
+    ) == [(True,)]
+
+
+def test_game_state_has_a_league_row_and_a_row_per_team(tmp_path):
+    db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages")})
+    rows = _query(
+        db,
+        "select team_key, games, lead_w, level_d, behind_l, leader_won, level_at_ht, first_half_goals "
+        "from main.fct_game_state order by team_key nulls first",
+    )
+    some_fc = -(zlib.crc32(b"Some FC") % 10**8) - 1
+    # Fixture 400: Alpha (1) led 1-0 at half time and won 2-1. Fixture 401: level 0-0, drawn 0-0.
+    assert rows == [
+        (None, 2, None, None, None, 1, 1, 1),
+        (some_fc, 2, 0, 1, 1, None, None, None),
+        (1, 2, 1, 1, 0, None, None, None),
+    ]
+
+
+def test_elo_marts_equal_the_legacy_series_with_every_stage_and_negative_keys(tmp_path):
+    from football.elo import EloGame, rate  # noqa: PLC0415
+    from tests.test_elo import _series_of, legacy_series  # noqa: PLC0415
+
+    db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages"), (39, 2025): _page("league39_six_teams")})
+    some_fc = team_key(None, "Some FC")
+    # League 995: the playoff "Final" (402) counts, and Some FC keeps its negative key.
+    day = lambda iso: (datetime.fromisoformat(iso).date() - date(1970, 1, 1)).days  # noqa: E731
+    games = [
+        EloGame(2025, day("2025-08-16"), 400, 1, some_fc, 2, 1),
+        EloGame(2025, day("2025-08-23"), 401, some_fc, 1, 0, 0),
+        EloGame(2025, day("2025-08-30"), 402, 1, some_fc, 1, 0),
+    ]
+    expected = legacy_series(games)
+    rows = _query(db, "select team_key, seq, day, season, rating from main.fct_elo_ratings where league = 995")
+    got: dict[int, list[list[int]]] = {}
+    for team, _seq, d, season, rating in sorted(rows, key=lambda r: (r[0], r[1])):
+        got.setdefault(team, []).append([d, season, rating])
+    assert got == expected
+    assert {1, some_fc} == set(got)
+    assert _query(db, "select start_day, end_day from main.fct_elo_seasons where league = 995") == [
+        (day("2025-08-16"), day("2025-08-30"))
+    ]
+    # And league 39 equals rate() over its played games.
+    points, _ = rate(_fixture_games("league39_six_teams"))
+    rows39 = _query(db, "select team_key, seq, day, season, rating from main.fct_elo_ratings where league = 39")
+    assert _series_of(
+        [type("P", (), {"team": t, "seq": s, "day": d, "season": y, "rating": r}) for t, s, d, y, r in rows39]
+    ) == _series_of(points)
+
+
+def test_elo_models_build_with_no_games(tmp_path):
+    db = build_marts(tmp_path, {(357, 2010): _page("empty")})
+    assert _query(db, "select count(*) from main.fct_elo_ratings") == [(0,)]
+    assert _query(db, "select count(*) from main.fct_elo_seasons") == [(0,)]
+    assert _query(db, "select count(*) from main.fct_head_to_head") == [(0,)]
+
+
+def test_head_to_head_spans_leagues_and_stages_with_a_lower_id_first(tmp_path):
+    db = build_marts(
+        tmp_path,
+        {
+            (39, 2025): _page("league39_six_teams"),
+            (997, 2025): _page("league997_six_teams"),
+            (994, 2025): _page("cup_only"),
+        },
+    )
+    # Teams 1 and 2 drew 0-0 twice (leagues 39 and 997) and 1 beat 2 1-0 in the cup final.
+    assert _query(db, "select * from main.fct_head_to_head where team_a = 1 and team_b = 2") == [
+        (1, 2, 3, 1, 0, 2, 1, 0)
+    ]
+    # 3 hosts 4 and loses 0-1 in both leagues: the higher id wins from the lower id's side.
+    assert _query(db, "select * from main.fct_head_to_head where team_a = 3 and team_b = 4") == [
+        (3, 4, 2, 0, 2, 0, 0, 2)
+    ]
+    assert _query(db, "select count(*) from main.fct_head_to_head where team_a >= team_b") == [(0,)]
+
+
+def test_h2h_ignores_teams_without_ids(tmp_path):
+    db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages")})
+    # Alpha (1) meets only "Some FC", which has no API id: no pair row, and a negative key never appears.
+    assert _query(db, "select count(*) from main.fct_head_to_head") == [(0,)]
+
+
+def test_every_serving_mart_has_enforced_contract(tmp_path):
+    db = build_marts(tmp_path, {(39, 2025): _page("league39_six_teams")})
+    manifest = json.loads((db.parent / "dbt" / "target" / "manifest.json").read_text())
+    tagged = {
+        n["name"]: n for n in manifest["nodes"].values() if n["resource_type"] == "model" and "serving" in n["tags"]
+    }
+    assert set(tagged) == set(SERVING_MARTS)
+    for name, node in tagged.items():
+        assert node["contract"]["enforced"] is True, name
+        assert node["columns"], name
+        missing = [c for c, col in node["columns"].items() if not col.get("data_type")]
+        assert missing == [], f"{name}: no data_type on {missing}"
+
+
+def test_serving_marts_are_in_publish_order():
+    assert SERVING_MARTS[:4] == ("fct_matches", "dim_team", "dim_team_season", "dim_league_season")
+    assert len(SERVING_MARTS) == len(set(SERVING_MARTS)) == 12
+
+
+def test_exposure_depends_on_every_serving_mart(tmp_path):
+    db = build_marts(tmp_path, {(39, 2025): _page("league39_six_teams")})
+    manifest = json.loads((db.parent / "dbt" / "target" / "manifest.json").read_text())
+    (exposure,) = manifest["exposures"].values()
+    depends = {n.split(".")[-1] for n in exposure["depends_on"]["nodes"]}
+    assert depends == set(SERVING_MARTS)
+    assert exposure["type"] == "application"
+
+
+def test_playoff_only_team_is_in_dim_team_but_not_dim_team_season(tmp_path):
+    db = build_marts(tmp_path, {(993, 2025): _page("playoff_only_team")})  # the build runs the relationships tests
+    assert _query(db, "select team_key from main.dim_team order by team_key") == [(1,), (2,), (3,)]
+    assert _query(db, "select team_key from main.dim_team_season order by team_key") == [(1,), (2,)]
+
+
+def test_dim_team_season_names_are_first_seen_with_a_code_point_order(tmp_path):
+    db = build_marts(tmp_path, {(993, 2025): _page("playoff_only_team"), (998, 2025): _page("league998_ten_teams")})
+    rows = _query(
+        db,
+        "select team_key, name, short_name, team_order from main.dim_team_season where league = 993 order by team_key",
+    )
+    assert rows == [
+        (1, "Alpha Old", "AOL", 1),
+        (2, "Beta", "BET", 2),
+    ]  # first name in the league-season, not the latest
+    assert _query(db, "select name from main.dim_team where team_key = 1") == [("Alpha",)]
+    names = _query(db, "select name, team_order from main.dim_team_season where league = 998 order by team_order")
+    assert [n for n, _ in names] == sorted(n for n, _ in names)
+    assert [o for _, o in names] == list(range(1, len(names) + 1))
+
+
+def test_elo_name_is_the_last_name_seen_for_the_team_in_the_league(tmp_path):
+    db = build_marts(tmp_path, {(993, 2025): _page("playoff_only_team")})
+    rows = _query(db, "select distinct team_key, name from main.fct_elo_ratings order by team_key")
+    assert rows == [(1, "Alpha"), (2, "Beta"), (3, "Gamma")]
+
+
+def _elo_model():
+    """The int_elo_ratings Python model's module, loaded from its file as dbt-duckdb does."""
+    import importlib.util  # noqa: PLC0415
+
+    path = Path(__file__).resolve().parent.parent / "data_modelling" / "models" / "intermediate" / "int_elo_ratings.py"
+    spec = importlib.util.spec_from_file_location("int_elo_ratings", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class _FakeDbt:
+    def __init__(self, relations: dict) -> None:
+        self.relations = relations
+
+    def config(self, **_kwargs) -> None:
+        pass
+
+    def ref(self, name: str):
+        return self.relations[name]
+
+
+def _synthetic_matches(con, *, seasons: int, teams: int) -> None:
+    """A league of `seasons` double round-robins between `teams` teams, as fct_matches columns."""
+    con.execute(
+        "create table fct_matches as select 1 as league, s as season, s * 10000 + g as fixture_id,"
+        f" 1 + (g % {teams}) as home_key, 1 + ((g // {teams} + 1 + g) % {teams}) as away_key,"
+        " (g * 7) % 4 as goals_home, (g * 3) % 3 as goals_away,"
+        " 'Team ' || (1 + (g % ?)) || ', \"the\" club' as home_team_name, 'Team B' as away_team_name,"
+        " 'played' as state,"
+        " timestamptz '2000-08-01 15:00:00+00' + to_days(cast(s * 365 + g // 10 as integer)) as date"
+        f" from range(0, {seasons}) t1(s), range(0, {teams * (teams - 1)}) t2(g)",
+        [teams],
+    )
+    con.execute("delete from fct_matches where home_key = away_key")
+
+
+def test_elo_model_builds_twenty_thousand_points_in_seconds():
+    """Guard: the model builds its relation in bulk (row-by-row inserts took ~1.2 ms a row)."""
+    import time  # noqa: PLC0415
+
+    con = duckdb.connect()
+    _synthetic_matches(con, seasons=26, teams=20)
+    started = time.perf_counter()
+    relation = _elo_model().model(_FakeDbt({"fct_matches": con.table("fct_matches")}), con)
+    count = relation.count("*").fetchone()[0]
+    seconds = time.perf_counter() - started
+    assert count >= 20_000
+    assert seconds < 5, f"{count} rows took {seconds:.1f}s"
+
+
+def test_elo_model_keeps_types_nulls_and_awkward_names():
+    con = duckdb.connect()
+    _synthetic_matches(con, seasons=2, teams=4)
+    relation = _elo_model().model(_FakeDbt({"fct_matches": con.table("fct_matches")}), con)
+    assert dict(zip(relation.columns, map(str, relation.types), strict=True)) == {
+        "league": "BIGINT",
+        "kind": "VARCHAR",
+        "season": "BIGINT",
+        "team_key": "BIGINT",
+        "name": "VARCHAR",
+        "seq": "BIGINT",
+        "day": "BIGINT",
+        "rating": "BIGINT",
+        "start_day": "BIGINT",
+        "end_day": "BIGINT",
+    }
+    names = {row[0] for row in relation.filter("kind = 'point'").project("name").fetchall()}
+    assert any(name.endswith(', "the" club') for name in names)  # commas and quotes round-trip
+    assert names <= {"Team B"} | {f'Team {n}, "the" club' for n in range(1, 5)}
+    season_row = relation.filter("kind = 'season'").order("season").fetchall()[0]
+    assert season_row[3:8] == (None, None, None, None, None)
+    assert season_row[8] is not None and season_row[9] is not None
+
+
+def test_dim_team_season_breaks_exact_name_ties_by_first_appearance(tmp_path):
+    """Two teams with the same first-seen name keep first-appearance order (data/season.py's stable sort),
+    as fct_standings_by_round and fct_season_records do, not team_key order."""
+    page = _page("playoff_only_team")
+    first = page["response"][0]
+    first["teams"]["home"] = {"id": 9, "name": "Twin"}  # id 9 appears first
+    first["teams"]["away"] = {"id": 2, "name": "Twin"}
+    page["response"] = [first]
+    db = build_marts(tmp_path, {(993, 2025): page})
+    rows = _query(db, "select team_key, name, team_order from main.dim_team_season order by team_order")
+    assert rows == [(9, "Twin", 1), (2, "Twin", 2)]

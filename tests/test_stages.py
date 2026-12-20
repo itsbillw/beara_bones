@@ -12,7 +12,7 @@ import pytest
 
 from football import extract, raw_store, stages
 from football.extract import Pull
-from football.gates import GateFailure
+from football.gates import CURRENT_SELECT, POST_LOAD_SELECT, SERVING_MARTS, GateFailure
 from football.stages import GatesFailed, Source, run_league_season, run_or_raise
 from football.warehouse import pull_outcome, record_outcome
 from tests.fakes import FakeMinio
@@ -66,7 +66,7 @@ class Harness:
         monkeypatch.setattr(stages, "football_bucket", lambda: BUCKET)
         monkeypatch.setattr(stages, "pull_fixtures", self._pull)
         monkeypatch.setattr(stages, "load_pull", self._load_pull(dlt))
-        self.gate_failures = {"+fixtures_under_test": dbt, "fixtures_current+": current}
+        self.gate_failures = {"+fixtures_under_test": dbt, POST_LOAD_SELECT: current}
         monkeypatch.setattr(stages, "drop_under_test", lambda db: self.calls.append("drop under test"))
         monkeypatch.setattr(stages, "run_dbt", self._dbt)
         monkeypatch.setattr(stages, "run_soda", lambda db, league, season: self._gate("soda", soda))
@@ -128,7 +128,7 @@ def test_passing_writes_passed_outcome_then_crests_then_load(monkeypatch, tmp_pa
         "bucket outcome passed",
         "crests",
         "load",
-        f"dbt {h.pull_id} select fixtures_current+",
+        f"dbt {h.pull_id} select {POST_LOAD_SELECT}",
     ]
     assert set(result.timings) == {"pull", "dlt", "dbt", "soda", "load", "current"}
     assert result.passed
@@ -186,7 +186,7 @@ def test_failed_current_build_after_load_raises(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path, current=[current_fail])
     with pytest.raises(stages.CurrentBuildFailed, match="unique_fct_fixtures"):
         h.run()
-    assert h.calls[-2:] == ["load", f"dbt {h.pull_id} select fixtures_current+"]
+    assert h.calls[-2:] == ["load", f"dbt {h.pull_id} select {POST_LOAD_SELECT}"]
     assert h.loaded == [(ROWS, LEAGUE, SEASON)]
 
 
@@ -195,7 +195,7 @@ def test_no_current_build_for_check_only_or_failed_runs(monkeypatch, tmp_path):
     h.run(load=None)
     failing = Harness(monkeypatch, tmp_path, soda=[SODA_FAIL])
     failing.run()
-    assert not any("fixtures_current+" in c for c in h.calls + failing.calls)
+    assert not any(POST_LOAD_SELECT in c for c in h.calls + failing.calls)
 
 
 def test_dlt_refusal_skips_dbt_and_soda_and_fails(monkeypatch, tmp_path):
@@ -247,7 +247,7 @@ def test_raw_pass_reads_latest_passed_pull_and_writes_no_outcome(monkeypatch, tm
         "bucket outcome passed",
         "crests",
         "load",
-        f"dbt {older} select fixtures_current+",
+        f"dbt {older} select {POST_LOAD_SELECT}",
     ]
     assert h.client.objects == before  # nothing written to the bucket
     assert _outcome(h.client, newer_failed)["status"] == "failed"
@@ -534,3 +534,19 @@ def test_dbt_failure_leaves_no_stale_under_test_for_soda(monkeypatch, tmp_path):
     assert chain.query("SELECT count(*) FROM information_schema.tables WHERE table_name = 'fixtures_under_test'") == [
         (0,)
     ]
+
+
+def test_post_load_build_never_builds_the_serving_marts():
+    """A mart failure must stop only the publish (spec §3.1), never fail a league-season: the post-load
+    build selects fixtures_current and fct_fixtures; the marts (and their seed) are the publisher's."""
+    assert POST_LOAD_SELECT.split() == ["fixtures_current", "fct_fixtures"]
+    assert not set(POST_LOAD_SELECT.split()) & set(SERVING_MARTS)
+    assert "league_zones" in CURRENT_SELECT.split()
+
+
+def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
+    chain = Chain(monkeypatch, tmp_path)
+    assert chain.run().loaded
+    assert chain.query("SELECT count(*) FROM main.fct_fixtures") == [(2,)]
+    built = {name for (name,) in chain.query("SELECT table_name FROM information_schema.tables")}
+    assert not built & {*SERVING_MARTS, "int_matches", "int_elo_ratings", "league_zones"}

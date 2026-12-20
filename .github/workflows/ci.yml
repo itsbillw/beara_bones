@@ -61,6 +61,9 @@ jobs:
           TZ: UTC
         run: uv run python beara_bones/manage.py test home data learning
 
+      - name: JS tests (season_facts.js under Node, no packages)
+        run: node --test tests/js/*.test.js
+
       - name: Pipeline tests (includes the real Soda and dbt chain)
         env:
           SODA_CORE_TELEMETRY_ENABLED: "false"

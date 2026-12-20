@@ -34,7 +34,8 @@ repos:
     hooks:
       - id: prettier
         files: "\\.(json|yaml|yml|md|html|css|js|jsx|tsx?)$"
-        exclude: ^beara_bones/(learning/static/learning/vendor/)
+        # Golden files are machine-written compact JSON (data/tests.py MartsParityTests).
+        exclude: ^(beara_bones/learning/static/learning/vendor/|tests/fixtures/marts/golden/)
 
   - repo: https://github.com/pre-commit/pygrep-hooks
     rev: v1.10.0

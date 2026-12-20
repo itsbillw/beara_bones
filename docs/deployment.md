@@ -407,6 +407,37 @@ Then trigger one refresh from the admin. A new pull with a `passed` outcome appe
 
 Each command ends with a one-line summary and prints detail only for problems; add `-v 2` for every line. `import_legacy_raw` leaves the old objects alone. The old `raw/league_*_season_*.json`, `raw/_pending/` and `processed/` objects stay in the bucket, and removing them is a later decision. Remove `FOOTBALL_INGEST_SOURCE` from `.env` if it is set; nothing reads it now.
 
+## Marts and publishing
+
+dbt builds the football facts as marts on top of the warehouse's `fixtures_current` (`data_modelling/models/marts/`). `football/serving.py` publishes the 12 contracted marts into Postgres `serving.*`: it copies each into `serving.<table>_next`, then swaps all of them in one transaction and adds a row to `serving.publish_log`. A reader sees the whole old set or the whole new set, and a failed publish leaves the old tables serving and sends one alert. The pipeline owns the `serving` schema; no Django migration touches it.
+
+- **Publish:** `run_football_pipeline` and `rebuild_football_from_storage` publish once, at the end of any run that loaded something. `cd beara_bones && uv run --no-dev python manage.py publish_marts` (or `make publish-marts`) rebuilds the marts and publishes on demand. Good: `published 12 tables, N rows in Xs (dbt Ys, copy Zs)`, with X under 30; Y is building and testing the marts, Z is the copy and swap (both are in `publish_log`). At the end of a run, a good publish is part of the run's summary line (`… 0 failed; published 12 tables, …`); a failed one prints `not published: N failure(s): <first failure>` on a line of its own.
+- **Parity:** `uv run --no-dev python manage.py check_marts_parity` (or `make marts-parity`) checks that the marts reproduce today's site on every league-season. It needs `node`, which isn't kept on the Pi: without it, the command prints how to install and remove it and exits 2. It takes the pipeline lock, as `publish_marts` does, and runs Node with `LC_ALL=en_GB.UTF-8` whatever the shell's locale.
+  - **Inputs:** it first compares `data_fixture` with `serving.fct_matches`. A league-season whose inputs differ is listed and not compared further.
+  - **Facts:** it then compares today's Python (season payload, teaser, Elo, head-to-head) and the page's JavaScript, run under Node, with the marts' answers.
+  - **Size:** the embedded payload must stay within 2× today's gzipped size, for seasons of 100 or more games.
+  - **Output:** one line per difference, at most 60 (then `… N more (all in data/football/parity/differences.json)`; that file keeps every line while the check isn't clean), and teaser differences in their own group (they are expected: the teaser now sorts names as the page does). Then the empty league-seasons, grouped by league, and one summary line. `-v 2` adds a line per league-season. It exits 0 only when clean.
+
+### Rolling out the marts (Project D, part 1)
+
+On the Pi (`bill@itsbillw.eu`, repo `~/website/beara_bones`). The site still reads the old code; this proves the marts match it:
+
+```bash
+ssh bill@itsbillw.eu
+cd ~/website/beara_bones && git pull && make deploy
+cd beara_bones && uv run --no-dev python manage.py rebuild_football_from_storage   # good: "... 0 failed; published 12 tables, N rows in Xs (dbt Ys, copy Zs)"; site rows and marts come from the same pulls
+uv run --no-dev python manage.py publish_marts                       # good: "published 12 tables, N rows in Xs (dbt Ys, copy Zs)", X under 30
+sudo apt install -y nodejs                                           # temporary, for the next line only
+uv run --no-dev python manage.py check_marts_parity                  # good: "102 league-season(s): 93 identical, 0 differ, 0 inputs differ, 9 empty", Elo and h2h identical, payload ≤ 2.0×
+sudo apt purge -y nodejs && sudo apt autoremove -y                   # Node off the Pi again
+```
+
+If X is 30 or more, paste that `publish_marts` line and change nothing yet.
+
+For `make deploy`, good means it ends without an error, with the services restarted.
+
+If the check shows differences, paste only its output; they're fixed on D1 and the block is rerun from `git pull`.
+
 ## Operations
 
 - **Cache:** Django's file-based cache in `beara_bones/cache/` holds season data, crests and service statuses, up to 1,000 entries for 10 minutes each. Deleting the folder is a safe way to clear it.

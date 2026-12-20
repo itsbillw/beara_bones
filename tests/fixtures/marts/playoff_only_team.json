@@ -1,0 +1,144 @@
+{
+  "get": "fixtures",
+  "parameters": {
+    "league": "993",
+    "season": "2025"
+  },
+  "errors": [],
+  "results": 3,
+  "paging": {
+    "current": 1,
+    "total": 1
+  },
+  "response": [
+    {
+      "fixture": {
+        "id": 600,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-16T14:00:00+00:00",
+        "timestamp": 0,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 993,
+        "name": "Playoff League",
+        "season": 2025,
+        "round": "Regular Season - 1"
+      },
+      "teams": {
+        "home": {
+          "id": 1,
+          "name": "Alpha Old"
+        },
+        "away": {
+          "id": 2,
+          "name": "Beta"
+        }
+      },
+      "goals": {
+        "home": 1,
+        "away": 0
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
+    },
+    {
+      "fixture": {
+        "id": 601,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-23T14:00:00+00:00",
+        "timestamp": 0,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 993,
+        "name": "Playoff League",
+        "season": 2025,
+        "round": "Regular Season - 2"
+      },
+      "teams": {
+        "home": {
+          "id": 2,
+          "name": "Beta"
+        },
+        "away": {
+          "id": 1,
+          "name": "Alpha"
+        }
+      },
+      "goals": {
+        "home": 2,
+        "away": 2
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
+    },
+    {
+      "fixture": {
+        "id": 602,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-30T14:00:00+00:00",
+        "timestamp": 0,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 993,
+        "name": "Playoff League",
+        "season": 2025,
+        "round": "Promotion Play-offs - Final"
+      },
+      "teams": {
+        "home": {
+          "id": 1,
+          "name": "Alpha"
+        },
+        "away": {
+          "id": 3,
+          "name": "Gamma"
+        }
+      },
+      "goals": {
+        "home": 3,
+        "away": 1
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
+    }
+  ]
+}

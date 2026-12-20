@@ -9,6 +9,7 @@ Shares run_football_pipeline's lock: only one pipeline run at a time.
 
 from django.core.management.base import BaseCommand, CommandError
 
+from data import publishing
 from data.batch_report import BatchReport, quiet_pipeline_logs
 from data.pipeline_runner import alert_text, fail_interrupted_runs, run_with_pipeline_run
 from football import notify, stages
@@ -114,13 +115,20 @@ class Command(BaseCommand):
                     invalidate_football_dashboard_cache()
                 except Exception:  # nosec B110
                     pass
+            published = None
+            publish_failed = False
+            if loaded_any and not check_only:
+                published = publishing.publish_at_end(self.stdout)
+                publish_failed = published is None or not published.published
             for heading, lines in report.grouped():
                 self.stdout.write(self.style.WARNING(heading))
                 for line in lines:
                     self.stdout.write(line)
-            self.stdout.write(report.summary(check_only=check_only))
+            self.stdout.write(report.summary(check_only=check_only) + publishing.published_suffix(published))
             if failed:
                 if not check_only:
                     notify.notify(alert_text(TRIGGER, failed, total))
                 raise CommandError(f"{len(failed)} league-season(s) failed")
+            if publish_failed:
+                raise CommandError("Publish failed; the previous serving tables are still in place.")
             self.stdout.write(self.style.SUCCESS("Rebuild completed."))

@@ -1,7 +1,7 @@
 version: 2
 models:
   - name: fct_fixtures
-    description: Completed fixtures with result (H/A/D) and goal difference
+    description: Completed fixtures with result (H/A/D) and goal difference. Not a serving mart; the pipeline stage tests read it.
     columns:
       - name: fixture_id
         data_tests:
@@ -11,3 +11,588 @@ models:
           - accepted_values:
               arguments:
                 values: ["H", "D", "A"]
+
+  - name: fct_matches
+    description: >
+      Every current fixture (every stage) with the data_fixture columns, the derived columns of int_matches, and k, the first matchweek whose cutoff is at or after the game (played, dated games on the page; else null).
+    config:
+      tags: [serving]
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || fixture_id"
+    columns:
+      - name: league
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: fixture_id
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: date
+        data_type: timestamptz
+      - name: timestamp
+        data_type: bigint
+      - name: venue_id
+        data_type: bigint
+      - name: venue_name
+        data_type: varchar
+      - name: status_short
+        data_type: varchar
+      - name: status_long
+        data_type: varchar
+      - name: league_id
+        data_type: bigint
+      - name: league_name
+        data_type: varchar
+      - name: league_season
+        data_type: bigint
+      - name: league_round
+        data_type: varchar
+      - name: home_team_id
+        data_type: bigint
+      - name: home_team_name
+        data_type: varchar
+      - name: away_team_id
+        data_type: bigint
+      - name: away_team_name
+        data_type: varchar
+      - name: goals_home
+        data_type: bigint
+      - name: goals_away
+        data_type: bigint
+      - name: halftime_home
+        data_type: bigint
+      - name: halftime_away
+        data_type: bigint
+      - name: referee
+        data_type: varchar
+      - name: stage
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["regular", "playoff"]
+      - name: home_key
+        data_type: bigint
+        constraints: [{ type: not_null }]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_team')
+                field: team_key
+      - name: away_key
+        data_type: bigint
+        constraints: [{ type: not_null }]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_team')
+                field: team_key
+      - name: state
+        data_type: varchar
+        constraints: [{ type: not_null }]
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["played", "live", "cancelled", "upcoming"]
+      - name: round_number
+        data_type: integer
+      - name: in_page
+        data_type: boolean
+        constraints: [{ type: not_null }]
+      - name: shown_hg
+        data_type: bigint
+      - name: shown_ag
+        data_type: bigint
+      - name: shown_hth
+        data_type: bigint
+      - name: shown_hta
+        data_type: bigint
+      - name: k
+        data_type: bigint
+        description: The matchweek that first counts the game; null unless it is played, dated and on the page
+
+  - name: dim_team
+    description: >
+      One row per team key on any fixture, of any stage (a playoff-only team has a row). A team with no API id has a negative key and no crest. Name is the most recent by date.
+    config:
+      tags: [serving]
+      contract: { enforced: true }
+    columns:
+      - name: team_key
+        data_type: bigint
+        constraints: [{ type: not_null }]
+        data_tests:
+          - unique
+      - name: team_id
+        data_type: bigint
+        description: The API id; null when the API gave none
+      - name: name
+        data_type: varchar
+      - name: short_name
+        data_type: varchar
+      - name: has_crest
+        data_type: boolean
+
+  - name: dim_team_season
+    description: >
+      One row per team on the page per league-season. name is the first name seen among the page's fixtures
+      (date, fixture_id order), short_name is that name's code, and team_order is the 1-based order of the
+      names by code point (as Python sorted), exact ties by team_key.
+    config:
+      tags: [serving]
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || team_key"
+    columns:
+      - name: league
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: team_key
+        data_type: bigint
+        constraints: [{ type: not_null }]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_team')
+                field: team_key
+      - name: name
+        data_type: varchar
+      - name: short_name
+        data_type: varchar
+      - name: team_order
+        data_type: integer
+
+  - name: dim_league_season
+    description: >
+      One row per league-season that has fixtures (empty league-seasons have none). Zones are a JSON text array of {from, to, label, kind}.
+    config:
+      tags: [serving]
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season"
+    columns:
+      - name: league
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: league_name
+        data_type: varchar
+      - name: team_count
+        data_type: bigint
+      - name: total_rounds
+        data_type: integer
+      - name: latest_fixture_date
+        data_type: timestamptz
+      - name: zones
+        data_type: varchar
+
+  - name: fct_matchweeks
+    description: >
+      The matchweeks the table scrubs through (season.js buildSnapshots), one row per league-season and k, k = 0 being Start. cutoff closes a round at the end of its London day; games is how many played page games (in date, fixture_id order) have a date at or before the cutoff.
+    config:
+      tags: [serving]
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || k"
+    columns:
+      - name: league
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: k
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: label
+        data_type: varchar
+      - name: short
+        data_type: varchar
+        description: Null for Start
+      - name: round
+        data_type: integer
+      - name: cutoff
+        data_type: timestamptz
+      - name: games
+        data_type: bigint
+
+  - name: fct_standings_by_round
+    description: >
+      The league table at every matchweek k in five views (season.js tableAt), one row per team, every team at every k. Ordered by points, goal difference, goals scored, then the name in locale order (ICU). form is a JSON text array of the last five counted fixture ids, oldest first.
+    config:
+      tags: [serving]
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || k || '-' || view || '-' || team_key"
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || k || '-' || view || '-' || pos"
+    columns:
+      - name: league
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: k
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: view
+        data_type: varchar
+        constraints: [{ type: not_null }]
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["overall", "home", "away", "form", "ht"]
+      - name: team_key
+        data_type: bigint
+        constraints: [{ type: not_null }]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_team')
+                field: team_key
+      - name: pos
+        data_type: bigint
+        constraints: [{ type: not_null }]
+        data_tests:
+          - not_null
+      - name: p
+        data_type: bigint
+      - name: w
+        data_type: bigint
+      - name: d
+        data_type: bigint
+      - name: l
+        data_type: bigint
+      - name: gf
+        data_type: bigint
+      - name: ga
+        data_type: bigint
+      - name: gd
+        data_type: bigint
+      - name: pts
+        data_type: bigint
+        constraints: [{ type: not_null }]
+        data_tests:
+          - not_null
+      - name: form
+        data_type: varchar
+
+  - name: fct_team_season
+    description: >
+      One row per team on the page per league-season: rates, goals, clean sheets, best runs and the current streak. A team with no played game has zeros and no streak. streak_n is null when streak_kind is last_result.
+    config:
+      tags: [serving]
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || team_key"
+    columns:
+      - name: league
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: team_key
+        data_type: bigint
+        constraints: [{ type: not_null }]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_team')
+                field: team_key
+      - name: played
+        data_type: bigint
+      - name: ppg
+        data_type: double
+      - name: home_ppg
+        data_type: double
+      - name: away_ppg
+        data_type: double
+      - name: form_ppg
+        data_type: double
+      - name: clean_sheets
+        data_type: bigint
+      - name: failed_to_score
+        data_type: bigint
+      - name: gf
+        data_type: bigint
+      - name: ga
+        data_type: bigint
+      - name: best_win_run
+        data_type: bigint
+      - name: best_unbeaten_run
+        data_type: bigint
+      - name: streak_kind
+        data_type: varchar
+        description: Null when the team has no played game
+        data_tests:
+          - accepted_values:
+              arguments:
+                values:
+                  ["won_run", "unbeaten", "lost_run", "winless", "last_result"]
+      - name: streak_n
+        data_type: bigint
+      - name: last_result
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["W", "D", "L"]
+
+  - name: fct_season_records
+    description: >
+      The season's records, one row per record in display order (ordinal). A match record has a fixture_id and no team_key; a team record the reverse.
+    config:
+      tags: [serving]
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || ordinal"
+    columns:
+      - name: league
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: ordinal
+        data_type: integer
+        constraints: [{ type: not_null }]
+      - name: record
+        data_type: varchar
+        constraints: [{ type: not_null }]
+        data_tests:
+          - accepted_values:
+              arguments:
+                values:
+                  [
+                    "biggest_win",
+                    "goal_fest",
+                    "longest_winning_run",
+                    "longest_unbeaten_run",
+                    "form_team",
+                    "most_goals",
+                    "meanest_defence",
+                    "most_clean_sheets",
+                    "fortress",
+                    "best_travellers",
+                  ]
+      - name: fixture_id
+        data_type: bigint
+        description: Set for the two match records, else null
+      - name: team_key
+        data_type: bigint
+        description: Set for the team records, else null
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_team')
+                field: team_key
+      - name: value
+        data_type: double
+
+  - name: fct_game_state
+    description: >
+      Half-time game state per league-season: one row per team on the page and one league row (team_key null). Columns that belong to the other kind of row are null.
+    config:
+      tags: [serving]
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || coalesce(team_key::varchar, 'league')"
+    columns:
+      - name: league
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: team_key
+        data_type: bigint
+        description: Null on the league row
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_team')
+                field: team_key
+      - name: games
+        data_type: bigint
+      - name: lead_w
+        data_type: bigint
+        description: Team rows only
+      - name: lead_d
+        data_type: bigint
+        description: Team rows only
+      - name: lead_l
+        data_type: bigint
+        description: Team rows only
+      - name: lead_n
+        data_type: bigint
+        description: Team rows only
+      - name: level_w
+        data_type: bigint
+        description: Team rows only
+      - name: level_d
+        data_type: bigint
+        description: Team rows only
+      - name: level_l
+        data_type: bigint
+        description: Team rows only
+      - name: level_n
+        data_type: bigint
+        description: Team rows only
+      - name: behind_w
+        data_type: bigint
+        description: Team rows only
+      - name: behind_d
+        data_type: bigint
+        description: Team rows only
+      - name: behind_l
+        data_type: bigint
+        description: Team rows only
+      - name: behind_n
+        data_type: bigint
+        description: Team rows only
+      - name: points_won_from_behind
+        data_type: bigint
+        description: Team rows only
+      - name: points_dropped_from_lead
+        data_type: bigint
+        description: Team rows only
+      - name: goals_for_1
+        data_type: bigint
+        description: Team rows only
+      - name: goals_for_2
+        data_type: bigint
+        description: Team rows only
+      - name: goals_against_1
+        data_type: bigint
+        description: Team rows only
+      - name: goals_against_2
+        data_type: bigint
+        description: Team rows only
+      - name: leader_won
+        data_type: bigint
+        description: League row only
+      - name: leader_drew
+        data_type: bigint
+        description: League row only
+      - name: leader_lost
+        data_type: bigint
+        description: League row only
+      - name: level_at_ht
+        data_type: bigint
+        description: League row only
+      - name: first_half_goals
+        data_type: bigint
+        description: League row only
+      - name: second_half_goals
+        data_type: bigint
+        description: League row only
+
+  - name: fct_elo_ratings
+    description: >
+      Every team's Elo rating after each game of its league (every played, dated game, any stage), plus each
+      season's start point, in series order (seq, from 0). day is days since 1970-01-01 of the UTC date.
+    config:
+      tags: [serving]
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || team_key || '-' || seq"
+    columns:
+      - name: league
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: team_key
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: name
+        data_type: varchar
+        description: The last name seen for the team in the league's played games, any stage
+      - name: seq
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: day
+        data_type: bigint
+      - name: season
+        data_type: bigint
+      - name: rating
+        data_type: bigint
+
+  - name: fct_elo_seasons
+    description: First and last game day (days since 1970-01-01, UTC) of each league-season that has Elo games.
+    config:
+      tags: [serving]
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season"
+    columns:
+      - name: league
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: start_day
+        data_type: bigint
+      - name: end_day
+        data_type: bigint
+
+  - name: fct_head_to_head
+    description: >
+      One row per unordered pair of API team ids (team_a < team_b) over every played fixture in any league,
+      stage and season. Sides with no API id are excluded.
+    config:
+      tags: [serving]
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "team_a || '-' || team_b"
+    columns:
+      - name: team_a
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: team_b
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: played
+        data_type: bigint
+      - name: a_wins
+        data_type: bigint
+      - name: b_wins
+        data_type: bigint
+      - name: draws
+        data_type: bigint
+      - name: a_goals
+        data_type: bigint
+      - name: b_goals
+        data_type: bigint

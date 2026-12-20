@@ -19,3 +19,8 @@ clean-targets:
 
 flags:
   send_anonymous_usage_stats: false
+
+models:
+  football:
+    intermediate:
+      +materialized: table

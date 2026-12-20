@@ -1,0 +1,604 @@
+version: 2
+
+# Hand-made inputs for the ports of season.js (buildSnapshots, buildModel's walk, tableAt).
+# Matchweek tests mock int_matches; table tests mock int_matches (the teams and their names),
+# int_team_matches (the counted sides) and fct_matchweeks (how many games each k counts).
+# Rows are CSV: an empty cell is null.
+unit_tests:
+  - name: fct_matchweeks_rearranged_game_more_than_5_days_after_the_median_lands_later
+    description: >
+      Round 1's third game is exactly 5 days after the round's median and stays in it; round 2's third
+      game is 6 days after and is counted at the next matchweek. Games not on the page, not played or with
+      no date are never counted.
+    model: fct_matchweeks
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,date,state,in_page,round_number
+          1,2025,1,2025-08-16 14:00:00+00,played,true,1
+          1,2025,2,2025-08-16 16:00:00+00,played,true,1
+          1,2025,3,2025-08-21 16:00:00+00,played,true,1
+          1,2025,4,2025-08-23 14:00:00+00,played,true,2
+          1,2025,5,2025-08-23 16:00:00+00,played,true,2
+          1,2025,6,2025-08-29 16:00:00+00,played,true,2
+          1,2025,7,2025-08-30 14:00:00+00,played,true,3
+          1,2025,8,2025-08-30 14:00:00+00,played,false,3
+          1,2025,9,2025-08-31 14:00:00+00,upcoming,true,3
+          1,2025,10,,played,true,3
+    expect:
+      format: csv
+      rows: |
+        league,season,k,label,short,round,cutoff,games
+        1,2025,0,Start,,0,1970-01-01 00:00:00+00,0
+        1,2025,1,Matchweek 1,MW1,1,2025-08-21 22:59:59.999+00,3
+        1,2025,2,Matchweek 2,MW2,2,2025-08-23 22:59:59.999+00,5
+        1,2025,3,Matchweek 3,MW3,3,2025-08-30 22:59:59.999+00,7
+
+  - name: fct_matchweeks_a_round_never_closes_before_the_previous_round
+    model: fct_matchweeks
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,date,state,in_page,round_number
+          1,2025,1,2025-08-16 14:00:00+00,played,true,1
+          1,2025,2,2025-08-20 14:00:00+00,played,true,1
+          1,2025,3,2025-08-19 14:00:00+00,played,true,2
+          1,2025,4,2025-08-23 14:00:00+00,played,true,3
+    expect:
+      format: csv
+      rows: |
+        k,cutoff,games
+        0,1970-01-01 00:00:00+00,0
+        1,2025-08-20 22:59:59.999+00,3
+        2,2025-08-20 22:59:59.999+00,3
+        3,2025-08-23 22:59:59.999+00,4
+
+  - name: fct_matchweeks_weeks_when_under_80_percent_numbered_adding_168_hours_across_the_clock_change
+    description: >
+      One game in three has a round number, so weeks are used. Week 1 closes at the end of the first
+      game's London day (BST); later weeks add 7 x 24 h, so after the clock change they close at
+      22:59:59.999 GMT, and the 23:30 kick-off on 1 November falls in week 4, as in the JS. Weeks continue
+      while the cutoff minus 7 days is before the last game.
+    model: fct_matchweeks
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,date,state,in_page,round_number
+          2,2025,1,2025-10-18 14:00:00+00,played,true,
+          2,2025,2,2025-10-25 14:00:00+00,played,true,
+          2,2025,3,2025-11-01 23:30:00+00,played,true,3
+    expect:
+      format: csv
+      rows: |
+        k,label,short,round,cutoff,games
+        0,Start,,0,1970-01-01 00:00:00+00,0
+        1,Week 1,W1,1,2025-10-18 22:59:59.999+00,1
+        2,Week 2,W2,2,2025-10-25 22:59:59.999+00,2
+        3,Week 3,W3,3,2025-11-01 22:59:59.999+00,2
+        4,Week 4,W4,4,2025-11-08 22:59:59.999+00,3
+
+  - name: fct_matchweeks_80_percent_numbered_uses_rounds_75_uses_weeks
+    model: fct_matchweeks
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,date,state,in_page,round_number
+          1,2025,1,2025-08-16 12:00:00+00,played,true,1
+          1,2025,2,2025-08-16 13:00:00+00,played,true,1
+          1,2025,3,2025-08-16 14:00:00+00,played,true,1
+          1,2025,4,2025-08-16 15:00:00+00,played,true,1
+          1,2025,5,2025-08-16 16:00:00+00,played,true,
+          3,2025,11,2025-08-16 12:00:00+00,played,true,1
+          3,2025,12,2025-08-16 13:00:00+00,played,true,1
+          3,2025,13,2025-08-16 14:00:00+00,played,true,1
+          3,2025,14,2025-08-16 15:00:00+00,played,true,
+    expect:
+      format: csv
+      rows: |
+        league,k,label,games
+        1,0,Start,0
+        1,1,Matchweek 1,5
+        3,0,Start,0
+        3,1,Week 1,4
+
+  - name: fct_matchweeks_a_late_saturday_kick_off_in_bst_belongs_to_the_london_sunday
+    description: >
+      Saturday 23:30 UTC in BST is Sunday 00:30 in London, so the round closes at the end of Sunday,
+      London time.
+    model: fct_matchweeks
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,date,state,in_page,round_number
+          1,2025,1,2025-08-16 14:00:00+00,played,true,1
+          1,2025,2,2025-08-16 23:30:00+00,played,true,1
+          1,2025,3,2025-08-23 14:00:00+00,played,true,2
+    expect:
+      format: csv
+      rows: |
+        k,cutoff,games
+        0,1970-01-01 00:00:00+00,0
+        1,2025-08-17 22:59:59.999+00,2
+        2,2025-08-23 22:59:59.999+00,3
+
+  - name: fct_matchweeks_the_last_cutoff_is_stretched_to_the_last_game
+    model: fct_matchweeks
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,date,state,in_page,round_number
+          1,2025,1,2025-08-16 14:00:00+00,played,true,1
+          1,2025,2,2025-08-16 16:00:00+00,played,true,1
+          1,2025,3,2025-08-25 14:00:00+00,played,true,1
+    expect:
+      format: csv
+      rows: |
+        k,cutoff,games
+        0,1970-01-01 00:00:00+00,0
+        1,2025-08-25 14:00:00+00,3
+
+  - name: fct_matchweeks_only_start_before_any_game_is_played
+    model: fct_matchweeks
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,date,state,in_page,round_number
+          4,2025,1,2025-08-16 14:00:00+00,upcoming,true,1
+    expect:
+      format: csv
+      rows: |
+        league,season,k,label,short,round,cutoff,games
+        4,2025,0,Start,,0,1970-01-01 00:00:00+00,0
+
+  - name: fct_matches_k_is_the_first_matchweek_whose_cutoff_is_at_or_after_the_game
+    model: fct_matches
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,date,state,in_page
+          1,2025,1,2025-08-16 14:00:00+00,played,true
+          1,2025,2,2025-08-16 22:59:59.999+00,played,true
+          1,2025,3,2025-08-17 10:00:00+00,played,true
+          1,2025,4,2025-08-17 10:00:00+00,upcoming,true
+          1,2025,5,2025-08-17 10:00:00+00,played,false
+          1,2025,6,,played,true
+      - input: ref('fct_matchweeks')
+        format: csv
+        rows: |
+          league,season,k,cutoff
+          1,2025,0,1970-01-01 00:00:00+00
+          1,2025,1,2025-08-16 22:59:59.999+00
+          1,2025,2,2025-08-16 22:59:59.999+00
+          1,2025,3,2025-08-23 22:59:59.999+00
+    expect:
+      format: csv
+      rows: |
+        fixture_id,k
+        1,1
+        2,1
+        3,3
+        4,
+        5,
+        6,
+
+  - name: fct_standings_tie_break_points_then_gd_then_gf_then_name_in_locale_order
+    description: >
+      Points, then goal difference, then goals scored, then the name in locale order: Málaga (1-0) before
+      Mallorca (1-0) on a full tie, in every view (Review Focus 1). Ipswich (3 pts, gd -2) is above Fulham
+      (0 pts, gd -1): points come before goal difference. Expected orders - overall and form (no team has
+      played more than six): Hull, Everton, Málaga, Mallorca, Ipswich, Fulham, Cardiff, Derby; home: Hull,
+      Everton, then Ipswich, Málaga, Mallorca (all 1-0 home wins), then the teams with no home game; away:
+      the teams with no away game by name, then Fulham (gf 1), Cardiff, Derby, Hull, Ipswich (gd -3); ht:
+      no half-time scores, so all zeros in name order.
+    model: fct_standings_by_round
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,date,in_page,home_key,home_team_name,away_key,away_team_name
+          1,2025,1,2025-08-16 12:00:00+00,true,1,Málaga,3,Cardiff
+          1,2025,2,2025-08-16 13:00:00+00,true,2,Mallorca,4,Derby
+          1,2025,3,2025-08-16 14:00:00+00,true,5,Everton,6,Fulham
+          1,2025,4,2025-08-16 15:00:00+00,true,7,Hull,8,Ipswich
+          1,2025,5,2025-08-23 15:00:00+00,true,8,Ipswich,7,Hull
+      - input: ref('int_team_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,seq,team_key,is_home,gf,ga
+          1,2025,1,1,1,true,1,0
+          1,2025,1,1,3,false,0,1
+          1,2025,2,2,2,true,1,0
+          1,2025,2,2,4,false,0,1
+          1,2025,3,3,5,true,2,1
+          1,2025,3,3,6,false,1,2
+          1,2025,4,4,7,true,3,0
+          1,2025,4,4,8,false,0,3
+          1,2025,5,5,8,true,1,0
+          1,2025,5,5,7,false,0,1
+      - input: ref('fct_matchweeks')
+        format: csv
+        rows: |
+          league,season,k,games
+          1,2025,1,5
+    expect:
+      format: csv
+      rows: |
+        view,team_key,pos
+        overall,7,1
+        overall,5,2
+        overall,1,3
+        overall,2,4
+        overall,8,5
+        overall,6,6
+        overall,3,7
+        overall,4,8
+        form,7,1
+        form,5,2
+        form,1,3
+        form,2,4
+        form,8,5
+        form,6,6
+        form,3,7
+        form,4,8
+        home,7,1
+        home,5,2
+        home,8,3
+        home,1,4
+        home,2,5
+        home,3,6
+        home,4,7
+        home,6,8
+        away,5,1
+        away,1,2
+        away,2,3
+        away,6,4
+        away,3,5
+        away,4,6
+        away,7,7
+        away,8,8
+        ht,3,1
+        ht,4,2
+        ht,5,3
+        ht,6,4
+        ht,7,5
+        ht,8,6
+        ht,1,7
+        ht,2,8
+
+  - name: fct_standings_start_has_every_team_at_zero_in_name_order
+    description: >
+      A team whose only fixture is upcoming still has a row. At k = 0 nothing is counted.
+    model: fct_standings_by_round
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,date,in_page,home_key,home_team_name,away_key,away_team_name
+          1,2025,1,2025-08-16 12:00:00+00,true,1,Mallorca,2,Málaga
+          1,2025,2,2025-08-23 12:00:00+00,true,3,Arsenal,1,Mallorca
+      - input: ref('int_team_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,seq,team_key,is_home,gf,ga,ht_gf,ht_ga
+          1,2025,1,1,1,true,2,0,1,0
+          1,2025,1,1,2,false,0,2,0,1
+      - input: ref('fct_matchweeks')
+        format: csv
+        rows: |
+          league,season,k,games
+          1,2025,0,0
+    expect:
+      format: csv
+      rows: |
+        k,view,team_key,pos,p,w,d,l,gf,ga,gd,pts,form
+        0,overall,3,1,0,0,0,0,0,0,0,0,[]
+        0,overall,2,2,0,0,0,0,0,0,0,0,[]
+        0,overall,1,3,0,0,0,0,0,0,0,0,[]
+        0,home,3,1,0,0,0,0,0,0,0,0,[]
+        0,home,2,2,0,0,0,0,0,0,0,0,[]
+        0,home,1,3,0,0,0,0,0,0,0,0,[]
+        0,away,3,1,0,0,0,0,0,0,0,0,[]
+        0,away,2,2,0,0,0,0,0,0,0,0,[]
+        0,away,1,3,0,0,0,0,0,0,0,0,[]
+        0,form,3,1,0,0,0,0,0,0,0,0,[]
+        0,form,2,2,0,0,0,0,0,0,0,0,[]
+        0,form,1,3,0,0,0,0,0,0,0,0,[]
+        0,ht,3,1,0,0,0,0,0,0,0,0,[]
+        0,ht,2,2,0,0,0,0,0,0,0,0,[]
+        0,ht,1,3,0,0,0,0,0,0,0,0,[]
+
+  - name: fct_standings_home_away_and_half_time_views
+    description: >
+      home counts only home games and away only away games; ht counts only games with both half-time
+      values, at the half-time score.
+    model: fct_standings_by_round
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,date,in_page,home_key,home_team_name,away_key,away_team_name
+          1,2025,1,2025-08-16 12:00:00+00,true,1,Arsenal,2,Brentford
+          1,2025,2,2025-08-23 12:00:00+00,true,3,Chelsea,1,Arsenal
+      - input: ref('int_team_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,seq,team_key,is_home,gf,ga,ht_gf,ht_ga
+          1,2025,1,1,1,true,2,0,1,0
+          1,2025,1,1,2,false,0,2,0,1
+          1,2025,2,2,3,true,1,0,,
+          1,2025,2,2,1,false,0,1,,
+      - input: ref('fct_matchweeks')
+        format: csv
+        rows: |
+          league,season,k,games
+          1,2025,1,2
+    expect:
+      format: csv
+      rows: |
+        view,team_key,pos,p,w,d,l,gf,ga,gd,pts,form
+        overall,1,1,2,1,0,1,2,1,1,3,"[1,2]"
+        overall,3,2,1,1,0,0,1,0,1,3,[2]
+        overall,2,3,1,0,0,1,0,2,-2,0,[1]
+        form,1,1,2,1,0,1,2,1,1,3,"[1,2]"
+        form,3,2,1,1,0,0,1,0,1,3,[2]
+        form,2,3,1,0,0,1,0,2,-2,0,[1]
+        home,1,1,1,1,0,0,2,0,2,3,[1]
+        home,3,2,1,1,0,0,1,0,1,3,[2]
+        home,2,3,0,0,0,0,0,0,0,0,[]
+        away,3,1,0,0,0,0,0,0,0,0,[]
+        away,1,2,1,0,0,1,0,1,-1,0,[2]
+        away,2,3,1,0,0,1,0,2,-2,0,[1]
+        ht,1,1,1,1,0,0,1,0,1,3,[1]
+        ht,3,2,0,0,0,0,0,0,0,0,[]
+        ht,2,3,1,0,0,1,0,1,-1,0,[1]
+
+  - name: fct_standings_form_view_counts_only_each_teams_last_six_games_up_to_k
+    description: >
+      Zulu win the first game 3-0, then six draws. At k = 2 (seven games) the form view drops that win, so
+      the two teams tie and Bravo lead on name. The form column is the last five counted games, oldest
+      first.
+    model: fct_standings_by_round
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,date,in_page,home_key,home_team_name,away_key,away_team_name
+          1,2025,101,2025-08-01 12:00:00+00,true,1,Zulu,2,Bravo
+      - input: ref('int_team_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,seq,team_key,is_home,gf,ga
+          1,2025,101,1,1,true,3,0
+          1,2025,101,1,2,false,0,3
+          1,2025,102,2,2,true,0,0
+          1,2025,102,2,1,false,0,0
+          1,2025,103,3,1,true,0,0
+          1,2025,103,3,2,false,0,0
+          1,2025,104,4,2,true,0,0
+          1,2025,104,4,1,false,0,0
+          1,2025,105,5,1,true,0,0
+          1,2025,105,5,2,false,0,0
+          1,2025,106,6,2,true,0,0
+          1,2025,106,6,1,false,0,0
+          1,2025,107,7,1,true,0,0
+          1,2025,107,7,2,false,0,0
+      - input: ref('fct_matchweeks')
+        format: csv
+        rows: |
+          league,season,k,games
+          1,2025,1,4
+          1,2025,2,7
+    expect:
+      format: csv
+      rows: |
+        k,view,team_key,pos,p,pts,gd,form
+        1,overall,1,1,4,6,3,"[101,102,103,104]"
+        1,overall,2,2,4,3,-3,"[101,102,103,104]"
+        1,form,1,1,4,6,3,"[101,102,103,104]"
+        1,form,2,2,4,3,-3,"[101,102,103,104]"
+        1,home,1,1,2,4,3,"[101,103]"
+        1,home,2,2,2,2,0,"[102,104]"
+        1,away,1,1,2,2,0,"[102,104]"
+        1,away,2,2,2,1,-3,"[101,103]"
+        1,ht,2,1,0,0,0,[]
+        1,ht,1,2,0,0,0,[]
+        2,overall,1,1,7,9,3,"[103,104,105,106,107]"
+        2,overall,2,2,7,6,-3,"[103,104,105,106,107]"
+        2,form,2,1,6,6,0,"[103,104,105,106,107]"
+        2,form,1,2,6,6,0,"[103,104,105,106,107]"
+        2,home,1,1,4,6,3,"[101,103,105,107]"
+        2,home,2,2,3,3,0,"[102,104,106]"
+        2,away,1,1,3,3,0,"[102,104,106]"
+        2,away,2,2,4,3,-3,"[101,103,105,107]"
+        2,ht,2,1,0,0,0,[]
+        2,ht,1,2,0,0,0,[]
+
+  # Team season stats, streaks, records and half-time game state (season.js teamStats,
+  # currentStreak, renderRecords; football_models.js teamGameState, leagueGameState).
+
+  - name: fct_team_season_each_streak_kind_and_its_precedence
+    description: >
+      currentStreak, in its order: two or more wins in a row; else unbeaten in four or more; else two or
+      more defeats in a row; else winless in four or more; else the last result. A win run beats an
+      unbeaten run (team 7: D,D,W,W) and a losing run beats a winless one (team 8: D,D,L,L). Team 6 has
+      only an upcoming game, so no streak.
+    model: fct_team_season
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,in_page,home_key,away_key
+          1,2025,1,true,1,2
+          1,2025,2,true,3,4
+          1,2025,3,true,5,6
+          1,2025,4,true,7,8
+          1,2025,5,true,10,11
+          1,2025,6,false,12,13
+      - input: ref('int_team_matches')
+        format: csv
+        rows: |
+          league,season,seq,team_key,is_home,gf,ga,result
+          1,2025,1,1,true,1,0,W
+          1,2025,2,1,true,1,0,W
+          1,2025,1,2,true,0,0,D
+          1,2025,2,2,true,1,0,W
+          1,2025,3,2,true,0,0,D
+          1,2025,4,2,true,1,0,W
+          1,2025,1,3,true,0,1,L
+          1,2025,2,3,true,0,1,L
+          1,2025,1,4,true,0,0,D
+          1,2025,2,4,true,0,1,L
+          1,2025,3,4,true,0,0,D
+          1,2025,4,4,true,0,0,D
+          1,2025,1,5,true,0,0,D
+          1,2025,1,7,true,0,0,D
+          1,2025,2,7,true,0,0,D
+          1,2025,3,7,true,1,0,W
+          1,2025,4,7,true,1,0,W
+          1,2025,1,8,true,0,0,D
+          1,2025,2,8,true,0,0,D
+          1,2025,3,8,true,0,1,L
+          1,2025,4,8,true,0,1,L
+          1,2025,1,10,true,1,0,W
+          1,2025,2,10,true,0,1,L
+          1,2025,1,11,true,0,1,L
+          1,2025,2,11,true,1,0,W
+    expect:
+      format: csv
+      rows: |
+        team_key,streak_kind,streak_n,last_result
+        1,won_run,2,W
+        2,unbeaten,4,W
+        3,lost_run,2,L
+        4,winless,4,D
+        5,last_result,,D
+        6,,,
+        7,won_run,2,W
+        8,lost_run,2,L
+        10,last_result,,L
+        11,last_result,,W
+
+  - name: fct_team_season_points_per_game_goals_and_best_runs
+    description: >
+      Team 1 plays eight: W(h 3-0), L(a 0-2), D(h 1-1), W(a 2-0), W(h 1-0), L(a 1-3), D(h 0-0), W(a 2-1).
+      14 points in 8 is 1.75; home 8 in 4, away 6 in 4; the last six (D,W,W,L,D,W) give 11 in 6. Best
+      winning run 2, best unbeaten run 3 (D,W,W). Team 2 has no played game: every rate is 0, as the JS.
+    model: fct_team_season
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,in_page,home_key,away_key
+          1,2025,1,true,1,2
+      - input: ref('int_team_matches')
+        format: csv
+        rows: |
+          league,season,seq,team_key,is_home,gf,ga,result
+          1,2025,1,1,true,3,0,W
+          1,2025,2,1,false,0,2,L
+          1,2025,3,1,true,1,1,D
+          1,2025,4,1,false,2,0,W
+          1,2025,5,1,true,1,0,W
+          1,2025,6,1,false,1,3,L
+          1,2025,7,1,true,0,0,D
+          1,2025,8,1,false,2,1,W
+    expect:
+      format: csv
+      rows: |
+        league,season,team_key,played,ppg,home_ppg,away_ppg,form_ppg,clean_sheets,failed_to_score,gf,ga,best_win_run,best_unbeaten_run,streak_kind,streak_n,last_result
+        1,2025,1,8,1.75,2.0,1.5,1.8333333333333333,4,2,10,7,2,3,last_result,,W
+        1,2025,2,0,0.0,0.0,0.0,0.0,0,0,0,0,0,0,,,
+
+  - name: fct_season_records_ties_pick_the_earlier_game_and_the_first_team_in_payload_order
+    description: >
+      renderRecords sorts and takes the first, and the sort is stable. Biggest win: fixtures 10 and 11 tie
+      (3-0, 0-3, same kick-off), so 10, first in date, fixture_id order. Goal-fest: 12 and 13 have four
+      goals each, so 12. A played game with no date or off the page is not counted. Team records take the
+      first team in the payload's order: by the name first seen, in code point order (Python's sorted), so
+      Zulu before Österreich, unlike the table's locale order. Meanest defence sorts ascending. League 2
+      has no played game, so no records.
+    model: fct_season_records
+    given:
+      - input: ref('fct_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,date,state,in_page,home_key,home_team_name,away_key,away_team_name,goals_home,goals_away
+          1,2025,10,2025-08-16 12:00:00+00,played,true,1,Zulu,2,Österreich,3,0
+          1,2025,11,2025-08-16 12:00:00+00,played,true,3,Alpha,4,Beta,0,3
+          1,2025,12,2025-08-23 12:00:00+00,played,true,1,Zulu,3,Alpha,2,2
+          1,2025,13,2025-08-30 12:00:00+00,played,true,4,Beta,2,Österreich,3,1
+          1,2025,14,2025-09-06 12:00:00+00,upcoming,true,3,Alpha,1,Zulu,,
+          1,2025,15,,played,true,1,Zulu,4,Beta,9,0
+          1,2025,16,2025-08-17 12:00:00+00,played,false,1,Zulu,4,Beta,8,0
+          2,2025,20,2025-09-06 12:00:00+00,upcoming,true,5,Gamma,6,Delta,,
+      - input: ref('fct_team_season')
+        format: csv
+        rows: |
+          league,season,team_key,best_win_run,best_unbeaten_run,form_ppg,gf,ga,clean_sheets,home_ppg,away_ppg
+          1,2025,1,1,2,2.0,5,2,1,2.0,1.0
+          1,2025,2,1,2,2.0,5,6,1,0.0,2.0
+          1,2025,3,0,1,0.5,3,1,0,0.0,1.0
+          1,2025,4,1,1,1.0,6,1,2,3.0,2.0
+          2,2025,5,0,0,0.0,0,0,0,0.0,0.0
+          2,2025,6,0,0,0.0,0,0,0,0.0,0.0
+    expect:
+      format: csv
+      rows: |
+        league,season,ordinal,record,fixture_id,team_key,value
+        1,2025,1,biggest_win,10,,3
+        1,2025,2,goal_fest,12,,4
+        1,2025,3,longest_winning_run,,4,1
+        1,2025,4,longest_unbeaten_run,,1,2
+        1,2025,5,form_team,,1,2.0
+        1,2025,6,most_goals,,4,6
+        1,2025,7,meanest_defence,,3,1
+        1,2025,8,most_clean_sheets,,4,2
+        1,2025,9,fortress,,4,3.0
+        1,2025,10,best_travellers,,4,2.0
+
+  - name: fct_game_state_leading_at_half_time_and_losing
+    description: >
+      Fixture 1: team 1 leads 1-0 at home at half time and loses 1-2 (3 points dropped; team 2 wins from
+      behind). Fixture 2: team 2 and team 3 level 0-0, draw 2-2. Fixture 3 has no half-time score and is
+      skipped. Fixture 4: team 1 leads 2-0 away and wins 2-1. Team 4 has no game. The league row (no team)
+      counts the half-time leader's result, games level at the break and goals by half.
+    model: fct_game_state
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,in_page,home_key,away_key
+          1,2025,1,true,1,2
+          1,2025,2,true,2,3
+          1,2025,3,true,3,1
+          1,2025,4,true,3,1
+          1,2025,5,true,4,1
+      - input: ref('int_team_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,team_key,is_home,gf,ga,ht_gf,ht_ga,result,ht_state
+          1,2025,1,1,true,1,2,1,0,L,lead
+          1,2025,1,2,false,2,1,0,1,W,behind
+          1,2025,2,2,true,2,2,0,0,D,level
+          1,2025,2,3,false,2,2,0,0,D,level
+          1,2025,3,3,true,3,0,,,W,
+          1,2025,3,1,false,0,3,,,L,
+          1,2025,4,3,true,1,2,0,2,L,behind
+          1,2025,4,1,false,2,1,2,0,W,lead
+    expect:
+      format: csv
+      rows: |
+        team_key,games,lead_w,lead_d,lead_l,lead_n,level_w,level_d,level_l,level_n,behind_w,behind_d,behind_l,behind_n,points_won_from_behind,points_dropped_from_lead,goals_for_1,goals_for_2,goals_against_1,goals_against_2,leader_won,leader_drew,leader_lost,level_at_ht,first_half_goals,second_half_goals
+        ,3,,,,,,,,,,,,,,,,,,,1,0,1,1,3,7
+        1,2,1,0,1,2,0,0,0,0,0,0,0,0,0,3,3,0,0,3,,,,,,
+        2,2,0,0,0,0,0,1,0,1,1,0,0,1,3,0,0,4,1,2,,,,,,
+        3,2,0,0,0,0,0,1,0,1,0,0,1,1,0,0,0,3,2,2,,,,,,
+        4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,,,,,,

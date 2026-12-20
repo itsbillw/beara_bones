@@ -1,0 +1,58 @@
+{
+  "get": "fixtures",
+  "parameters": {
+    "league": "994",
+    "season": "2025"
+  },
+  "errors": [],
+  "results": 1,
+  "paging": {
+    "current": 1,
+    "total": 1
+  },
+  "response": [
+    {
+      "fixture": {
+        "id": 500,
+        "referee": null,
+        "timezone": "UTC",
+        "date": "2025-08-16T14:00:00+00:00",
+        "timestamp": 1755352800,
+        "venue": {
+          "id": null,
+          "name": null
+        },
+        "status": {
+          "long": "x",
+          "short": "FT"
+        }
+      },
+      "league": {
+        "id": 994,
+        "name": "Test League",
+        "season": 2025,
+        "round": "Final"
+      },
+      "teams": {
+        "home": {
+          "id": 1,
+          "name": "Alpha"
+        },
+        "away": {
+          "id": 2,
+          "name": "Beta"
+        }
+      },
+      "goals": {
+        "home": 1,
+        "away": 0
+      },
+      "score": {
+        "halftime": {
+          "home": 0,
+          "away": 0
+        }
+      }
+    }
+  ]
+}

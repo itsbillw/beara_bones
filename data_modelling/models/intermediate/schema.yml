@@ -1,0 +1,53 @@
+version: 2
+models:
+  - name: int_team_keys
+    description: The negative team key of every name that has a fixture side with no API team id (python, so it shares football.team_keys)
+    columns:
+      - name: name
+        data_tests: [unique]
+
+  - name: int_matches
+    description: >
+      Every current fixture with team keys, match state, round number, stage, whether the page
+      shows it, and the scores the page shows (live and played only; half-time only for played games with both values).
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || fixture_id"
+    columns:
+      - name: in_page
+        data_tests: [not_null]
+      - name: state
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["played", "live", "cancelled", "upcoming"]
+      - name: stage
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["regular", "playoff"]
+      - name: home_key
+        data_tests: [not_null]
+      - name: away_key
+        data_tests: [not_null]
+
+  - name: int_team_matches
+    description: Two rows (one per side) for every played match the page shows, with a 1-based seq in date, fixture_id order within the league-season
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || fixture_id || '-' || is_home"
+    columns:
+      - name: team_key
+        data_tests: [not_null]
+      - name: result
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["W", "D", "L"]
+      - name: ht_state
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["lead", "level", "behind"]
