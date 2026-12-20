@@ -375,3 +375,92 @@ def test_elo_name_is_the_last_name_seen_for_the_team_in_the_league(tmp_path):
     db = build_marts(tmp_path, {(993, 2025): _page("playoff_only_team")})
     rows = _query(db, "select distinct team_key, name from main.fct_elo_ratings order by team_key")
     assert rows == [(1, "Alpha"), (2, "Beta"), (3, "Gamma")]
+
+
+def _elo_model():
+    """The int_elo_ratings Python model's module, loaded from its file as dbt-duckdb does."""
+    import importlib.util  # noqa: PLC0415
+
+    path = Path(__file__).resolve().parent.parent / "data_modelling" / "models" / "intermediate" / "int_elo_ratings.py"
+    spec = importlib.util.spec_from_file_location("int_elo_ratings", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class _FakeDbt:
+    def __init__(self, relations: dict) -> None:
+        self.relations = relations
+
+    def config(self, **_kwargs) -> None:
+        pass
+
+    def ref(self, name: str):
+        return self.relations[name]
+
+
+def _synthetic_matches(con, *, seasons: int, teams: int) -> None:
+    """A league of `seasons` double round-robins between `teams` teams, as fct_matches columns."""
+    con.execute(
+        "create table fct_matches as select 1 as league, s as season, s * 10000 + g as fixture_id,"
+        f" 1 + (g % {teams}) as home_key, 1 + ((g // {teams} + 1 + g) % {teams}) as away_key,"
+        " (g * 7) % 4 as goals_home, (g * 3) % 3 as goals_away,"
+        " 'Team ' || (1 + (g % ?)) || ', \"the\" club' as home_team_name, 'Team B' as away_team_name,"
+        " 'played' as state,"
+        " timestamptz '2000-08-01 15:00:00+00' + to_days(cast(s * 365 + g // 10 as integer)) as date"
+        f" from range(0, {seasons}) t1(s), range(0, {teams * (teams - 1)}) t2(g)",
+        [teams],
+    )
+    con.execute("delete from fct_matches where home_key = away_key")
+
+
+def test_elo_model_builds_twenty_thousand_points_in_seconds():
+    """Guard: the model builds its relation in bulk (row-by-row inserts took ~1.2 ms a row)."""
+    import time  # noqa: PLC0415
+
+    con = duckdb.connect()
+    _synthetic_matches(con, seasons=26, teams=20)
+    started = time.perf_counter()
+    relation = _elo_model().model(_FakeDbt({"fct_matches": con.table("fct_matches")}), con)
+    count = relation.count("*").fetchone()[0]
+    seconds = time.perf_counter() - started
+    assert count >= 20_000
+    assert seconds < 5, f"{count} rows took {seconds:.1f}s"
+
+
+def test_elo_model_keeps_types_nulls_and_awkward_names():
+    con = duckdb.connect()
+    _synthetic_matches(con, seasons=2, teams=4)
+    relation = _elo_model().model(_FakeDbt({"fct_matches": con.table("fct_matches")}), con)
+    assert dict(zip(relation.columns, map(str, relation.types), strict=True)) == {
+        "league": "BIGINT",
+        "kind": "VARCHAR",
+        "season": "BIGINT",
+        "team_key": "BIGINT",
+        "name": "VARCHAR",
+        "seq": "BIGINT",
+        "day": "BIGINT",
+        "rating": "BIGINT",
+        "start_day": "BIGINT",
+        "end_day": "BIGINT",
+    }
+    names = {row[0] for row in relation.filter("kind = 'point'").project("name").fetchall()}
+    assert any(name.endswith(', "the" club') for name in names)  # commas and quotes round-trip
+    assert names <= {"Team B"} | {f'Team {n}, "the" club' for n in range(1, 5)}
+    season_row = relation.filter("kind = 'season'").order("season").fetchall()[0]
+    assert season_row[3:8] == (None, None, None, None, None)
+    assert season_row[8] is not None and season_row[9] is not None
+
+
+def test_dim_team_season_breaks_exact_name_ties_by_first_appearance(tmp_path):
+    """Two teams with the same first-seen name keep first-appearance order (data/season.py's stable sort),
+    as fct_standings_by_round and fct_season_records do, not team_key order."""
+    page = _page("playoff_only_team")
+    first = page["response"][0]
+    first["teams"]["home"] = {"id": 9, "name": "Twin"}  # id 9 appears first
+    first["teams"]["away"] = {"id": 2, "name": "Twin"}
+    page["response"] = [first]
+    db = build_marts(tmp_path, {(993, 2025): page})
+    rows = _query(db, "select team_key, name, team_order from main.dim_team_season order by team_order")
+    assert rows == [(9, "Twin", 1), (2, "Twin", 2)]

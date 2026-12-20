@@ -13,7 +13,8 @@ the embedded payload small; a "team" is a team key (``teams[].id``), an "m" is a
 ``matches``.
 
 - ``league``, ``season``, ``teams``, ``zones``, ``total_rounds``, ``h2h_url``, ``elo_url``: as today.
-  ``teams`` come from dim_team_season: [{id, name, short, crest}] in name order (code points).
+  ``teams`` come from dim_team_season: [{id, name, short, crest}] in its ``team_order`` (today's
+  order: name by code points, exact ties in first-appearance order).
 - ``matches``: as today ([{id, date, round, home, away, hg, ag, hth, hta, state, status, venue}] in
   date, fixture_id order), each with ``k``: the matchweek that first counts it (null unless played,
   dated and on the page).
