@@ -6,7 +6,7 @@ The landing page loads its live bits (service status, football leaders) with HTM
 first paint; those views render named partials of home/index.html.
 """
 
-from data.season import league_season_defaults, season_payload, standings
+from data.serving_payload import league_season_defaults, season_payload, teaser
 from django.conf import settings
 from django.template.response import TemplateResponse
 from django.views.decorators.http import require_GET
@@ -69,7 +69,7 @@ def football_teaser(request):
         request,
         "home/index.html#football-teaser",
         {
-            "leaders": standings(payload)[:FOOTBALL_TEASER_ROWS],
+            "leaders": teaser(league_id, season, FOOTBALL_TEASER_ROWS),
             "league_name": payload["league"]["name"],
             "season_label": payload["season"]["label"],
         },

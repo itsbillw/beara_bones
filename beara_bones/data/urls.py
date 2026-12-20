@@ -12,12 +12,14 @@ from .views import (
     pipeline_activity,
     pipeline_status,
     season_api,
+    season_tables_api,
 )
 
 app_name = "data"
 urlpatterns = [
     path("data", data_page, name="data"),
     path("data/api/season", season_api, name="season_api"),
+    path("data/api/season/tables", season_tables_api, name="season_tables_api"),
     path("data/api/h2h", h2h_api, name="h2h_api"),
     path("data/api/elo", elo_api, name="elo_api"),
     path("data/crest/<int:team_id>/", crest_serve, name="crest"),

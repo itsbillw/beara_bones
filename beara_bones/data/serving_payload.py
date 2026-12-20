@@ -1,8 +1,18 @@
-"""The football page's JSON, built from the serving marts (data/serving_models.py) instead of Fixture.
+"""The football page's JSON, built from the serving marts (data/serving_models.py).
 
-Not wired into the site yet (D1): D2 switches the views over and deletes data/season.py's builders.
-Every builder reads one serving table per SQL statement (ruling R7). League names and season labels
-are Django configuration (League, Season), so they are joined here, not in the marts.
+The football page, its JSON endpoints and the landing page's teaser read these. Every builder reads
+one serving table per SQL statement (ruling R7). League names and season labels are Django
+configuration (League, Season), so they are joined here, not in the marts.
+
+Reads and publishes
+===================
+
+A publish swaps every serving table at once, but a builder reads several tables, one statement each,
+so a publish can land between two of them (a team or fixture from one publish missing from the next).
+Each builder therefore notes the latest publish (``serving.publish_log``) before and after it reads,
+and reads again if it changed or the rows didn't fit together; a build that never settles gives the
+empty result, uncached. Before the first publish (a new database) there are no serving tables: every
+builder returns its empty result without touching them.
 
 Payload layout
 ==============
@@ -46,16 +56,18 @@ within twice today's gzipped size (Project D, ruling R10).
 season, n)`` gives the top n rows of the overall table at the last matchweek, as the landing page's
 teaser reads them.
 
-Everything is cached under its own "football:serving:<version>" keys, so it never collides with
-today's builders; invalidate_football_dashboard_cache drops both.
+Everything is cached under "football:serving:<version>" keys; invalidate_football_dashboard_cache (run
+after every publish) drops them.
 """
 
 import json
-from collections.abc import Iterable
+import logging
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db import connection
 from django.db.models import Q
 from django.urls import reverse
 
@@ -64,18 +76,22 @@ from football.seasons import season_label
 from .cache_utils import football_dashboard_cache_version
 from .models import League, Season
 from .serving_models import (
+    Fixture,
     ServingEloRating,
     ServingEloSeason,
     ServingGameState,
     ServingHeadToHead,
     ServingLeagueSeason,
-    ServingMatch,
     ServingMatchweek,
     ServingSeasonRecord,
     ServingStanding,
     ServingTeamSeason,
     ServingTeamSeasonStats,
 )
+
+logger = logging.getLogger(__name__)
+
+READ_ATTEMPTS = 3
 
 TEAM_STATS_COLUMNS = (
     "team",
@@ -145,6 +161,43 @@ _MATCH_COLUMNS = (
 )
 
 
+def published_version() -> int | None:
+    """The latest publish's id, or None before the first publish (no serving tables yet)."""
+    with connection.cursor() as cursor:
+        # A plain catalog query, not to_regclass: inside a long transaction to_regclass can keep a stale
+        # "no such schema" answer from before the first publish.
+        cursor.execute(
+            "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class c"
+            " JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace"
+            " WHERE n.nspname = 'serving' AND c.relname = 'publish_log')"
+        )
+        if not cursor.fetchone()[0]:
+            return None
+        cursor.execute("SELECT max(id) FROM serving.publish_log")
+        version: int | None = cursor.fetchone()[0]
+        return version
+
+
+def _read[T](build: Callable[[], T], empty: T, what: str) -> tuple[T, bool]:
+    """build() over one publish's tables: (result, True); (empty, True) before the first publish.
+
+    A publish between two of build's statements shows as a new publish id afterwards, or as rows that
+    don't fit together (a KeyError); either way it reads again. (empty, False) if it never settles.
+    """
+    for _ in range(READ_ATTEMPTS):
+        version = published_version()
+        if version is None:
+            return empty, True
+        try:
+            result = build()
+        except KeyError:
+            continue
+        if published_version() == version:
+            return result, True
+    logger.warning("Serving tables kept changing while reading %s; served it empty", what)
+    return empty, False
+
+
 def _cache_key(*parts: Any) -> str:
     return ":".join(["football", "serving", str(football_dashboard_cache_version()), *map(str, parts)])
 
@@ -164,7 +217,7 @@ def _season(league_id: int, season: int) -> dict[str, int]:
 def _page_matches(league_id: int, season: int) -> list[dict[str, Any]]:
     """The fixtures the page shows (regular season, or everything for a cup), in date, fixture_id order."""
     return list(
-        ServingMatch.objects.filter(**_season(league_id, season), in_page=True)
+        Fixture.objects.filter(**_season(league_id, season), in_page=True)
         .order_by("date", "fixture_id")
         .values(*_MATCH_COLUMNS)
     )
@@ -181,7 +234,15 @@ def season_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
     cached = cache.get(key)
     if cached is not None:
         return dict(cached)
+    payload, settled = _read(
+        lambda: _season_payload(league_id, season), _empty_payload(league_id, season), f"{league_id}/{season}"
+    )
+    if settled:
+        _cache_set(key, payload)
+    return payload
 
+
+def _season_payload(league_id: int, season: int) -> dict[str, Any]:
     rows = _page_matches(league_id, season)
     if not rows:
         return _empty_payload(league_id, season)
@@ -198,7 +259,7 @@ def season_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
             "hth": row["shown_hth"],
             "hta": row["shown_hta"],
             "state": row["state"],
-            # data_fixture stores a missing status or venue as ""; the page has always seen "".
+            # The page has always seen a missing status or venue as "".
             "status": row["status_short"] or "",
             "venue": row["venue_name"] or "",
             "k": row["k"],
@@ -235,7 +296,6 @@ def season_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
         "records": _records(league_id, season, index),
         "game_state": _game_state(league_id, season, order),
     }
-    _cache_set(key, payload)
     return payload
 
 
@@ -339,15 +399,46 @@ def season_tables(league_id: int | None, season: int | None) -> dict[str, list[l
     cached = cache.get(key)
     if cached is not None:
         return dict(cached)
-    fixture_ids = (
-        ServingMatch.objects.filter(**_season(league_id, season), in_page=True)
-        .order_by("date", "fixture_id")
-        .values_list("fixture_id", flat=True)
-    )
-    index = {fixture_id: i for i, fixture_id in enumerate(fixture_ids)}
-    tables = _tables(league_id, season, TABLE_VIEWS, index)
-    _cache_set(key, tables)
+
+    def build() -> dict[str, list[list[Any]]]:
+        fixture_ids = (
+            Fixture.objects.filter(**_season(league_id, season), in_page=True)
+            .order_by("date", "fixture_id")
+            .values_list("fixture_id", flat=True)
+        )
+        index = {fixture_id: i for i, fixture_id in enumerate(fixture_ids)}
+        return _tables(league_id, season, TABLE_VIEWS, index)
+
+    empty: dict[str, list[list[Any]]] = {view: [] for view in TABLE_VIEWS}
+    tables, settled = _read(build, empty, f"tables {league_id}/{season}")
+    if settled:
+        _cache_set(key, tables)
     return tables
+
+
+# --- Defaults ---------------------------------------------------------------------------
+
+
+def latest_season(league_id: int) -> int | None:
+    """The league's most recent season with fixtures (dim_league_season), or None."""
+    if published_version() is None:
+        return None
+    year: int | None = (
+        ServingLeagueSeason.objects.filter(league=league_id)
+        .order_by("-season")
+        .values_list("season", flat=True)
+        .first()
+    )
+    return year
+
+
+def league_season_defaults() -> tuple[int | None, int | None]:
+    """First league by order, and its most recent season that has fixtures (else the newest Season)."""
+    league = League.objects.order_by("order", "id").first()
+    newest = Season.objects.order_by("-api_year").values_list("api_year", flat=True).first()
+    if league is None:
+        return None, newest
+    return league.id, latest_season(league.id) or newest
 
 
 # --- Teaser ---------------------------------------------------------------------------
@@ -395,9 +486,24 @@ def head_to_head(team_a: int, team_b: int) -> dict[str, Any]:
     if cached is not None:
         result = dict(cached)
         return result if result["team_a"] == team_a else _flip(result)
+    low, high = sorted((team_a, team_b))
+    result, settled = _read(lambda: _head_to_head(low, high), _empty_head_to_head(low, high), f"h2h {low}-{high}")
+    if settled:
+        _cache_set(key, result)
+    return result if team_a == low else _flip(result)
 
+
+_H2H_COUNTS = ("played", "a_wins", "b_wins", "draws", "a_goals", "b_goals")
+
+
+def _empty_head_to_head(low: int, high: int) -> dict[str, Any]:
+    return {"team_a": low, "team_b": high, **dict.fromkeys(_H2H_COUNTS, 0), "meetings": []}
+
+
+def _head_to_head(team_a: int, team_b: int) -> dict[str, Any]:
+    """The record from the lower id's side (team_a < team_b)."""
     found = (
-        ServingMatch.objects.filter(
+        Fixture.objects.filter(
             Q(home_team_id=team_a, away_team_id=team_b) | Q(home_team_id=team_b, away_team_id=team_a),
             state="played",
         )
@@ -433,17 +539,14 @@ def head_to_head(team_a: int, team_b: int) -> dict[str, Any]:
                 "winner": "a" if a_goals > b_goals else "b" if b_goals > a_goals else "draw",
             }
         )
-    # The summary row is stored lower id first; build the record from that side, then turn it round.
-    low, high = sorted((team_a, team_b))
-    summary = ServingHeadToHead.objects.filter(team_a=low, team_b=high).values().first() or {}
-    result = {
-        "team_a": low,
-        "team_b": high,
-        **{c: summary.get(c) or 0 for c in ("played", "a_wins", "b_wins", "draws", "a_goals", "b_goals")},
-        "meetings": meetings if team_a == low else _flip_meetings(meetings),
+    # The summary row is stored lower id first, as this record is built.
+    summary = ServingHeadToHead.objects.filter(team_a=team_a, team_b=team_b).values().first() or {}
+    return {
+        "team_a": team_a,
+        "team_b": team_b,
+        **{c: summary.get(c) or 0 for c in _H2H_COUNTS},
+        "meetings": meetings,
     }
-    _cache_set(key, result)
-    return result if team_a == low else _flip(result)
 
 
 def _flip_meetings(meetings: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -479,7 +582,15 @@ def elo_history(league_id: int) -> dict[str, Any]:
     cached = cache.get(key)
     if cached is not None:
         return dict(cached)
+    result, settled = _read(
+        lambda: _elo_history(league_id), {"league": league_id, "seasons": [], "teams": {}}, f"elo {league_id}"
+    )
+    if settled:
+        _cache_set(key, result)
+    return result
 
+
+def _elo_history(league_id: int) -> dict[str, Any]:
     labels = dict(Season.objects.values_list("api_year", "display"))
     seasons = [
         {"year": year, "label": labels.get(year) or season_label(year), "start": start, "end": end}
@@ -497,10 +608,8 @@ def elo_history(league_id: int) -> dict[str, Any]:
         names[team] = name
         series.setdefault(team, []).append([day, year, rating])
     ordered = sorted(series, key=lambda team: (series[team][0][1], team))
-    result = {
+    return {
         "league": league_id,
         "seasons": seasons,
         "teams": {str(team): {"name": names[team], "series": series[team]} for team in ordered},
     }
-    _cache_set(key, result)
-    return result

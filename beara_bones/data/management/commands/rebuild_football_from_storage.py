@@ -1,8 +1,9 @@
 """
-Rebuild football data in the database from the object store (no API calls).
+Rebuild football data from the object store (no API calls).
 For each League×Season, the latest passed raw pull goes through the stage function again:
-dlt (skipped if the warehouse already has it), dbt and Soda, then the load. A pair with no
-passed pull is skipped. With --check-only, run the gates and load nothing.
+dlt (skipped if the warehouse already has it), dbt and Soda, and it becomes current; the marts
+are published once at the end. A pair with no passed pull is skipped. With --check-only, run the
+gates, decide nothing and print the diff against the site.
 Prints only failures and (check-only) differences, then a summary; -v 2 prints every league-season.
 Shares run_football_pipeline's lock: only one pipeline run at a time.
 """
@@ -26,21 +27,21 @@ def _has_passed_pull(league: int, season: int) -> bool:
 
 
 class Command(BaseCommand):
-    help = "Rebuild the database from the latest passed raw pull of every League×Season"
+    help = "Rebuild the warehouse and the site from the latest passed raw pull of every League×Season"
 
     def add_arguments(self, parser):
         parser.add_argument(
             "--check-only",
             action="store_true",
-            help="Run the Soda and dbt gates and report; load nothing and record no runs.",
+            help="Run the Soda and dbt gates and report the diff against the site; decide nothing, record no runs.",
         )
 
-    def _attempt(self, lid: int, say: int, *, check_only: bool, load) -> tuple[str, str]:
+    def _attempt(self, lid: int, say: int, *, check_only: bool) -> tuple[str, str]:
         """(line, outcome) on success; outcome is "identical", "differ", "loaded" or "empty".
         Raises on any failure (GatesFailed for gate failures, FileNotFoundError for no passed pull)."""
         source = stages.Source.RAW
         if check_only:
-            result = stages.run_league_season(lid, say, source=source, load=None)
+            result = stages.run_league_season(lid, say, source=source, check_only=True)
             if result.failures:
                 raise stages.GatesFailed(result)
             if result.empty:
@@ -54,9 +55,7 @@ class Command(BaseCommand):
             league_id=lid,
             season_year=say,
             source=f"{TRIGGER}_{source.value}",
-            execute=lambda run_id: results.append(
-                stages.run_or_raise(lid, say, source=source, load=load, run_id=str(run_id))
-            ),
+            execute=lambda run_id: results.append(stages.run_or_raise(lid, say, source=source, run_id=str(run_id))),
         )
         if results and getattr(results[0], "empty", False) is True:
             return f"league={lid} season={say}: empty (no data from the API)", "empty"
@@ -65,7 +64,6 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         check_only = options.get("check_only", False)
         verbose = options.get("verbosity", 1) >= 2
-        from data.loading import load_fixtures
         from data.models import League, Season
 
         lock = PipelineLock()
@@ -94,7 +92,7 @@ class Command(BaseCommand):
                         report.skipped.append((lid, say))
                         continue
                     try:
-                        line, outcome = self._attempt(lid, say, check_only=check_only, load=load_fixtures)
+                        line, outcome = self._attempt(lid, say, check_only=check_only)
                     except FileNotFoundError:
                         report.skipped.append((lid, say))
                     except Exception as exc:

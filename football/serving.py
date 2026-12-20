@@ -4,7 +4,10 @@ then swap them all in. Django reads `serving.*`; the pipeline owns the schema.
 
 The whole publish is one Postgres transaction, so a reader sees the complete old set or the
 complete new set, and a publish that fails (or is killed) mid-copy leaves the old set serving
-with no `_next` tables behind.
+with no `_next` tables behind. Each `_next` table is analyzed before the swap, so the first
+queries on the new set are planned from fresh statistics. The swap waits at most
+SWAP_LOCK_TIMEOUT for readers to let go of the old tables; past that, the publish fails cleanly
+(PublishBusy) and the old set stays.
 """
 
 import json
@@ -25,6 +28,8 @@ logger = logging.getLogger(__name__)
 SCHEMA = "serving"
 NEXT_SUFFIX = "_next"
 FETCH_ROWS = 10_000
+# How long the swap may wait for the lock on each old table (a reader's transaction holds one).
+SWAP_LOCK_TIMEOUT = "5s"
 
 # DuckDB column type (information_schema.columns.data_type) -> Postgres type. Anything else raises.
 PG_TYPES = {
@@ -80,6 +85,10 @@ class PublishResult:
         )
 
 
+class PublishBusy(RuntimeError):
+    """The swap could not take a serving table's lock within SWAP_LOCK_TIMEOUT; nothing was published."""
+
+
 def ensure_serving_schema(conninfo: str) -> None:
     """Create the serving schema and its publish log if they are missing."""
     with psycopg.connect(conninfo) as conn:
@@ -122,7 +131,13 @@ def publish_marts(db_path: Path, conninfo: str, *, run_id: str) -> PublishResult
         # One transaction: the _next tables, the swap and the log row commit together or not at all.
         with psycopg.connect(conninfo) as conn, conn.cursor() as cur:
             rows = {mart: _copy_mart(cur, duck, mart) for mart in SERVING_MARTS}
-            _swap(cur, SERVING_MARTS)
+            try:
+                _swap(cur, SERVING_MARTS)
+            except psycopg.errors.LockNotAvailable as exc:
+                raise PublishBusy(
+                    f"a reader held a serving table for over {SWAP_LOCK_TIMEOUT}, so the swap gave up;"
+                    " the previous serving tables are still in place"
+                ) from exc
             seconds = time.perf_counter() - started
             copy_seconds = seconds - dbt_seconds
             cur.execute(
@@ -193,12 +208,15 @@ def _copy_mart(cur: psycopg.Cursor, duck: duckdb.DuckDBPyConnection, mart: str) 
                 sql.SQL(", ").join(sql.Identifier(c) for c in index_columns),
             )
         )
+    cur.execute(sql.SQL("ANALYZE {}").format(next_table))
     logger.debug("copied %s: %d rows", mart, count)
     return count
 
 
 def _swap(cur: psycopg.Cursor, marts: Iterable[str]) -> None:
-    """Drop each old serving table and rename its _next table (and indexes) into place."""
+    """Drop each old serving table and rename its _next table (and indexes) into place, waiting at most
+    SWAP_LOCK_TIMEOUT for each table's lock (LockNotAvailable past that; the transaction then rolls back)."""
+    cur.execute(sql.SQL("SET LOCAL lock_timeout = {}").format(sql.Literal(SWAP_LOCK_TIMEOUT)))
     for mart in marts:
         cur.execute(sql.SQL("DROP TABLE IF EXISTS {}").format(_table(mart)))
         cur.execute(sql.SQL("ALTER TABLE {} RENAME TO {}").format(_table(mart + NEXT_SUFFIX), sql.Identifier(mart)))

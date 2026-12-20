@@ -322,3 +322,30 @@ def test_ensure_serving_schema_adds_the_split_to_an_older_publish_log(pg_conninf
 
 def test_every_serving_mart_has_an_index_entry():
     assert list(serving.SERVING_INDEXES) == list(SERVING_MARTS)
+
+
+def test_a_reader_holding_a_lock_fails_the_publish_cleanly(
+    tmp_path, big_warehouse, small_warehouse, pg_conninfo, no_dbt, monkeypatch
+):
+    """The swap waits at most SWAP_LOCK_TIMEOUT for a reader; then the publish fails and the old set stays."""
+    publish_marts(_copy(big_warehouse, tmp_path, "a"), pg_conninfo, run_id="run-1")
+    before = _serving_counts(pg_conninfo)
+    monkeypatch.setattr(serving, "SWAP_LOCK_TIMEOUT", "200ms")
+    with psycopg.connect(pg_conninfo) as reader, reader.transaction():
+        reader.execute("select count(*) from serving.fct_head_to_head")  # holds ACCESS SHARE until the end
+        with pytest.raises(serving.PublishBusy, match="still in place"):
+            publish_marts(_copy(small_warehouse, tmp_path, "b"), pg_conninfo, run_id="run-2")
+    assert _serving_counts(pg_conninfo) == before
+    assert _serving_tables(pg_conninfo) == set(SERVING_MARTS) | {"publish_log"}
+    assert [r[0] for r in _log_rows(pg_conninfo)] == ["run-1"]
+
+
+def test_every_table_is_analyzed_before_the_swap(tmp_path, big_warehouse, pg_conninfo, no_dbt):
+    publish_marts(_copy(big_warehouse, tmp_path, "a"), pg_conninfo, run_id="run-1")
+    with psycopg.connect(pg_conninfo) as conn:
+        analyzed = dict(
+            conn.execute(
+                "select relname, last_analyze is not null from pg_stat_user_tables where schemaname = 'serving'"
+            ).fetchall()
+        )
+    assert {mart: analyzed.get(mart) for mart in SERVING_MARTS} == dict.fromkeys(SERVING_MARTS, True)

@@ -18,8 +18,7 @@ from unittest import mock
 import manage
 import requests
 from asgiref.sync import async_to_sync
-from data.models import Fixture, PipelineRun
-from data.season import league_season_defaults
+from data.models import League, PipelineRun, Season
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.core.cache import cache
@@ -315,36 +314,91 @@ class LandingPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         get.assert_not_called()
 
+
+def _serving_conninfo() -> str:
+    from data.publishing import serving_conninfo
+
+    return serving_conninfo()
+
+
+class FootballTeaserEmptyTests(TestCase):
+    """Nothing published yet: the teaser shows its empty state."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        from football.testing import drop_serving
+
+        drop_serving(_serving_conninfo())
+
+    def setUp(self) -> None:
+        cache.clear()
+
     def test_football_teaser_empty_state(self) -> None:
         response = self.client.get(reverse("home:football_teaser"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "fresh from my data pipeline")
 
-    def test_football_teaser_shows_top_three(self) -> None:
+
+class FootballTeaserTests(TestCase):
+    """The landing page's teaser: the top of the default league's overall table at its last matchweek,
+    read from the published marts."""
+
+    TEAMS = ["Rovers", "Athletic", "United", "City"]
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        from data.serving_payload import league_season_defaults
+
+        from football.testing import api_page, publish_pages
+
+        cache.clear()
         league_id, season = league_season_defaults()
         assert league_id is not None and season is not None
-        teams = ["Rovers", "Athletic", "United", "City"]
+        cls.league_season = (league_id, season)
+        teams = list(cls.TEAMS)
         results = [(3, 0), (2, 1), (1, 1), (0, 2), (4, 1), (1, 0)]
-        fixture_id = 0
-        for round_no, (home_goals, away_goals) in enumerate(results):
+        rows: list[dict[str, Any]] = []
+        for round_no, (home_goals, away_goals) in enumerate(results, start=1):
             for home, away in ((teams[0], teams[1]), (teams[2], teams[3])):
-                fixture_id += 1
-                Fixture.objects.create(
-                    fixture_id=fixture_id,
-                    date=datetime(season, 8, 10 + round_no, tzinfo=UTC),
-                    status_short="FT",
-                    league_id=league_id,
-                    league_season=season,
-                    home_team_name=home,
-                    away_team_name=away,
-                    goals_home=home_goals,
-                    goals_away=away_goals,
+                when = datetime(season, 8, 10 + round_no, tzinfo=UTC)
+                rows.append(
+                    {
+                        "fixture_id": len(rows) + 1,
+                        "date": when,
+                        "status_short": "FT",
+                        "league_round": f"Regular Season - {round_no}",
+                        "home_team_id": 100 + cls.TEAMS.index(home),
+                        "home_team_name": home,
+                        "away_team_id": 100 + cls.TEAMS.index(away),
+                        "away_team_name": away,
+                        "goals_home": home_goals,
+                        "goals_away": away_goals,
+                    }
                 )
             teams = teams[1:] + teams[:1]
+        tmp = Path(tempfile.mkdtemp())
+        cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        publish_pages(
+            tmp, {(league_id, season): api_page(league_id, season, rows)}, _serving_conninfo(), run_id="teaser"
+        )
+
+    def setUp(self) -> None:
+        cache.clear()
+
+    def test_football_teaser_shows_the_top_three_of_the_overall_table(self) -> None:
+        from data.serving_payload import season_payload
+
+        payload = season_payload(*self.league_season)
+        names = {t["id"]: t["name"] for t in payload["teams"]}
+        top = [names[row[0]] for row in payload["table"][:3]]
         response = self.client.get(reverse("home:football_teaser"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'class="leader"', count=3)
         self.assertContains(response, "pts")
+        html = response.content.decode()
+        found = re.findall(r'<span class="leader-team">(.*?)</span>', html)
+        self.assertEqual(found, top)
+        self.assertEqual(sorted(top + [n for n in self.TEAMS if n not in top]), sorted(self.TEAMS))
 
 
 class LegacySettingsModuleTests(TestCase):
@@ -1040,8 +1094,10 @@ class DbCountsTests(TestCase):
         User.objects.create_user("alice", "a@example.com", "pw-1")
         User.objects.create_user("bob", "b@example.com", "pw-2")
         after = model_counts()
-        for label in ("auth.User", "learning.LearningDocument", "data.Fixture", "auth.User_groups"):
+        for label in ("auth.User", "learning.LearningDocument", "data.League", "auth.User_groups"):
             self.assertIn(label, after)
+        # Fixture reads the pipeline's serving table (managed = False): not Django's to count or move.
+        self.assertNotIn("data.Fixture", after)
         self.assertTrue(all(isinstance(n, int) for n in after.values()))
         self.assertEqual(after["auth.User"], User.objects.count())
         self.assertEqual(after["auth.User"], before["auth.User"] + 2)
@@ -1069,7 +1125,9 @@ class CutoverRoundTripTests(TransactionTestCase):
         )
 
         User = get_user_model()
-        call_command("seed_demo_football", stdout=io.StringIO())
+        # Football data lives in the pipeline's serving tables, not in what the cutover moves.
+        League.objects.create(id=990001, name="Cutover League", order=1)
+        Season.objects.create(api_year=1999, display="1999/00")
         # A deleted user leaves a gap, so ids on the live site are not 1, 2, 3...
         User.objects.create_user("gone", "g@example.com", "pw-0").delete()
         user = User.objects.create_user("bill", "b@example.com", "pw-1")
@@ -1129,7 +1187,8 @@ class CutoverRoundTripTests(TransactionTestCase):
             for label in before
             if label.split(".")[0] not in excluded_apps and label.lower() not in excluded_models
         ]
-        self.assertIn("data.Fixture", compared)
+        self.assertIn("data.League", compared)
+        self.assertNotIn("data.Fixture", compared)
         self.assertIn("learning.LearningDocument", compared)
         for link in ("auth.User_groups", "auth.User_user_permissions", "auth.Group_permissions"):
             self.assertIn(link, compared)
@@ -1144,9 +1203,4 @@ class CutoverRoundTripTests(TransactionTestCase):
 
         # Sequences were reset by loaddata: new rows must not collide with loaded ones.
         PipelineRun.objects.create(league_id=2, season_year=2025, source="cli")
-        template = Fixture.objects.first()
-        assert template is not None
-        template.pk = None
-        template.fixture_id = 999_999_999
-        template.save()
-        self.assertEqual(Fixture.objects.filter(fixture_id=999_999_999).count(), 1)
+        Season.objects.create(api_year=2099, display="2099/00")

@@ -6,18 +6,23 @@ The current season is part-played: results up to last weekend, fixtures to come 
 with a couple of postponed games played late. Earlier seasons are complete, so head-to-head
 and the Elo ratings have history. Everything is generated from a fixed seed; nothing touches
 the network.
+
+Each season goes into the warehouse as a passed pull (API-shaped pages, as a real pull would
+be), then the marts are published, so the site shows the demo league like any other. Running
+it again adds newer pulls, which replace the older ones. It takes the pipeline lock.
 """
 
 import math
 import random
-from datetime import date, datetime, timedelta
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
-from django.core.management.base import BaseCommand
-from django.db import transaction
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from data.cache_utils import invalidate_football_dashboard_cache
-from data.models import Fixture, League, Season
+from data.models import League, Season
+from football.locking import PipelineLock
 from football.seasons import current_season, season_label
 
 DEMO_LEAGUE_ID = 990000
@@ -104,8 +109,14 @@ class Command(BaseCommand):
         parser.add_argument("--seed", type=int, default=7)
         parser.add_argument("--seasons", type=int, default=2, help="Seasons to seed, this one included (default 2)")
 
-    @transaction.atomic
     def handle(self, *args, **options):
+        lock = PipelineLock()
+        if not lock.acquire():
+            raise CommandError("Another pipeline run is in progress; try again when it finishes.")
+        with lock:
+            self._seed(options)
+
+    def _seed(self, options):
         rng = random.Random(options["seed"])  # nosec B311 - demo data, not security
         this_season = current_season()
         played = max(0, min(38, options["played"]))
@@ -118,17 +129,43 @@ class Command(BaseCommand):
         # last season ran weekly from August and is complete.
         today = timezone.localdate()
         last_saturday = today - timedelta(days=(today.weekday() - 5) % 7 or 7)
-        total = self._season(rng, this_season, _round_dates(this_season, played, last_saturday), played=played)
+        by_season = {
+            this_season: self._season(rng, this_season, _round_dates(this_season, played, last_saturday), played=played)
+        }
         # Older seasons come after this one, so adding some leaves the newer ones unchanged.
         for year in range(this_season - 1, this_season - seasons, -1):
-            total += self._season(rng, year, _round_dates(year, 38, None), played=38)
-        invalidate_football_dashboard_cache()
+            by_season[year] = self._season(rng, year, _round_dates(year, 38, None), played=38)
+        self._load_and_publish(by_season)
+        total = sum(len(rows) for rows in by_season.values())
         self.stdout.write(
             self.style.SUCCESS(f"Seeded {total} fixtures for {DEMO_LEAGUE_NAME} (league id {DEMO_LEAGUE_ID}).")
         )
 
-    def _season(self, rng: random.Random, year: int, round_dates: list[date], *, played: int) -> int:
-        Fixture.objects.filter(league_id=DEMO_LEAGUE_ID, league_season=year).delete()
+    def _load_and_publish(self, by_season: dict[int, list[dict[str, Any]]]) -> None:
+        """Each season as a passed pull in the warehouse, fixtures_current rebuilt, then one publish."""
+        from data import publishing
+        from football.gates import run_dbt
+        from football.raw_store import make_pull_id
+        from football.testing import api_page
+        from football.warehouse import duckdb_path, load_pull, record_outcome
+
+        db = duckdb_path()
+        pulled_at = datetime.now(UTC)
+        for year, rows in sorted(by_season.items()):
+            pull_id = make_pull_id(DEMO_LEAGUE_ID, year, pulled_at)
+            failures = load_pull(db, pull_id, DEMO_LEAGUE_ID, year, pulled_at, [api_page(DEMO_LEAGUE_ID, year, rows)])
+            if failures:
+                raise CommandError(f"dlt refused the demo pull: {failures[0]}")
+            record_outcome(db, pull_id, "passed")
+        failures = run_dbt(db, None, select="+fixtures_current")
+        if failures:
+            raise CommandError(f"dbt failed building fixtures_current: {failures[0]}")
+        result = publishing.publish(str(uuid.uuid4()))
+        if not result.published:
+            raise CommandError(str(result))
+        self.stdout.write(str(result))
+
+    def _season(self, rng: random.Random, year: int, round_dates: list[date], *, played: int) -> list[dict[str, Any]]:
         form = [rng.uniform(0.9, 1.1) for _ in TEAMS]  # each season plays out a little differently
         postponed = (
             {(rng.randrange(3, max(4, played - 4)), rng.randrange(10)) for _ in range(2)} if played > 8 else set()
@@ -155,26 +192,22 @@ class Command(BaseCommand):
                     ag = _poisson(rng, BASE_GOALS * a_att * h_def * form[a] / form[h])
                     hth, hta = _first_half(ht_rng, hg), _first_half(ht_rng, ag)
                 fixtures.append(
-                    Fixture(
-                        fixture_id=int(f"{year % 100}{r:02d}{i:02d}") + 99000000,
-                        date=timezone.make_aware(kickoff),
-                        timestamp=int(timezone.make_aware(kickoff).timestamp()),
-                        venue_name=f"{home_name.split()[0]} {VENUE_SUFFIX[h % len(VENUE_SUFFIX)]}",
-                        status_short="FT" if is_played else "NS",
-                        status_long="Match Finished" if is_played else "Not Started",
-                        league_id=DEMO_LEAGUE_ID,
-                        league_name=DEMO_LEAGUE_NAME,
-                        league_season=year,
-                        league_round=f"Regular Season - {r}",
-                        home_team_id=TEAM_ID_BASE + h + 1,
-                        home_team_name=home_name,
-                        away_team_id=TEAM_ID_BASE + a + 1,
-                        away_team_name=away_name,
-                        goals_home=hg,
-                        goals_away=ag,
-                        halftime_home=hth,
-                        halftime_away=hta,
-                    ),
+                    {
+                        "fixture_id": int(f"{year % 100}{r:02d}{i:02d}") + 99000000,
+                        "date": timezone.make_aware(kickoff),
+                        "venue_name": f"{home_name.split()[0]} {VENUE_SUFFIX[h % len(VENUE_SUFFIX)]}",
+                        "status_short": "FT" if is_played else "NS",
+                        "status_long": "Match Finished" if is_played else "Not Started",
+                        "league_name": DEMO_LEAGUE_NAME,
+                        "league_round": f"Regular Season - {r}",
+                        "home_team_id": TEAM_ID_BASE + h + 1,
+                        "home_team_name": home_name,
+                        "away_team_id": TEAM_ID_BASE + a + 1,
+                        "away_team_name": away_name,
+                        "goals_home": hg,
+                        "goals_away": ag,
+                        "halftime_home": hth,
+                        "halftime_away": hta,
+                    }
                 )
-        Fixture.objects.bulk_create(fixtures)
-        return len(fixtures)
+        return fixtures

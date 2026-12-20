@@ -190,6 +190,8 @@ def test_fct_matches_keeps_every_fixture_and_gives_played_page_games_a_k(tmp_pat
         (995, 401, "regular", True, 2),
         (995, 402, "playoff", False, None),
     ]
+    keys = _query(db, "select match_key from main.fct_matches order by league, fixture_id")
+    assert keys == [("994-2025-500",), ("995-2025-400",), ("995-2025-401",), ("995-2025-402",)]
 
 
 def test_team_season_has_every_page_team_and_totals_its_played_games(tmp_path):

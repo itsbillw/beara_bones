@@ -16,11 +16,19 @@ from football.crests import CREST_KEY_TEMPLATE, CREST_SIZES, get_sized_crest
 from football.ingest import get_client
 from football.object_store import football_bucket
 
-from .elo import elo_history
 from .models import Fixture, League, Season
 from .pipeline_service import enqueue_pipeline_refresh
 from .pipeline_status import get_pipeline_status
-from .season import head_to_head, league_season_defaults, season_payload, short_name
+from .season import short_name
+from .serving_payload import (
+    elo_history,
+    head_to_head,
+    latest_season,
+    league_season_defaults,
+    published_version,
+    season_payload,
+    season_tables,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -39,12 +47,7 @@ def _league_season(request) -> tuple[int | None, int | None]:
     league_id = _int_param(request, "league", default_league)
     season = _int_param(request, "season", default_season if league_id == default_league else None)
     if season is None and league_id is not None:
-        season = (
-            Fixture.objects.filter(league_id=league_id)
-            .order_by("-league_season")
-            .values_list("league_season", flat=True)
-            .first()
-        ) or default_season
+        season = latest_season(league_id) or default_season
     return league_id, season
 
 
@@ -76,6 +79,17 @@ def season_api(request):
 
 
 @require_GET
+def season_tables_api(request):
+    """GET /data/api/season/tables?league=&season= : the five table views at every matchweek (the page
+    prefetches them after its first render). Without a season, the league's latest."""
+    league_id = _int_param(request, "league", None)
+    if league_id is None:
+        return JsonResponse({"error": "Pass a league id as league."}, status=400)
+    season = _int_param(request, "season", None) or latest_season(league_id)
+    return JsonResponse(season_tables(league_id, season))
+
+
+@require_GET
 def h2h_api(request):
     """GET /data/api/h2h?a=&b= : every stored meeting between two teams."""
     team_a = _int_param(request, "a", None)
@@ -94,13 +108,20 @@ def elo_api(request):
     return JsonResponse(elo_history(league_id))
 
 
-def _monogram_svg(team_id: int) -> bytes:
-    """A round badge with the team's initials, for teams without a stored crest."""
-    name = (
+def _team_name(team_id: int) -> str:
+    """The team's first home name, else its first away name, in Fixture's ordering; "?" if unknown."""
+    if published_version() is None:
+        return "?"
+    return (
         Fixture.objects.filter(home_team_id=team_id).values_list("home_team_name", flat=True).first()
         or Fixture.objects.filter(away_team_id=team_id).values_list("away_team_name", flat=True).first()
         or "?"
     )
+
+
+def _monogram_svg(team_id: int) -> bytes:
+    """A round badge with the team's initials, for teams without a stored crest."""
+    name = _team_name(team_id)
     hue = zlib.crc32(name.encode()) % 360 / 360
     r, g, b = (round(c * 255) for c in colorsys.hls_to_rgb(hue, 0.42, 0.55))
     initials = escape(short_name(name)[:3])

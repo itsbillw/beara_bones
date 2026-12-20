@@ -179,14 +179,31 @@ class BrowserSmokeTests(StaticLiveServerTestCase):
     )
 
     def _seed_season(self) -> None:
-        """16 teams, 24 of 30 rounds played, and 8 earlier meetings of team 1 and its next opponent."""
-        from data.models import Fixture, League, Season
+        """16 teams, 24 of 30 rounds played, and 8 earlier meetings of team 1 and its next opponent.
+
+        The fixtures go through the warehouse and are published into serving.*, as the pipeline does;
+        once per class (the serving tables outlive each test's flush), the League and Season rows each time.
+        """
+        from data.models import League, Season
         from django.core.cache import cache
-        from django.utils import timezone
 
         cache.clear()
         League.objects.get_or_create(id=39, defaults={"name": "Premier League", "order": 0})
         Season.objects.get_or_create(api_year=2025, defaults={"display": "2025/26", "order": 0})
+        if getattr(type(self), "_published", False):
+            return
+        self._publish_season()
+        type(self)._published = True
+
+    def _publish_season(self) -> None:
+        import shutil
+        from pathlib import Path
+
+        from data.publishing import serving_conninfo
+        from django.utils import timezone
+
+        from football.testing import api_page, publish_pages
+
         teams = list(range(1, 17))
         rounds = []
         for r in range(len(teams) - 1):
@@ -196,35 +213,39 @@ class BrowserSmokeTests(StaticLiveServerTestCase):
         rounds += [[(b, a) for a, b in pairs] for pairs in rounds]
         now = timezone.now()
         played = 24
+        by_season: dict[int, list[dict]] = {}
 
-        def fixture(fid, season, round_no, when, home, away, score):
-            return Fixture(
-                fixture_id=fid,
-                date=when,
-                status_short="FT" if score else "NS",
-                league_id=39,
-                league_name="Premier League",
-                league_season=season,
-                league_round=f"Regular Season - {round_no}",
-                home_team_id=home,
-                home_team_name=self.TEAM_NAMES[home - 1],
-                away_team_id=away,
-                away_team_name=self.TEAM_NAMES[away - 1],
-                goals_home=score[0] if score else None,
-                goals_away=score[1] if score else None,
+        def fixture(season, round_no, when, home, away, score):
+            fid = sum(len(rows) for rows in by_season.values()) + 1
+            by_season.setdefault(season, []).append(
+                {
+                    "fixture_id": fid,
+                    "date": when,
+                    "status_short": "FT" if score else "NS",
+                    "league_name": "Premier League",
+                    "league_round": f"Regular Season - {round_no}",
+                    "home_team_id": home,
+                    "home_team_name": self.TEAM_NAMES[home - 1],
+                    "away_team_id": away,
+                    "away_team_name": self.TEAM_NAMES[away - 1],
+                    "goals_home": score[0] if score else None,
+                    "goals_away": score[1] if score else None,
+                }
             )
 
-        rows: list[Fixture] = []
         for r, pairs in enumerate(rounds, start=1):
             when = now + timedelta(weeks=r - played - 1)
             for home, away in pairs:
                 score = ((home + r) % 4, (away * 2 + r) % 3) if r <= played else None
-                rows.append(fixture(len(rows) + 1, 2025, r, when, home, away, score))
+                fixture(2025, r, when, home, away, score)
         rival = next(b if a == 1 else a for a, b in rounds[played] if 1 in (a, b))
         for year in range(2017, 2025):
             when = now.replace(year=year) - timedelta(days=60)
-            rows.append(fixture(len(rows) + 1, year, 1, when, 1, rival, (year % 3, 1)))
-        Fixture.objects.bulk_create(rows)
+            fixture(year, 1, when, 1, rival, (year % 3, 1))
+        tmp = Path(tempfile.mkdtemp())
+        type(self).addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        pages = {(39, year): api_page(39, year, rows) for year, rows in by_season.items()}
+        publish_pages(tmp, pages, serving_conninfo(), run_id="e2e")
 
     def _results_layout(self, width: int) -> dict[str, float]:
         context = self._new_context(viewport={"width": width, "height": 900})

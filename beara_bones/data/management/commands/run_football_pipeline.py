@@ -1,7 +1,7 @@
 """
 Run the football pipeline: every league-season goes through football.stages, which saves a raw
-pull, loads it into the warehouse and runs dbt and the Soda contract as blocking gates, then loads
-the database.
+pull, loads it into the warehouse and runs dbt and the Soda contract as blocking gates; a pull that
+passes becomes current. At the end, a run that made anything current publishes the marts the site reads.
 
 By default it refreshes only the current season (Season.is_current) for every league:
 finished seasons are static, so fetching them again wastes API calls. Pass --season
@@ -9,7 +9,8 @@ to backfill particular seasons, or --all-seasons for everything, and --league to
 a run to some leagues (e.g. backfilling a newly added one:
 `run_football_pipeline --league 357 --all-seasons`).
 --from-storage re-runs the latest passed raw pull already stored, without calling the API; --check-only
-runs the gates and loads nothing. Only one pipeline run at a time: see football.locking.
+runs the gates, decides nothing and prints the diff against the site. Only one pipeline run at a time:
+see football.locking.
 """
 
 import logging
@@ -26,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
-    help = "Pull → warehouse → dbt and Soda gates → load, for every league in the current season"
+    help = "Pull → warehouse → dbt and Soda gates → publish, for every league in the current season"
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -50,7 +51,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--check-only",
             action="store_true",
-            help="Run the Soda and dbt gates and report; load nothing and record no runs.",
+            help="Run the Soda and dbt gates and report the diff against the site; decide nothing, record no runs.",
         )
         scope = parser.add_mutually_exclusive_group()
         scope.add_argument(
@@ -114,7 +115,6 @@ class Command(BaseCommand):
         verbose = options.get("verbosity", 1) >= 2
         stage_source = stages.Source.RAW if options.get("from_storage") else stages.Source.API
         from data.fixture_diff import diff_against_db
-        from data.loading import load_fixtures
 
         lock = PipelineLock()
         if not lock.acquire():
@@ -145,7 +145,7 @@ class Command(BaseCommand):
                         self.stdout.write(f"Processing league={lid} season={sy} ...")
                     try:
                         if check_only:
-                            result = stages.run_league_season(lid, sy, source=stage_source, load=None)
+                            result = stages.run_league_season(lid, sy, source=stage_source, check_only=True)
                             if result.failures:
                                 raise stages.GatesFailed(result)
                             if result.empty:
@@ -164,13 +164,7 @@ class Command(BaseCommand):
                                 season_year=sy,
                                 source=trigger,
                                 execute=lambda run_id, lid=lid, sy=sy, results=results: results.append(
-                                    stages.run_or_raise(
-                                        lid,
-                                        sy,
-                                        source=stage_source,
-                                        load=load_fixtures,
-                                        run_id=str(run_id),
-                                    )
+                                    stages.run_or_raise(lid, sy, source=stage_source, run_id=str(run_id))
                                 ),
                             )
                             if results and getattr(results[0], "empty", False) is True:
