@@ -32,10 +32,7 @@ from io import BytesIO
 from typing import Any
 from urllib.parse import urlsplit
 
-from dotenv import load_dotenv
 from minio import Minio
-
-load_dotenv()
 
 logger = logging.getLogger(__name__)
 
