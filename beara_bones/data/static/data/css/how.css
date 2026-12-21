@@ -1,0 +1,296 @@
+/* The "How this works" page. Colours come from base_style.css and site.css; both themes are covered there. */
+
+.how {
+  --how-good: #15803d;
+  --how-bad: #b91c1c;
+  --how-warn: #b45309;
+  --how-font-display:
+    ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", var(--font-sans);
+
+  flex-grow: 1;
+  padding: 2.5rem 0 3rem;
+}
+
+[data-theme="dark"] .how {
+  --how-good: #4ade80;
+  --how-bad: #f87171;
+  --how-warn: #fbbf24;
+}
+
+.how-container {
+  max-width: 1180px;
+}
+
+.how-hero {
+  max-width: 44rem;
+}
+
+.how-eyebrow {
+  margin: 0 0 0.5rem;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.how-title,
+.how-heading {
+  margin: 0;
+  font-family: var(--how-font-display);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.how-title {
+  font-size: clamp(2rem, 5vw, 3.2rem);
+  line-height: 1.05;
+}
+
+.how-heading {
+  font-size: 1.5rem;
+}
+
+.how-lede {
+  margin: 0.75rem 0 0;
+  color: var(--color-text-muted);
+  font-size: 1.05rem;
+}
+
+.how-fresh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+  margin: 1rem 0 0;
+}
+
+.how-section {
+  margin-top: 3rem;
+}
+
+.how-sub {
+  max-width: 44rem;
+  margin: 0.35rem 0 1rem;
+  color: var(--color-text-muted);
+}
+
+.how-empty {
+  color: var(--color-text-muted);
+}
+
+/* Steps */
+
+.how-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1.5rem 1.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.how-step {
+  padding-top: 0.75rem;
+  border-top: 2px solid var(--color-accent);
+  counter-increment: step;
+}
+
+.how-step-name {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.how-step-name::before {
+  content: counter(step) ". ";
+  color: var(--color-text-muted);
+}
+
+.how-step-tool {
+  margin: 0.1rem 0 0.4rem;
+  color: var(--color-text-muted);
+  font-size: 0.88rem;
+}
+
+.how-step-what {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+}
+
+.how-step-why {
+  font-size: 0.88rem;
+}
+
+/* Tables */
+
+.how-scroll {
+  overflow-x: auto;
+}
+
+.how-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93rem;
+}
+
+.how-table th,
+.how-table td {
+  padding: 0.6rem 1rem 0.6rem 0;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.how-table tr > :last-child {
+  padding-right: 0;
+}
+
+.how-table thead th {
+  border-bottom-color: var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.how-table tbody th {
+  font-weight: 600;
+}
+
+.how-table .how-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.how-table .how-timings {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.how-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.how-badge--passed {
+  color: var(--how-good);
+}
+
+.how-badge--blocked {
+  color: var(--how-warn);
+}
+
+.how-badge--failed {
+  color: var(--how-bad);
+}
+
+.how-badge--empty {
+  color: var(--color-text-muted);
+}
+
+.how-checks {
+  margin: 0.2rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  white-space: normal;
+}
+
+/* Lineage */
+
+.how-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.1rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.88rem;
+}
+
+.how-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.how-key::before {
+  content: "";
+  width: 1rem;
+  height: 0.7rem;
+  border: 2px solid var(--how-kind);
+  border-radius: 3px;
+}
+
+.how-key--served::before {
+  background: var(--how-kind);
+}
+
+.how-key--source,
+.how-node--source {
+  --how-kind: var(--color-text-muted);
+}
+
+.how-key--seed,
+.how-node--seed {
+  --how-kind: var(--fun-sun);
+}
+
+.how-key--staging,
+.how-node--staging {
+  --how-kind: var(--fun-coral);
+}
+
+.how-key--intermediate,
+.how-node--intermediate {
+  --how-kind: var(--fun-lilac);
+}
+
+.how-key--mart,
+.how-key--served,
+.how-node--mart {
+  --how-kind: var(--color-brand);
+}
+
+.how-graph svg {
+  display: block;
+  max-width: none;
+}
+
+.how-edge {
+  fill: none;
+  stroke: var(--color-text-muted);
+  stroke-width: 1.2;
+  opacity: 0.45;
+}
+
+.how-node rect {
+  fill: var(--color-surface);
+  stroke: var(--how-kind);
+  stroke-width: 2;
+}
+
+.how-node text {
+  fill: var(--color-text);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.how-node--served rect {
+  fill: var(--how-kind);
+}
+
+.how-node--served text {
+  fill: var(--color-on-brand);
+}
+
+.how-text {
+  margin-top: 1rem;
+}

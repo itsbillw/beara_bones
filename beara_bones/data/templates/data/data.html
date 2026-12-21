@@ -22,6 +22,7 @@
           <span class="fd-title-season" id="fd-season-label">{{ season_data.season.label }}</span>
         </h1>
         <p class="fd-lede">Watch the season unfold, game by game. Press play on the race, scrub through the table, or pick a team to dig into its form, fixtures and rivalries.</p>
+        <p class="fd-how"><a href="{% url 'data:how_it_works' %}">How this works {% icon "arrow-right" %}</a></p>
       </div>
 
       <form class="fd-picker" id="fd-picker" method="get" action="{% url 'data:data' %}">

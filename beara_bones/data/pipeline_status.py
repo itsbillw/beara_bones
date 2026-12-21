@@ -28,7 +28,7 @@ def _league_name(league_id: int | None) -> str | None:
 STEP_ORDER = ("pull", "dlt", "dbt", "soda", "decide", "current")
 
 
-def _timings_text(timings: dict[str, float]) -> str:
+def timings_text(timings: dict[str, float]) -> str:
     """'pull 1.2s · dlt 0.4s · dbt 2.0s' in step order (unknown steps last); '' when there are none."""
     order = {step: index for index, step in enumerate(STEP_ORDER)}
     steps = sorted(timings, key=lambda step: (order.get(step, len(order)), step))
@@ -53,7 +53,7 @@ def _serialize_run(run: PipelineRun, *, live: bool) -> dict:
         "pull_id": run.pull_id,
         "rows": run.rows,
         "timings": run.timings,
-        "timings_text": _timings_text(run.timings or {}),
+        "timings_text": timings_text(run.timings or {}),
     }
 
 

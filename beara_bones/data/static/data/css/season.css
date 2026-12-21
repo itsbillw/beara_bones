@@ -2241,3 +2241,8 @@ tr.fd-zone--rel .fd-col-pos {
     gap: 0.5rem;
   }
 }
+
+.fd-how {
+  margin: 0.6rem 0 0;
+  font-size: 0.95rem;
+}

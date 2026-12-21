@@ -36,7 +36,7 @@ class PublicPagesSitemap(Sitemap):
     changefreq = "weekly"
 
     def items(self) -> list[str]:
-        return ["home:index", "home:about", "data:data"]
+        return ["home:index", "home:about", "data:data", "data:how_it_works"]
 
     def location(self, item: str) -> str:
         return str(reverse(item))

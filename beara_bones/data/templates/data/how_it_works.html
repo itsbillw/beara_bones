@@ -1,0 +1,153 @@
+{% extends "home/base.html" %}
+{% load static humanize pipeline_time %}
+
+{% block title %}itsbillw - How the football data works{% endblock %}
+{% block description %}The pipeline behind the football page: its steps, the dbt lineage, the latest runs, what the quality gates caught and every recent publish.{% endblock %}
+
+{% block header %}
+<link rel="stylesheet" href="{% static 'data/css/how.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="how">
+  <div class="container how-container">
+    <header class="how-hero">
+      <p class="how-eyebrow">Football data</p>
+      <h1 class="how-title">How this works</h1>
+      <p class="how-lede">
+        A data pipeline on a Raspberry Pi fills the
+        <a href="{% url 'data:data' %}">football page</a> every night. This page shows
+        what it does and how its latest runs went, straight from its own records.
+      </p>
+      <p class="how-fresh">
+        {% if not freshness %}
+          <span class="how-badge how-badge--empty">Nothing published yet</span>
+        {% elif freshness.fresh %}
+          <span class="how-badge how-badge--passed">{% icon "check-circle-fill" %} Up to date</span>
+          published {{ freshness.published_at|when }}
+        {% else %}
+          <span class="how-badge how-badge--blocked">{% icon "exclamation-triangle-fill" %} Out of date</span>
+          last published {{ freshness.published_at|when }}
+        {% endif %}
+      </p>
+    </header>
+
+    <section class="how-section" aria-labelledby="steps-heading">
+      <h2 class="how-heading" id="steps-heading">The steps</h2>
+      <p class="how-sub">Times are typical of the latest runs and publishes. Each step links to the decision behind it.</p>
+      <ol class="how-steps">
+        {% for item in steps %}
+          <li class="how-step">
+            <h3 class="how-step-name">{{ item.step.name }}</h3>
+            <p class="how-step-tool">{{ item.step.tool }}{% if item.seconds is not None %} · {{ item.seconds|floatformat:1 }}s{% endif %}</p>
+            <p class="how-step-what">{{ item.step.what }}</p>
+            <a class="how-step-why" href="https://github.com/itsbillw/beara_bones/blob/main/docs/adr/{{ item.step.adr }}" target="_blank" rel="noopener">Why<span class="visually-hidden"> the {{ item.step.name }} step works this way</span> {% icon "box-arrow-up-right" %}</a>
+          </li>
+        {% endfor %}
+      </ol>
+    </section>
+
+    <section class="how-section" aria-labelledby="runs-heading">
+      <h2 class="how-heading" id="runs-heading">Latest run of each season</h2>
+      <p class="how-sub">
+        Last {{ record_days }} days: {{ record.total }} run{{ record.total|pluralize }}, {{ record.passed }} passed{% for tool, count in record.blocked %}, {{ count }} blocked by {{ tool }}{% endfor %}{% if record.failed %}, {{ record.failed }} failed before the gates finished{% endif %}{% if record.empty %}, {{ record.empty }} with no fixtures to check{% endif %}.
+      </p>
+      {% if runs %}
+        <div class="how-scroll" tabindex="0" role="region" aria-labelledby="runs-heading">
+          <table class="how-table">
+            <thead>
+              <tr><th scope="col">League</th><th scope="col">Season</th><th scope="col">Result</th><th scope="col">Finished</th><th scope="col" class="how-num">Fixtures</th><th scope="col">Time per step</th></tr>
+            </thead>
+            <tbody>
+              {% for run in runs %}
+                <tr>
+                  <th scope="row">{{ run.league }}</th>
+                  <td>{{ run.season }}</td>
+                  <td>
+                    {% if run.outcome == "passed" %}
+                      <span class="how-badge how-badge--passed">{% icon "check-circle-fill" %} Passed</span>
+                    {% elif run.outcome == "empty" %}
+                      <span class="how-badge how-badge--empty">No fixtures yet</span>
+                    {% elif run.outcome == "blocked" %}
+                      <span class="how-badge how-badge--blocked">{% icon "shield-fill" %} Blocked</span>
+                      <ul class="how-checks">{% for check in run.blocked_by %}<li>{{ check }}</li>{% endfor %}</ul>
+                    {% else %}
+                      <span class="how-badge how-badge--failed">{% icon "x-circle-fill" %} Failed</span>
+                    {% endif %}
+                  </td>
+                  <td>{{ run.finished_at|when }}</td>
+                  <td class="how-num">{{ run.rows|default_if_none:"–" }}</td>
+                  <td class="how-timings">{{ run.timings|default:"–" }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="how-empty">No runs yet.</p>
+      {% endif %}
+    </section>
+
+    <section class="how-section" aria-labelledby="publishes-heading">
+      <h2 class="how-heading" id="publishes-heading">Recent publishes</h2>
+      <p class="how-sub">Each one replaces every table the site reads, all at once.</p>
+      {% if publishes %}
+        <div class="how-scroll" tabindex="0" role="region" aria-labelledby="publishes-heading">
+          <table class="how-table">
+            <thead>
+              <tr><th scope="col">Published</th><th scope="col" class="how-num">Seasons run</th><th scope="col" class="how-num">Tables</th><th scope="col" class="how-num">Rows</th><th scope="col" class="how-num">Modelling</th><th scope="col" class="how-num">Copy and swap</th><th scope="col" class="how-num">Total</th></tr>
+            </thead>
+            <tbody>
+              {% for publish in publishes %}
+                <tr>
+                  <th scope="row">{{ publish.finished_at|when }}</th>
+                  <td class="how-num">{{ publish.league_seasons|default:"–" }}</td>
+                  <td class="how-num">{{ publish.tables }}</td>
+                  <td class="how-num">{{ publish.rows|intcomma }}</td>
+                  <td class="how-num">{% if publish.dbt_seconds is None %}–{% else %}{{ publish.dbt_seconds|floatformat:1 }}s{% endif %}</td>
+                  <td class="how-num">{% if publish.copy_seconds is None %}–{% else %}{{ publish.copy_seconds|floatformat:1 }}s{% endif %}</td>
+                  <td class="how-num">{{ publish.seconds|floatformat:1 }}s</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="how-empty">Nothing published yet.</p>
+      {% endif %}
+    </section>
+
+    <section class="how-section" aria-labelledby="lineage-heading">
+      <h2 class="how-heading" id="lineage-heading">From raw data to finished tables</h2>
+      <p class="how-sub">Every table in the dbt project and what it is built from, top to bottom. The filled ones are the tables this site reads.</p>
+      <ul class="how-legend" aria-hidden="true">
+        <li class="how-key how-key--source">Raw source</li>
+        <li class="how-key how-key--seed">Reference file</li>
+        <li class="how-key how-key--staging">Cleaned</li>
+        <li class="how-key how-key--intermediate">Worked out</li>
+        <li class="how-key how-key--mart">Finished</li>
+        <li class="how-key how-key--served">On the site</li>
+      </ul>
+      <div class="how-scroll how-graph" tabindex="0" role="region" aria-labelledby="lineage-heading">
+        <svg viewBox="0 0 {{ lineage.width }} {{ lineage.height }}" width="{{ lineage.width }}" height="{{ lineage.height }}" aria-hidden="true" focusable="false">
+          {% for edge in lineage.edges %}<path class="how-edge" d="{{ edge.path }}"></path>{% endfor %}
+          {% for item in lineage.nodes %}
+            <g class="how-node how-node--{{ item.node.kind }}{% if item.node.served %} how-node--served{% endif %}" transform="translate({{ item.x }} {{ item.y }})">
+              <rect width="{{ item.width }}" height="{{ item.height }}" rx="8"></rect>
+              <text x="{{ item.text_x }}" y="{{ item.text_y }}">{{ item.node.label }}</text>
+            </g>
+          {% endfor %}
+        </svg>
+      </div>
+      <details class="how-text">
+        <summary>The same as a list</summary>
+        <ul>
+          {% for item in lineage.nodes %}
+            <li><code>{{ item.node.label }}</code>{% if item.parents %} from {{ item.parents|join:", " }}{% endif %}{% if item.node.language == "python" %} (Python){% endif %}{% if item.node.served %} · on the site{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </details>
+    </section>
+  </div>
+</div>
+{% endblock %}

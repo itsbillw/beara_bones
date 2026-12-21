@@ -21,6 +21,7 @@ Format: `NNNN-short-title.md` with **Status** (Accepted, Superseded by ADR-NNNN)
 | [0013](0013-season-payload-layout-and-budget.md) | What the season payload embeds, and its size budget                    |
 | [0014](0014-per-league-calendar-seasons.md)      | Each league follows an August–May or a calendar-year season            |
 | [0015](0015-offsite-backups-copy-never-sync.md)  | Off-site backups copy, never sync, and are test-restored twice a month |
+| [0016](0016-public-run-history.md)               | The run history is public, its error text is not                       |
 
 ## The R-rulings
 
