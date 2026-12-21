@@ -1211,15 +1211,35 @@ class RestoreTestTests(_FakeRcloneMixin, TransactionTestCase):
         self.addCleanup(self._drop_scratch)
         get_user_model().objects.create_user("bill", "b@example.com", "pw-1")
         League.objects.get_or_create(id=39, defaults={"name": "Premier League", "order": 0})
+        # Earlier tests may have published a real serving schema, which later tests read: add one
+        # publish_log row and remove it again, and drop the schema only if this test created it.
         with connection.cursor() as cursor:
-            cursor.execute("CREATE SCHEMA IF NOT EXISTS serving")
-            cursor.execute("CREATE TABLE IF NOT EXISTS serving.publish_log (id bigserial PRIMARY KEY)")
-            cursor.execute("INSERT INTO serving.publish_log DEFAULT VALUES")
-        self.addCleanup(self._drop_serving)
+            cursor.execute(
+                "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class c"
+                " JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace"
+                " WHERE n.nspname = 'serving' AND c.relname = 'publish_log')"
+            )
+            existed = cursor.fetchone()[0]
+            if not existed:
+                cursor.execute("CREATE SCHEMA serving")
+                cursor.execute(
+                    "CREATE TABLE serving.publish_log (id bigserial PRIMARY KEY, run_id text NOT NULL,"
+                    " rows jsonb NOT NULL, seconds double precision NOT NULL)"
+                )
+            cursor.execute(
+                "INSERT INTO serving.publish_log (run_id, rows, seconds) VALUES ('restore-test', '{}', 0) RETURNING id"
+            )
+            row_id = cursor.fetchone()[0]
+            cursor.execute("SELECT count(*) FROM serving.publish_log")
+            self.publishes = cursor.fetchone()[0]
+        self.addCleanup(self._undo_serving, existed, row_id)
 
-    def _drop_serving(self) -> None:
+    def _undo_serving(self, existed: bool, row_id: int) -> None:
         with connection.cursor() as cursor:
-            cursor.execute("DROP SCHEMA IF EXISTS serving CASCADE")
+            if existed:
+                cursor.execute("DELETE FROM serving.publish_log WHERE id = %s", [row_id])
+            else:
+                cursor.execute("DROP SCHEMA serving CASCADE")
 
     def _drop_scratch(self) -> None:
         import psycopg
@@ -1255,7 +1275,7 @@ class RestoreTestTests(_FakeRcloneMixin, TransactionTestCase):
         summary = self._restore(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
         self.assertIn(newest.name, summary)
         self.assertIn("1 users", summary)
-        self.assertIn("1 publishes", summary)
+        self.assertIn(f"{self.publishes} publishes", summary)
         self.assertEqual(self._scratch_tables(), [])
         self.assertEqual([c["argv"][0] for c in self._calls()], ["lsf", "copyto"])
 
