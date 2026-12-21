@@ -1034,14 +1034,98 @@ class LoggingTests(TestCase):
         self.assertIn("Starting football pipeline task", out.getvalue())
 
 
+def _authenticate(**credentials: Any) -> Any:
+    """authenticate() as a sign-in form calls it: with the request, which the lockout backend needs."""
+    from django.test import RequestFactory
+
+    return authenticate(RequestFactory().post("/learning/login/"), **credentials)
+
+
+class LoginThrottleTests(TestCase):
+    """django-axes: five failed sign-ins for one username from one address lock both login pages."""
+
+    password = "s3cret-pass"  # pragma: allowlist secret
+
+    def setUp(self) -> None:
+        self.user = get_user_model().objects.create_user("bill", "b@example.com", self.password)
+        self.login_url = reverse("learning:login")
+
+    def _fail(self, username: str = "bill", times: int = 1, **headers: str) -> Any:
+        response = None
+        for _ in range(times):
+            response = self.client.post(
+                self.login_url,
+                {"username": username, "password": "wrong"},
+                **headers,  # pragma: allowlist secret
+            )
+        return response
+
+    def _sign_in(self, username: str = "bill", url: str | None = None, **headers: str) -> Any:
+        return self.client.post(url or self.login_url, {"username": username, "password": self.password}, **headers)
+
+    def test_four_failures_still_allow_the_right_password(self) -> None:
+        self.assertEqual(self._fail(times=4).status_code, 200)
+        self.assertEqual(self._sign_in().status_code, 302)
+
+    def test_the_fifth_failure_locks_even_the_right_password(self) -> None:
+        response = self._fail(times=5)
+        self.assertEqual(response.status_code, 429)
+        self.assertContains(response, "Too many failed sign-ins", status_code=429)
+        self.assertEqual(self._sign_in().status_code, 429)
+
+    def test_username_case_does_not_dodge_the_lock(self) -> None:
+        for name in ("bill", "Bill", "BILL", "bIll", "biLL"):
+            self._fail(name)
+        self.assertEqual(self._sign_in("Bill").status_code, 429)
+
+    def test_the_lock_covers_the_admin_login_too(self) -> None:
+        self.user.is_staff = True
+        self.user.save()
+        self._fail(times=5)
+        self.assertEqual(self._sign_in(url=reverse("admin:login")).status_code, 429)
+
+    def test_other_users_are_not_locked(self) -> None:
+        get_user_model().objects.create_user("ann", "a@example.com", self.password)
+        self._fail(times=5)
+        self.assertEqual(self._sign_in("ann").status_code, 302)
+
+    def test_a_success_clears_earlier_failures(self) -> None:
+        self._fail(times=4)
+        self.assertEqual(self._sign_in().status_code, 302)
+        self.client.logout()
+        self._fail(times=4)
+        self.assertEqual(self._sign_in().status_code, 302)
+
+    @override_settings(TRUST_X_REAL_IP=True)
+    def test_behind_nginx_the_lock_is_per_client_address(self) -> None:
+        self._fail(times=5, HTTP_X_REAL_IP="203.0.113.7")
+        self.assertEqual(self._sign_in(HTTP_X_REAL_IP="203.0.113.7").status_code, 429)
+        self.assertEqual(self._sign_in(HTTP_X_REAL_IP="198.51.100.2").status_code, 302)
+
+    def test_the_header_is_ignored_unless_trusted(self) -> None:
+        from django.test import RequestFactory
+
+        from home.throttle import client_ip
+
+        request = RequestFactory().post("/", HTTP_X_REAL_IP="203.0.113.7", REMOTE_ADDR="10.0.0.1")
+        self.assertEqual(client_ip(request), "10.0.0.1")
+        with self.settings(TRUST_X_REAL_IP=True):
+            self.assertEqual(client_ip(request), "203.0.113.7")
+
+    def test_the_lock_lifts_after_fifteen_minutes(self) -> None:
+        from datetime import timedelta
+
+        self.assertEqual(settings.AXES_COOLOFF_TIME, timedelta(minutes=15))
+
+
 class CaseInsensitiveLoginTests(TestCase):
     password = "s3cret-pass"  # pragma: allowlist secret
 
     def test_login_ignores_username_case(self) -> None:
         user = get_user_model().objects.create_user("bill", "b@example.com", self.password)
-        self.assertEqual(authenticate(username="Bill", password=self.password), user)
-        self.assertEqual(authenticate(username="bill", password=self.password), user)
-        self.assertIsNone(authenticate(username="Bill", password="wrong"))  # pragma: allowlist secret
+        self.assertEqual(_authenticate(username="Bill", password=self.password), user)
+        self.assertEqual(_authenticate(username="bill", password=self.password), user)
+        self.assertIsNone(_authenticate(username="Bill", password="wrong"))  # pragma: allowlist secret
 
     def test_login_refuses_ambiguous_case_duplicates(self) -> None:
         User = get_user_model()
@@ -1052,7 +1136,7 @@ class CaseInsensitiveLoginTests(TestCase):
         User.objects.create_user("bill", "b@example.com", self.password)
         User.objects.create_user("BILL", "b2@example.com", self.password)
         with mock.patch("home.auth_backends.UserModel.set_password") as hasher:
-            self.assertIsNone(authenticate(username="Bill", password=self.password))
+            self.assertIsNone(_authenticate(username="Bill", password=self.password))
         hasher.assert_called_once()
 
     def test_usernames_unique_ignoring_case_in_database(self) -> None:
@@ -1079,11 +1163,11 @@ class CaseInsensitiveLoginTests(TestCase):
 
     def test_login_refuses_inactive_user(self) -> None:
         get_user_model().objects.create_user("gone", "g@example.com", self.password, is_active=False)
-        self.assertIsNone(authenticate(username="Gone", password=self.password))
+        self.assertIsNone(_authenticate(username="Gone", password=self.password))
 
     def test_unknown_user_still_runs_the_password_hasher(self) -> None:
         with mock.patch("home.auth_backends.UserModel.set_password") as hasher:
-            self.assertIsNone(authenticate(username="nobody", password=self.password))
+            self.assertIsNone(_authenticate(username="nobody", password=self.password))
         hasher.assert_called_once()
 
 

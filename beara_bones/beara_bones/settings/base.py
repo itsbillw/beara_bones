@@ -1,6 +1,7 @@
 """Shared Django settings for beara_bones."""
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from django.utils.csp import CSP
@@ -23,6 +24,7 @@ INSTALLED_APPS = [
     "django.contrib.sitemaps",
     "django_htmx",
     "django_tasks_db",
+    "axes",
     "home",
     "data",
     "learning",
@@ -39,6 +41,8 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
+    # Last, as django-axes asks: it turns a locked-out sign-in into the lockout page.
+    "axes.middleware.AxesMiddleware",
 ]
 
 ROOT_URLCONF = "beara_bones.urls"
@@ -65,7 +69,21 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "beara_bones.wsgi.application"
 
-AUTHENTICATION_BACKENDS = ["home.auth_backends.CaseInsensitiveModelBackend"]
+# AxesStandaloneBackend comes first: it refuses a locked-out attempt before any password is checked.
+AUTHENTICATION_BACKENDS = ["axes.backends.AxesStandaloneBackend", "home.auth_backends.CaseInsensitiveModelBackend"]
+
+# Login throttling (django-axes), for both /learning/login/ and /admin/login/: five failed sign-ins for one
+# username from one address lock that pair out for 15 minutes; a success clears the count. Usernames are
+# lower-cased first (sign-in ignores case). NGINX's limit_req on the login paths caps the rate on top.
+AXES_FAILURE_LIMIT = 5
+AXES_COOLOFF_TIME = timedelta(minutes=15)
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_RESET_ON_SUCCESS = True
+AXES_USERNAME_CALLABLE = "home.throttle.username"
+AXES_CLIENT_IP_CALLABLE = "home.throttle.client_ip"
+AXES_LOCKOUT_TEMPLATE = "home/locked_out.html"
+# Read the client address from X-Real-IP (set by NGINX). prod.py turns it on; elsewhere anyone could send it.
+TRUST_X_REAL_IP = False
 
 AUTH_PASSWORD_VALIDATORS = [
     {

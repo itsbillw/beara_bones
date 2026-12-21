@@ -32,3 +32,5 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 # holds the domain and every subdomain to HTTPS, and takes months to undo: a deliberate step.
 SILENCED_SYSTEM_CHECKS = ["security.W021"]
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# NGINX sets X-Real-IP from the connection, and the app server listens only on 127.0.0.1 (or a socket).
+TRUST_X_REAL_IP = True

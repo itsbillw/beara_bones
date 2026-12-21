@@ -284,14 +284,20 @@ The summary line ends with the freshness result, for example `; freshness ok (ne
 
 ## 5. NGINX
 
-A complete site configuration, `/etc/nginx/sites-available/beara_bones`. It does four things:
+A complete site configuration, `/etc/nginx/sites-available/beara_bones`. It does five things:
 
 - **TLS:** terminates HTTPS and redirects plain HTTP to it.
 - **Static files:** serves `/static/` straight from disk. These are the hashed, pre-compressed files that `collectstatic` writes.
 - **Compression:** compresses pages and JSON on the fly.
 - **Security headers:** it's the only place they're set. Django sends some of the same headers, and the `proxy_hide_header` lines drop Django's copies so each is sent once.
+- **Rate limits:** each address may try the two login pages 10 times a minute and fetch crests 20 times a second (with bursts), answering `429` beyond that. Django adds its own lockout on top (see Notes).
 
 ```nginx
+# Rate-limit zones (this file is included inside NGINX's http block, where they must live).
+limit_req_zone $binary_remote_addr zone=login:10m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=crests:10m rate=20r/s;
+limit_req_status 429;
+
 server {
     listen 80;
     server_name example.com www.example.com;
@@ -338,6 +344,32 @@ server {
         }
     }
 
+    # The login pages: a few tries a minute per address, after a burst of 5.
+    location ~ ^/(learning|admin)/login/$ {
+        limit_req zone=login burst=5 nodelay;
+        proxy_pass http://127.0.0.1:8001;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_hide_header Strict-Transport-Security;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header X-Frame-Options;
+    }
+
+    # Crests: a page shows a few dozen at once, so allow a burst of 100.
+    location /data/crest/ {
+        limit_req zone=crests burst=100 nodelay;
+        proxy_pass http://127.0.0.1:8001;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_hide_header Strict-Transport-Security;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header X-Frame-Options;
+    }
+
     location / {
         proxy_pass http://127.0.0.1:8001;
         proxy_set_header Host $host;
@@ -359,6 +391,8 @@ Notes:
 - **Don't serve `/media/` from NGINX.** Vault documents are private and must go through Django's permission checks.
 - **`includeSubDomains`** makes browsers insist on HTTPS for every subdomain for a year. Leave it out if any subdomain is served over plain HTTP.
 - **`X-Forwarded-Proto`** is required: the production settings trust it to know a request arrived over HTTPS.
+- **`X-Real-IP`** is required too: the production settings read the client's address from it for the login lockout (`TRUST_X_REAL_IP`). That is safe because NGINX overwrites it on every request and the app server listens only on `127.0.0.1` (or a local socket).
+- **Login lockout:** besides the rate limit, Django (django-axes) locks a username out for 15 minutes after five wrong passwords from one address, on both login pages. A success clears the count. To lift a lockout early: `uv run --no-dev python manage.py axes_reset_username <username>` (or `axes_reset` for all), from `beara_bones/` with the production settings.
 
 NGINX runs as `www-data`, which must be able to read the static files. This prints `readable` if it can:
 

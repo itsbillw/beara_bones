@@ -59,7 +59,7 @@ def join(request, token: str):
             invite.used_at = timezone.now()
             invite.used_by = user
             invite.save(update_fields=["used_at", "used_by"])
-            login(request, user)
+            login(request, user, backend="home.auth_backends.CaseInsensitiveModelBackend")
             messages.success(request, "Welcome! Your learning vault is ready.")
             return redirect("learning:vault")
     else:
