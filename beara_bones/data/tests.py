@@ -479,6 +479,108 @@ class RunFootballPipelineCommandTests(TestCase):
         mock_invalidate.assert_not_called()
 
 
+class ScheduledRunTests(TestCase):
+    """run_football_pipeline --scheduled: the nightly timer's run pings Uptime Kuma and checks freshness."""
+
+    def setUp(self) -> None:
+        from football.gates import Freshness
+
+        League.objects.get_or_create(id=39, defaults={"name": "Premier League", "order": 0})
+        Season.objects.get_or_create(api_year=2025, defaults={"display": "2025/26", "order": 0})
+        patchers = {
+            "client": patch("football.object_store.get_s3_client"),
+            "prune": patch("football.retention.prune_raw", return_value=[]),
+            "publish": patch("data.publishing.publish", return_value=_published()),
+            "push": patch("football.heartbeat.push"),
+            "freshness": patch(
+                "football.gates.run_freshness", return_value=Freshness("pass", "newest passed pull 2h old")
+            ),
+            "notify": patch("football.notify.notify"),
+            "stage": patch("football.stages.run_or_raise"),
+        }
+        for name, patcher in patchers.items():
+            setattr(self, name, patcher.start())
+            self.addCleanup(patcher.stop)
+
+    def _run(self, *args: str) -> str:
+        out = StringIO()
+        call_command("run_football_pipeline", "--scheduled", *args, stdout=out)
+        return out.getvalue()
+
+    def _pushed(self) -> tuple[str, str]:
+        self.push.assert_called_once()
+        status, msg = self.push.call_args.args
+        return status, msg
+
+    def test_scheduled_success_pushes_up_with_the_summary(self) -> None:
+        out = self._run()
+        status, msg = self._pushed()
+        self.assertEqual(status, "up")
+        self.assertIn("freshness ok (newest passed pull 2h old)", msg)
+        self.assertIn("freshness ok", out)
+        self.notify.assert_not_called()
+
+    def test_unscheduled_run_never_pushes_or_checks_freshness(self) -> None:
+        call_command("run_football_pipeline", stdout=StringIO())
+        self.push.assert_not_called()
+        self.freshness.assert_not_called()
+
+    def test_scheduled_with_check_only_is_refused(self) -> None:
+        with self.assertRaises(CommandError):
+            self._run("--check-only")
+        self.push.assert_not_called()
+
+    def test_scheduled_failed_pair_pushes_down(self) -> None:
+        self.stage.side_effect = _gates_failed("soda: no_rows: 0 fixtures")
+        with self.assertRaises(CommandError):
+            self._run()
+        status, msg = self._pushed()
+        self.assertEqual(status, "down")
+        self.assertIn("1 league-season(s) failed", msg)
+
+    def test_scheduled_failed_publish_pushes_down(self) -> None:
+        self.publish.return_value = _published(failures=["dbt: fct_matches: boom"])
+        with self.assertRaises(CommandError):
+            self._run()
+        self.assertEqual(self._pushed()[0], "down")
+
+    def test_scheduled_run_refused_by_the_lock_pushes_down(self) -> None:
+        with _pipeline_running(), self.assertRaises(CommandError):
+            self._run()
+        status, msg = self._pushed()
+        self.assertEqual(status, "down")
+        self.assertIn("Another pipeline run", msg)
+
+    def test_scheduled_unexpected_error_pushes_down_and_reraises(self) -> None:
+        with (
+            patch(
+                "data.management.commands.run_football_pipeline.fail_interrupted_runs",
+                side_effect=RuntimeError("Postgres down"),
+            ),
+            self.assertRaisesMessage(RuntimeError, "Postgres down"),
+        ):
+            self._run()
+        status, msg = self._pushed()
+        self.assertEqual(status, "down")
+        self.assertIn("Postgres down", msg)
+
+    def test_stale_freshness_alerts_once_and_still_pushes_up(self) -> None:
+        from football.gates import Freshness
+
+        self.freshness.return_value = Freshness("warn", "newest passed pull 40h old")
+        out = self._run()
+        self.notify.assert_called_once()
+        self.assertIn("freshness warn: newest passed pull 40h old", self.notify.call_args.args[0])
+        self.assertIn("freshness warn", out)
+        self.assertEqual(self._pushed()[0], "up")
+
+    def test_scheduled_run_with_nothing_to_refresh_pushes_down(self) -> None:
+        League.objects.all().delete()
+        with self.assertRaises(CommandError):
+            self._run()
+        self.assertEqual(self._pushed()[0], "down")
+
+
 class RebuildFootballFromStorageCommandTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:

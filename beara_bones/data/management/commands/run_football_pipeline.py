@@ -11,6 +11,10 @@ a run to some leagues (e.g. backfilling a newly added one:
 --from-storage re-runs the latest passed raw pull already stored, without calling the API; --check-only
 runs the gates, decides nothing and prints the diff against the site. Only one pipeline run at a time:
 see football.locking.
+
+--scheduled is for the nightly timer (docs/deployment.md): it also checks dbt source freshness, adds it to
+the summary line (alerting when stale), and pushes the result to the Uptime Kuma push monitor, "up" with the
+summary or "down" with the reason. Only scheduled runs push, so a manual refresh never hides a dead timer.
 """
 
 import logging
@@ -20,7 +24,7 @@ from django.core.management.base import BaseCommand, CommandError
 from data import publishing
 from data.batch_report import BatchReport, quiet_pipeline_logs
 from data.pipeline_runner import alert_text, fail_interrupted_runs, run_with_pipeline_run
-from football import notify, stages
+from football import gates, heartbeat, notify, stages
 from football.locking import PipelineLock
 
 logger = logging.getLogger(__name__)
@@ -52,6 +56,11 @@ class Command(BaseCommand):
             "--check-only",
             action="store_true",
             help="Run the Soda and dbt gates and report the diff against the site; decide nothing, record no runs.",
+        )
+        parser.add_argument(
+            "--scheduled",
+            action="store_true",
+            help="The nightly timer's run: check source freshness and push the result to Uptime Kuma.",
         )
         scope = parser.add_mutually_exclusive_group()
         scope.add_argument(
@@ -109,7 +118,31 @@ class Command(BaseCommand):
             logger.exception("Raw-pull retention failed")
             notify.notify(f"Football pipeline: raw-pull retention failed: {exc}")
 
+    def _freshness(self) -> gates.Freshness:
+        """Source freshness of passed pulls, under the lock already held; alerts when not fresh."""
+        from football.warehouse import duckdb_path
+
+        freshness = gates.run_freshness(duckdb_path())
+        if freshness.status != "pass":
+            notify.notify(f"Football pipeline: {freshness}")
+        return freshness
+
     def handle(self, *args, **options):
+        if not options.get("scheduled"):
+            self._run(options)
+            return
+        if options.get("check_only"):
+            raise CommandError("--scheduled cannot be combined with --check-only.")
+        try:
+            summary = self._run(options)
+        except BaseException as exc:
+            heartbeat.push("down", str(exc) or type(exc).__name__)
+            raise
+        heartbeat.push("up", summary)
+
+    def _run(self, options) -> str:
+        """The run itself; returns the summary line, or raises CommandError when anything failed."""
+        scheduled = options.get("scheduled", False)
         trigger = options.get("source", "mgmt_cmd_run_football_pipeline")
         check_only = options.get("check_only", False)
         verbose = options.get("verbosity", 1) >= 2
@@ -127,10 +160,11 @@ class Command(BaseCommand):
             leagues = self._leagues(options)
             seasons = self._seasons(options)
             if not leagues or not seasons:
-                self.stdout.write(
-                    self.style.WARNING("No League or Season to refresh. Add them in Admin."),
-                )
-                return
+                message = "No League or Season to refresh. Add them in Admin."
+                if scheduled:  # the timer has nothing to do: that is a broken setup, not a quiet night
+                    raise CommandError(message)
+                self.stdout.write(self.style.WARNING(message))
+                return message
             total = len(leagues) * len(seasons)
             # The status panel reads the batch size from the lock.
             lock.update_info(seasons=[s.api_year for s in seasons], total_pairs=total)
@@ -159,14 +193,11 @@ class Command(BaseCommand):
                                 self.stdout.write(f"league={lid} season={sy}: ok {diff}")
                         else:
                             results: list[stages.StageResult] = []
-                            run_with_pipeline_run(
-                                league_id=lid,
-                                season_year=sy,
-                                source=trigger,
-                                execute=lambda run_id, lid=lid, sy=sy, results=results: results.append(
-                                    stages.run_or_raise(lid, sy, source=stage_source, run_id=str(run_id))
-                                ),
-                            )
+
+                            def execute(run_id: object, lid: int = lid, sy: int = sy, results=results) -> None:
+                                results.append(stages.run_or_raise(lid, sy, source=stage_source, run_id=str(run_id)))
+
+                            run_with_pipeline_run(league_id=lid, season_year=sy, source=trigger, execute=execute)
                             if results and getattr(results[0], "empty", False) is True:
                                 report.count(lid, sy, "empty")
                             else:
@@ -189,7 +220,10 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING(heading))
                 for line in lines:
                     self.stdout.write(line)
-            self.stdout.write(report.summary(check_only=check_only) + publishing.published_suffix(published))
+            summary = report.summary(check_only=check_only) + publishing.published_suffix(published)
+            if scheduled:
+                summary += f"; {self._freshness()}"
+            self.stdout.write(summary)
             if failed:
                 if not check_only:
                     notify.notify(alert_text(trigger, failed, total))
@@ -197,3 +231,4 @@ class Command(BaseCommand):
             if publish_failed:
                 raise CommandError("Publish failed; the previous serving tables are still in place.")
             self.stdout.write(self.style.SUCCESS("Pipeline completed."))
+            return summary

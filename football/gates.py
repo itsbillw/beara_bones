@@ -104,39 +104,49 @@ def _close_dbt_duckdb() -> None:
     DuckDBConnectionManager.close_all_connections()
 
 
-def run_dbt(db_path: Path, pull_id: str | None, *, select: str | None = None) -> list[GateFailure]:
+def _invoke_dbt(db_path: Path, args: list[str]):
     """
-    Run `dbt build` against the DuckDB file; an empty list means models and tests passed.
-    `pull_id` selects the rows of fixtures_under_test; with None that table is empty.
-    `select` limits the build to a dbt selector (e.g. "fixtures_current+"); None builds everything.
+    Run one dbt command in-process against the DuckDB file, with its target and logs next to the
+    file (never under data_modelling/), then close dbt's connection and restore the environment.
     """
     from dbt.cli.main import dbtRunner
 
     dbt_dir = db_path.parent / "dbt"
     args = [
-        "build",
+        *args,
         "--project-dir", str(DBT_PROJECT_DIR),
         "--profiles-dir", str(DBT_PROJECT_DIR),
         "--target-path", str(dbt_dir / "target"),
         "--log-path", str(dbt_dir / "logs"),
         "--quiet",
     ]  # fmt: skip
-    if pull_id is not None:
-        args += ["--vars", json.dumps({"pull_id": pull_id})]
-    if select is not None:
-        args += ["--select", select]
     previous = os.environ.get("FOOTBALL_DUCKDB_PATH")
     os.environ["FOOTBALL_DUCKDB_PATH"] = str(db_path.resolve())  # profiles.yml reads this
     try:
-        res = dbtRunner().invoke(args)
-    except Exception as exc:  # a crash is a failure, never a pass
-        return [_dbt_failure("dbt error", f"{type(exc).__name__}: {exc}")]
+        return dbtRunner().invoke(args)
     finally:
         _close_dbt_duckdb()
         if previous is None:
             os.environ.pop("FOOTBALL_DUCKDB_PATH", None)
         else:
             os.environ["FOOTBALL_DUCKDB_PATH"] = previous
+
+
+def run_dbt(db_path: Path, pull_id: str | None, *, select: str | None = None) -> list[GateFailure]:
+    """
+    Run `dbt build` against the DuckDB file; an empty list means models and tests passed.
+    `pull_id` selects the rows of fixtures_under_test; with None that table is empty.
+    `select` limits the build to a dbt selector (e.g. "fixtures_current+"); None builds everything.
+    """
+    args = ["build"]
+    if pull_id is not None:
+        args += ["--vars", json.dumps({"pull_id": pull_id})]
+    if select is not None:
+        args += ["--select", select]
+    try:
+        res = _invoke_dbt(db_path, args)
+    except Exception as exc:  # a crash is a failure, never a pass
+        return [_dbt_failure("dbt error", f"{type(exc).__name__}: {exc}")]
 
     node_results = list(getattr(res.result, "results", None) or [])
     failures = [
@@ -151,3 +161,59 @@ def run_dbt(db_path: Path, pull_id: str | None, *, select: str | None = None) ->
     if not node_results:
         return [_dbt_failure("dbt error", "dbt build ran no nodes")]
     return []
+
+
+FRESHNESS_SELECT = "source:raw_api_football.pull_outcomes"
+_NO_PASSED_PULL = "no passed pull in the warehouse"
+
+
+@dataclass(frozen=True)
+class Freshness:
+    """dbt source freshness of passed pulls: status is "pass", "warn" or "error" (could not tell)."""
+
+    status: str
+    detail: str
+
+    def __str__(self) -> str:
+        if self.status == "pass":
+            return f"freshness ok ({self.detail})"
+        if self.status == "warn":
+            return f"freshness warn: {self.detail}"
+        return f"freshness unknown: {self.detail}"
+
+
+def _has_outcomes(db_path: Path) -> bool:
+    import duckdb
+
+    if not db_path.exists():
+        return False
+    with duckdb.connect(str(db_path), read_only=True) as con:
+        found = con.execute(
+            "SELECT 1 FROM information_schema.tables WHERE table_schema = 'raw_api_football' "
+            "AND table_name = 'pull_outcomes'"
+        ).fetchone()
+    return found is not None
+
+
+def run_freshness(db_path: Path) -> Freshness:
+    """
+    `dbt source freshness` on passed pulls (sources.yml: warn after 36 hours). Never raises:
+    a crash is status "error", and a warehouse with no passed pull at all is a warning.
+    """
+    try:
+        if not _has_outcomes(db_path):
+            return Freshness("warn", _NO_PASSED_PULL)
+        res = _invoke_dbt(db_path, ["source", "freshness", "--select", FRESHNESS_SELECT])
+        results = list(getattr(res.result, "results", None) or [])
+        if len(results) != 1:
+            detail = str(res.exception) if res.exception else f"dbt returned {len(results)} freshness results"
+            return Freshness("error", detail[:ERROR_DETAIL_LIMIT])
+        result = results[0]
+        status = str(getattr(result.status, "value", result.status))
+        if status not in ("pass", "warn"):
+            return Freshness("error", (getattr(result, "message", None) or status)[:ERROR_DETAIL_LIMIT])
+        if result.max_loaded_at is None or result.max_loaded_at.year <= 1:  # dbt's "no rows" date
+            return Freshness("warn", _NO_PASSED_PULL)
+        return Freshness(status, f"newest passed pull {round(result.age / 3600)}h old")
+    except Exception as exc:  # freshness only reports; it never takes a run down
+        return Freshness("error", f"{type(exc).__name__}: {exc}"[:ERROR_DETAIL_LIMIT])
