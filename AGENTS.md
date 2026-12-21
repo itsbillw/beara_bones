@@ -1,0 +1,48 @@
+# Working on beara_bones
+
+Conventions for anyone changing this repo, human or agent. The README explains what the project is; `docs/deployment.md` how it runs; `docs/adr/` why it is built the way it is.
+
+## Layout
+
+- `football/`: the pipeline (extract, raw store, gates, stage function, publish). It never imports Django.
+- `data_modelling/`: the dbt project. Every deterministic football fact is a model here ([ADR-0006](docs/adr/0006-football-logic-in-dbt-marts.md)).
+- `beara_bones/`: the Django site (`home`, `data`, `learning`); `data` reads the published marts.
+- `tests/`: pytest for `football/` and the real Soda and dbt chain. Django tests live in each app's `tests.py`.
+
+## Commands
+
+Run from the repo root. Tests need Postgres running (`service postgresql start`).
+
+```bash
+make test                 # Django tests
+make test-football        # pytest: pipeline, dbt, Soda
+make coverage             # both, with the coverage floor CI enforces
+make test-e2e             # Playwright browser tests (slow; run when templates or JS change)
+uv run pre-commit run --all-files
+DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run python beara_bones/manage.py test data.tests.ClassName
+DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run python beara_bones/manage.py makemigrations --check
+```
+
+Use `uv` for everything (`uv add`, `uv run`); the lockfile is enforced in CI.
+
+## Rules
+
+- **Test first.** Write the failing test, watch it fail for the right reason, then write the code.
+- **Never edit the golden files by hand.** `tests/fixtures/marts/golden/` pins the site's JSON byte for byte. After a deliberate change, rewrite them with `UPDATE_MARTS_GOLDEN=1` and review the diff.
+- **Every served mart has an enforced contract and the `serving` tag**, and is listed in `football.gates.SERVING_MARTS`. Its `managed = False` Django model must match the contract; a test checks.
+- **Read one serving table per SQL statement** ([ADR-0008](docs/adr/0008-one-serving-table-per-statement.md)). No joins or `select_related` across `serving.*`.
+- **New columns on live tables get a `db_default`**, so the old code still running during `make deploy` can insert rows.
+- **Never log or commit secrets**: the RapidAPI key, the Telegram token, the Kuma push URLs (their last segment is a token), the S3 keys. Pass passwords to subprocesses through a passfile or the child's environment, never its command line.
+- **Cite decisions as ADRs.** A choice that would surprise a reader gets a new file in `docs/adr/`; code cites `ADR-NNNN`.
+- **Docs change with the code.** A new setting goes in `.env.example` and the README's settings table; an operational change in `docs/deployment.md`.
+
+## Writing
+
+Plain British English, short sentences, no jargon a reader would have to look up. Docs say what happens and why, then the command.
+
+## Commits and pull requests
+
+- Subject: imperative mood, sentence case, no full stop at the end, at most about 72 characters ("Copy backups off the Pi nightly and test a restore monthly").
+- Body: why the change was made and anything a reviewer can't see in the diff, wrapped at about 72 columns.
+- One logical change per commit; the tests and docs travel with the code they cover.
+- A pull request says what changes, how to roll it out (migrations, settings, admin steps on the Pi) and how it was tested.

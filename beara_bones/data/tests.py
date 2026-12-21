@@ -3269,9 +3269,9 @@ class ServingPayloadTests(TestCase):
                 response = self.client.get(reverse("data:season_api"), {"league": league, "season": year})
                 self.assertEqual(response.json(), golden["season_payload"])
 
-    # The payload budget (spec Global Constraint: under 2x the pre-marts payload, gzipped; ruling R9
+    # The payload budget (spec Global Constraint: under 2x the pre-marts payload, gzipped; ADR-0013
     # gates seasons of 100+ games). D1's parity check measured synthetic_380 (league 980, 2024) with the
-    # old builder, data.season.season_payload, as 5,588 bytes gzipped (task-10 report), the R10 layout as
+    # old builder, data.season.season_payload, as 5,588 bytes gzipped (task-10 report), the ADR-0013 layout as
     # 1.80x. The embedded payload is 10,065 bytes today, pinned below (2% slack for zlib versions).
     OLD_PAYLOAD_GZIP_980_2024 = 5_588
     PAYLOAD_GZIP_980_2024 = 10_065

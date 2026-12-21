@@ -203,12 +203,15 @@ football/                 The data pipeline (a plain Python package, not a Djang
 data_modelling/           dbt-duckdb models of the fixtures data (Soda/dbt gates)
 scripts/                  Icon sprite and site image generators
 tests/                    pytest suite for the pipeline
-docs/                     Deployment guide and README images
+docs/                     Deployment guide, decision records (adr/), archived runbooks, README images
+AGENTS.md                 Conventions for changing the repo: commands, rules, commit style
 ```
 
 ## Deployment
 
 In production, NGINX terminates HTTPS and serves static files. It passes everything else to Granian, which runs Django over WSGI. Data lives in Postgres and an S3 store, and a `db_worker` process runs background jobs. [docs/deployment.md](docs/deployment.md) covers the complete setup: configuration, object storage, systemd units, the NGINX site and how to check it.
+
+Why it is built this way, decision by decision, is in [docs/adr/](docs/adr/README.md).
 
 After pulling changes on the server:
 

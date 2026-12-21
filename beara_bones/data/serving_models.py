@@ -15,7 +15,7 @@ DateTimeField. The marts have no surrogate id, so each model's primary key is a 
 grain (as the mart's unique test states it), except Fixture's (match_key, for the admin). Reads should
 use .values()/.values_list().
 
-Ruling R7: query one serving table per SQL statement (no joins, no select_related across these
+ADR-0008: query one serving table per SQL statement (no joins, no select_related across these
 tables), so a reader never holds locks on two tables in an order that could deadlock with the swap.
 """
 
