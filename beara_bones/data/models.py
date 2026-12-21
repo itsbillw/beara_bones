@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import JSONField, Value
 
 
 class League(models.Model):
@@ -93,17 +94,25 @@ class PipelineRun(models.Model):
     started_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)
     # What the stage reported (football.stages.StageResult); empty on runs from before it was kept and on
-    # failures that never reached the stage's result.
+    # failures that never reached the stage's result. The database defaults (db_default) let code from
+    # before these columns, such as a worker mid-deploy, still insert runs.
     batch_id = models.UUIDField(
         null=True,
         blank=True,
         db_index=True,
         help_text="Shared by every run of one command invocation, and the publish_log run_id of its publish.",
     )
-    pull_id = models.CharField(max_length=100, blank=True, help_text="The raw pull this run decided.")
+    pull_id = models.CharField(max_length=100, blank=True, db_default="", help_text="The raw pull this run decided.")
     rows = models.IntegerField(null=True, blank=True, help_text="Fixtures in the pull.")
-    timings = models.JSONField(default=dict, blank=True, help_text="Seconds per stage step, e.g. pull, dlt, dbt.")
-    failures = models.JSONField(default=list, blank=True, help_text="Gate failures: tool, check and detail.")
+    timings = models.JSONField(
+        default=dict,
+        db_default=Value({}, JSONField()),
+        blank=True,
+        help_text="Seconds per stage step, e.g. pull, dlt, dbt.",
+    )
+    failures = models.JSONField(
+        default=list, db_default=Value([], JSONField()), blank=True, help_text="Gate failures: tool, check and detail."
+    )
 
     class Meta:
         ordering = ["-started_at", "-id"]

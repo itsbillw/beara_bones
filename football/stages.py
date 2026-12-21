@@ -66,7 +66,6 @@ class CurrentBuildFailed(RuntimeError):
         super().__init__(f"Pull {pull_id} passed, but rebuilding fixtures_current failed:\n{lines}")
         self.pull_id = pull_id
         self.failures = failures
-        self.failures = failures
 
 
 @dataclass
