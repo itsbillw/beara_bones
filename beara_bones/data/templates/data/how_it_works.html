@@ -23,10 +23,10 @@
         {% if not freshness %}
           <span class="how-badge how-badge--empty">Nothing published yet</span>
         {% elif freshness.fresh %}
-          <span class="how-badge how-badge--passed">{% icon "check-circle-fill" %} Up to date</span>
-          published {{ freshness.published_at|when }}
+          <span class="how-badge how-badge--passed">{% icon "check-circle-fill" %} On schedule</span>
+          last published {{ freshness.published_at|when }}
         {% else %}
-          <span class="how-badge how-badge--blocked">{% icon "exclamation-triangle-fill" %} Out of date</span>
+          <span class="how-badge how-badge--blocked">{% icon "exclamation-triangle-fill" %} Behind schedule</span>
           last published {{ freshness.published_at|when }}
         {% endif %}
       </p>
@@ -34,7 +34,7 @@
 
     <section class="how-section" aria-labelledby="steps-heading">
       <h2 class="how-heading" id="steps-heading">The steps</h2>
-      <p class="how-sub">Times are typical of the latest runs and publishes. Each step links to the decision behind it.</p>
+      <p class="how-sub">Times are typical of the current seasons' latest runs. Each step links to the decision behind it.</p>
       <ol class="how-steps">
         {% for item in steps %}
           <li class="how-step">
@@ -48,43 +48,24 @@
     </section>
 
     <section class="how-section" aria-labelledby="runs-heading">
-      <h2 class="how-heading" id="runs-heading">Latest run of each season</h2>
+      <h2 class="how-heading" id="runs-heading">Latest run of each league</h2>
       <p class="how-sub">
-        Last {{ record_days }} days: {{ record.total }} run{{ record.total|pluralize }}, {{ record.passed }} passed{% for tool, count in record.blocked %}, {{ count }} blocked by {{ tool }}{% endfor %}{% if record.failed %}, {{ record.failed }} failed before the gates finished{% endif %}{% if record.empty %}, {{ record.empty }} with no fixtures to check{% endif %}.
+        Last {{ record_days }} days: {{ record.total }} run{{ record.total|pluralize }}, {{ record.passed }} passed{% for tool, count in record.blocked %}, {{ count }} blocked by {{ tool }}{% endfor %}{% if record.failed %}, {{ record.failed }} failed for another reason{% endif %}{% if record.empty %}, {{ record.empty }} with no fixtures to check{% endif %}{% if record.finished %}, {{ record.finished }} from before results were kept{% endif %}.
       </p>
       {% if runs %}
-        <div class="how-scroll" tabindex="0" role="region" aria-labelledby="runs-heading">
-          <table class="how-table">
-            <thead>
-              <tr><th scope="col">League</th><th scope="col">Season</th><th scope="col">Result</th><th scope="col">Finished</th><th scope="col" class="how-num">Fixtures</th><th scope="col">Time per step</th></tr>
-            </thead>
-            <tbody>
-              {% for run in runs %}
-                <tr>
-                  <th scope="row">{{ run.league }}</th>
-                  <td>{{ run.season }}</td>
-                  <td>
-                    {% if run.outcome == "passed" %}
-                      <span class="how-badge how-badge--passed">{% icon "check-circle-fill" %} Passed</span>
-                    {% elif run.outcome == "empty" %}
-                      <span class="how-badge how-badge--empty">No fixtures yet</span>
-                    {% elif run.outcome == "blocked" %}
-                      <span class="how-badge how-badge--blocked">{% icon "shield-fill" %} Blocked</span>
-                      <ul class="how-checks">{% for check in run.blocked_by %}<li>{{ check }}</li>{% endfor %}</ul>
-                    {% else %}
-                      <span class="how-badge how-badge--failed">{% icon "x-circle-fill" %} Failed</span>
-                    {% endif %}
-                  </td>
-                  <td>{{ run.finished_at|when }}</td>
-                  <td class="how-num">{{ run.rows|default_if_none:"–" }}</td>
-                  <td class="how-timings">{{ run.timings|default:"–" }}</td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
+        <div class="how-scroll" tabindex="0" role="region" aria-label="Table of current season runs">
+          {% include "data/_how_runs.html" with runs=runs only %}
         </div>
       {% else %}
         <p class="how-empty">No runs yet.</p>
+      {% endif %}
+      {% if older_runs %}
+        <details class="how-more">
+          <summary>{{ older_runs|length }} other season{{ older_runs|length|pluralize }}</summary>
+          <div class="how-scroll" tabindex="0" role="region" aria-label="Table of other seasons' runs">
+            {% include "data/_how_runs.html" with runs=older_runs only %}
+          </div>
+        </details>
       {% endif %}
     </section>
 
@@ -92,7 +73,7 @@
       <h2 class="how-heading" id="publishes-heading">Recent publishes</h2>
       <p class="how-sub">Each one replaces every table the site reads, all at once.</p>
       {% if publishes %}
-        <div class="how-scroll" tabindex="0" role="region" aria-labelledby="publishes-heading">
+        <div class="how-scroll" tabindex="0" role="region" aria-label="Table of publishes">
           <table class="how-table">
             <thead>
               <tr><th scope="col">Published</th><th scope="col" class="how-num">Seasons run</th><th scope="col" class="how-num">Tables</th><th scope="col" class="how-num">Rows</th><th scope="col" class="how-num">Modelling</th><th scope="col" class="how-num">Copy and swap</th><th scope="col" class="how-num">Total</th></tr>
@@ -128,7 +109,7 @@
         <li class="how-key how-key--mart">Finished</li>
         <li class="how-key how-key--served">On the site</li>
       </ul>
-      <div class="how-scroll how-graph" tabindex="0" role="region" aria-labelledby="lineage-heading">
+      <div class="how-scroll how-graph" tabindex="0" role="region" aria-label="Lineage drawing">
         <svg viewBox="0 0 {{ lineage.width }} {{ lineage.height }}" width="{{ lineage.width }}" height="{{ lineage.height }}" aria-hidden="true" focusable="false">
           {% for edge in lineage.edges %}<path class="how-edge" d="{{ edge.path }}"></path>{% endfor %}
           {% for item in lineage.nodes %}
@@ -143,7 +124,7 @@
         <summary>The same as a list</summary>
         <ul>
           {% for item in lineage.nodes %}
-            <li><code>{{ item.node.label }}</code>{% if item.parents %} from {{ item.parents|join:", " }}{% endif %}{% if item.node.language == "python" %} (Python){% endif %}{% if item.node.served %} · on the site{% endif %}</li>
+            <li><code>{{ item.node.label }}</code> ({{ item.node.kind }}{% if item.node.language == "python" %}, Python{% endif %}){% if item.parents %} from {{ item.parents|join:", " }}{% endif %}{% if item.node.served %} · on the site{% endif %}</li>
           {% endfor %}
         </ul>
       </details>

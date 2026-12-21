@@ -13,8 +13,10 @@ from django.utils import timezone
 from data import how_it_works
 from data.lineage_layout import layout, project_layout
 from data.models import League, PipelineRun, Season
-from football.gates import DBT_PROJECT_DIR, SERVING_MARTS
+from data.pipeline_runner import fail_interrupted_runs, run_with_pipeline_run
+from football.gates import DBT_PROJECT_DIR, SERVING_MARTS, GateFailure
 from football.lineage import Lineage, Node
+from football.stages import CurrentBuildFailed, GatesFailed, Source, StageResult
 
 
 def _lineage(*edges: tuple[str, str]) -> Lineage:
@@ -86,6 +88,8 @@ class HowItWorksTests(TestCase):
         )
         for year in (2025, 2026):
             Season.objects.get_or_create(api_year=year)
+        Season.objects.filter(api_year=2026).update(is_current=True, is_current_calendar=True)
+        Season.objects.exclude(api_year=2026).update(is_current=False, is_current_calendar=False)
 
     def setUp(self) -> None:
         with connection.cursor() as cursor:  # inside the test's transaction, so other tests' publishes come back
@@ -97,6 +101,18 @@ class HowItWorksTests(TestCase):
         run: PipelineRun = PipelineRun.objects.create(league_id=league, season_year=season, **(values | fields))
         PipelineRun.objects.filter(pk=run.pk).update(started_at=finished - timedelta(seconds=30))
         return run
+
+    def _stage_result(self, *failures: GateFailure) -> StageResult:
+        return StageResult(39, 2026, Source.API, rows=0, loaded=False, failures=list(failures), timings={"pull": 1.0})
+
+    def _stage_raises(self, error: Exception) -> None:
+        """Record a run whose stage raised, as the commands do."""
+
+        def execute(_run_id: int) -> StageResult:
+            raise error
+
+        with self.assertRaises(type(error)):
+            run_with_pipeline_run(league_id=39, season_year=2026, source="test", execute=execute)
 
     def _log_publish(self, run_id: str, *, hours_ago: float = 1, rows: dict[str, int] | None = None) -> None:
         with connection.cursor() as cursor:
@@ -127,16 +143,30 @@ class HowItWorksTests(TestCase):
             [(r["league"], r["season"], r["rows"]) for r in runs],
             [("Premier League", "2026/27", 200), ("League of Ireland", "2026", 300)],
         )
-        self.assertEqual(runs[0]["timings"], "pull 1.2s · dbt 3.0s")
+        self.assertEqual(runs[0]["timings"], "pull 1.2s · test 3.0s")  # named as the steps are
         self.assertEqual({r["outcome"] for r in runs}, {"passed"})
 
     def test_a_blocked_run_names_the_gate_and_check(self) -> None:
-        self._run(
-            status=PipelineRun.Status.FAILED,
-            failures=[{"tool": "soda", "check": "no duplicate fixtures", "detail": "x"}],
-        )
+        self._stage_raises(GatesFailed(self._stage_result(GateFailure("soda", "fixture_id must be unique", "x"))))
         run = how_it_works.latest_runs()[0]
-        self.assertEqual((run["outcome"], run["blocked_by"]), ("blocked", ["soda: no duplicate fixtures"]))
+        self.assertEqual((run["outcome"], run["blocked_by"]), ("blocked", ["soda: fixture_id must be unique"]))
+        self.assertEqual(how_it_works.gate_record()["blocked"], [("soda", 1)])
+
+    def test_a_build_that_fails_after_the_gates_passed_is_not_blocked(self) -> None:
+        """The pull passed; it was making it current that failed."""
+        self._stage_raises(CurrentBuildFailed("p1", [GateFailure("dbt", "unique_fixtures_current", "x")]))
+        run = how_it_works.latest_runs()[0]
+        self.assertEqual((run["outcome"], run["blocked_by"]), ("failed", []))
+        self.assertEqual(how_it_works.gate_record()["failed"], 1)
+
+    def test_an_interrupted_run_is_failed_in_the_table_and_the_record(self) -> None:
+        """A killed run never got a finish time."""
+        PipelineRun.objects.create(league_id=39, season_year=2026, status=PipelineRun.Status.RUNNING)
+        fail_interrupted_runs()
+        run = how_it_works.latest_runs()[0]
+        self.assertEqual((run["outcome"], run["finished_at"]), ("failed", None))
+        self.assertEqual(how_it_works.gate_record()["failed"], 1)
+        self._page()
 
     def test_a_failure_outside_the_gates_is_failed_not_blocked(self) -> None:
         self._run(status=PipelineRun.Status.FAILED, error_summary="API down")
@@ -146,8 +176,30 @@ class HowItWorksTests(TestCase):
     def test_a_pull_with_no_fixtures_is_empty_not_passed(self) -> None:
         """The API returned nothing (a season not out yet), so the gates had nothing to check."""
         self._run(rows=0)
-        self._run(357, 2026, rows=None)  # from before row counts were kept
-        self.assertEqual([r["outcome"] for r in how_it_works.latest_runs()], ["empty", "passed"])
+        self.assertEqual(how_it_works.latest_runs()[0]["outcome"], "empty")
+
+    def test_a_success_from_before_row_counts_were_kept_is_only_finished(self) -> None:
+        """It may have had no fixtures, so it can't claim the gates passed it."""
+        self._run(rows=None)
+        self.assertEqual(how_it_works.latest_runs()[0]["outcome"], "finished")
+        self.assertEqual(how_it_works.gate_record()["finished"], 1)
+        body = self._page()
+        self.assertIn('how-badge--empty">Finished</span>', body)
+        self.assertNotIn("Failed", body)
+
+    def test_fixtures_a_refused_load_never_counted_show_as_unknown(self) -> None:
+        self._stage_raises(GatesFailed(self._stage_result(GateFailure("dlt", "schema contract", "x"))))
+        self.assertIsNone(how_it_works.latest_runs()[0]["rows"])
+
+    def test_other_seasons_are_folded_away_and_do_not_set_the_typical_times(self) -> None:
+        self._run(39, 2026, timings={"pull": 2.0})
+        for season in (2023, 2024, 2025):
+            self._run(39, season, timings={"pull": 0.1})  # rebuilt from storage: no API call
+        response = self.client.get(reverse("data:how_it_works"))
+        self.assertEqual([run["season"] for run in response.context["runs"]], ["2026/27"])
+        self.assertEqual(len(response.context["older_runs"]), 3)
+        self.assertContains(response, "3 other seasons")
+        self.assertEqual(response.context["steps"][0]["seconds"], 2.0)
 
     def test_error_text_never_reaches_the_public_page(self) -> None:
         """ADR-0016: only the gate and check names are public."""
@@ -156,6 +208,7 @@ class HowItWorksTests(TestCase):
             error_summary="SECRET-SUMMARY /home/bill/.env",
             pull_id="SECRET-PULL",
             source="SECRET-SOURCE",
+            timings={"dbt": 1.0},
             failures=[{"tool": "dbt", "check": "unique_fct_matches", "detail": "SECRET-DETAIL"}],
         )
         body = self._page()
@@ -168,9 +221,10 @@ class HowItWorksTests(TestCase):
         failed = PipelineRun.Status.FAILED
         self._run()
         self._run()
-        self._run(status=failed, failures=[{"tool": "dbt", "check": "a", "detail": ""}])
+        self._run(status=failed, timings={"dbt": 1.0}, failures=[{"tool": "dbt", "check": "a", "detail": ""}])
         self._run(
             status=failed,
+            timings={"dbt": 1.0},
             failures=[{"tool": "soda", "check": "b", "detail": ""}, {"tool": "soda", "check": "c", "detail": ""}],
         )
         self._run(status=failed)
@@ -178,7 +232,7 @@ class HowItWorksTests(TestCase):
         self._run(hours_ago=24 * 31)
         self.assertEqual(
             how_it_works.gate_record(),
-            {"total": 6, "passed": 2, "blocked": [("dbt", 1), ("soda", 1)], "failed": 1, "empty": 1},
+            {"total": 6, "passed": 2, "blocked": [("dbt", 1), ("soda", 1)], "failed": 1, "empty": 1, "finished": 0},
         )
 
     # --- freshness and publishes -------------------------------------------------
@@ -219,6 +273,15 @@ class HowItWorksTests(TestCase):
         self.assertEqual((latest["rows"], latest["tables"], latest["league_seasons"]), (400, 2, 2))
         self.assertEqual((latest["seconds"], latest["dbt_seconds"], latest["copy_seconds"]), (61, 52, 9))
         self.assertEqual(by_hand["league_seasons"], 0)
+
+    def test_a_publish_log_from_before_the_timing_split(self) -> None:
+        """An old dump's log has no dbt_seconds or copy_seconds; the next publish adds them."""
+        with connection.cursor() as cursor:  # rolled back with the test
+            cursor.execute("ALTER TABLE serving.publish_log DROP COLUMN dbt_seconds, DROP COLUMN copy_seconds")
+            cursor.execute("INSERT INTO serving.publish_log (run_id, rows, seconds) VALUES ('old', '{}', 61)")
+        publish = how_it_works.publishes()[0]
+        self.assertEqual((publish["seconds"], publish["dbt_seconds"], publish["copy_seconds"]), (61, None, None))
+        self._page()
 
     def test_only_the_last_ten_publishes(self) -> None:
         for hour in range(12):

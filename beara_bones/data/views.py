@@ -56,7 +56,8 @@ def _league_season(request) -> tuple[int | None, int | None]:
 
 def how_it_works(request):
     """GET /data/how-it-works: the pipeline's steps, lineage, latest runs and publishes. Public (ADR-0016)."""
-    runs = pipeline_figures.latest_runs()
+    latest = pipeline_figures.latest_runs()
+    runs = [run for run in latest if run["current"]]
     publishes = pipeline_figures.publishes()
     return TemplateResponse(
         request,
@@ -64,6 +65,7 @@ def how_it_works(request):
         {
             "steps": pipeline_figures.steps(runs, publishes),
             "runs": runs,
+            "older_runs": [run for run in latest if not run["current"]],
             "record": pipeline_figures.gate_record(),
             "record_days": pipeline_figures.RECORD_DAYS,
             "freshness": pipeline_figures.freshness(publishes),

@@ -17,8 +17,7 @@ from django.db import connection
 from django.db.models import Count
 from django.utils import timezone
 
-from data.models import League, PipelineRun
-from data.pipeline_status import timings_text
+from data.models import League, PipelineRun, Season
 from data.serving_payload import published_version
 from football import seasons
 
@@ -41,7 +40,7 @@ STEPS = (
     Step(
         "Pull",
         "API-Football",
-        "Every night at 23:45 a timer fetches each league's current season.",
+        "Every night at 23:45, Spanish time, a timer fetches each league's current season.",
         "0014-per-league-calendar-seasons.md",
         "pull",
     ),
@@ -95,12 +94,33 @@ STEPS = (
 )
 
 
+# PipelineRun.timings' keys, as the page names those steps ("current" makes the passed pull the one in use).
+STEP_LABELS = {
+    "pull": "pull",
+    "dlt": "load",
+    "dbt": "test",
+    "soda": "check",
+    "decide": "record",
+    "current": "put in use",
+}
+
+
 def _outcome(run: PipelineRun) -> str:
-    """'passed', 'empty' (the API had no fixtures, so nothing to check), 'blocked' (a gate refused the
-    data) or 'failed' (it never got a gate's verdict)."""
+    """How a finished run ended:
+
+    - passed: the gates let the pull through;
+    - empty: the API had no fixtures, so there was nothing to check;
+    - finished: a success from before row counts were kept, so passed or empty;
+    - blocked: a gate refused the pull;
+    - failed: anything else (the API, storage, a killed process, or the build after the gates).
+    """
     if run.status == PipelineRun.Status.SUCCESS:
-        return "empty" if run.rows == 0 else "passed"
-    return "blocked" if run.failures else "failed"
+        if run.rows is None:
+            return "finished"
+        return "passed" if run.rows else "empty"
+    # A gate's refusal comes with the stage's timings. A failed build after the pull passed
+    # (CurrentBuildFailed) also has failures, but no timings.
+    return "blocked" if run.failures and run.timings else "failed"
 
 
 def latest_runs() -> list[dict[str, Any]]:
@@ -112,20 +132,32 @@ def latest_runs() -> list[dict[str, Any]]:
         .distinct("league_id", "season_year")
     )
     leagues = {league.id: (index, league) for index, league in enumerate(League.objects.all())}
+    current = {
+        calendar: season.api_year
+        for calendar in (seasons.SPLIT, seasons.CALENDAR)
+        if (season := Season.objects.current(calendar))
+    }
     found = []
     for run in runs:
         index, league = leagues.get(run.league_id, (len(leagues), None))
         year = run.season_year or 0
+        outcome = _outcome(run)
         found.append(
             {
                 "sort": (index, run.league_id, -year),
                 "league": league.name if league else f"League {run.league_id}",
                 "season": league.season_label(year) if league else seasons.season_label(year),
-                "outcome": _outcome(run),
-                "blocked_by": [f"{failure['tool']}: {failure['check']}" for failure in run.failures],
+                "current": year == current.get(league.calendar if league else seasons.SPLIT),
+                "outcome": outcome,
+                "blocked_by": [f"{failure['tool']}: {failure['check']}" for failure in run.failures]
+                if outcome == "blocked"
+                else [],
                 "finished_at": run.finished_at,
-                "rows": run.rows,
-                "timings": timings_text(run.timings),
+                # A pull refused at the load has fixtures, but nothing counted them.
+                "rows": run.rows or None if outcome == "blocked" else run.rows,
+                "timings": " · ".join(
+                    f"{label} {run.timings[step]:.1f}s" for step, label in STEP_LABELS.items() if step in run.timings
+                ),
                 "steps": run.timings,
             }
         )
@@ -152,13 +184,13 @@ def typical_step_seconds(runs: list[dict[str, Any]]) -> dict[str, float]:
 
 
 def gate_record() -> dict[str, Any]:
-    """How the runs that finished in the last RECORD_DAYS days ended; a blocked run counts once, for
-    the first gate that refused it."""
+    """How the runs started in the last RECORD_DAYS days ended (a killed one has no finish time).
+    A blocked run counts once, for the first gate that refused it."""
     since = timezone.now() - timedelta(days=RECORD_DAYS)
-    runs = PipelineRun.objects.exclude(status=PipelineRun.Status.RUNNING).filter(finished_at__gte=since)
+    runs = PipelineRun.objects.exclude(status=PipelineRun.Status.RUNNING).filter(started_at__gte=since)
     outcomes: Counter[str] = Counter()
     blocked: Counter[str] = Counter()
-    for run in runs.only("status", "failures", "rows"):
+    for run in runs.only("status", "failures", "rows", "timings"):
         outcome = _outcome(run)
         outcomes[outcome] += 1
         if outcome == "blocked":
@@ -169,6 +201,7 @@ def gate_record() -> dict[str, Any]:
         "blocked": sorted(blocked.items()),
         "failed": outcomes["failed"],
         "empty": outcomes["empty"],
+        "finished": outcomes["finished"],
     }
 
 
@@ -185,10 +218,12 @@ def publishes() -> list[dict[str, Any]]:
         return []
     with connection.cursor() as cursor:
         cursor.execute(
-            "SELECT run_id, finished_at, seconds, dbt_seconds, copy_seconds,"
+            # Through jsonb, so a log from before the split columns (an old dump) reads as null, not an error.
+            "SELECT run_id, finished_at, seconds, (to_jsonb(log)->>'dbt_seconds')::float,"
+            " (to_jsonb(log)->>'copy_seconds')::float,"
             " (SELECT coalesce(sum(value::bigint), 0) FROM jsonb_each_text(rows)),"
             " (SELECT count(*) FROM jsonb_object_keys(rows))"
-            " FROM serving.publish_log ORDER BY id DESC LIMIT %s",
+            " FROM serving.publish_log AS log ORDER BY id DESC LIMIT %s",
             [PUBLISHES_SHOWN],
         )
         rows = cursor.fetchall()

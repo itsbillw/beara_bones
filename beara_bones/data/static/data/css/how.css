@@ -70,6 +70,7 @@
 }
 
 .how-sub {
+  text-wrap: pretty;
   max-width: 44rem;
   margin: 0.35rem 0 1rem;
   color: var(--color-text-muted);
@@ -291,6 +292,7 @@
   fill: var(--color-on-brand);
 }
 
-.how-text {
+.how-text,
+.how-more {
   margin-top: 1rem;
 }

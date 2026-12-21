@@ -8,7 +8,7 @@ The "How this works" page shows the pipeline's latest runs, gate record and publ
 
 ## Decision
 
-The public page shows a run's league, season, status, times, fixture count and step timings, and for a blocked run the gate's tool and check name (for example "soda: duplicate fixture_id"). It never shows `error_summary`, a failure's `detail`, the pull id or the trigger source. Staff keep the full view on the football page.
+The public page shows a run's league, season, status, times, fixture count and step timings, and for a blocked run the gate's tool and check name (for example "soda: fixture_id must be unique"). It never shows `error_summary`, a failure's `detail`, the pull id or the trigger source. Staff keep the full view on the football page.
 
 ## Consequences
 

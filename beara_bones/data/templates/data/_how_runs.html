@@ -1,0 +1,31 @@
+{% load pipeline_time %}
+<table class="how-table">
+  <thead>
+    <tr><th scope="col">League</th><th scope="col">Season</th><th scope="col">Result</th><th scope="col">Finished</th><th scope="col" class="how-num">Fixtures</th><th scope="col">Time per step</th></tr>
+  </thead>
+  <tbody>
+    {% for run in runs %}
+      <tr>
+        <th scope="row">{{ run.league }}</th>
+        <td>{{ run.season }}</td>
+        <td>
+          {% if run.outcome == "passed" %}
+            <span class="how-badge how-badge--passed">{% icon "check-circle-fill" %} Passed</span>
+          {% elif run.outcome == "empty" %}
+            <span class="how-badge how-badge--empty">No fixtures</span>
+          {% elif run.outcome == "blocked" %}
+            <span class="how-badge how-badge--blocked">{% icon "shield-fill" %} Blocked</span>
+            <ul class="how-checks">{% for check in run.blocked_by %}<li>{{ check }}</li>{% endfor %}</ul>
+          {% elif run.outcome == "finished" %}
+            <span class="how-badge how-badge--empty">Finished</span>
+          {% else %}
+            <span class="how-badge how-badge--failed">{% icon "x-circle-fill" %} Failed</span>
+          {% endif %}
+        </td>
+        <td>{% if run.finished_at %}{{ run.finished_at|when }}{% else %}–{% endif %}</td>
+        <td class="how-num">{{ run.rows|default_if_none:"–" }}</td>
+        <td class="how-timings">{{ run.timings|default:"–" }}</td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
