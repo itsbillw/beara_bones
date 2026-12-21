@@ -168,7 +168,7 @@ Settings come from environment variables, read from `.env` in the repo root. `.e
 
 | Variable                                                  | Purpose                                                                                                                        |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `DJANGO_SETTINGS_MODULE`                                  | `beara_bones.settings_dev` or `beara_bones.settings.prod`                                                                      |
+| `DJANGO_SETTINGS_MODULE`                                  | `beara_bones.settings.dev` or `beara_bones.settings.prod`                                                                      |
 | `DJANGO_SECRET_KEY`                                       | Required everywhere                                                                                                            |
 | `ALLOWED_HOSTS`                                           | Comma-separated host names (production)                                                                                        |
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | Postgres connection; defaults `beara`, `beara`, `beara`, `127.0.0.1`, `5432` (production must set the name, user and password) |

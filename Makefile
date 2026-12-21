@@ -12,7 +12,7 @@ help:  ## Show this help message
 
 .PHONY: run-dev
 run-dev:  ## Run Django dev server (needs make db-up)
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run python manage.py runserver
+	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run python manage.py runserver
 
 .PHONY: db-up
 db-up:  ## Start local Postgres (compose.yaml) and wait until it is healthy
@@ -24,7 +24,7 @@ db-down:  ## Stop local Postgres (data stays in the pgdata volume)
 
 .PHONY: test
 test:  ## Run Django tests (home + data + learning apps)
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run python manage.py test
+	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run python manage.py test
 
 .PHONY: test-football
 test-football:  ## Run pipeline tests incl. the real Soda and dbt chain (from repo root)
@@ -32,7 +32,7 @@ test-football:  ## Run pipeline tests incl. the real Soda and dbt chain (from re
 
 .PHONY: test-e2e
 test-e2e:  ## Run browser smoke tests (Playwright; once: uv run playwright install chromium)
-	cd beara_bones && E2E=1 DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run python manage.py test e2e
+	cd beara_bones && E2E=1 DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run python manage.py test e2e
 
 .PHONY: test-all
 test-all: test test-football  ## Run Django and football tests
@@ -129,7 +129,7 @@ publish-marts:  ## Rebuild the dbt marts and publish them into Postgres serving.
 GRANIAN_ARGS ?= --interface wsgi --workers 2 --blocking-threads 4 --respawn-failed-workers
 .PHONY: serve-granian
 serve-granian:  ## Run the site under Granian locally (production server, dev settings) on :8000
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run granian $(GRANIAN_ARGS) --host 127.0.0.1 --port 8000 beara_bones.wsgi:application
+	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run granian $(GRANIAN_ARGS) --host 127.0.0.1 --port 8000 beara_bones.wsgi:application
 
 # --- Production deploy (run after git pull on server) ---
 SYSTEMCTL_SERVICE ?= beara-web
