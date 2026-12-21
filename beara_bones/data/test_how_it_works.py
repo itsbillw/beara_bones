@@ -283,6 +283,9 @@ class HowItWorksTests(TestCase):
         self.assertEqual((publish["seconds"], publish["dbt_seconds"], publish["copy_seconds"]), (61, None, None))
         self._page()
 
+    def test_links_to_the_dbt_docs(self) -> None:
+        self.assertIn('href="https://itsbillw.github.io/beara_bones/"', self._page())
+
     def test_only_the_last_ten_publishes(self) -> None:
         for hour in range(12):
             self._log_publish(f"p{hour}", hours_ago=hour)

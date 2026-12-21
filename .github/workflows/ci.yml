@@ -96,6 +96,10 @@ jobs:
       - name: Check the dbt project's structure
         run: make dbt-checks
 
+      # .github/workflows/dbt-docs.yml publishes them from main; here they only have to build.
+      - name: Build the dbt docs
+        run: make dbt-docs
+
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20

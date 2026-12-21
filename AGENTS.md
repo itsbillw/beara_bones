@@ -32,7 +32,7 @@ Use `uv` for everything (`uv add`, `uv run`); the lockfile is enforced in CI.
 - **Test first.** Write the failing test, watch it fail for the right reason, then write the code.
 - **Never edit the golden files by hand.** `tests/fixtures/marts/golden/` pins the site's JSON byte for byte. After a deliberate change, rewrite them with `UPDATE_MARTS_GOLDEN=1` and review the diff.
 - **Every served mart has an enforced contract and the `serving` tag**, and is listed in `football.gates.SERVING_MARTS`. Its `managed = False` Django model must match the contract; a test checks.
-- **Describe every model and serving column**. A structure rule broken on purpose gets a line in `dbt_checks/seeds/` with the reason.
+- **Describe every model and serving column** for a stranger: they are public ([ADR-0017](docs/adr/0017-dbt-docs-from-made-up-fixtures.md)). A structure rule broken on purpose gets a line in `dbt_checks/seeds/` with the reason.
 - **Read one serving table per SQL statement** ([ADR-0008](docs/adr/0008-one-serving-table-per-statement.md)). No joins or `select_related` across `serving.*`.
 - **New columns on live tables get a `db_default`**, so the old code still running during `make deploy` can insert rows.
 - **Never log or commit secrets**: the RapidAPI key, the Telegram token, the Kuma push URLs (their last segment is a token), the S3 keys. Pass passwords to subprocesses through a passfile or the child's environment, never its command line.
