@@ -65,7 +65,7 @@ If port 5432 is already taken on your machine (a native Postgres, say), set `DB_
 
 Open http://127.0.0.1:8000. The demo league is fictional: 20 teams, with this season part-played and last season complete. Run `createsuperuser` with `manage.py` to reach the admin and the vault.
 
-To have lint and tests run on every commit, install the pre-commit hooks:
+To have lint run on every commit and the full test suite on every push, install the git hooks:
 
 ```bash
 make install-hooks

@@ -50,7 +50,7 @@ coverage:  ## Run all tests with combined coverage report (fails below the floor
 
 # --- Linting & pre-commit ---
 .PHONY: install-hooks
-install-hooks:  ## Install pre-commit git hooks (run once per clone)
+install-hooks:  ## Install the git hooks: lint on commit, full tests on push (run once per clone)
 	uv run pre-commit install
 
 .PHONY: lint

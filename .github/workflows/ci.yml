@@ -52,8 +52,9 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
+      # Runs the pre-commit stage only; test-all is a pre-push hook, and the tests run below.
       - name: Lint
-        run: SKIP=test-all uv run pre-commit run --all-files
+        run: uv run pre-commit run --all-files
 
       - name: Install the Postgres 17 client (pg_dump, for the backup test)
         run: |

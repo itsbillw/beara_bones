@@ -1,6 +1,11 @@
 default_language_version:
   node: lts
 
+# `pre-commit install` (make install-hooks) sets up both hooks: the fast checks on each commit,
+# the full test suite (test-all, several minutes) only on push.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -65,3 +70,5 @@ repos:
         entry: make test-all
         language: system
         pass_filenames: false
+        always_run: true
+        stages: [pre-push]
