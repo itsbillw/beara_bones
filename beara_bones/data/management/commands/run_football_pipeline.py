@@ -3,7 +3,8 @@ Run the football pipeline: every league-season goes through football.stages, whi
 pull, loads it into the warehouse and runs dbt and the Soda contract as blocking gates; a pull that
 passes becomes current. At the end, a run that made anything current publishes the marts the site reads.
 
-By default it refreshes only the current season (Season.is_current) for every league:
+By default it refreshes each league's current season for its calendar (Season.is_current for
+August–May leagues, Season.is_current_calendar for calendar-year ones; see League.calendar):
 finished seasons are static, so fetching them again wastes API calls. Pass --season
 to backfill particular seasons, or --all-seasons for everything, and --league to limit
 a run to some leagues (e.g. backfilling a newly added one:
