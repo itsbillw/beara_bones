@@ -1,0 +1,7 @@
+# Exact versions, so a new release can't turn CI red by itself. The evaluator's 2.x needs dbt 2.
+packages:
+  - local: ../data_modelling
+  - package: dbt-labs/dbt_project_evaluator
+    version: 1.4.1
+  - package: dbt-labs/dbt_utils
+    version: 1.3.0

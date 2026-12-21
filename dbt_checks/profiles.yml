@@ -1,0 +1,8 @@
+# The evaluator reads the project's graph, not its data, so an empty DuckDB file is all it needs.
+football_checks:
+  target: checks
+  outputs:
+    checks:
+      type: duckdb
+      path: "target/checks.duckdb"
+      threads: 4

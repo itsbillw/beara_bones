@@ -4,9 +4,11 @@ models:
     description: Completed fixtures with result (H/A/D) and goal difference. Not a serving mart; the pipeline stage tests read it.
     columns:
       - name: fixture_id
+        description: API-Football fixture id
         data_tests:
           - unique
       - name: result
+        description: H (home win), A (away win) or D (draw)
         data_tests:
           - accepted_values:
               arguments:
@@ -17,62 +19,87 @@ models:
       Every current fixture (every stage) with the fixtures-table columns, the derived columns of int_matches, and k, the first matchweek whose cutoff is at or after the game (played, dated games on the page; else null). match_key is the grain (league-season-fixture_id) as one column, the site's Fixture primary key.
     config:
       tags: [serving]
+      access: public
       contract: { enforced: true }
     columns:
       - name: league
+        description: API-Football league id
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: season
+        description: The year the season starts in, as the API numbers it
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: fixture_id
+        description: API-Football fixture id
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: date
+        description: Kick-off time
         data_type: timestamptz
       - name: timestamp
+        description: Kick-off time in seconds since 1970-01-01 UTC, as the API sent it
         data_type: bigint
       - name: venue_id
+        description: API id of the ground
         data_type: bigint
       - name: venue_name
+        description: Name of the ground
         data_type: varchar
       - name: status_short
+        description: The API's status code, such as FT, NS or PST
         data_type: varchar
       - name: status_long
+        description: The API's status in words
         data_type: varchar
       - name: league_id
+        description: The API's own league id field
         data_type: bigint
       - name: league_name
+        description: League name as the API gave it
         data_type: varchar
       - name: league_season
+        description: The API's own season field
         data_type: bigint
       - name: league_round
+        description: Round as the API names it, such as Regular Season - 12
         data_type: varchar
       - name: home_team_id
+        description: API id of the home team; null when the API gave none
         data_type: bigint
       - name: home_team_name
+        description: Home team name on this fixture
         data_type: varchar
       - name: away_team_id
+        description: API id of the away team; null when the API gave none
         data_type: bigint
       - name: away_team_name
+        description: Away team name on this fixture
         data_type: varchar
       - name: goals_home
+        description: Home goals
         data_type: bigint
       - name: goals_away
+        description: Away goals
         data_type: bigint
       - name: halftime_home
+        description: Home goals at half time
         data_type: bigint
       - name: halftime_away
+        description: Away goals at half time
         data_type: bigint
       - name: referee
+        description: Referee as the API gave it
         data_type: varchar
       - name: stage
+        description: regular or playoff, from the round name
         data_type: varchar
         data_tests:
           - accepted_values:
               arguments:
                 values: ["regular", "playoff"]
       - name: home_key
+        description: Home team's API id, or a negative key made from its name
         data_type: bigint
         constraints: [{ type: not_null }]
         data_tests:
@@ -81,6 +108,7 @@ models:
                 to: ref('dim_team')
                 field: team_key
       - name: away_key
+        description: Away team's API id, or a negative key made from its name
         data_type: bigint
         constraints: [{ type: not_null }]
         data_tests:
@@ -89,6 +117,7 @@ models:
                 to: ref('dim_team')
                 field: team_key
       - name: state
+        description: played, live, cancelled or upcoming
         data_type: varchar
         constraints: [{ type: not_null }]
         data_tests:
@@ -96,17 +125,23 @@ models:
               arguments:
                 values: ["played", "live", "cancelled", "upcoming"]
       - name: round_number
+        description: The number at the end of the round name; null when there is none
         data_type: integer
       - name: in_page
+        description: Whether the football page shows the fixture (playoffs are left out where a league has regular rounds)
         data_type: boolean
         constraints: [{ type: not_null }]
       - name: shown_hg
+        description: "Home goals to show: live and played games only"
         data_type: bigint
       - name: shown_ag
+        description: "Away goals to show: live and played games only"
         data_type: bigint
       - name: shown_hth
+        description: "Home goals at half time to show: played games with both half-time scores"
         data_type: bigint
       - name: shown_hta
+        description: "Away goals at half time to show: played games with both half-time scores"
         data_type: bigint
       - name: k
         data_type: bigint
@@ -123,9 +158,11 @@ models:
       One row per team key on any fixture, of any stage (a playoff-only team has a row). A team with no API id has a negative key and no crest. Name is the most recent by date.
     config:
       tags: [serving]
+      access: public
       contract: { enforced: true }
     columns:
       - name: team_key
+        description: The team's API id, or a negative key made from its name when the API gave no id
         data_type: bigint
         constraints: [{ type: not_null }]
         data_tests:
@@ -134,10 +171,13 @@ models:
         data_type: bigint
         description: The API id; null when the API gave none
       - name: name
+        description: The team's most recent name
         data_type: varchar
       - name: short_name
+        description: Three-letter code made from the name
         data_type: varchar
       - name: has_crest
+        description: Whether the team has an API id, and so a crest
         data_type: boolean
 
   - name: dim_team_season
@@ -147,6 +187,7 @@ models:
       names by code point (as Python sorted), exact ties by team_key.
     config:
       tags: [serving]
+      access: public
       contract: { enforced: true }
     data_tests:
       - unique:
@@ -154,12 +195,15 @@ models:
             column_name: "league || '-' || season || '-' || team_key"
     columns:
       - name: league
+        description: API-Football league id
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: season
+        description: The year the season starts in, as the API numbers it
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: team_key
+        description: The team's API id, or a negative key made from its name when the API gave no id
         data_type: bigint
         constraints: [{ type: not_null }]
         data_tests:
@@ -168,10 +212,13 @@ models:
                 to: ref('dim_team')
                 field: team_key
       - name: name
+        description: The first name the season's fixtures give the team
         data_type: varchar
       - name: short_name
+        description: Three-letter code made from that name
         data_type: varchar
       - name: team_order
+        description: Position in the list of teams sorted by name, from 1
         data_type: integer
 
   - name: dim_league_season
@@ -179,6 +226,7 @@ models:
       One row per league-season that has fixtures (empty league-seasons have none). Zones are a JSON text array of {from, to, label, kind}.
     config:
       tags: [serving]
+      access: public
       contract: { enforced: true }
     data_tests:
       - unique:
@@ -186,20 +234,27 @@ models:
             column_name: "league || '-' || season"
     columns:
       - name: league
+        description: API-Football league id
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: season
+        description: The year the season starts in, as the API numbers it
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: league_name
+        description: The league's name on its latest fixture
         data_type: varchar
       - name: team_count
+        description: Teams in the fixtures the page shows
         data_type: bigint
       - name: total_rounds
+        description: Highest round number; null when no round is numbered
         data_type: integer
       - name: latest_fixture_date
+        description: Kick-off time of the last fixture, played or not
         data_type: timestamptz
       - name: zones
+        description: "Coloured parts of the table, as JSON text: a list of {from, to, label, kind}"
         data_type: varchar
 
   - name: fct_matchweeks
@@ -207,6 +262,7 @@ models:
       The matchweeks the table scrubs through (once buildSnapshots in the page's JavaScript, which now reads this mart through the season payload), one row per league-season and k, k = 0 being Start. cutoff closes a round at the end of its London day; games is how many played page games (in date, fixture_id order) have a date at or before the cutoff.
     config:
       tags: [serving]
+      access: public
       contract: { enforced: true }
     data_tests:
       - unique:
@@ -214,24 +270,31 @@ models:
             column_name: "league || '-' || season || '-' || k"
     columns:
       - name: league
+        description: API-Football league id
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: season
+        description: The year the season starts in, as the API numbers it
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: k
+        description: Matchweek position, from 0 (Start)
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: label
+        description: Matchweek 12, or Week 12 when too few games have a round number
         data_type: varchar
       - name: short
         data_type: varchar
         description: Null for Start
       - name: round
+        description: The round or week number; 0 for Start
         data_type: integer
       - name: cutoff
+        description: The moment the matchweek closes; games up to it are counted
         data_type: timestamptz
       - name: games
+        description: Played games counted by then
         data_type: bigint
 
   - name: fct_standings_by_round
@@ -239,6 +302,7 @@ models:
       The league table at every matchweek k in five views (once tableAt in the page's JavaScript; the page now reads this mart: the overall view at the last k and the race series in the season payload, every view at every k from the tables endpoint), one row per team, every team at every k. Ordered by points, goal difference, goals scored, then the name in locale order (ICU). form is a JSON text array of the last five counted fixture ids, oldest first.
     config:
       tags: [serving]
+      access: public
       contract: { enforced: true }
     data_tests:
       - unique:
@@ -249,15 +313,19 @@ models:
             column_name: "league || '-' || season || '-' || k || '-' || view || '-' || pos"
     columns:
       - name: league
+        description: API-Football league id
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: season
+        description: The year the season starts in, as the API numbers it
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: k
+        description: Matchweek position, from 0 (Start)
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: view
+        description: overall, home, away, form (last six games) or ht (scores at half time)
         data_type: varchar
         constraints: [{ type: not_null }]
         data_tests:
@@ -265,6 +333,7 @@ models:
               arguments:
                 values: ["overall", "home", "away", "form", "ht"]
       - name: team_key
+        description: The team's API id, or a negative key made from its name when the API gave no id
         data_type: bigint
         constraints: [{ type: not_null }]
         data_tests:
@@ -273,30 +342,40 @@ models:
                 to: ref('dim_team')
                 field: team_key
       - name: pos
+        description: Position in this view, from 1
         data_type: bigint
         constraints: [{ type: not_null }]
         data_tests:
           - not_null
       - name: p
+        description: Games counted
         data_type: bigint
       - name: w
+        description: Games won
         data_type: bigint
       - name: d
+        description: Games drawn
         data_type: bigint
       - name: l
+        description: Games lost
         data_type: bigint
       - name: gf
+        description: Goals scored
         data_type: bigint
       - name: ga
+        description: Goals conceded
         data_type: bigint
       - name: gd
+        description: Goal difference
         data_type: bigint
       - name: pts
+        description: "Points: 3 for a win, 1 for a draw"
         data_type: bigint
         constraints: [{ type: not_null }]
         data_tests:
           - not_null
       - name: form
+        description: The last five counted fixture ids as JSON text, oldest first
         data_type: varchar
 
   - name: fct_team_season
@@ -304,6 +383,7 @@ models:
       One row per team on the page per league-season: rates, goals, clean sheets, best runs and the current streak. A team with no played game has zeros and no streak. streak_n is null when streak_kind is last_result.
     config:
       tags: [serving]
+      access: public
       contract: { enforced: true }
     data_tests:
       - unique:
@@ -311,12 +391,15 @@ models:
             column_name: "league || '-' || season || '-' || team_key"
     columns:
       - name: league
+        description: API-Football league id
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: season
+        description: The year the season starts in, as the API numbers it
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: team_key
+        description: The team's API id, or a negative key made from its name when the API gave no id
         data_type: bigint
         constraints: [{ type: not_null }]
         data_tests:
@@ -325,26 +408,37 @@ models:
                 to: ref('dim_team')
                 field: team_key
       - name: played
+        description: Games played
         data_type: bigint
       - name: ppg
+        description: Points per game
         data_type: double
       - name: home_ppg
+        description: Points per home game
         data_type: double
       - name: away_ppg
+        description: Points per away game
         data_type: double
       - name: form_ppg
+        description: Points per game over the last six
         data_type: double
       - name: clean_sheets
+        description: Games without conceding
         data_type: bigint
       - name: failed_to_score
+        description: Games without scoring
         data_type: bigint
       - name: gf
+        description: Goals scored
         data_type: bigint
       - name: ga
+        description: Goals conceded
         data_type: bigint
       - name: best_win_run
+        description: Most wins in a row
         data_type: bigint
       - name: best_unbeaten_run
+        description: Most games in a row without defeat
         data_type: bigint
       - name: streak_kind
         data_type: varchar
@@ -355,8 +449,10 @@ models:
                 values:
                   ["won_run", "unbeaten", "lost_run", "winless", "last_result"]
       - name: streak_n
+        description: Length of the current streak; null when streak_kind is last_result
         data_type: bigint
       - name: last_result
+        description: W, D or L in the last game; null when none is played
         data_type: varchar
         data_tests:
           - accepted_values:
@@ -368,6 +464,7 @@ models:
       The season's records, one row per record in display order (ordinal). A match record has a fixture_id and no team_key; a team record the reverse.
     config:
       tags: [serving]
+      access: public
       contract: { enforced: true }
     data_tests:
       - unique:
@@ -375,15 +472,19 @@ models:
             column_name: "league || '-' || season || '-' || ordinal"
     columns:
       - name: league
+        description: API-Football league id
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: season
+        description: The year the season starts in, as the API numbers it
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: ordinal
+        description: Display order, from 1
         data_type: integer
         constraints: [{ type: not_null }]
       - name: record
+        description: Which record, such as biggest_win or meanest_defence
         data_type: varchar
         constraints: [{ type: not_null }]
         data_tests:
@@ -414,6 +515,7 @@ models:
                 to: ref('dim_team')
                 field: team_key
       - name: value
+        description: "The record itself: a margin, a count of goals or games, or points per game"
         data_type: double
 
   - name: fct_game_state
@@ -421,6 +523,7 @@ models:
       Half-time game state per league-season: one row per team on the page and one league row (team_key null). Columns that belong to the other kind of row are null.
     config:
       tags: [serving]
+      access: public
       contract: { enforced: true }
     data_tests:
       - unique:
@@ -428,9 +531,11 @@ models:
             column_name: "league || '-' || season || '-' || coalesce(team_key::varchar, 'league')"
     columns:
       - name: league
+        description: API-Football league id
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: season
+        description: The year the season starts in, as the API numbers it
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: team_key
@@ -442,79 +547,80 @@ models:
                 to: ref('dim_team')
                 field: team_key
       - name: games
+        description: Played games with both half-time scores
         data_type: bigint
       - name: lead_w
+        description: "Team rows only: games it won after being leading at half time"
         data_type: bigint
-        description: Team rows only
       - name: lead_d
+        description: "Team rows only: games it drew after being leading at half time"
         data_type: bigint
-        description: Team rows only
       - name: lead_l
+        description: "Team rows only: games it lost after being leading at half time"
         data_type: bigint
-        description: Team rows only
       - name: lead_n
+        description: "Team rows only: games it was leading in at half time"
         data_type: bigint
-        description: Team rows only
       - name: level_w
+        description: "Team rows only: games it won after being level at half time"
         data_type: bigint
-        description: Team rows only
       - name: level_d
+        description: "Team rows only: games it drew after being level at half time"
         data_type: bigint
-        description: Team rows only
       - name: level_l
+        description: "Team rows only: games it lost after being level at half time"
         data_type: bigint
-        description: Team rows only
       - name: level_n
+        description: "Team rows only: games it was level in at half time"
         data_type: bigint
-        description: Team rows only
       - name: behind_w
+        description: "Team rows only: games it won after being behind at half time"
         data_type: bigint
-        description: Team rows only
       - name: behind_d
+        description: "Team rows only: games it drew after being behind at half time"
         data_type: bigint
-        description: Team rows only
       - name: behind_l
+        description: "Team rows only: games it lost after being behind at half time"
         data_type: bigint
-        description: Team rows only
       - name: behind_n
+        description: "Team rows only: games it was behind in at half time"
         data_type: bigint
-        description: Team rows only
       - name: points_won_from_behind
+        description: "Team rows only: points from games it was behind in at half time"
         data_type: bigint
-        description: Team rows only
       - name: points_dropped_from_lead
+        description: "Team rows only: points short of three in games it led at half time"
         data_type: bigint
-        description: Team rows only
       - name: goals_for_1
+        description: "Team rows only: goals scored in first halves"
         data_type: bigint
-        description: Team rows only
       - name: goals_for_2
+        description: "Team rows only: goals scored in second halves"
         data_type: bigint
-        description: Team rows only
       - name: goals_against_1
+        description: "Team rows only: goals conceded in first halves"
         data_type: bigint
-        description: Team rows only
       - name: goals_against_2
+        description: "Team rows only: goals conceded in second halves"
         data_type: bigint
-        description: Team rows only
       - name: leader_won
+        description: "League row only: games the side leading at half time won"
         data_type: bigint
-        description: League row only
       - name: leader_drew
+        description: "League row only: games the side leading at half time drew"
         data_type: bigint
-        description: League row only
       - name: leader_lost
+        description: "League row only: games the side leading at half time lost"
         data_type: bigint
-        description: League row only
       - name: level_at_ht
+        description: "League row only: games level at half time"
         data_type: bigint
-        description: League row only
       - name: first_half_goals
+        description: "League row only: goals in first halves"
         data_type: bigint
-        description: League row only
       - name: second_half_goals
+        description: "League row only: goals in second halves"
         data_type: bigint
-        description: League row only
 
   - name: fct_elo_ratings
     description: >
@@ -522,6 +628,7 @@ models:
       season's start point, in series order (seq, from 0). day is days since 1970-01-01 of the UTC date.
     config:
       tags: [serving]
+      access: public
       contract: { enforced: true }
     data_tests:
       - unique:
@@ -529,28 +636,35 @@ models:
             column_name: "league || '-' || team_key || '-' || seq"
     columns:
       - name: league
+        description: API-Football league id
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: team_key
+        description: The team's API id, or a negative key made from its name when the API gave no id
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: name
         data_type: varchar
         description: The last name seen for the team in the league's played games, any stage
       - name: seq
+        description: Position in the team's series for the league, from 0
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: day
+        description: Day of the game, in days since 1970-01-01 (UTC)
         data_type: bigint
       - name: season
+        description: The year the season starts in, as the API numbers it
         data_type: bigint
       - name: rating
+        description: Elo rating after the game
         data_type: bigint
 
   - name: fct_elo_seasons
     description: First and last game day (days since 1970-01-01, UTC) of each league-season that has Elo games.
     config:
       tags: [serving]
+      access: public
       contract: { enforced: true }
     data_tests:
       - unique:
@@ -558,14 +672,18 @@ models:
             column_name: "league || '-' || season"
     columns:
       - name: league
+        description: API-Football league id
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: season
+        description: The year the season starts in, as the API numbers it
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: start_day
+        description: First day of the season with a rated game, in days since 1970-01-01 (UTC)
         data_type: bigint
       - name: end_day
+        description: Last day of the season with a rated game, in days since 1970-01-01 (UTC)
         data_type: bigint
 
   - name: fct_head_to_head
@@ -574,6 +692,7 @@ models:
       stage and season. Sides with no API id are excluded.
     config:
       tags: [serving]
+      access: public
       contract: { enforced: true }
     data_tests:
       - unique:
@@ -581,20 +700,28 @@ models:
             column_name: "team_a || '-' || team_b"
     columns:
       - name: team_a
+        description: API id of the team with the lower id
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: team_b
+        description: API id of the team with the higher id
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: played
+        description: Games between the two
         data_type: bigint
       - name: a_wins
+        description: Games team_a won
         data_type: bigint
       - name: b_wins
+        description: Games team_b won
         data_type: bigint
       - name: draws
+        description: Games drawn
         data_type: bigint
       - name: a_goals
+        description: Goals team_a scored
         data_type: bigint
       - name: b_goals
+        description: Goals team_b scored
         data_type: bigint

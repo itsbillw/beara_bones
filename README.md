@@ -133,6 +133,7 @@ Only one run happens at a time. A run holds a lock that the system releases if i
 | `make dbt-build`        | Build and test the dbt models in `data_modelling/`                 |
 | `make rebuild-football` | Rebuild the warehouse and the site from raw pulls, without the API |
 | `make prune-raw`        | Delete raw pulls past retention (`DRY_RUN=1` counts only)          |
+| `make dbt-checks`       | Check the dbt project's structure with dbt-project-evaluator       |
 | `make publish-marts`    | Rebuild the dbt marts and publish them into Postgres `serving.*`   |
 
 `LEAGUE` and `SEASON` take API-Football ids. A season is its starting year, so `2026` is 2026/27. They default to the Premier League (39) and the current season, which rolls over in July.
@@ -202,6 +203,7 @@ beara_bones/              Django project (manage.py lives here)
   e2e/                    Playwright browser tests
 football/                 The data pipeline (a plain Python package, not a Django app)
 data_modelling/           dbt-duckdb models of the fixtures data (Soda/dbt gates)
+dbt_checks/               dbt-project-evaluator checks of data_modelling/
 scripts/                  Icon sprite and site image generators
 tests/                    pytest suite for the pipeline
 docs/                     Deployment guide, decision records (adr/), archived runbooks, README images

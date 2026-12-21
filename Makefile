@@ -98,6 +98,11 @@ soda-check:  ## Build and check one pull's rows in the warehouse (PULL_ID=league
 dbt-build:  ## Build and test the dbt models in data_modelling/
 	cd data_modelling && $(RUN) dbt build
 
+.PHONY: dbt-checks
+dbt-checks:  ## Check the dbt project's structure with dbt-project-evaluator (needs hub.getdbt.com)
+	cd dbt_checks && uv run dbt deps --profiles-dir . && uv run dbt build --profiles-dir . \
+		--select package:dbt_project_evaluator dbt_project_evaluator_exceptions
+
 .PHONY: dbt-test
 dbt-test:  ## Alias for dbt-build
 	$(MAKE) dbt-build

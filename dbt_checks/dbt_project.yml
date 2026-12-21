@@ -1,0 +1,28 @@
+# Structure checks for the dbt project in ../data_modelling, with dbt-project-evaluator (`make dbt-checks`).
+# A project of its own, so the pipeline's dbt runs never install or build the evaluator.
+
+name: "football_checks"
+version: "1.0.0"
+config-version: 2
+profile: "football_checks"
+
+flags:
+  send_anonymous_usage_stats: false
+
+# Any finding fails the build. What the project does on purpose is in seeds/dbt_project_evaluator_exceptions.csv,
+# one line each with the reason.
+data_tests:
+  dbt_project_evaluator:
+    +severity: error
+
+seeds:
+  dbt_project_evaluator:
+    dbt_project_evaluator_exceptions:
+      +enabled: false # ours replaces it
+
+vars:
+  dbt_project_evaluator:
+    # Keys here are several columns, tested as `unique` on them joined together.
+    primary_key_test_macros: [["dbt.test_unique"]]
+    # stg_fixtures has unit tests only: its rows are untrusted until the gates have read them.
+    test_coverage_target: 95
