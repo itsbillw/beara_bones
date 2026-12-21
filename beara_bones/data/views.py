@@ -15,7 +15,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from football.crests import CREST_KEY_TEMPLATE, CREST_SIZES, get_sized_crest
 from football.object_store import football_bucket, get_s3_client
 
-from .models import Fixture, League, Season
+from .models import Fixture, League, Season, current_seasons_label
 from .pipeline_service import enqueue_pipeline_refresh
 from .pipeline_status import get_pipeline_status
 from .serving_payload import (
@@ -59,7 +59,7 @@ def data_page(request):
         {
             "leagues": League.objects.all(),
             "seasons": Season.objects.all(),
-            "current_season": Season.objects.current() if request.user.is_staff else None,
+            "current_season": current_seasons_label() if request.user.is_staff else None,
             "league_id": league_id,
             "season": season,
             "selected_team": _int_param(request, "team", None),

@@ -1893,6 +1893,62 @@ class CurrentSeasonTests(TestCase):
             call_command("run_football_pipeline", stdout=StringIO(), **options)
         return seen
 
+    def _pairs(self, **options) -> list[tuple[int, int]]:
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        seen: list[tuple[int, int]] = []
+        with patch(
+            "football.stages.run_or_raise", side_effect=lambda league, season, **_kw: seen.append((league, season))
+        ):
+            call_command("run_football_pipeline", stdout=StringIO(), **options)
+        return seen
+
+    def _ireland(self) -> League:
+        return cast(
+            League, League.objects.create(id=357, name="League of Ireland", order=1, calendar=League.Calendar.CALENDAR)
+        )
+
+    def test_pipeline_refreshes_each_league_for_its_calendar(self) -> None:
+        self._ireland()
+        self.now.is_current = True
+        self.now.save()
+        self.last.is_current_calendar = True
+        self.last.save()
+        self.assertEqual(self._pairs(), [(39, 2026), (357, 2025)])
+
+    def test_named_seasons_cover_every_league_whatever_its_calendar(self) -> None:
+        self._ireland()
+        self.last.is_current_calendar = True
+        self.last.save()
+        self.assertEqual(sorted(self._pairs(seasons=[2024])), [(39, 2024), (357, 2024)])
+
+    def test_status_batch_size_counts_each_league_once(self) -> None:
+        from data.pipeline_status import get_pipeline_status
+
+        self._ireland()
+        self.assertEqual(get_pipeline_status()["total_pairs"], 2)
+
+    def _header(self) -> str:
+        from django.contrib.auth import get_user_model
+
+        self.client.force_login(get_user_model().objects.create_superuser("staff", "s@b.com", "pass"))
+        return cast(str, self.client.get(reverse("data:data")).content.decode())
+
+    def test_header_names_the_august_may_current_season(self) -> None:
+        self.now.is_current = True
+        self.now.save()
+        self.assertIn("· 2026/27 only", self._header())
+
+    def test_header_names_both_current_seasons_when_a_calendar_league_differs(self) -> None:
+        self._ireland()
+        self.last.is_current = True
+        self.last.save()
+        self.now.is_current_calendar = True
+        self.now.save()
+        self.assertIn("· 2025/26 and 2026 only", self._header())
+
     def test_pipeline_refreshes_only_the_current_season(self) -> None:
         self.last.is_current = True
         self.last.save()

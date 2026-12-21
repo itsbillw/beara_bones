@@ -8,7 +8,7 @@
     data-url="{% url 'data:data_refresh' %}"
     data-status-url="{% url 'data:pipeline_status' %}"
     data-activity-url="{% url 'data:pipeline_activity' %}"
-    {% if current_season %}title="Fetches {{ current_season }} for every league. Finished seasons are skipped."{% endif %}
+    {% if current_season %}title="Fetches each league's current season ({{ current_season }}). Finished seasons are skipped."{% endif %}
   >
     Refresh pipeline
   </button>

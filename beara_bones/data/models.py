@@ -103,6 +103,18 @@ class Season(models.Model):
             super().save(*args, **kwargs)
 
 
+def current_seasons_label() -> str:
+    """What a routine refresh fetches: '2026/27', or '2026/27 and 2026' when a calendar-year league exists."""
+    labels = []
+    for calendar in (seasons.SPLIT, seasons.CALENDAR):
+        if calendar == seasons.CALENDAR and not League.objects.filter(calendar=calendar).exists():
+            continue
+        season = Season.objects.current(calendar)
+        if season is not None:
+            labels.append(seasons.season_label(season.api_year, calendar))
+    return " and ".join(labels)
+
+
 class PipelineRun(models.Model):
     """Tracks executions of the football data pipeline per League×Season."""
 
