@@ -13,3 +13,10 @@ sources:
         description: One row per pull (pull_id, league, season, pulled_at, legacy_import)
       - name: pull_outcomes
         description: Gate decisions per pull (passed or failed); the latest decided_at wins
+        # Checked by the nightly scheduled run (football.gates.run_freshness): warn when the newest
+        # passed pull is over 36 hours old, i.e. a nightly refresh has missed at least one night.
+        config:
+          loaded_at_field: decided_at
+          freshness:
+            warn_after: { count: 36, period: hour }
+            filter: "status = 'passed'"

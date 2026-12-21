@@ -10,7 +10,7 @@ from pathlib import Path
 import duckdb
 
 from football.fixtures_table import COLUMNS
-from football.gates import GateFailure, run_dbt, run_soda
+from football.gates import GateFailure, run_dbt, run_freshness, run_soda
 from football.raw_store import make_pull_id
 from football.warehouse import SOURCE_FIELDS, load_pull
 
@@ -264,6 +264,70 @@ def test_dbt_releases_the_warehouse_file(tmp_path):
     # the life of the process (blocking other processes) and outlived a deleted warehouse file.
     assert _dbt(tmp_path, [_row()]) == []
     db = tmp_path / "football.duckdb"
+    code = f"import duckdb; duckdb.connect({str(db)!r}).execute('CREATE TABLE probe (a INT)')"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)  # nosec B603
+    assert done.returncode == 0, done.stderr[-500:]
+
+
+def _outcomes(db: Path, *rows: tuple[str, float]) -> Path:
+    """A warehouse holding only pull_outcomes: (status, hours ago) per row."""
+    now = datetime.now(UTC)
+    with duckdb.connect(str(db)) as con:
+        con.execute("CREATE SCHEMA IF NOT EXISTS raw_api_football")
+        con.execute(
+            "CREATE TABLE raw_api_football.pull_outcomes "
+            "(pull_id VARCHAR NOT NULL, status VARCHAR NOT NULL, decided_at TIMESTAMPTZ NOT NULL)"
+        )
+        for n, (status, hours) in enumerate(rows):
+            con.execute(
+                "INSERT INTO raw_api_football.pull_outcomes VALUES (?, ?, ?)",
+                [f"p{n}", status, now - timedelta(hours=hours)],
+            )
+    return db
+
+
+def test_freshness_passes_with_a_recent_passed_pull(tmp_path):
+    result = run_freshness(_outcomes(tmp_path / "f.duckdb", ("passed", 2)))
+    assert result.status == "pass"
+    assert "2h" in result.detail
+    assert str(result) == "freshness ok (newest passed pull 2h old)"
+
+
+def test_freshness_warns_after_36_hours(tmp_path):
+    result = run_freshness(_outcomes(tmp_path / "f.duckdb", ("passed", 40), ("failed", 1)))
+    assert result.status == "warn"
+    assert "40h" in result.detail
+    assert str(result).startswith("freshness warn: ")
+
+
+def test_freshness_with_no_passed_pull_warns(tmp_path):
+    result = run_freshness(_outcomes(tmp_path / "f.duckdb", ("failed", 1)))
+    assert result.status == "warn"
+    assert "no passed pull" in result.detail
+
+
+def test_freshness_without_the_outcomes_table_warns(tmp_path):
+    db = tmp_path / "f.duckdb"
+    duckdb.connect(str(db)).close()
+    result = run_freshness(db)
+    assert result.status == "warn"
+    assert "no passed pull" in result.detail
+
+
+def test_freshness_crash_is_an_error(tmp_path, monkeypatch):
+    def boom(self, args):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("dbt.cli.main.dbtRunner.invoke", boom)
+    result = run_freshness(_outcomes(tmp_path / "f.duckdb", ("passed", 2)))
+    assert result.status == "error"
+    assert "boom" in result.detail
+    assert str(result).startswith("freshness unknown: ")
+
+
+def test_freshness_releases_the_warehouse_file(tmp_path):
+    db = _outcomes(tmp_path / "f.duckdb", ("passed", 2))
+    run_freshness(db)
     code = f"import duckdb; duckdb.connect({str(db)!r}).execute('CREATE TABLE probe (a INT)')"
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)  # nosec B603
     assert done.returncode == 0, done.stderr[-500:]
