@@ -282,6 +282,89 @@ The summary line ends with the freshness result, for example `; freshness ok (ne
 
 **Uptime Kuma push monitor.** In Kuma, add a monitor of type **Push**, set the heartbeat interval to 93600 seconds (26 hours, so a run that's a little late doesn't page you) and retries to 0, and copy its push URL into `.env` as `UPTIME_KUMA_PUSH_URL`. Paste it with or without the `?status=up&msg=OK&ping=` Kuma shows: the query is replaced. Each scheduled run pushes `up` with its summary line, or `down` with the reason as soon as it fails (a failed league-season, a failed publish, another run holding the lock). If no push arrives for 26 hours, Kuma alerts, which is how a dead timer or a powered-off Pi shows up. Without the setting, the result is only logged. The URL holds the monitor's token, so the app never logs it.
 
+### Off-site backups and the restore test
+
+`make deploy` and `make backup-db` keep gzipped dumps in `backups/`, on the same disk as the database and the object store. Two more timers get copies off the Pi and prove they restore:
+
+- **Nightly, 04:30:** `offsite_backup` makes a fresh dump, then copies `backups/*.sql.gz` and both buckets (`learning`, the vault uploads; `football`, the raw pulls and crests) to an rclone remote. It only copies, never syncs, so a bucket emptied by mistake can't empty its backup. A file that changed is kept, before being replaced, under `replaced/<UTC time>/`. Dumps and replaced files older than 90 days are pruned off-site.
+- **Monthly:** `restore_test` fetches the newest off-site dump, loads it with `psql` into a scratch database, checks that every table is there with users and a publish in it, and empties the scratch database again. It fails if the newest dump is over 36 hours old, which also catches a nightly copy that has quietly stopped.
+
+Both send a Telegram alert when they fail and report to their own Uptime Kuma push monitor.
+
+**1. The destination.** Install rclone (`sudo apt install rclone`) and, as the deploy user, run `rclone config` to add a remote for the off-site storage: Backblaze B2, Cloudflare R2, or SFTP to another machine all work. Then add a second remote of type **crypt** that wraps a folder on the first, so everything is encrypted before it leaves the Pi. Keep the crypt passwords somewhere other than the Pi (a password manager): without them the backup can't be read. Name the crypt remote, for example, `offsite`, and check it:
+
+```bash
+rclone mkdir offsite:beara && rclone lsd offsite:
+```
+
+Put `BACKUP_REMOTE=offsite:beara` in `.env`. The object store needs no rclone configuration: the job passes the `S3_*` settings to rclone through its environment.
+
+**2. The scratch database**, created once and owned by the app's database user (the restore test empties it before and after each run):
+
+```bash
+sudo -u postgres createdb -O beara beara_restore_test
+```
+
+**3. The timers.** `/etc/systemd/system/beara-offsite-backup.service`:
+
+```ini
+[Unit]
+Description=beara_bones off-site backup
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/srv/beara_bones/beara_bones
+Environment=DJANGO_SETTINGS_MODULE=beara_bones.settings.prod
+ExecStart=/srv/beara_bones/.venv/bin/python manage.py offsite_backup
+TimeoutStartSec=6h
+```
+
+`/etc/systemd/system/beara-offsite-backup.timer`:
+
+```ini
+[Unit]
+Description=Nightly off-site backup at 04:30 Spain time
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 Europe/Madrid
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+`/etc/systemd/system/beara-restore-test.service` is the same as the backup service with `Description=beara_bones restore test`, `ExecStart=/srv/beara_bones/.venv/bin/python manage.py restore_test` and `TimeoutStartSec=2h`. `/etc/systemd/system/beara-restore-test.timer`:
+
+```ini
+[Unit]
+Description=Monthly restore test, the 2nd at 06:00 Spain time
+
+[Timer]
+OnCalendar=*-*-02 06:00:00 Europe/Madrid
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+The first upload of the buckets can take hours, hence the backup's 6-hour limit; later runs copy only what's new. Enable both timers and run each once by hand:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now beara-offsite-backup.timer beara-restore-test.timer
+sudo systemctl start beara-offsite-backup.service && journalctl -u beara-offsite-backup -n 20
+sudo systemctl start beara-restore-test.service && journalctl -u beara-restore-test -n 20
+```
+
+Good is a last line like `Copied the dumps and the learning and football buckets to offsite:beara`, then `Restored beara-20261222T033000Z.sql.gz (2h old): 31 tables, 3 users, 57 publishes`. `make offsite-backup` and `make restore-test` run the same commands.
+
+**4. Kuma.** Add two push monitors, as for the nightly refresh: one for the backup (interval 93600 seconds, 26 hours) with its URL in `.env` as `BACKUP_PUSH_URL`, and one for the restore test (interval 2764800 seconds, 32 days) as `RESTORE_TEST_PUSH_URL`. Retries 0 for both.
+
+**Restoring from off-site** after losing the Pi: install rclone and paste the saved remote configuration (`rclone config file` shows where it lives), then `rclone copy offsite:beara/db backups/` for the dumps and `rclone copy offsite:beara/learning <dir>` for the vault files (upload those back into a new `learning` bucket with `rclone copy <dir> <store-remote>:learning`). Restore the newest dump as in [Operations](#operations).
+
 ## 5. NGINX
 
 A complete site configuration, `/etc/nginx/sites-available/beara_bones`. It does five things:
@@ -522,7 +605,7 @@ If the last line prints `not published: ...` or nothing at all, paste the output
 - **Rolling seasons over:** in the admin, under Data → Seasons, add the new season if it isn't listed yet, then select it and run **Make current for August–May leagues** each summer once its fixtures are published, and **Make current for calendar-year leagues** each winter (the League of Ireland). Until then the nightly refresh keeps fetching the old season. The staff header on the football page shows what a refresh fetches, e.g. `· 2026/27 and 2026 only`.
 - **Cache:** Django's file-based cache in `beara_bones/cache/` holds season data and service statuses, up to 1,000 entries for 10 minutes each. Crests have their own cache in `beara_bones/cache/crests/` (2,000 entries, a day each), so serving crests can't push the season data out; only teams in `serving.dim_team` get one, other ids get a 404. Deleting the folder is a safe way to clear both. The football JSON APIs send an `ETag` (the latest publish, the deployed commit and the query) and `Cache-Control: public, max-age=300`, so returning browsers get a `304`. The commit comes from `git rev-parse HEAD` in the checkout; set `RELEASE_ID` in `.env` if the site ever runs without one.
 - **Logs:** `journalctl -u beara-web` and `journalctl -u beara-worker`. Server errors appear there with their tracebacks; `LOG_LEVEL` in `.env` (default `INFO`) sets how much else does.
-- **Backups:** `make backup-db` writes `backups/<database>-<UTC time>.sql.gz`, readable only by the deploy user, and keeps the newest 10. `make deploy` makes one each time. The dump is plain SQL made by `pg_dump`. The password reaches it through a private temporary `PGPASSFILE`, so it never appears in the process list, and `backup_db` refuses to run if `pg_dump` is older than the server (an apt upgrade can leave the client behind; install `postgresql-client-17` to fix it). The dumps live on the same disk as the database, so copy them elsewhere too.
+- **Backups:** `make backup-db` writes `backups/<database>-<UTC time>.sql.gz`, readable only by the deploy user, and keeps the newest 10. `make deploy` makes one each time. The dump is plain SQL made by `pg_dump`. The password reaches it through a private temporary `PGPASSFILE`, so it never appears in the process list, and `backup_db` refuses to run if `pg_dump` is older than the server (an apt upgrade can leave the client behind; install `postgresql-client-17` to fix it). The dumps live on the same disk as the database; the nightly off-site copy and the monthly restore test (see [Off-site backups and the restore test](#off-site-backups-and-the-restore-test)) cover that.
 
   To restore one, stop the services and load it into an empty database. The dump has no `DROP` statements, so recreate the database first:
 

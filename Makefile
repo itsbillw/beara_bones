@@ -153,6 +153,14 @@ deploy:  ## After git pull: locked install, settings check, DB backup, migrate, 
 backup-db:  ## Back up the production database to backups/ as gzipped SQL (keeps the newest 10)
 	$(PROD_MANAGE) backup_db
 
+.PHONY: offsite-backup
+offsite-backup:  ## Dump the database, then copy backups/ and both buckets to BACKUP_REMOTE (rclone)
+	$(PROD_MANAGE) offsite_backup
+
+.PHONY: restore-test
+restore-test:  ## Restore the newest off-site dump into the scratch database, check it, then empty it
+	$(PROD_MANAGE) restore_test
+
 .PHONY: worker
 worker:  ## Run the background task worker (Django Tasks, database backend); set TASK_WORKER=true in .env
 	$(PROD_MANAGE) db_worker

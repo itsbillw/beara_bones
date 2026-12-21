@@ -991,6 +991,329 @@ class DatabaseBackupTests(TestCase):
             call_command("backup_db", dir=str(self.backups))
 
 
+_FAKE_RCLONE = """#!{python}
+import json, os, shutil, sys
+from pathlib import Path
+
+args = sys.argv[1:]
+with open(os.environ["FAKE_RCLONE_RECORD"], "a") as f:
+    env = {{k: v for k, v in os.environ.items() if k.startswith("RCLONE_")}}
+    f.write(json.dumps({{"argv": args, "env": env}}) + "\\n")
+if os.environ.get("FAKE_RCLONE_FAIL_ON") == args[0]:
+    sys.stderr.write("ERROR : Failed to copy: AccessDenied\\n")
+    sys.exit(int(os.environ.get("FAKE_RCLONE_FAIL_CODE", "1")))
+root = Path(os.environ.get("FAKE_RCLONE_ROOT", "/nonexistent"))
+
+def local(remote_path):
+    return root / remote_path.split(":", 1)[1].split("/", 1)[1]
+
+if args[0] == "lsf":
+    folder = local(args[1])
+    for p in sorted(folder.glob("*.sql.gz")) if folder.is_dir() else []:
+        print(p.name)
+elif args[0] == "copyto":
+    shutil.copyfile(local(args[1]), args[2])
+"""
+
+
+class _FakeRcloneMixin:
+    """A fake rclone on PATH that records each call (argv and RCLONE_* env) and serves a local "remote"."""
+
+    REMOTE = "offsite:beara"
+
+    def _install_fake_rclone(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)  # type: ignore[attr-defined]
+        self.tmp = Path(tmp.name)
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        fake = bin_dir / "rclone"
+        fake.write_text(_FAKE_RCLONE.format(python=sys.executable))
+        fake.chmod(0o755)
+        self.record = self.tmp / "rclone.jsonl"
+        self.remote_root = self.tmp / "remote"
+        (self.remote_root / "db").mkdir(parents=True)
+        env = mock.patch.dict(
+            os.environ,
+            {
+                "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+                "FAKE_RCLONE_RECORD": str(self.record),
+                "FAKE_RCLONE_ROOT": str(self.remote_root),
+            },
+        )
+        env.start()
+        self.addCleanup(env.stop)  # type: ignore[attr-defined]
+
+    def _calls(self) -> list[dict[str, Any]]:
+        if not self.record.exists():
+            return []
+        return [json.loads(line) for line in self.record.read_text().splitlines()]
+
+
+STORE_ENV = {
+    "S3_ENDPOINT": "http://127.0.0.1:3900",
+    "S3_ACCESS_KEY": "GKaccess",
+    "S3_SECRET_KEY": "store-secret-zq9",  # pragma: allowlist secret
+    "S3_REGION": "garage",
+    "S3_FOOTBALL_BUCKET": "football",
+    "S3_LEARNING_BUCKET": "learning",
+}
+
+
+class OffsiteBackupTests(_FakeRcloneMixin, TestCase):
+    """home.offsite.copy_offsite: dumps and both buckets to the rclone remote, never deleting a live copy."""
+
+    def setUp(self) -> None:
+        self._install_fake_rclone()
+        self.backups = self.tmp / "backups"
+        self.backups.mkdir()
+        (self.backups / "beara-20261221T043000Z.sql.gz").write_bytes(b"dump")
+        store = mock.patch.dict(os.environ, STORE_ENV)
+        store.start()
+        self.addCleanup(store.stop)
+
+    def _copy(self) -> str:
+        from home.offsite import copy_offsite
+
+        return copy_offsite(self.REMOTE, self.backups, now=datetime(2026, 12, 21, 4, 30, tzinfo=UTC))
+
+    def test_copies_dumps_then_each_bucket_then_prunes_old_dumps(self) -> None:
+        self._copy()
+        argvs = [c["argv"] for c in self._calls()]
+        self.assertEqual(argvs[0][:3], ["copy", str(self.backups), "offsite:beara/db"])
+        self.assertIn("*.sql.gz", argvs[0])
+        self.assertEqual(argvs[1][:3], ["copy", "bearastore:learning", "offsite:beara/learning"])
+        self.assertEqual(argvs[2][:3], ["copy", "bearastore:football", "offsite:beara/football"])
+        self.assertEqual(argvs[3][:2], ["delete", "offsite:beara/db"])
+        self.assertEqual(argvs[3][argvs[3].index("--min-age") + 1], "90d")
+        self.assertEqual(argvs[4][:2], ["delete", "offsite:beara/replaced"])
+
+    def test_never_syncs_so_a_wiped_bucket_cannot_wipe_the_backup(self) -> None:
+        self._copy()
+        self.assertFalse([c for c in self._calls() if c["argv"][0] in ("sync", "move", "purge")])
+
+    def test_replaced_files_are_kept_under_a_dated_folder(self) -> None:
+        self._copy()
+        learning = self._calls()[1]["argv"]
+        replaced = learning[learning.index("--backup-dir") + 1]
+        self.assertEqual(replaced, "offsite:beara/replaced/20261221T043000Z/learning")
+
+    def test_store_keys_reach_rclone_only_through_its_environment(self) -> None:
+        self._copy()
+        calls = self._calls()
+        self.assertFalse([c for c in calls if any("zq9" in a or "GKaccess" in a for a in c["argv"])])
+        env = calls[1]["env"]
+        self.assertEqual(env["RCLONE_CONFIG_BEARASTORE_TYPE"], "s3")
+        self.assertEqual(env["RCLONE_CONFIG_BEARASTORE_ENDPOINT"], "http://127.0.0.1:3900")
+        self.assertEqual(env["RCLONE_CONFIG_BEARASTORE_SECRET_ACCESS_KEY"], STORE_ENV["S3_SECRET_KEY"])
+        self.assertEqual(env["RCLONE_CONFIG_BEARASTORE_REGION"], "garage")
+        self.assertEqual(env["RCLONE_CONFIG_BEARASTORE_FORCE_PATH_STYLE"], "true")
+
+    def test_a_failed_copy_is_an_offsite_failure_with_rclones_message(self) -> None:
+        from home.offsite import OffsiteFailed
+
+        with mock.patch.dict(os.environ, {"FAKE_RCLONE_FAIL_ON": "copy"}):
+            with self.assertRaisesMessage(OffsiteFailed, "AccessDenied"):
+                self._copy()
+        self.assertEqual(len(self._calls()), 1)  # stops at the first failure
+
+    def test_pruning_a_folder_that_does_not_exist_yet_is_fine(self) -> None:
+        """rclone exits 3 ("directory not found") when replaced/ doesn't exist yet, as on the first run."""
+        with mock.patch.dict(os.environ, {"FAKE_RCLONE_FAIL_ON": "delete", "FAKE_RCLONE_FAIL_CODE": "3"}):
+            self._copy()
+        self.assertEqual(len(self._calls()), 5)
+
+    def test_missing_rclone(self) -> None:
+        from home.offsite import OffsiteFailed
+
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            with self.assertRaisesMessage(OffsiteFailed, "apt install rclone"):
+                self._copy()
+
+    def test_an_unconfigured_store_fails_before_copying_anything(self) -> None:
+        from home.offsite import OffsiteFailed
+
+        with mock.patch.dict(os.environ, {"S3_ENDPOINT": "", "MINIO_ENDPOINT": ""}):
+            with self.assertRaisesMessage(OffsiteFailed, "S3_ENDPOINT"):
+                self._copy()
+        self.assertEqual(self._calls(), [])
+
+    @mock.patch("home.management.commands.offsite_backup.notify")
+    @mock.patch("home.management.commands.offsite_backup.push")
+    @mock.patch("home.management.commands.offsite_backup.backup_database")
+    def test_command_dumps_copies_and_pushes_up(self, dump: Any, push: Any, notify: Any) -> None:
+        dump.return_value = self.backups / "beara-20261221T043000Z.sql.gz"
+        out = io.StringIO()
+        with override_settings(BACKUP_REMOTE=self.REMOTE):
+            call_command("offsite_backup", dir=str(self.backups), stdout=out)
+        dump.assert_called_once()
+        self.assertEqual(push.call_args.args[0], "up")
+        self.assertEqual(push.call_args.kwargs["url_env"], "BACKUP_PUSH_URL")
+        notify.assert_not_called()
+        self.assertIn("offsite:beara", out.getvalue())
+
+    @mock.patch("home.management.commands.offsite_backup.notify")
+    @mock.patch("home.management.commands.offsite_backup.push")
+    @mock.patch("home.management.commands.offsite_backup.backup_database")
+    def test_command_failure_pushes_down_alerts_and_errors(self, dump: Any, push: Any, notify: Any) -> None:
+        from django.core.management import CommandError
+
+        dump.return_value = self.backups / "beara-20261221T043000Z.sql.gz"
+        with (
+            override_settings(BACKUP_REMOTE=self.REMOTE),
+            mock.patch.dict(os.environ, {"FAKE_RCLONE_FAIL_ON": "copy"}),
+            self.assertRaisesMessage(CommandError, "AccessDenied"),
+        ):
+            call_command("offsite_backup", dir=str(self.backups), stdout=io.StringIO())
+        self.assertEqual(push.call_args.args[0], "down")
+        self.assertIn("AccessDenied", notify.call_args.args[0])
+
+    @mock.patch("home.management.commands.offsite_backup.notify")
+    @mock.patch("home.management.commands.offsite_backup.push")
+    def test_command_needs_a_remote(self, push: Any, notify: Any) -> None:
+        from django.core.management import CommandError
+
+        with override_settings(BACKUP_REMOTE=""), self.assertRaisesMessage(CommandError, "BACKUP_REMOTE"):
+            call_command("offsite_backup", dir=str(self.backups), stdout=io.StringIO())
+        self.assertEqual(push.call_args.args[0], "down")
+
+
+class RestoreTestTests(_FakeRcloneMixin, TransactionTestCase):
+    """home.offsite.restore_latest: the newest off-site dump loads into a scratch database and holds data.
+
+    Real pg_dump and psql against the test server; only rclone is faked."""
+
+    def setUp(self) -> None:
+        import psycopg
+
+        self._install_fake_rclone()
+        real = shutil.which("pg_dump", path=os.environ["PATH"])
+        if not real or not shutil.which("psql"):
+            self.skipTest("the Postgres client tools are not installed")
+        with connection.cursor() as cursor:
+            server_major = cursor.connection.info.server_version // 10000
+        client_major = _pg_dump_major(real)
+        if client_major is None or client_major < server_major:
+            self.skipTest(f"local pg_dump {client_major} is older than the Postgres {server_major} server")
+        self.live = dict(connection.settings_dict)
+        self.scratch_name = f"{self.live['NAME']}_restore_test"
+        self.conninfo = psycopg.conninfo.make_conninfo(
+            host=self.live["HOST"] or None,
+            port=self.live["PORT"] or None,
+            user=self.live["USER"],
+            password=self.live["PASSWORD"],
+            dbname=self.live["NAME"],
+        )
+        with psycopg.connect(self.conninfo, autocommit=True) as conn:
+            conn.execute(f'DROP DATABASE IF EXISTS "{self.scratch_name}"')
+            conn.execute(f'CREATE DATABASE "{self.scratch_name}"')
+        self.addCleanup(self._drop_scratch)
+        get_user_model().objects.create_user("bill", "b@example.com", "pw-1")
+        League.objects.get_or_create(id=39, defaults={"name": "Premier League", "order": 0})
+        with connection.cursor() as cursor:
+            cursor.execute("CREATE SCHEMA IF NOT EXISTS serving")
+            cursor.execute("CREATE TABLE IF NOT EXISTS serving.publish_log (id bigserial PRIMARY KEY)")
+            cursor.execute("INSERT INTO serving.publish_log DEFAULT VALUES")
+        self.addCleanup(self._drop_serving)
+
+    def _drop_serving(self) -> None:
+        with connection.cursor() as cursor:
+            cursor.execute("DROP SCHEMA IF EXISTS serving CASCADE")
+
+    def _drop_scratch(self) -> None:
+        import psycopg
+
+        with psycopg.connect(self.conninfo, autocommit=True) as conn:
+            conn.execute(f'DROP DATABASE IF EXISTS "{self.scratch_name}" WITH (FORCE)')
+
+    def _dump(self, when: datetime) -> Path:
+        from home.backup import backup_database
+
+        return backup_database(self.live, self.remote_root / "db", now=when)
+
+    def _scratch_tables(self) -> list[str]:
+        import psycopg
+
+        info = psycopg.conninfo.make_conninfo(self.conninfo, dbname=self.scratch_name)
+        with psycopg.connect(info) as conn:
+            rows = conn.execute(
+                "SELECT table_schema || '.' || table_name FROM information_schema.tables"
+                " WHERE table_schema NOT IN ('pg_catalog', 'information_schema')"
+            ).fetchall()
+        return [r[0] for r in rows]
+
+    def _restore(self, now: datetime, **kwargs: Any) -> str:
+        from home.offsite import restore_latest
+
+        return restore_latest(self.REMOTE, self.live, self.scratch_name, now=now, **kwargs)
+
+    def test_the_newest_dump_restores_with_its_data_and_the_scratch_db_is_emptied(self) -> None:
+        self._dump(datetime(2026, 12, 19, 4, 30, tzinfo=UTC))
+        (self.remote_root / "db" / "beara-20261218T043000Z.sql.gz").write_bytes(b"not a dump")  # older, ignored
+        newest = self._dump(datetime(2026, 12, 20, 4, 30, tzinfo=UTC))
+        summary = self._restore(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
+        self.assertIn(newest.name, summary)
+        self.assertIn("1 users", summary)
+        self.assertIn("1 publishes", summary)
+        self.assertEqual(self._scratch_tables(), [])
+        self.assertEqual([c["argv"][0] for c in self._calls()], ["lsf", "copyto"])
+
+    def test_a_stale_newest_dump_fails(self) -> None:
+        from home.offsite import OffsiteFailed
+
+        self._dump(datetime(2026, 12, 10, 4, 30, tzinfo=UTC))
+        with self.assertRaisesMessage(OffsiteFailed, "old"):
+            self._restore(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
+
+    def test_no_dumps_fails(self) -> None:
+        from home.offsite import OffsiteFailed
+
+        with self.assertRaisesMessage(OffsiteFailed, "no dumps"):
+            self._restore(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
+
+    def test_a_broken_dump_fails_and_leaves_the_scratch_db_empty(self) -> None:
+        import gzip
+
+        from home.offsite import OffsiteFailed
+
+        (self.remote_root / "db" / "beara-20261220T043000Z.sql.gz").write_bytes(
+            gzip.compress(b"CREATE TABLE public.half (id int);\nTHIS IS NOT SQL;\n")
+        )
+        with self.assertRaisesMessage(OffsiteFailed, "psql"):
+            self._restore(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
+        self.assertEqual(self._scratch_tables(), [])
+
+    def test_a_missing_scratch_database_is_a_restore_failure_that_says_how_to_create_it(self) -> None:
+        from home.offsite import OffsiteFailed, restore_latest
+
+        self._dump(datetime(2026, 12, 20, 4, 30, tzinfo=UTC))
+        self._drop_scratch()
+        with self.assertRaisesMessage(OffsiteFailed, "createdb"):
+            restore_latest(self.REMOTE, self.live, self.scratch_name, now=datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
+
+    def test_refuses_to_restore_over_the_live_database(self) -> None:
+        from home.offsite import OffsiteFailed, restore_latest
+
+        with self.assertRaisesMessage(OffsiteFailed, "live database"):
+            restore_latest(self.REMOTE, self.live, self.live["NAME"])
+        self.assertEqual(self._calls(), [])
+
+    @mock.patch("home.management.commands.restore_test.notify")
+    @mock.patch("home.management.commands.restore_test.push")
+    def test_command_pushes_up_on_success_and_down_on_failure(self, push: Any, notify: Any) -> None:
+        from django.core.management import CommandError
+
+        with override_settings(BACKUP_REMOTE=self.REMOTE, RESTORE_TEST_DB_NAME=self.scratch_name):
+            with self.assertRaisesMessage(CommandError, "no dumps"):
+                call_command("restore_test", stdout=io.StringIO())
+            self.assertEqual(push.call_args.args[0], "down")
+            self.assertEqual(push.call_args.kwargs["url_env"], "RESTORE_TEST_PUSH_URL")
+            self.assertIn("no dumps", notify.call_args.args[0])
+            self._dump(datetime.now(UTC))
+            call_command("restore_test", stdout=io.StringIO())
+        self.assertEqual(push.call_args.args[0], "up")
+
+
 def _broken_view(request):
     raise RuntimeError("boom from a broken view")
 

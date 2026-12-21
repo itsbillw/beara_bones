@@ -162,6 +162,11 @@ CACHES = {
         "TIMEOUT": 60 * 60 * 24,
     },
 }
+# Off-site backups (home/offsite.py): an rclone remote path such as "offsite:beara", and the scratch
+# database the monthly restore test loads the newest dump into (default: <DB_NAME>_restore_test).
+BACKUP_REMOTE = os.getenv("BACKUP_REMOTE", "").strip()
+RESTORE_TEST_DB_NAME = os.getenv("RESTORE_TEST_DB_NAME", "").strip()
+
 # The deployed commit, for the API ETags; empty means ask git (data/http_cache.py).
 RELEASE_ID = os.getenv("RELEASE_ID", "")
 

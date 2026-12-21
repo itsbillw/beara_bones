@@ -93,8 +93,8 @@ def _parse_endpoint(raw: str) -> tuple[str, bool | None]:
     return parts.netloc, parts.scheme.lower() == "https"
 
 
-def get_s3_client() -> Minio:
-    """Construct an S3 client from the environment (see module docstring)."""
+def connection_settings() -> dict[str, Any]:
+    """The store's endpoint (host[:port]), secure flag, keys and region, from the environment."""
     endpoint_raw = _env("S3_ENDPOINT")
     access_key = _env("S3_ACCESS_KEY")
     secret_key = _env("S3_SECRET_KEY")
@@ -109,13 +109,24 @@ def get_s3_client() -> Minio:
         secure = scheme_secure
     else:
         secure = True
+    return {
+        "endpoint": endpoint,
+        "secure": secure,
+        "access_key": access_key,
+        "secret_key": secret_key,
+        "region": _env("S3_REGION"),
+    }
 
+
+def get_s3_client() -> Minio:
+    """Construct an S3 client from the environment (see module docstring)."""
+    conn = connection_settings()
     return Minio(
-        endpoint,
-        access_key=access_key,
-        secret_key=secret_key,
-        secure=secure,
-        region=_env("S3_REGION"),
+        conn["endpoint"],
+        access_key=conn["access_key"],
+        secret_key=conn["secret_key"],
+        secure=conn["secure"],
+        region=conn["region"],
     )
 
 

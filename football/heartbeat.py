@@ -1,9 +1,9 @@
 """
-Uptime Kuma push heartbeat for the scheduled pipeline run.
+Uptime Kuma push heartbeats: the scheduled pipeline run, the off-site backup and the restore test.
 
 ``push`` never raises and never logs the push URL: its last path segment is the
-monitor's token. The URL is read from ``UPTIME_KUMA_PUSH_URL`` at call time; unset
-means the status is only logged. Any query on the configured URL (Kuma shows the
+monitor's token. The URL is read at call time from ``UPTIME_KUMA_PUSH_URL``, or the
+variable named by ``url_env``; unset means the status is only logged. Any query on the configured URL (Kuma shows the
 URL with ``?status=up&msg=OK&ping=``) is dropped and replaced.
 """
 
@@ -44,8 +44,9 @@ def _install_scrubber() -> None:
 _install_scrubber()
 
 
-def push(status: Literal["up", "down"], msg: str) -> None:
-    url = os.environ.get("UPTIME_KUMA_PUSH_URL", "").strip()
+def push(status: Literal["up", "down"], msg: str, *, url_env: str = "UPTIME_KUMA_PUSH_URL") -> None:
+    """Send the status to the push monitor whose URL is in the environment variable ``url_env``."""
+    url = os.environ.get(url_env, "").strip()
     if not url:
         logger.info("Uptime Kuma push not configured; heartbeat %s not sent: %s", status, msg)
         return
