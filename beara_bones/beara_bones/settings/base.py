@@ -184,11 +184,10 @@ LEARNING_INVITE_EXPIRY_DAYS = int(os.getenv("LEARNING_INVITE_EXPIRY_DAYS", "7"))
 # clashes with a real pipeline run in the same checkout.
 TEST_RUNNER = "beara_bones.runner.TestRunner"
 
-# Public Uptime Kuma status page used for live status dots on the landing page.
 # Content Security Policy (Django's built-in CSP middleware).
 # Scripts: same-origin files only, plus inline <script nonce="{{ csp_nonce }}"> blocks;
-# no inline event handlers or eval. Styles allow inline because Plotly and htmx set
-# style attributes. Every asset is self-hosted, so nothing else needs allowing.
+# no inline event handlers or eval. Styles allow inline because htmx and the page scripts
+# set style attributes. Every asset is self-hosted, so nothing else needs allowing.
 # Set CSP_REPORT_ONLY=true to send the policy as report-only (logs, doesn't block).
 CONTENT_SECURITY_POLICY = {
     "default-src": [CSP.SELF],

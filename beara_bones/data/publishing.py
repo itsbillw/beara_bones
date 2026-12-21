@@ -4,6 +4,7 @@ dashboard cache bump after a good publish, and the alert after a bad one.
 """
 
 import logging
+import uuid
 
 from django.conf import settings
 from psycopg.conninfo import make_conninfo
@@ -54,16 +55,11 @@ def publish_at_end(command_stdout) -> PublishResult | None:
     str(result) into its one summary line. A failed one prints its own line, with the first failure,
     and returns the result (None after an error other than gate failures, which is logged and alerted,
     never raised: the run's outcomes stand)."""
-    import logging
-    import uuid
-
-    from football import notify
-
     try:
         # A batch spans many PipelineRuns, so the publish log gets a fresh id of its own.
         result = publish(str(uuid.uuid4()))
     except Exception as exc:
-        logging.getLogger(__name__).exception("Football publish failed")
+        logger.exception("Football publish failed")
         notify.notify(f"Football publish failed: {exc}")
         command_stdout.write(f"not published: {exc}")
         return None
