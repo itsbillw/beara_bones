@@ -251,7 +251,6 @@ dev = [
     { name = "ruff" },
     { name = "types-bleach" },
     { name = "types-markdown" },
-    { name = "types-pytz" },
     { name = "types-pyyaml" },
     { name = "types-requests" },
 ]
@@ -296,7 +295,6 @@ dev = [
     { name = "ruff", specifier = ">=0.17.7" },
     { name = "types-bleach", specifier = ">=6.4.0.20260728" },
     { name = "types-markdown", specifier = ">=3.11.4.20261217" },
-    { name = "types-pytz", specifier = ">=2026.6.0.20261217" },
     { name = "types-pyyaml", specifier = ">=6.0.12.20261220" },
     { name = "types-requests", specifier = ">=2.32.0" },
 ]
@@ -2813,15 +2811,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/cc/85/e45707a3b8c13bc617670f50a2d37d79e2bd1e530629d3862dcc805ac6e2/types_markdown-3.11.4.20261217.tar.gz", hash = "sha256:949c0dd3393f645314a75af2ab7d069616b77d8ba7db2540f066185f02920c06", size = 21624, upload-time = "2026-12-17T07:52:38.686Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7b/14/07c6d90aa856be585f84ed650f74d08266d685163bc3bbe41be0a14ae999/types_markdown-3.11.4.20261217-py3-none-any.whl", hash = "sha256:83e15b373a7cd43455451aca26963b6bb140996d1d0e8cbfb8f4e52363e7f7d4", size = 26669, upload-time = "2026-12-17T07:52:37.885Z" },
-]
-
-[[package]]
-name = "types-pytz"
-version = "2026.6.0.20261217"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/97/ee/06e5f37e12e48f38479cc22a228b7e1af7563d83685005b850fc70f4101d/types_pytz-2026.6.0.20261217.tar.gz", hash = "sha256:09ae2f3948cc65f6d521847441df455e4eaaaa3fcb56b7c7e858a53f19c302f1", size = 11372, upload-time = "2026-12-17T07:52:36.223Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/ad/6b/db9304bd984f9da9368d700213afe91c704c7265af7f491048da6c7d7c22/types_pytz-2026.6.0.20261217-py3-none-any.whl", hash = "sha256:42a6e7e34a2a3ba4b2666307dd28ca128caade5a7aedf892365ca43a6dc717ca", size = 10163, upload-time = "2026-12-17T07:52:35.536Z" },
 ]
 
 [[package]]

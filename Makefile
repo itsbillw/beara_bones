@@ -99,7 +99,7 @@ dbt-build:  ## Build and test the dbt models in data_modelling/
 	cd data_modelling && $(RUN) dbt build
 
 .PHONY: typecheck
-typecheck:  ## Type-check everything with mypy (strict)
+typecheck:  ## Type-check the site, pipeline, scripts and tests with mypy
 	uv run mypy
 
 .PHONY: dbt-docs

@@ -26,7 +26,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from data import publishing
 from data.batch_report import BatchReport, quiet_pipeline_logs
-from data.models import League
+from data.models import League, Season
 from data.pipeline_runner import alert_text, fail_interrupted_runs, run_with_pipeline_run
 from football import gates, heartbeat, notify, stages
 from football.locking import PipelineLock
@@ -84,8 +84,6 @@ class Command(BaseCommand):
     def _pairs(self, options: dict[str, Any]) -> list[tuple[int, int]]:
         """(league id, season year) to refresh. By default each league's current season for its calendar
         (Season.objects.current(league.calendar)); --season and --all-seasons give every league those seasons."""
-        from data.models import Season
-
         leagues = self._leagues(options)
         if options.get("all_seasons") or options.get("seasons"):
             seasons = Season.objects.all()
