@@ -1,33 +1,45 @@
 from django.contrib import admin, messages
 
+from football.seasons import season_label
+
 from .models import Fixture, League, Season
 from .pipeline_service import enqueue_pipeline_refresh
 
 
 @admin.register(League)
 class LeagueAdmin(admin.ModelAdmin):
-    list_display = ("id", "name", "order")
+    list_display = ("id", "name", "calendar", "order")
+    list_editable = ("calendar",)
     ordering = ("order", "id")
 
 
 @admin.register(Season)
 class SeasonAdmin(admin.ModelAdmin):
-    list_display = ("api_year", "display", "is_current", "order")
+    list_display = ("api_year", "display", "is_current", "is_current_calendar", "order")
     ordering = ("-api_year",)
-    actions = ("make_current", "refresh_seasons")
+    actions = ("make_current", "make_current_calendar", "refresh_seasons")
 
-    @admin.action(description="Make the selected season current")
-    def make_current(self, request, queryset):
+    def _make_current(self, request, queryset, flag: str, calendar: str) -> None:
         if queryset.count() != 1:
             self.message_user(request, "Select exactly one season to make current.", messages.ERROR)
             return
         season = queryset.get()
-        season.is_current = True
+        setattr(season, flag, True)
         season.save()
+        label = season_label(season.api_year, calendar)
         self.message_user(
             request,
-            f"{season} is now the current season. Refreshes fetch only it; the others count as finished.",
+            f"{label} is now the current season for {League.Calendar(calendar).label} leagues. "
+            "Refreshes fetch only it for them; their other seasons count as finished.",
         )
+
+    @admin.action(description="Make current for August–May leagues")
+    def make_current(self, request, queryset):
+        self._make_current(request, queryset, "is_current", League.Calendar.SPLIT)
+
+    @admin.action(description="Make current for calendar-year leagues")
+    def make_current_calendar(self, request, queryset):
+        self._make_current(request, queryset, "is_current_calendar", League.Calendar.CALENDAR)
 
     @admin.action(description="Fetch data for the selected seasons (backfill)")
     def refresh_seasons(self, request, queryset):

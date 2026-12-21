@@ -593,6 +593,8 @@ class TestSeasons:
         from football.seasons import season_label
 
         assert season_label(2026) == "2026/27"
+        assert season_label(2026, "split") == "2026/27"
+        assert season_label(2026, "calendar") == "2026"
         assert season_label(1999) == "1999/00"
 
     def test_resolve_season_defaults_to_current(self) -> None:

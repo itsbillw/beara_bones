@@ -1834,6 +1834,55 @@ class CurrentSeasonTests(TestCase):
         self.old.refresh_from_db()
         self.assertTrue(self.old.is_finished)
 
+    def test_calendar_current_falls_back_to_newest_when_none_flagged(self) -> None:
+        self.assertEqual(Season.objects.current("calendar"), self.now)
+
+    def test_each_calendar_has_its_own_current_season(self) -> None:
+        self.last.is_current = True
+        self.last.save()
+        self.old.is_current_calendar = True
+        self.old.save()
+        self.assertEqual(Season.objects.current(), self.last)
+        self.assertEqual(Season.objects.current("split"), self.last)
+        self.assertEqual(Season.objects.current("calendar"), self.old)
+
+    def test_flagging_a_calendar_season_leaves_the_august_may_flag_alone(self) -> None:
+        self.last.is_current = True
+        self.last.save()
+        self.now.is_current_calendar = True
+        self.now.save()
+        self.last.is_current_calendar = True
+        self.last.save()
+        self.assertEqual(list(Season.objects.filter(is_current_calendar=True)), [self.last])
+        self.assertEqual(list(Season.objects.filter(is_current=True)), [self.last])
+        self.now.refresh_from_db()  # its calendar flag was cleared in the database
+        self.now.is_current = True
+        self.now.save()
+        self.assertEqual(list(Season.objects.filter(is_current_calendar=True)), [self.last])
+
+    def test_migration_starts_the_calendar_flag_on_todays_current_season(self) -> None:
+        import importlib
+
+        from django.apps import apps
+
+        migration = importlib.import_module("data.migrations.0011_league_calendar")
+        self.last.is_current = True
+        self.last.save()
+        migration.copy_current_to_calendar(apps, None)
+        self.assertEqual(list(Season.objects.filter(is_current_calendar=True)), [self.last])
+
+    def test_league_labels_follow_its_calendar(self) -> None:
+        from data.models import season_label_for
+
+        ireland = League.objects.create(id=357, name="League of Ireland", order=1, calendar=League.Calendar.CALENDAR)
+        self.assertEqual(ireland.season_label(2026), "2026")
+        self.assertEqual(League.objects.get(id=39).season_label(2026), "2026/27")
+        self.assertEqual(League.objects.get(id=39).calendar, "split")
+        self.assertEqual(season_label_for(357, 2026), "2026")
+        self.assertEqual(season_label_for(39, 2026), "2026/27")
+        self.assertEqual(season_label_for(4242, 2026), "2026/27")
+        self.assertEqual(season_label_for(None, 2026), "2026/27")
+
     def _run(self, **options) -> list[int]:
         from io import StringIO
 
@@ -1948,6 +1997,25 @@ class SeasonAdminActionTests(TestCase):
         self.assertEqual(Season.objects.current(), self.a)
         self.b.refresh_from_db()
         self.assertFalse(self.b.is_current)
+
+    def test_make_current_for_calendar_year_leagues(self) -> None:
+        self.client.post(self.url, {"action": "make_current_calendar", "_selected_action": [self.a.pk]})
+        self.assertEqual(Season.objects.current("calendar"), self.a)
+        self.b.refresh_from_db()
+        self.assertTrue(self.b.is_current)  # the August–May current is untouched
+
+    def test_make_current_actions_need_exactly_one_season(self) -> None:
+        for action in ("make_current", "make_current_calendar"):
+            response = self.client.post(
+                self.url, {"action": action, "_selected_action": [self.a.pk, self.b.pk]}, follow=True
+            )
+            self.assertContains(response, "Select exactly one season")
+        self.assertEqual(list(Season.objects.filter(is_current=True)), [self.b])
+        self.assertFalse(Season.objects.filter(is_current_calendar=True).exists())
+
+    def test_league_calendar_is_editable_in_the_list(self) -> None:
+        response = self.client.get(reverse("admin:data_league_changelist"))
+        self.assertContains(response, "calendar")
 
     @patch("data.admin.enqueue_pipeline_refresh", return_value={"status": "started"})
     def test_backfill_enqueues_the_selected_seasons(self, mock_enqueue: unittest.mock.Mock) -> None:
