@@ -248,10 +248,10 @@ models:
         description: Teams in the fixtures the page shows
         data_type: bigint
       - name: total_rounds
-        description: Highest round number; null when no round is numbered
+        description: Highest round number the page shows; null when no round is numbered
         data_type: integer
       - name: latest_fixture_date
-        description: Kick-off time of the last fixture, played or not
+        description: Kick-off time of the last fixture the page shows, played or not
         data_type: timestamptz
       - name: zones
         description: "Coloured parts of the table, as JSON text: a list of {from, to, label, kind}"
@@ -299,7 +299,7 @@ models:
 
   - name: fct_standings_by_round
     description: >
-      The league table at every matchweek k in five views (once tableAt in the page's JavaScript; the page now reads this mart: the overall view at the last k and the race series in the season payload, every view at every k from the tables endpoint), one row per team, every team at every k. Ordered by points, goal difference, goals scored, then the name in locale order (ICU). form is a JSON text array of the last five counted fixture ids, oldest first.
+      The league table at every matchweek k in five views (once tableAt in the page's JavaScript; the page now reads this mart: the overall view at the last k and the race series in the season payload, every view at every k from the tables endpoint), one row per team, every team at every k. Ordered by points, goal difference, goals scored, then the name in locale order (ICU). form is a JSON text array of the last five counted fixture ids, oldest first. In the ht view every count is of half-time scores: w is games led at half time, gf is first-half goals.
     config:
       tags: [serving]
       access: public
@@ -651,13 +651,13 @@ models:
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: day
-        description: Day of the game, in days since 1970-01-01 (UTC)
+        description: Day of the game, in days since 1970-01-01 (UTC); a season's start point has the league's first game day
         data_type: bigint
       - name: season
         description: The year the season starts in, as the API numbers it
         data_type: bigint
       - name: rating
-        description: Elo rating after the game
+        description: Elo rating after the game, or at the start of the season
         data_type: bigint
 
   - name: fct_elo_seasons

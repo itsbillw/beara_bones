@@ -55,7 +55,7 @@ models:
   - name: int_elo_ratings
     description: >
       Every Elo figure in one long table (python, so it shares football.elo): kind 'point' rows are a team's rating
-      after a game, in series order (seq); kind 'season' rows are a season's first and last day. fct_elo_ratings and
+      at the start of a season or after a game, in series order (seq); kind 'season' rows are a season's first and last day. fct_elo_ratings and
       fct_elo_seasons split it.
     data_tests:
       - unique:

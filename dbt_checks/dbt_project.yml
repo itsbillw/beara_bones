@@ -22,7 +22,8 @@ seeds:
 
 vars:
   dbt_project_evaluator:
-    # Keys here are several columns, tested as `unique` on them joined together.
+    # Keys here are several columns, tested as `unique` on them joined together. dbt's `unique` skips nulls: the
+    # serving marts' keys are not_null by contract, other models need a not_null test where a part could be null.
     primary_key_test_macros: [["dbt.test_unique"]]
     # stg_fixtures has unit tests only: its rows are untrusted until the gates have read them.
     test_coverage_target: 95

@@ -9,6 +9,7 @@ on:
     paths:
       - data_modelling/**
       - football/**
+      - Makefile
       - uv.lock
       - .github/workflows/dbt-docs.yml
   workflow_dispatch:
