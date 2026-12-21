@@ -251,6 +251,7 @@ User=deploy
 WorkingDirectory=/srv/beara_bones/beara_bones
 Environment=DJANGO_SETTINGS_MODULE=beara_bones.settings.prod
 ExecStart=/srv/beara_bones/.venv/bin/python manage.py run_football_pipeline --source timer --scheduled
+TimeoutStartSec=2h
 ```
 
 `/etc/systemd/system/beara-refresh.timer`:
@@ -267,7 +268,7 @@ Persistent=true
 WantedBy=timers.target
 ```
 
-`Persistent=true` runs a missed refresh at the next boot. Enable the timer, not the service:
+`Persistent=true` runs a missed refresh at the next boot. A oneshot service has no time limit by default, so `TimeoutStartSec=2h` stops a hung run (a nightly run of the current season takes minutes). The stopped run sends Kuma nothing, so the monitor alerts when its 26 hours pass. The pipeline lock is released when the process ends, and the next run marks the stopped run's league-seasons as failed. Enable the timer, not the service:
 
 ```bash
 sudo systemctl daemon-reload
