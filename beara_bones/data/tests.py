@@ -1558,6 +1558,32 @@ class PipelineStatusApiTests(TestCase):
             data = self._status()
         self.assertEqual(data["completed"], 2)
 
+    def test_panel_labels_runs_by_their_league_calendar(self) -> None:
+        League.objects.create(id=357, name="League of Ireland", order=1, calendar=League.Calendar.CALENDAR)
+        PipelineRun.objects.create(league_id=357, season_year=2025, source="test", status=PipelineRun.Status.SUCCESS)
+        self.client.force_login(self.staff)
+        html = self.client.get(reverse("data:pipeline_activity")).content.decode()
+        self.assertIn("League of Ireland", html)
+        self.assertNotIn("2025/26", html)
+        self.assertIn(" 2025", html)
+        self.assertEqual(self._status()["recent_runs"][0]["season_label"], "2025")
+
+    def test_chip_names_the_running_season_in_its_league_calendar(self) -> None:
+        League.objects.create(id=357, name="League of Ireland", order=1, calendar=League.Calendar.CALENDAR)
+        with _pipeline_running():
+            PipelineRun.objects.create(
+                league_id=357, season_year=2025, source="test", status=PipelineRun.Status.RUNNING
+            )
+            data = self._status()
+            self.client.force_login(self.staff)
+            html = self.client.get(reverse("data:pipeline_activity")).content.decode()
+        self.assertEqual(data["current"]["season_label"], "2025")
+        self.assertNotIn("2025/26", html)
+
+    def test_panel_labels_a_deleted_league_august_may(self) -> None:
+        PipelineRun.objects.create(league_id=4242, season_year=2025, source="test", status=PipelineRun.Status.SUCCESS)
+        self.assertEqual(self._status()["recent_runs"][0]["season_label"], "2025/26")
+
     def test_recent_runs_show_rows_and_step_timings(self) -> None:
         self._done(rows=380, timings={"dbt": 2.04, "pull": 1.23, "dlt": 0.4})
         self.client.force_login(self.staff)
@@ -1935,6 +1961,16 @@ class CurrentSeasonTests(TestCase):
 
         self.client.force_login(get_user_model().objects.create_superuser("staff", "s@b.com", "pass"))
         return cast(str, self.client.get(reverse("data:data")).content.decode())
+
+    def test_season_dropdown_follows_the_selected_league_calendar(self) -> None:
+        self._ireland()
+        html = self.client.get(reverse("data:data") + "?league=357").content.decode()
+        self.assertIn('data-calendar="calendar"', html)
+        self.assertRegex(
+            html, r'<option value="2026"[^>]*data-split="2026/27"[^>]*data-calendar="2026"[^>]*>2026</option>'
+        )
+        html = self.client.get(reverse("data:data") + "?league=39").content.decode()
+        self.assertRegex(html, r'<option value="2026"[^>]*>2026/27</option>')
 
     def test_header_names_the_august_may_current_season(self) -> None:
         self.now.is_current = True
@@ -3039,6 +3075,48 @@ class ServingPayloadTests(TestCase):
         with self.assertNumQueries(0):
             self.assertEqual(serving_payload.season_payload(39, 2025), new)
             serving_payload.season_tables(39, 2025)
+
+    def _calendar_league(self) -> int:
+        """League 39, switched to a calendar-year league for this test (rolled back after it)."""
+        League.objects.update_or_create(id=39, defaults={"name": "League 39", "calendar": League.Calendar.CALENDAR})
+        return 39
+
+    def test_season_label_follows_the_league_calendar(self) -> None:
+        from data import serving_payload
+
+        league = self._calendar_league()
+        year = next(y for lg, y in self.LEAGUE_SEASONS if lg == league)
+        self.assertEqual(serving_payload.season_payload(league, year)["season"]["label"], str(year))
+
+    def test_season_label_of_a_league_not_in_admin_is_august_may(self) -> None:
+        from data import serving_payload
+
+        self.assertEqual(serving_payload.season_payload(4242, 2025)["season"]["label"], "2025/26")
+
+    def test_head_to_head_meetings_are_labelled_by_their_league(self) -> None:
+        from django.db.models import Q
+
+        from data import serving_payload
+
+        league = self._calendar_league()
+        a, b = sorted(
+            Fixture.objects.filter(league=league).values_list("home_team_id", "away_team_id").first() or (0, 0)
+        )
+        pair = Q(home_team_id=a, away_team_id=b) | Q(home_team_id=b, away_team_id=a)
+        in_league = Fixture.objects.filter(pair, league=league, state="played").count()
+        meetings = serving_payload.head_to_head(a, b)["meetings"]
+        plain = [m for m in meetings if "/" not in m["season"]]
+        self.assertGreater(in_league, 0)
+        self.assertLess(in_league, len(meetings))  # the same teams also meet in August–May leagues
+        self.assertEqual(len(plain), in_league)  # only league 39's meetings read "2025"
+
+    def test_elo_seasons_are_labelled_by_the_league_calendar(self) -> None:
+        from data import serving_payload
+
+        league = self._calendar_league()
+        seasons = serving_payload.elo_history(league)["seasons"]
+        self.assertTrue(seasons)
+        self.assertEqual([s["label"] for s in seasons], [str(s["year"]) for s in seasons])
 
     def test_golden_files(self) -> None:
         """Every fixture league-season's JSON equals the golden files D1 recorded from today's builders (proven

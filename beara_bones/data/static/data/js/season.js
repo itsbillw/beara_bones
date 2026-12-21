@@ -3630,7 +3630,24 @@
   }
 
   var picker = document.getElementById("fd-picker");
-  picker.addEventListener("change", function () {
+
+  // Season labels follow the league's calendar: "2025/26" (August–May) or "2025" (calendar year).
+  function relabelSeasons() {
+    var league = document.getElementById("fd-league");
+    var chosen = league.options[league.selectedIndex];
+    var calendar = chosen ? chosen.dataset.calendar : "split";
+    document
+      .querySelectorAll("#fd-season option[data-split]")
+      .forEach(function (option) {
+        option.textContent =
+          calendar === "calendar"
+            ? option.dataset.calendar
+            : option.dataset.split;
+      });
+  }
+
+  picker.addEventListener("change", function (event) {
+    if (event.target && event.target.id === "fd-league") relabelSeasons();
     var params = new URLSearchParams(new FormData(picker));
     loadSeason(params);
   });

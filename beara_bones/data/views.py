@@ -53,11 +53,14 @@ def _league_season(request) -> tuple[int | None, int | None]:
 def data_page(request):
     """Football page: season race, live table, team spotlight, results grid and records."""
     league_id, season = _league_season(request)
+    leagues = list(League.objects.all())
     return TemplateResponse(
         request,
         "data/data.html",
         {
-            "leagues": League.objects.all(),
+            "leagues": leagues,
+            # The season dropdown labels in the selected league's calendar; the page script relabels on a change.
+            "league_calendar": next((league.calendar for league in leagues if league.id == league_id), "split"),
             "seasons": Season.objects.all(),
             "current_season": current_seasons_label() if request.user.is_staff else None,
             "league_id": league_id,

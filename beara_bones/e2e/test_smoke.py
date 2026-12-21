@@ -400,6 +400,21 @@ class BrowserSmokeTests(BrowserTestCase):
         self.assertIn("league=39&season=2024", asked[0])
         self.assertNoBrowserErrors()
 
+    def test_season_labels_follow_the_selected_league_calendar(self) -> None:
+        from data.models import League
+
+        self._seed_season()
+        League.objects.filter(id=GOLDEN_LEAGUE).update(calendar=League.Calendar.CALENDAR)
+        self._golden_page()
+        option = self.page.locator(f"#fd-season option[value='{GOLDEN_SEASON}']")
+        expect(option).to_have_text(str(GOLDEN_SEASON))
+        expect(self.page.locator("#fd-season-label")).to_have_text(str(GOLDEN_SEASON))
+        with self.page.expect_response(lambda r: "/data/api/season?" in r.url):
+            self.page.select_option("#fd-league", "39")
+        expect(option).to_have_text("2024/25")
+        expect(self.page.locator("#fd-season-label")).to_have_text("2024/25")
+        self.assertNoBrowserErrors()
+
     def test_tables_that_cannot_load_leave_the_overall_table_and_say_so(self) -> None:
         self._seed_season()
         self.page.route("**/data/api/season/tables?*", lambda route: route.fulfill(status=503, body=""))
