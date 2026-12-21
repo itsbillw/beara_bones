@@ -183,6 +183,10 @@ Settings come from environment variables, read from `.env` in the repo root. `.e
 | `TASK_WORKER`                                             | `true` once a `db_worker` process runs background jobs                                                                         |
 | `UPTIME_KUMA_URL`, `UPTIME_KUMA_STATUS_SLUG`              | Status page for the landing page's service dots                                                                                |
 | `UPTIME_KUMA_PUSH_URL`                                    | Uptime Kuma push monitor the nightly refresh reports to (unset = log only)                                                     |
+| `BACKUP_REMOTE`                                           | rclone remote the nightly off-site backup copies dumps and buckets to                                                          |
+| `BACKUP_PUSH_URL`, `RESTORE_TEST_PUSH_URL`                | Uptime Kuma push monitors for the off-site backup and the twice-monthly restore test (unset = log only)                        |
+| `RESTORE_TEST_DB_NAME`                                    | Scratch database the restore test loads into (default `<DB_NAME>_restore_test`)                                                |
+| `RELEASE_ID`                                              | Deployed commit for the API ETags (unset = `git rev-parse HEAD`)                                                               |
 | `NETDATA_URL`                                             | Local Netdata agent for the About page's live vitals                                                                           |
 | `CSP_REPORT_ONLY`                                         | `true` to log CSP violations instead of blocking them                                                                          |
 
@@ -199,12 +203,15 @@ football/                 The data pipeline (a plain Python package, not a Djang
 data_modelling/           dbt-duckdb models of the fixtures data (Soda/dbt gates)
 scripts/                  Icon sprite and site image generators
 tests/                    pytest suite for the pipeline
-docs/                     Deployment guide and README images
+docs/                     Deployment guide, decision records (adr/), archived runbooks, README images
+AGENTS.md                 Conventions for changing the repo: commands, rules, commit style
 ```
 
 ## Deployment
 
 In production, NGINX terminates HTTPS and serves static files. It passes everything else to Granian, which runs Django over WSGI. Data lives in Postgres and an S3 store, and a `db_worker` process runs background jobs. [docs/deployment.md](docs/deployment.md) covers the complete setup: configuration, object storage, systemd units, the NGINX site and how to check it.
+
+Why it is built this way, decision by decision, is in [docs/adr/](docs/adr/README.md).
 
 After pulling changes on the server:
 

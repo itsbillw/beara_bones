@@ -1,7 +1,7 @@
 """The football page's JSON, built from the serving marts (data/serving_models.py).
 
 The football page, its JSON endpoints and the landing page's teaser read these. Every builder reads
-one serving table per SQL statement (ruling R7). League names and season labels are Django
+one serving table per SQL statement (ADR-0008). League names and season labels are Django
 configuration (League, Season), so they are joined here, not in the marts.
 
 Reads and publishes
@@ -50,7 +50,7 @@ is an index into ``matches``.
 "ht": ...}``: each view's table at every k (index = k), each table laid out as ``table`` (rows in
 position order, form as indexes into the payload's matches). The page fetches it once, after its
 first render; only the last k's overall table and the series are embedded, to keep the payload
-within twice today's gzipped size (Project D, ruling R10).
+within twice today's gzipped size (ADR-0013).
 
 ``head_to_head(a, b)`` and ``elo_history(league)`` return exactly today's JSON. ``teaser(league,
 season, n)`` gives the top n rows of the overall table at the last matchweek, as the landing page's

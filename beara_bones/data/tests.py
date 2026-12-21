@@ -214,34 +214,6 @@ class DataViewTests(TestCase):
         response = self.client.get(reverse("data:data_refresh"))
         self.assertEqual(response.status_code, 405)
 
-    @patch("data.views.get_sized_crest", return_value=b"RIFF-small-webp")
-    def test_crest_serve_returns_small_webp_by_default(self, mock_sized: unittest.mock.MagicMock) -> None:
-        """Crests are shown at 20-36 px, so the default is the 64 px WebP copy."""
-        with patch("data.views.get_s3_client"):
-            response = self.client.get(reverse("data:crest", kwargs={"team_id": 42}))
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response["Content-Type"], "image/webp")
-        self.assertEqual(response.content, b"RIFF-small-webp")
-        self.assertEqual(mock_sized.call_args.args[2:], (42, 64))
-
-    @patch("data.views.get_sized_crest", return_value=b"RIFF-large-webp")
-    def test_crest_serve_large_size_for_spotlight(self, mock_sized: unittest.mock.MagicMock) -> None:
-        with patch("data.views.get_s3_client"):
-            response = self.client.get(reverse("data:crest", kwargs={"team_id": 42}), {"s": "lg"})
-        self.assertEqual(response["Content-Type"], "image/webp")
-        self.assertEqual(mock_sized.call_args.args[2:], (42, 160))
-
-    @patch("data.views.get_sized_crest", side_effect=OSError("cannot identify image file"))
-    def test_crest_serve_falls_back_to_original_png(self, _mock_sized: unittest.mock.MagicMock) -> None:
-        """If the stored crest can't be resized, serve the original as it is."""
-        fake_png = b"\x89PNG\r\n\x1a\n"
-        with patch("data.views.get_s3_client") as mock_get_client:
-            mock_get_client.return_value.get_object.return_value.read.return_value = fake_png
-            response = self.client.get(reverse("data:crest", kwargs={"team_id": 42}))
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response["Content-Type"], "image/png")
-        self.assertEqual(response.content, fake_png)
-
 
 class RunFootballPipelineCommandTests(TestCase):
     """Management command run_football_pipeline."""
@@ -1778,9 +1750,10 @@ class MonogramTests(TestCase):
         )
 
     def setUp(self) -> None:
-        from django.core.cache import cache
+        from django.core.cache import cache, caches
 
         cache.clear()
+        caches["crests"].clear()
 
     def _badge(self, team_id: int) -> str:
         with patch("data.views.get_s3_client") as mock_get_client:
@@ -1793,10 +1766,56 @@ class MonogramTests(TestCase):
         return body
 
     def test_crest_serve_falls_back_to_monogram(self) -> None:
-        """A missing crest becomes a generated SVG badge, never a 404."""
+        """A known team's missing crest becomes a generated SVG badge."""
         body = self._badge(999)
         self.assertIn(">QPA<", body)
         self.assertNotIn("<Park>", body)
+
+    @patch("data.views.get_sized_crest", return_value=b"RIFF-small-webp")
+    def test_crest_serve_returns_small_webp_by_default(self, mock_sized: unittest.mock.MagicMock) -> None:
+        """Crests are shown at 20-36 px, so the default is the 64 px WebP copy."""
+        with patch("data.views.get_s3_client"):
+            response = self.client.get(reverse("data:crest", kwargs={"team_id": 999}))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/webp")
+        self.assertEqual(response.content, b"RIFF-small-webp")
+        self.assertEqual(mock_sized.call_args.args[2:], (999, 64))
+
+    @patch("data.views.get_sized_crest", return_value=b"RIFF-large-webp")
+    def test_crest_serve_large_size_for_spotlight(self, mock_sized: unittest.mock.MagicMock) -> None:
+        with patch("data.views.get_s3_client"):
+            response = self.client.get(reverse("data:crest", kwargs={"team_id": 999}), {"s": "lg"})
+        self.assertEqual(response["Content-Type"], "image/webp")
+        self.assertEqual(mock_sized.call_args.args[2:], (999, 160))
+
+    @patch("data.views.get_sized_crest", side_effect=OSError("cannot identify image file"))
+    def test_crest_serve_falls_back_to_original_png(self, _mock_sized: unittest.mock.MagicMock) -> None:
+        """If the stored crest can't be resized, serve the original as it is."""
+        fake_png = b"\x89PNG\r\n\x1a\n"
+        with patch("data.views.get_s3_client") as mock_get_client:
+            mock_get_client.return_value.get_object.return_value.read.return_value = fake_png
+            response = self.client.get(reverse("data:crest", kwargs={"team_id": 999}))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/png")
+        self.assertEqual(response.content, fake_png)
+
+    def test_an_unknown_team_is_not_found_and_caches_nothing(self) -> None:
+        """Ids not in serving.dim_team 404 without touching the store or writing a cache entry."""
+        from django.core.cache import caches
+
+        with patch("data.views.get_s3_client") as mock_get_client:
+            response = self.client.get(reverse("data:crest", kwargs={"team_id": 12345}))
+        self.assertEqual(response.status_code, 404)
+        mock_get_client.assert_not_called()
+        self.assertIsNone(caches["crests"].get("football:crest:12345:sm"))
+
+    def test_crests_live_in_their_own_cache(self) -> None:
+        """A loop over crest ids can't evict the season payloads from the default cache."""
+        from django.core.cache import cache, caches
+
+        self._badge(999)
+        self.assertIsNotNone(caches["crests"].get("football:crest:999:sm"))
+        self.assertIsNone(cache.get("football:crest:999:sm"))
 
     def test_the_first_home_name_wins_over_an_earlier_away_name(self) -> None:
         self.assertIn(">NNA<", self._badge(997))
@@ -1804,8 +1823,72 @@ class MonogramTests(TestCase):
     def test_a_team_never_at_home_takes_its_first_away_name(self) -> None:
         self.assertIn(">AOL<", self._badge(996))
 
-    def test_an_unknown_team_gets_a_question_mark(self) -> None:
-        self.assertIn(">?<", self._badge(12345))
+
+class ApiCachingTests(TestCase):
+    """The JSON APIs send an ETag tied to the publish, so a returning browser gets a 304."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        League.objects.get_or_create(id=39, defaults={"name": "Premier League", "order": 0})
+        _publish(cls, {(39, 2025): _page(39, 2025, [_row(1)])}, run_id="api-caching-tests")
+
+    def setUp(self) -> None:
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def _urls(self) -> list[tuple[str, dict]]:
+        return [
+            (reverse("data:season_api"), {"league": 39, "season": 2025}),
+            (reverse("data:season_tables_api"), {"league": 39, "season": 2025}),
+            (reverse("data:h2h_api"), {"a": 1, "b": 2}),
+            (reverse("data:elo_api"), {"league": 39}),
+        ]
+
+    def test_every_api_sends_an_etag_and_asks_browsers_to_revalidate(self) -> None:
+        """no-cache: a browser may keep the body but must ask (a cheap 304) before reusing it, so a publish,
+        a league save or a deploy shows at once, and the page's embedded payload and prefetched tables agree."""
+        for url, params in self._urls():
+            response = self.client.get(url, params)
+            self.assertEqual(response.status_code, 200, url)
+            self.assertTrue(response.get("ETag"), url)
+            self.assertEqual(response["Cache-Control"], "public, no-cache", url)
+
+    def test_a_matching_etag_gets_a_304_without_building_the_payload(self) -> None:
+        url, params = self._urls()[0]
+        etag = self.client.get(url, params)["ETag"]
+        with patch("data.views.season_payload") as build:
+            response = self.client.get(url, params, HTTP_IF_NONE_MATCH=etag)
+        self.assertEqual(response.status_code, 304)
+        build.assert_not_called()
+
+    def test_the_etag_differs_by_query(self) -> None:
+        url = reverse("data:elo_api")
+        self.assertNotEqual(self.client.get(url, {"league": 39})["ETag"], self.client.get(url, {"league": 40})["ETag"])
+
+    def test_saving_a_league_changes_the_etag(self) -> None:
+        url, params = self._urls()[0]
+        before = self.client.get(url, params)["ETag"]
+        League.objects.get(id=39).save()
+        self.assertNotEqual(self.client.get(url, params)["ETag"], before)
+
+    def test_a_new_publish_changes_the_etag(self) -> None:
+        url, params = self._urls()[0]
+        before = self.client.get(url, params)["ETag"]
+        with patch("data.http_cache.published_version", return_value=10**9):
+            self.assertNotEqual(self.client.get(url, params)["ETag"], before)
+
+    def test_a_deploy_changes_the_etag(self) -> None:
+        url, params = self._urls()[0]
+        before = self.client.get(url, params)["ETag"]
+        with patch("data.http_cache.release_id", return_value="another-commit"):
+            self.assertNotEqual(self.client.get(url, params)["ETag"], before)
+
+    def test_bad_requests_are_not_cached(self) -> None:
+        response = self.client.get(reverse("data:elo_api"))
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn("public", response.get("Cache-Control", ""))
+        self.assertFalse(response.has_header("ETag"))
 
 
 class NothingPublishedTests(TestCase):
@@ -1830,8 +1913,7 @@ class NothingPublishedTests(TestCase):
         self.assertEqual(self.client.get(reverse("data:season_tables_api"), {"league": 39}).status_code, 200)
         self.assertEqual(self.client.get(reverse("data:h2h_api"), {"a": 1, "b": 2}).json()["played"], 0)
         self.assertEqual(self.client.get(reverse("data:elo_api"), {"league": 39}).json()["teams"], {})
-        with patch("data.views.get_s3_client", side_effect=Exception("no store")):
-            self.assertIn(">?<", self.client.get(reverse("data:crest", kwargs={"team_id": 5})).content.decode())
+        self.assertEqual(self.client.get(reverse("data:crest", kwargs={"team_id": 5})).status_code, 404)
 
 
 class CurrentSeasonTests(TestCase):
@@ -3190,9 +3272,9 @@ class ServingPayloadTests(TestCase):
                 response = self.client.get(reverse("data:season_api"), {"league": league, "season": year})
                 self.assertEqual(response.json(), golden["season_payload"])
 
-    # The payload budget (spec Global Constraint: under 2x the pre-marts payload, gzipped; ruling R9
+    # The payload budget (spec Global Constraint: under 2x the pre-marts payload, gzipped; ADR-0013
     # gates seasons of 100+ games). D1's parity check measured synthetic_380 (league 980, 2024) with the
-    # old builder, data.season.season_payload, as 5,588 bytes gzipped (task-10 report), the R10 layout as
+    # old builder, data.season.season_payload, as 5,588 bytes gzipped (task-10 report), the ADR-0013 layout as
     # 1.80x. The embedded payload is 10,065 bytes today, pinned below (2% slack for zlib versions).
     OLD_PAYLOAD_GZIP_980_2024 = 5_588
     PAYLOAD_GZIP_980_2024 = 10_065

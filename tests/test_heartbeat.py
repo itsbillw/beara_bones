@@ -78,3 +78,11 @@ def test_urllib3_debug_lines_hide_the_token(configured, caplog):
         pool.debug('"GET /api/push/TOKEN123?status=up HTTP/1.1" 200 11')
     assert "TOKEN123" not in caplog.text
     assert "/api/push/***" in caplog.text
+
+
+def test_another_monitor_reads_its_own_variable(monkeypatch, configured):
+    backup_url = "https://kuma.example/api/push/BACKUP456"
+    monkeypatch.setenv("BACKUP_PUSH_URL", backup_url)
+    with patch("football.heartbeat.requests.get", return_value=_response()) as get:
+        push("up", "copied", url_env="BACKUP_PUSH_URL")
+    assert get.call_args.args[0] == backup_url

@@ -4,7 +4,7 @@
 -- renderRecords sorts a copy and takes the first; the sort is stable, so ties go to the first in
 -- input order. Matches: model.played, in date, fixture_id order (played, dated page games).
 -- Teams: model.ids, the payload's teams sorted by name with Python's sorted (code point order, not
--- locale), the name being the first seen on the page (date, fixture_id; ruling R4); equal names keep
+-- locale), the name being the first seen on the page (date, fixture_id; ADR-0011); equal names keep
 -- the order the payload met them in. A team with no played game still competes (with zeros), as in
 -- the JS. A league-season with no played game has no records.
 {{ config(materialized='table') }}

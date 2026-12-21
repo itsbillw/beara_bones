@@ -1,0 +1,17 @@
+# ADR-0001: Record decisions as ADRs
+
+**Status:** Accepted, 21 December 2026.
+
+## Context
+
+Code and specs cited rulings (R4, R7, R12…) made in a chat session. No file defined them, so a later reader, human or agent, could not look them up (repo review, 21 December 2026, §5.9).
+
+## Decision
+
+Keep one short Markdown file per decision in `docs/adr/`, numbered, with Status, Context, Decision and Consequences. Code cites `ADR-NNNN`, never a chat ruling. The decisions behind the existing design are backfilled; where a ruling had to be reconstructed, the ADR says from what.
+
+## Consequences
+
+- A decision that would surprise a reader of the code gets an ADR in the same pull request.
+- A changed decision gets a new ADR that supersedes the old one; the old one stays, marked superseded.
+- Specs and plans in `docs/superpowers/` stay as written: they are the history of how the work was planned.
