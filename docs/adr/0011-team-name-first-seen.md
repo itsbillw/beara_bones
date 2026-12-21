@@ -8,7 +8,7 @@ API-Football sometimes names the same team id differently across fixtures (renam
 
 ## Decision
 
-Within a league-season, a team's name is the first one seen among the page's fixtures in `date, fixture_id` order. Teams sort by that name in code-point order (Python's `sorted`, not locale order); exact ties keep first-appearance order (a stable sort). `fct_standings_by_round` and `fct_season_records` break ties the same way.
+Within a league-season, a team's name is the first one seen among the page's fixtures in `date, fixture_id` order. In `dim_team_season` and `fct_season_records`, teams sort by that name in code-point order (Python's `sorted`, not locale order), with exact ties in first-appearance order (a stable sort). `fct_standings_by_round` breaks its ties by name in `en_us` collation first, then code-point order, then first appearance (`fct_standings_by_round.sql`).
 
 ## Consequences
 

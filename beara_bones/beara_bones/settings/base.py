@@ -79,6 +79,8 @@ AXES_FAILURE_LIMIT = 5
 AXES_COOLOFF_TIME = timedelta(minutes=15)
 AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
 AXES_RESET_ON_SUCCESS = True
+AXES_RESET_COOL_OFF_ON_FAILURE_DURING_LOCKOUT = False  # 15 minutes from the lockout, not from the last try
+AXES_DISABLE_ACCESS_LOG = True  # no row per successful sign-in; failed attempts are still recorded
 AXES_USERNAME_CALLABLE = "home.throttle.username"
 AXES_CLIENT_IP_CALLABLE = "home.throttle.client_ip"
 AXES_LOCKOUT_TEMPLATE = "home/locked_out.html"
@@ -163,7 +165,7 @@ CACHES = {
     },
 }
 # Off-site backups (home/offsite.py): an rclone remote path such as "offsite:beara", and the scratch
-# database the monthly restore test loads the newest dump into (default: <DB_NAME>_restore_test).
+# database the twice-monthly restore test loads the newest dump into (default: <DB_NAME>_restore_test).
 BACKUP_REMOTE = os.getenv("BACKUP_REMOTE", "").strip()
 RESTORE_TEST_DB_NAME = os.getenv("RESTORE_TEST_DB_NAME", "").strip()
 

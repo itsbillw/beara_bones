@@ -1009,10 +1009,18 @@ def local(remote_path):
 
 if args[0] == "lsf":
     folder = local(args[1])
-    for p in sorted(folder.glob("*.sql.gz")) if folder.is_dir() else []:
-        print(p.name)
+    if not folder.is_dir():
+        sys.exit(3)
+    if "--dirs-only" in args:
+        for p in sorted(q for q in folder.iterdir() if q.is_dir()):
+            print(p.name + "/")
+    else:
+        for p in sorted(folder.glob("*.sql.gz")):
+            print(p.name)
 elif args[0] == "copyto":
     shutil.copyfile(local(args[1]), args[2])
+elif args[0] == "purge":
+    shutil.rmtree(local(args[1]))
 """
 
 
@@ -1086,11 +1094,28 @@ class OffsiteBackupTests(_FakeRcloneMixin, TestCase):
         self.assertEqual(argvs[2][:3], ["copy", "bearastore:football", "offsite:beara/football"])
         self.assertEqual(argvs[3][:2], ["delete", "offsite:beara/db"])
         self.assertEqual(argvs[3][argvs[3].index("--min-age") + 1], "90d")
-        self.assertEqual(argvs[4][:2], ["delete", "offsite:beara/replaced"])
+        self.assertEqual(argvs[4][:3], ["lsf", "offsite:beara/replaced", "--dirs-only"])
+        self.assertEqual(len(argvs), 5)  # nothing under replaced/ yet, so nothing to purge
+
+    def test_replaced_folders_are_pruned_by_the_date_in_their_name_not_file_age(self) -> None:
+        """A replaced file keeps its old modification time; pruning by file age would delete it at once."""
+        old = self.remote_root / "replaced" / "20260901T043000Z" / "learning"
+        recent = self.remote_root / "replaced" / "20261220T043000Z" / "learning"
+        for folder in (old, recent):
+            folder.mkdir(parents=True)
+            (folder / "doc.txt").write_text("previous version")
+        os.utime(recent / "doc.txt", (0, 0))  # modified in 1970, replaced yesterday
+        self._copy()
+        self.assertFalse(old.parent.exists())
+        self.assertTrue((recent / "doc.txt").exists())
+        purges = [c["argv"] for c in self._calls() if c["argv"][0] == "purge"]
+        self.assertEqual(purges, [["purge", "offsite:beara/replaced/20260901T043000Z"]])
 
     def test_never_syncs_so_a_wiped_bucket_cannot_wipe_the_backup(self) -> None:
         self._copy()
-        self.assertFalse([c for c in self._calls() if c["argv"][0] in ("sync", "move", "purge")])
+        self.assertFalse([c for c in self._calls() if c["argv"][0] in ("sync", "move")])
+        deletes = [c["argv"] for c in self._calls() if c["argv"][0] == "delete"]
+        self.assertEqual([d[1] for d in deletes], ["offsite:beara/db"])  # only dumps are pruned by age
 
     def test_replaced_files_are_kept_under_a_dated_folder(self) -> None:
         self._copy()
@@ -1170,6 +1195,15 @@ class OffsiteBackupTests(_FakeRcloneMixin, TestCase):
 
     @mock.patch("home.management.commands.offsite_backup.notify")
     @mock.patch("home.management.commands.offsite_backup.push")
+    @mock.patch("home.management.commands.offsite_backup.backup_database", side_effect=MemoryError("boom"))
+    def test_command_alerts_on_an_unexpected_error_too(self, _dump: Any, push: Any, notify: Any) -> None:
+        with override_settings(BACKUP_REMOTE=self.REMOTE), self.assertRaises(MemoryError):
+            call_command("offsite_backup", dir=str(self.backups), stdout=io.StringIO())
+        self.assertEqual(push.call_args.args[0], "down")
+        self.assertIn("boom", notify.call_args.args[0])
+
+    @mock.patch("home.management.commands.offsite_backup.notify")
+    @mock.patch("home.management.commands.offsite_backup.push")
     def test_command_needs_a_remote(self, push: Any, notify: Any) -> None:
         from django.core.management import CommandError
 
@@ -1208,6 +1242,7 @@ class RestoreTestTests(_FakeRcloneMixin, TransactionTestCase):
         with psycopg.connect(self.conninfo, autocommit=True) as conn:
             conn.execute(f'DROP DATABASE IF EXISTS "{self.scratch_name}"')
             conn.execute(f'CREATE DATABASE "{self.scratch_name}"')
+            conn.execute(f"COMMENT ON DATABASE \"{self.scratch_name}\" IS 'beara restore test scratch'")
         self.addCleanup(self._drop_scratch)
         get_user_model().objects.create_user("bill", "b@example.com", "pw-1")
         League.objects.get_or_create(id=39, defaults={"name": "Premier League", "order": 0})
@@ -1312,12 +1347,44 @@ class RestoreTestTests(_FakeRcloneMixin, TransactionTestCase):
         with self.assertRaisesMessage(OffsiteFailed, "createdb"):
             restore_latest(self.REMOTE, self.live, self.scratch_name, now=datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
 
+    def test_a_truncated_dump_is_a_restore_failure(self) -> None:
+        from home.offsite import OffsiteFailed
+
+        whole = self._dump(datetime(2026, 12, 20, 4, 30, tzinfo=UTC))
+        whole.write_bytes(whole.read_bytes()[: len(whole.read_bytes()) // 2])
+        with self.assertRaisesMessage(OffsiteFailed, "could not read"):
+            self._restore(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
+
+    def test_a_database_not_marked_as_scratch_is_never_emptied(self) -> None:
+        import psycopg
+
+        from home.offsite import OffsiteFailed
+
+        self._dump(datetime(2026, 12, 20, 4, 30, tzinfo=UTC))
+        info = psycopg.conninfo.make_conninfo(self.conninfo, dbname=self.scratch_name)
+        with psycopg.connect(self.conninfo, autocommit=True) as conn:
+            conn.execute(f'COMMENT ON DATABASE "{self.scratch_name}" IS NULL')
+        with psycopg.connect(info, autocommit=True) as conn:
+            conn.execute("CREATE TABLE precious (id int)")
+        with self.assertRaisesMessage(OffsiteFailed, "beara restore test scratch"):
+            self._restore(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
+        self.assertEqual(self._scratch_tables(), ["public.precious"])
+
     def test_refuses_to_restore_over_the_live_database(self) -> None:
         from home.offsite import OffsiteFailed, restore_latest
 
         with self.assertRaisesMessage(OffsiteFailed, "live database"):
             restore_latest(self.REMOTE, self.live, self.live["NAME"])
         self.assertEqual(self._calls(), [])
+
+    @mock.patch("home.management.commands.restore_test.notify")
+    @mock.patch("home.management.commands.restore_test.push")
+    @mock.patch("home.management.commands.restore_test.restore_latest", side_effect=MemoryError("boom"))
+    def test_command_alerts_on_an_unexpected_error_too(self, _restore: Any, push: Any, notify: Any) -> None:
+        with override_settings(BACKUP_REMOTE=self.REMOTE), self.assertRaises(MemoryError):
+            call_command("restore_test", stdout=io.StringIO())
+        self.assertEqual(push.call_args.args[0], "down")
+        self.assertIn("boom", notify.call_args.args[0])
 
     @mock.patch("home.management.commands.restore_test.notify")
     @mock.patch("home.management.commands.restore_test.push")
@@ -1457,10 +1524,27 @@ class LoginThrottleTests(TestCase):
         with self.settings(TRUST_X_REAL_IP=True):
             self.assertEqual(client_ip(request), "203.0.113.7")
 
-    def test_the_lock_lifts_after_fifteen_minutes(self) -> None:
+    def _age_attempts(self, minutes: int) -> None:
         from datetime import timedelta
 
-        self.assertEqual(settings.AXES_COOLOFF_TIME, timedelta(minutes=15))
+        from axes.models import AccessAttempt
+        from django.db.models import F
+
+        AccessAttempt.objects.update(attempt_time=F("attempt_time") - timedelta(minutes=minutes))
+
+    def test_the_lock_lifts_after_fifteen_minutes(self) -> None:
+        self._fail(times=5)
+        self._age_attempts(14)
+        self.assertEqual(self._sign_in().status_code, 429)
+        self._age_attempts(2)
+        self.assertEqual(self._sign_in().status_code, 302)
+
+    def test_trying_again_while_locked_does_not_restart_the_fifteen_minutes(self) -> None:
+        self._fail(times=5)
+        self._age_attempts(10)
+        self._fail()  # still locked out
+        self._age_attempts(6)
+        self.assertEqual(self._sign_in().status_code, 302)
 
 
 class CaseInsensitiveLoginTests(TestCase):

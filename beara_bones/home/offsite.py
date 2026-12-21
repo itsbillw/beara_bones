@@ -6,15 +6,17 @@ store buckets (the learning vault and the football raw pulls) to an rclone remot
 such as ``offsite:beara``, defined in the deploy user's rclone.conf (B2, R2, another machine; wrap it
 in an rclone ``crypt`` remote so the copy is encrypted). It only ever copies, never syncs: a bucket
 wiped by mistake can't wipe its backup. A file that changes is kept, before it is replaced, under
-``replaced/<UTC time>/``. Dumps and replaced files older than the retention period are pruned.
+``replaced/<UTC time>/``. Dumps older than the retention period are pruned, and so are replaced files
+replaced longer ago than that (by the folder's time: a replaced file keeps its old modification time).
 
 The object store is reached as an rclone remote named ``bearastore``, configured by environment
 variables from the ``S3_*`` settings, so its keys never appear on a command line.
 
-``restore_latest`` (``manage.py restore_test``, monthly) fetches the newest dump from the remote, loads
-it with ``psql`` into a scratch database (``RESTORE_TEST_DB_NAME``, created once by an admin and owned
-by the app's database user), checks that every table is there with users and a publish in it, and
-empties the scratch database again, whether or not the check passed.
+``restore_latest`` (``manage.py restore_test``, twice a month) fetches the newest dump from the remote,
+loads it with ``psql`` into a scratch database (``RESTORE_TEST_DB_NAME``, created once by an admin, owned
+by the app's database user and marked with the comment ``SCRATCH_MARKER``), checks that every table is
+there with users and a publish in it, and empties the scratch database again, whether or not the check
+passed.
 """
 
 import gzip
@@ -23,6 +25,7 @@ import re
 import shutil
 import subprocess  # nosec B404
 import tempfile
+import zlib
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -39,6 +42,8 @@ from .backup import _passfile
 STORE = "bearastore"
 RETENTION_DAYS = 90
 MAX_DUMP_AGE = timedelta(hours=36)
+STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
+SCRATCH_MARKER = "beara restore test scratch"  # the scratch database's comment; any other database is refused
 DIRECTORY_NOT_FOUND = 3  # rclone's exit code when the path doesn't exist yet
 _DUMP_NAME = re.compile(r"^.+-(\d{8}T\d{6}Z)\.sql\.gz$")
 
@@ -96,7 +101,7 @@ def copy_offsite(
     rclone = _rclone()
     env = {**os.environ, **_store_env()}
     remote = remote.rstrip("/")
-    stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
+    stamp = (now or datetime.now(UTC)).strftime(STAMP_FORMAT)
     buckets = (object_store.learning_bucket(), object_store.football_bucket())
 
     _run([rclone, "copy", str(backups_dir), f"{remote}/db", "--include", "*.sql.gz"], env)
@@ -115,7 +120,18 @@ def copy_offsite(
     age = f"{retention_days}d"
     prune_ok = (0, DIRECTORY_NOT_FOUND)
     _run([rclone, "delete", f"{remote}/db", "--min-age", age, "--include", "*.sql.gz"], env, ok=prune_ok)
-    _run([rclone, "delete", f"{remote}/replaced", "--min-age", age, "--rmdirs"], env, ok=prune_ok)
+    # Replaced files keep their old modification times, so they are pruned by the time in their folder's
+    # name (when they were replaced), never by file age.
+    cutoff = (now or datetime.now(UTC)) - timedelta(days=retention_days)
+    listing = _run([rclone, "lsf", f"{remote}/replaced", "--dirs-only"], env, ok=prune_ok)
+    for entry in listing.split():
+        folder = entry.rstrip("/")
+        try:
+            replaced_at = datetime.strptime(folder, STAMP_FORMAT).replace(tzinfo=UTC)
+        except ValueError:
+            continue  # not one of ours: leave it
+        if replaced_at < cutoff:
+            _run([rclone, "purge", f"{remote}/replaced/{folder}"], env)
     return f"copied the dumps and the {' and '.join(buckets)} buckets to {remote}"
 
 
@@ -132,8 +148,17 @@ def _conninfo(db: Mapping[str, Any], name: str) -> str:
 
 
 def _empty(conninfo: str) -> None:
-    """Drop every schema in the scratch database and recreate an empty public."""
+    """Drop every schema in the scratch database and recreate an empty public. Refuses a database whose
+    comment isn't SCRATCH_MARKER, so a mistyped name can't empty another database."""
     with psycopg.connect(conninfo, autocommit=True) as conn:
+        row = conn.execute(
+            "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = current_database()"
+        ).fetchone()
+        if not row or row[0] != SCRATCH_MARKER:
+            raise OffsiteFailed(
+                "the scratch database isn't marked as one "
+                f"(its comment must be '{SCRATCH_MARKER}'), so it was left alone"
+            )
         schemas = [
             row[0]
             for row in conn.execute(
@@ -151,7 +176,7 @@ def _newest_dump(rclone: str, remote: str, now: datetime, max_age: timedelta) ->
     for name in names:
         found = _DUMP_NAME.match(name)
         if found:
-            dated.append((datetime.strptime(found.group(1), "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC), name))
+            dated.append((datetime.strptime(found.group(1), STAMP_FORMAT).replace(tzinfo=UTC), name))
     if not dated:
         raise OffsiteFailed(f"no dumps found in {remote}/db")
     when, name = max(dated)
@@ -211,8 +236,11 @@ def restore_latest(
         dump = Path(tmp) / name
         _run([rclone, "copyto", f"{remote}/db/{name}", str(dump)])
         plain = Path(tmp) / "dump.sql"
-        with gzip.open(dump, "rb") as src, plain.open("wb") as dst:
-            shutil.copyfileobj(src, dst)
+        try:
+            with gzip.open(dump, "rb") as src, plain.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
+        except (OSError, EOFError, zlib.error) as exc:
+            raise OffsiteFailed(f"could not read {name}: {exc}") from exc
         try:
             _empty(scratch)
         except psycopg.Error as exc:

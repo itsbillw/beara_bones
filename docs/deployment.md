@@ -286,8 +286,8 @@ The summary line ends with the freshness result, for example `; freshness ok (ne
 
 `make deploy` and `make backup-db` keep gzipped dumps in `backups/`, on the same disk as the database and the object store. Two more timers get copies off the Pi and prove they restore:
 
-- **Nightly, 04:30:** `offsite_backup` makes a fresh dump, then copies `backups/*.sql.gz` and both buckets (`learning`, the vault uploads; `football`, the raw pulls and crests) to an rclone remote. It only copies, never syncs, so a bucket emptied by mistake can't empty its backup. A file that changed is kept, before being replaced, under `replaced/<UTC time>/`. Dumps and replaced files older than 90 days are pruned off-site.
-- **Monthly:** `restore_test` fetches the newest off-site dump, loads it with `psql` into a scratch database, checks that every table is there with users and a publish in it, and empties the scratch database again. It fails if the newest dump is over 36 hours old, which also catches a nightly copy that has quietly stopped.
+- **Nightly, 04:30:** `offsite_backup` makes a fresh dump, then copies `backups/*.sql.gz` and both buckets (`learning`, the vault uploads; `football`, the raw pulls and crests) to an rclone remote. It only copies, never syncs, so a bucket emptied by mistake can't empty its backup. A file that changed is kept, before being replaced, under `replaced/<UTC time>/`. Off-site dumps older than 90 days are pruned, and so are files replaced more than 90 days ago.
+- **Twice a month:** `restore_test` fetches the newest off-site dump, loads it with `psql` into a scratch database, checks that every table is there with users and a publish in it, and empties the scratch database again. It fails if the newest dump is over 36 hours old, which also catches a nightly copy that has quietly stopped.
 
 Both send a Telegram alert when they fail and report to their own Uptime Kuma push monitor.
 
@@ -297,13 +297,15 @@ Both send a Telegram alert when they fail and report to their own Uptime Kuma pu
 rclone mkdir offsite:beara && rclone lsd offsite:
 ```
 
-Put `BACKUP_REMOTE=offsite:beara` in `.env`. The object store needs no rclone configuration: the job passes the `S3_*` settings to rclone through its environment.
+Put `BACKUP_REMOTE=offsite:beara` in `.env`. Always name a remote from `rclone.conf` there, never an rclone connection string (`:b2,account=…,key=…:`): those carry the keys on the command line and into error messages. The object store needs no rclone configuration: the job passes the `S3_*` settings to rclone through its environment.
 
-**2. The scratch database**, created once and owned by the app's database user (the restore test empties it before and after each run):
+**2. The scratch database**, created once, owned by the app's database user and marked with the comment `beara restore test scratch`. The restore test empties it before and after each run, and refuses any database without that comment, so a mistyped name can't empty another one. With the names from [Configure the app](#1-configure-the-app):
 
 ```bash
-sudo -u postgres createdb -O beara beara_restore_test
+sudo -u postgres createdb -O beara_bones beara_bones_restore_test "beara restore test scratch"
 ```
+
+That is the default name (`<DB_NAME>_restore_test`); set `RESTORE_TEST_DB_NAME` in `.env` only if you choose another.
 
 **3. The timers.** `/etc/systemd/system/beara-offsite-backup.service`:
 
@@ -340,10 +342,10 @@ WantedBy=timers.target
 
 ```ini
 [Unit]
-Description=Monthly restore test, the 2nd at 06:00 Spain time
+Description=Restore test, the 2nd and 16th at 06:00 Spain time
 
 [Timer]
-OnCalendar=*-*-02 06:00:00 Europe/Madrid
+OnCalendar=*-*-02,16 06:00:00 Europe/Madrid
 Persistent=true
 
 [Install]
@@ -361,9 +363,9 @@ sudo systemctl start beara-restore-test.service && journalctl -u beara-restore-t
 
 Good is a last line like `Copied the dumps and the learning and football buckets to offsite:beara`, then `Restored beara-20261222T033000Z.sql.gz (2h old): 31 tables, 3 users, 57 publishes`. `make offsite-backup` and `make restore-test` run the same commands.
 
-**4. Kuma.** Add two push monitors, as for the nightly refresh: one for the backup (interval 93600 seconds, 26 hours) with its URL in `.env` as `BACKUP_PUSH_URL`, and one for the restore test (interval 2764800 seconds, 32 days) as `RESTORE_TEST_PUSH_URL`. Retries 0 for both.
+**4. Kuma.** Add two push monitors, as for the nightly refresh: one for the backup (interval 93600 seconds, 26 hours) with its URL in `.env` as `BACKUP_PUSH_URL`, and one for the restore test (interval 1468800 seconds, 17 days; Kuma doesn't accept intervals much longer than that) as `RESTORE_TEST_PUSH_URL`. Retries 0 for both.
 
-**Restoring from off-site** after losing the Pi: install rclone and paste the saved remote configuration (`rclone config file` shows where it lives), then `rclone copy offsite:beara/db backups/` for the dumps and `rclone copy offsite:beara/learning <dir>` for the vault files (upload those back into a new `learning` bucket with `rclone copy <dir> <store-remote>:learning`). Restore the newest dump as in [Operations](#operations).
+**Restoring from off-site** after losing the Pi: install rclone and paste the saved remote configuration (`rclone config file` shows where it lives), then `rclone copy offsite:beara/db backups/` for the dumps, and copy `offsite:beara/learning` (the vault files) and `offsite:beara/football` (the raw pulls and crests, which `rebuild_football_from_storage` rebuilds the warehouse from) back into new buckets of the same names, for example with `rclone copy offsite:beara/learning <store-remote>:learning`. Restore the newest dump as in [Operations](#operations).
 
 ## 5. NGINX
 
@@ -475,7 +477,7 @@ Notes:
 - **`includeSubDomains`** makes browsers insist on HTTPS for every subdomain for a year. Leave it out if any subdomain is served over plain HTTP.
 - **`X-Forwarded-Proto`** is required: the production settings trust it to know a request arrived over HTTPS.
 - **`X-Real-IP`** is required too: the production settings read the client's address from it for the login lockout (`TRUST_X_REAL_IP`). That is safe because NGINX overwrites it on every request and the app server listens only on `127.0.0.1` (or a local socket).
-- **Login lockout:** besides the rate limit, Django (django-axes) locks a username out for 15 minutes after five wrong passwords from one address, on both login pages. A success clears the count. To lift a lockout early: `uv run --no-dev python manage.py axes_reset_username <username>` (or `axes_reset` for all), from `beara_bones/` with the production settings.
+- **Login lockout:** besides the rate limit, Django (django-axes) locks a username out for 15 minutes after five wrong passwords from one address, on both login pages; trying again meanwhile doesn't extend it. A success clears the count. To lift a lockout early: `uv run --no-dev python manage.py axes_reset_username <username>` with the username in lower case (attempts are stored that way), or `axes_reset` for all, from `beara_bones/` with the production settings.
 
 NGINX runs as `www-data`, which must be able to read the static files. This prints `readable` if it can:
 
@@ -564,9 +566,9 @@ The one-off rollout of the marts (Project D, part 2) is [archived](runbooks/arch
 
 - **League calendars (once, after the deploy that adds them):** every league starts on August–May. In the admin, under Data → Leagues, set the League of Ireland's calendar to **Calendar year** and save. Refreshes fetch the same season as before; its labels change from `2026/27` to `2026`.
 - **Rolling seasons over:** in the admin, under Data → Seasons, add the new season if it isn't listed yet, then select it and run **Make current for August–May leagues** each summer once its fixtures are published, and **Make current for calendar-year leagues** each winter (the League of Ireland). Until then the nightly refresh keeps fetching the old season. The staff header on the football page shows what a refresh fetches, e.g. `· 2026/27 and 2026 only`.
-- **Cache:** Django's file-based cache in `beara_bones/cache/` holds season data and service statuses, up to 1,000 entries for 10 minutes each. Crests have their own cache in `beara_bones/cache/crests/` (2,000 entries, a day each), so serving crests can't push the season data out; only teams in `serving.dim_team` get one, other ids get a 404. Deleting the folder is a safe way to clear both. The football JSON APIs send an `ETag` (the latest publish, the deployed commit and the query) and `Cache-Control: public, max-age=300`, so returning browsers get a `304`. The commit comes from `git rev-parse HEAD` in the checkout; set `RELEASE_ID` in `.env` if the site ever runs without one.
+- **Cache:** Django's file-based cache in `beara_bones/cache/` holds season data and service statuses, up to 1,000 entries for 10 minutes each. Crests have their own cache in `beara_bones/cache/crests/` (2,000 entries, a day each), so serving crests can't push the season data out; only teams in `serving.dim_team` get one, other ids get a 404. Deleting the folder clears both. The football JSON APIs send an `ETag` (the latest publish, the cache version, the deployed commit and the query) and `Cache-Control: public, no-cache`, so browsers check on every load and get a cheap `304` when nothing changed. Clearing the cache resets the cache version, so if you clear it after changing a league's calendar, also save that league again: otherwise a browser could be told an older copy is still current. The commit comes from `git rev-parse HEAD` in the checkout; set `RELEASE_ID` in `.env` if the site ever runs without one.
 - **Logs:** `journalctl -u beara-web` and `journalctl -u beara-worker`. Server errors appear there with their tracebacks; `LOG_LEVEL` in `.env` (default `INFO`) sets how much else does.
-- **Backups:** `make backup-db` writes `backups/<database>-<UTC time>.sql.gz`, readable only by the deploy user, and keeps the newest 10. `make deploy` makes one each time. The dump is plain SQL made by `pg_dump`. The password reaches it through a private temporary `PGPASSFILE`, so it never appears in the process list, and `backup_db` refuses to run if `pg_dump` is older than the server (an apt upgrade can leave the client behind; install `postgresql-client-17` to fix it). The dumps live on the same disk as the database; the nightly off-site copy and the monthly restore test (see [Off-site backups and the restore test](#off-site-backups-and-the-restore-test)) cover that.
+- **Backups:** `make backup-db` writes `backups/<database>-<UTC time>.sql.gz`, readable only by the deploy user, and keeps the newest 10. `make deploy` makes one each time. The dump is plain SQL made by `pg_dump`. The password reaches it through a private temporary `PGPASSFILE`, so it never appears in the process list, and `backup_db` refuses to run if `pg_dump` is older than the server (an apt upgrade can leave the client behind; install `postgresql-client-17` to fix it). The dumps live on the same disk as the database; the nightly off-site copy and the twice-monthly restore test (see [Off-site backups and the restore test](#off-site-backups-and-the-restore-test)) cover that.
 
   To restore one, stop the services and load it into an empty database. The dump has no `DROP` statements, so recreate the database first:
 

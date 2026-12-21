@@ -184,7 +184,7 @@ Settings come from environment variables, read from `.env` in the repo root. `.e
 | `UPTIME_KUMA_URL`, `UPTIME_KUMA_STATUS_SLUG`              | Status page for the landing page's service dots                                                                                |
 | `UPTIME_KUMA_PUSH_URL`                                    | Uptime Kuma push monitor the nightly refresh reports to (unset = log only)                                                     |
 | `BACKUP_REMOTE`                                           | rclone remote the nightly off-site backup copies dumps and buckets to                                                          |
-| `BACKUP_PUSH_URL`, `RESTORE_TEST_PUSH_URL`                | Uptime Kuma push monitors for the off-site backup and the monthly restore test (unset = log only)                              |
+| `BACKUP_PUSH_URL`, `RESTORE_TEST_PUSH_URL`                | Uptime Kuma push monitors for the off-site backup and the twice-monthly restore test (unset = log only)                        |
 | `RESTORE_TEST_DB_NAME`                                    | Scratch database the restore test loads into (default `<DB_NAME>_restore_test`)                                                |
 | `RELEASE_ID`                                              | Deployed commit for the API ETags (unset = `git rev-parse HEAD`)                                                               |
 | `NETDATA_URL`                                             | Local Netdata agent for the About page's live vitals                                                                           |

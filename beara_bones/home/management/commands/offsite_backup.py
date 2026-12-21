@@ -42,5 +42,9 @@ class Command(BaseCommand):
             push("down", f"off-site backup failed: {exc}", url_env="BACKUP_PUSH_URL")
             notify(f"Off-site backup failed: {exc}")
             raise CommandError(str(exc)) from exc
+        except Exception as exc:  # anything unexpected must still page someone
+            push("down", f"off-site backup crashed: {exc!r}", url_env="BACKUP_PUSH_URL")
+            notify(f"Off-site backup crashed: {exc!r}")
+            raise
         push("up", summary, url_env="BACKUP_PUSH_URL")
         self.stdout.write(self.style.SUCCESS(summary.capitalize()))

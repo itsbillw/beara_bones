@@ -3,7 +3,8 @@
 The data behind them changes only at a publish, when a league is saved (its calendar relabels seasons)
 or when a deploy changes the payload's shape. The ETag names all three, plus the request's path and
 query, so a returning browser revalidates with If-None-Match and gets a 304 without the payload being
-built. Cache-Control lets it reuse a response for five minutes before asking.
+built. Cache-Control is no-cache: the browser keeps the body but asks every time, so a publish, a league
+save or a deploy shows at once, and the page's embedded payload never mixes with older prefetched tables.
 """
 
 import functools
@@ -18,8 +19,6 @@ from django.views.decorators.http import condition
 
 from .cache_utils import football_dashboard_cache_version
 from .serving_payload import published_version
-
-API_MAX_AGE = 300
 
 
 @functools.cache
@@ -48,14 +47,14 @@ def api_etag(request: HttpRequest, *args, **kwargs) -> str:
 
 
 def cached_api[**P](view: Callable[P, HttpResponse]) -> Callable[P, HttpResponse]:
-    """ETag + five-minute Cache-Control on successful responses; errors stay uncached."""
+    """ETag + Cache-Control: no-cache on successful responses; errors get neither."""
     conditional = condition(etag_func=api_etag)(view)
 
     @functools.wraps(view)
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> HttpResponse:
         response = conditional(*args, **kwargs)
         if response.status_code in (200, 304):
-            response["Cache-Control"] = f"public, max-age={API_MAX_AGE}"
+            response["Cache-Control"] = "public, no-cache"
         else:
             del response["ETag"]
         return response

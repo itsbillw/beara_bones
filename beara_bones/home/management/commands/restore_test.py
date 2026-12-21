@@ -36,5 +36,9 @@ class Command(BaseCommand):
             push("down", f"restore test failed: {exc}", url_env="RESTORE_TEST_PUSH_URL")
             notify(f"Restore test failed: {exc}")
             raise CommandError(str(exc)) from exc
+        except Exception as exc:  # anything unexpected must still page someone
+            push("down", f"restore test crashed: {exc!r}", url_env="RESTORE_TEST_PUSH_URL")
+            notify(f"Restore test crashed: {exc!r}")
+            raise
         push("up", summary, url_env="RESTORE_TEST_PUSH_URL")
         self.stdout.write(self.style.SUCCESS(summary.capitalize()))

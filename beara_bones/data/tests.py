@@ -1845,12 +1845,14 @@ class ApiCachingTests(TestCase):
             (reverse("data:elo_api"), {"league": 39}),
         ]
 
-    def test_every_api_sends_an_etag_and_a_five_minute_cache(self) -> None:
+    def test_every_api_sends_an_etag_and_asks_browsers_to_revalidate(self) -> None:
+        """no-cache: a browser may keep the body but must ask (a cheap 304) before reusing it, so a publish,
+        a league save or a deploy shows at once, and the page's embedded payload and prefetched tables agree."""
         for url, params in self._urls():
             response = self.client.get(url, params)
             self.assertEqual(response.status_code, 200, url)
             self.assertTrue(response.get("ETag"), url)
-            self.assertEqual(response["Cache-Control"], "public, max-age=300", url)
+            self.assertEqual(response["Cache-Control"], "public, no-cache", url)
 
     def test_a_matching_etag_gets_a_304_without_building_the_payload(self) -> None:
         url, params = self._urls()[0]
@@ -1886,6 +1888,7 @@ class ApiCachingTests(TestCase):
         response = self.client.get(reverse("data:elo_api"))
         self.assertEqual(response.status_code, 400)
         self.assertNotIn("public", response.get("Cache-Control", ""))
+        self.assertFalse(response.has_header("ETag"))
 
 
 class NothingPublishedTests(TestCase):

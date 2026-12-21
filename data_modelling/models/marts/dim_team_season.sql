@@ -1,7 +1,7 @@
 -- One row per team on the page per league-season, named as the old season payload named it: the name
 -- first seen among the page's fixtures (date, fixture_id order; ADR-0011). team_order is the payload's
 -- order, Python's sorted by name (code points, not locale), exact ties in first-appearance order (its
--- stable sort), as fct_standings_by_round and fct_season_records break them.
+-- stable sort), as fct_season_records breaks them (fct_standings_by_round sorts by en_us collation first).
 {{ config(materialized='table') }}
 
 with sides as (

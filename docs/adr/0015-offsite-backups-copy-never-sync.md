@@ -1,4 +1,4 @@
-# ADR-0015: Off-site backups copy, never sync, and are restored monthly
+# ADR-0015: Off-site backups copy, never sync, and are test-restored twice a month
 
 **Status:** Accepted, 21 December 2026.
 
@@ -8,7 +8,7 @@ Dumps, the vault uploads and the raw pulls all lived on the Pi's one disk, and n
 
 ## Decision
 
-A nightly `offsite_backup` dumps the database and copies `backups/*.sql.gz` and both buckets to an rclone remote (an rclone `crypt` remote in the docs, so the copy is encrypted). It uses `rclone copy`, never `sync`, so a bucket emptied by mistake can't empty its backup; files that change are kept under `replaced/<time>/`. Off-site dumps and replaced files older than 90 days are pruned. A monthly `restore_test` loads the newest off-site dump into a scratch database, checks it, and empties it. Both alert on failure and report to Uptime Kuma.
+A nightly `offsite_backup` dumps the database and copies `backups/*.sql.gz` and both buckets to an rclone remote (an rclone `crypt` remote in the docs, so the copy is encrypted). It uses `rclone copy`, never `sync`, so a bucket emptied by mistake can't empty its backup; files that change are kept under `replaced/<time>/`. Off-site dumps older than 90 days are pruned, and so are files replaced more than 90 days ago (judged by the time in their folder's name, since a replaced file keeps its old modification time). Twice a month `restore_test` loads the newest off-site dump into a scratch database, checks it, and empties it; it refuses a database not marked as scratch. (Twice a month, not monthly, because Uptime Kuma's push interval tops out below a month.) Both alert on failure and report to Uptime Kuma.
 
 rclone rather than restic: it streams straight from the object store's S3 API to the destination, with no local staging copy of the buckets.
 
