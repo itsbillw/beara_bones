@@ -9,24 +9,46 @@
 {{ config(materialized='table') }}
 
 with page as (
-    select league, season, home_key, away_key from {{ ref('int_matches') }} where in_page
+    select
+        league,
+        season,
+        home_key,
+        away_key
+    from {{ ref('int_matches') }}
+    where in_page
 ),
 
 league_seasons as (
-    select distinct league, season from page
+    select distinct
+        league,
+        season
+    from page
 ),
 
 teams as (
-    select distinct league, season, team_key
+    select distinct
+        league,
+        season,
+        team_key
     from (
-        select league, season, home_key as team_key from page
+        select
+            league,
+            season,
+            home_key as team_key
+        from page
         union all
-        select league, season, away_key from page
+        select
+            league,
+            season,
+            away_key
+        from page
     )
 ),
 
 sides as (
-    select *, case result when 'W' then 3 when 'D' then 1 else 0 end as result_points
+    select
+        *,
+        case result when 'W' then 3 when 'D' then 1 else 0 end as result_points
     from {{ ref('int_team_matches') }}
     where ht_state is not null
 ),

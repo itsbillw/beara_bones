@@ -2,7 +2,11 @@
 -- As the retired Python flatten did: rows with no fixture id are dropped and full
 -- duplicates within a pull are collapsed.
 with pulls as (
-    select pull_id, pulled_at, league, season
+    select
+        pull_id,
+        pulled_at,
+        league,
+        season
     from {{ source('raw_api_football', 'pulls') }}
 ),
 
