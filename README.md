@@ -158,6 +158,8 @@ python manage.py rebuild_football_from_storage --check-only                     
 python manage.py import_legacy_raw                                               # one-off: import the old raw JSON files as pulls
 ```
 
+In production a systemd timer runs `run_football_pipeline --scheduled` once a night at 23:45 Spain time; that run also checks source freshness and reports to an Uptime Kuma push monitor (`docs/deployment.md`, "Nightly refresh").
+
 A check-only run compares what it would load with the database. It prints a line, `league=<L> season=<S>: ok db=… new=… added=… removed=… changed=…`, only for a league-season that differs, plus any failures, then a summary such as `102 league-season(s): 93 identical, 0 differ, 9 empty, 0 skipped (no passed pull), 0 failed`. `rebuild_football_from_storage` refills the warehouse from the latest passed pull of each league-season and loads the database. Both commands list, grouped by league, the league-seasons that are empty (the API has no fixtures for them, e.g. before a league's coverage starts) and those skipped because they have no passed pull. An empty pull is saved with an `empty` outcome; it is not checked, loaded or alerted on. These commands, `import_legacy_raw` and `prune_raw` all print counts by default; add `-v 2` to see every league-season or pull.
 
 The football page offers only the leagues and seasons added in the admin, under **Data → Leagues / Seasons**. Staff can also start a refresh from the page; it runs as a background task. Working files go to `data/football/`, which git ignores.
@@ -178,6 +180,7 @@ Settings come from environment variables, read from `.env` in the repo root. `.e
 | `S3_REGION`, `S3_SECURE`                                  | Signing region and HTTPS for the object store                                                                                  |
 | `TASK_WORKER`                                             | `true` once a `db_worker` process runs background jobs                                                                         |
 | `UPTIME_KUMA_URL`, `UPTIME_KUMA_STATUS_SLUG`              | Status page for the landing page's service dots                                                                                |
+| `UPTIME_KUMA_PUSH_URL`                                    | Uptime Kuma push monitor the nightly refresh reports to (unset = log only)                                                     |
 | `NETDATA_URL`                                             | Local Netdata agent for the About page's live vitals                                                                           |
 | `CSP_REPORT_ONLY`                                         | `true` to log CSP violations instead of blocking them                                                                          |
 

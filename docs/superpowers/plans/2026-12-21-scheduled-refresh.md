@@ -32,10 +32,12 @@
 ### Task 1: Heartbeat module
 
 **Files:**
+
 - Create: `football/heartbeat.py`
 - Test: `tests/test_heartbeat.py`
 
 **Interfaces:**
+
 - Produces: `heartbeat.push(status: Literal["up", "down"], msg: str) -> None`; constants `TIMEOUT_SECONDS = 10`, `MAX_MESSAGE = 200`.
 
 - [ ] **Step 1: Write the failing tests** (patch `football.heartbeat.requests.get`, as `test_notify.py` patches `post`)
@@ -52,10 +54,12 @@
 ### Task 2: dbt source freshness
 
 **Files:**
+
 - Modify: `data_modelling/models/sources.yml`, `football/gates.py`
 - Test: `tests/test_gates.py`
 
 **Interfaces:**
+
 - Produces: `gates.Freshness(status: str, detail: str)` frozen dataclass, `status` one of `"pass" | "warn" | "error"`; `gates.run_freshness(db_path: Path) -> Freshness`; `Freshness.__str__` gives `"freshness ok (newest passed pull 2h old)"`, `"freshness warn: newest passed pull 40h old"`, or `"freshness unknown: <detail>"`.
 
 - [ ] **Step 1: Write the failing tests** (build a DuckDB with `football.warehouse` helpers or plain DDL for `raw_api_football.pull_outcomes`)
@@ -71,10 +75,12 @@
 ### Task 3: `--scheduled` on `run_football_pipeline`
 
 **Files:**
+
 - Modify: `beara_bones/data/management/commands/run_football_pipeline.py`
 - Test: `beara_bones/data/tests.py` (new `ScheduledRunTests`, setUp as `RunFootballPipelineCommandTests`, also patching `football.heartbeat.push` and `football.gates.run_freshness`)
 
 **Interfaces:**
+
 - Consumes: `heartbeat.push`, `gates.run_freshness`, `gates.Freshness`, `football.warehouse.duckdb_path()`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -94,6 +100,7 @@
 ### Task 4: Timer, settings and docs
 
 **Files:**
+
 - Modify: `docs/deployment.md`, `.env.example`, `README.md`
 
 - [ ] **Step 1:** In `docs/deployment.md`, after "Background worker", a "Nightly refresh" section with `beara-refresh.service` (`Type=oneshot`, `User=deploy`, `WorkingDirectory=/srv/beara_bones/beara_bones`, `Environment=DJANGO_SETTINGS_MODULE=beara_bones.settings.prod`, `EnvironmentFile` as the worker uses, `ExecStart=/srv/beara_bones/.venv/bin/python manage.py run_football_pipeline --source timer --scheduled`) and `beara-refresh.timer` (the constraint values), enable commands, `systemctl list-timers` and `journalctl -u beara-refresh` checks, and the Kuma push monitor: type Push, heartbeat interval 26 h (93600 s), retries 0, URL into `UPTIME_KUMA_PUSH_URL`.

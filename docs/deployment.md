@@ -233,6 +233,54 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now beara-web beara-worker
 ```
 
+### Nightly refresh
+
+A systemd timer refreshes the football data once a night, at 23:45 Spain time, late enough for the day's results. It runs `run_football_pipeline --scheduled`, which also checks that the newest passed pull is under 36 hours old (dbt source freshness) and reports the run to an Uptime Kuma push monitor. Only this scheduled run reports to Kuma, so a manual refresh from the admin can't keep the monitor green while the timer is broken.
+
+`/etc/systemd/system/beara-refresh.service`:
+
+```ini
+[Unit]
+Description=beara_bones nightly football refresh
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/srv/beara_bones/beara_bones
+Environment=DJANGO_SETTINGS_MODULE=beara_bones.settings.prod
+ExecStart=/srv/beara_bones/.venv/bin/python manage.py run_football_pipeline --source timer --scheduled
+```
+
+`/etc/systemd/system/beara-refresh.timer`:
+
+```ini
+[Unit]
+Description=Nightly football refresh at 23:45 Spain time
+
+[Timer]
+OnCalendar=*-*-* 23:45:00 Europe/Madrid
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+`Persistent=true` runs a missed refresh at the next boot. Enable the timer, not the service:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now beara-refresh.timer
+systemctl list-timers beara-refresh.timer   # shows the next run
+sudo systemctl start beara-refresh.service  # optional: one run now, to test it
+journalctl -u beara-refresh -n 50           # the run's output, ending with the summary line
+```
+
+The summary line ends with the freshness result, for example `; freshness ok (newest passed pull 2h old)`. A stale result also sends a Telegram alert (see [Alerts](#alerts)). Runs are recorded with source `timer` on the pipeline runs page.
+
+**Uptime Kuma push monitor.** In Kuma, add a monitor of type **Push**, set the heartbeat interval to 93600 seconds (26 hours, so a run that's a little late doesn't page you) and retries to 0, and copy its push URL into `.env` as `UPTIME_KUMA_PUSH_URL`. Paste it with or without the `?status=up&msg=OK&ping=` Kuma shows: the query is replaced. Each scheduled run pushes `up` with its summary line, or `down` with the reason as soon as it fails (a failed league-season, a failed publish, another run holding the lock). If no push arrives for 26 hours, Kuma alerts, which is how a dead timer or a powered-off Pi shows up. Without the setting, the result is only logged. The URL holds the monitor's token, so the app never logs it.
+
 ## 5. NGINX
 
 A complete site configuration, `/etc/nginx/sites-available/beara_bones`. It does four things:
