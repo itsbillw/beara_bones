@@ -141,13 +141,15 @@ make pipeline                          # Premier League, current season
 make pipeline LEAGUE=140 SEASON=2025   # La Liga 2025/26
 ```
 
-`make pipeline-all` works from the leagues and seasons added in the admin. By default it runs every league for the current season. `LEAGUE` and `SEASON` narrow it, and both take comma-separated lists. `SEASON=all` means every season, for backfilling:
+`make pipeline-all` works from the leagues and seasons added in the admin. By default it runs every league for its current season. `LEAGUE` and `SEASON` narrow it, and both take comma-separated lists. `SEASON=all` means every season, for backfilling:
 
 ```bash
 make pipeline-all SEASON=2016              # every league, 2016/17
 make pipeline-all LEAGUE=357 SEASON=all    # one new league, every season
 make pipeline-all LEAGUE=39,140 SEASON=2016,2017
 ```
+
+**Current seasons.** Each league in the admin follows a calendar: **August–May** (the default) or **calendar year** (the League of Ireland). Each calendar has one current season, which routine refreshes fetch for its leagues; every other season counts as finished. Labels follow the calendar too: `2026/27` for August–May leagues, `2026` for calendar-year ones. To roll a group over, select the new season under Data → Seasons and run **Make current for August–May leagues** (each summer, once the new fixtures are out) or **Make current for calendar-year leagues** (each winter). If the new season isn't listed yet, add it first (it then appears in every league's season list). A league's calendar is set in the Leagues list.
 
 Some management commands take extra flags, run from `beara_bones/`:
 

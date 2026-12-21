@@ -61,7 +61,7 @@
             </span>
             <span class="pipeline-activity-step-label">
               {% if item.league_name %}{{ item.league_name }}{% else %}League {{ item.league_id }}{% endif %}
-              {% if item.season_year %} · {{ item.season_year|season_label }}{% endif %}
+              {% if item.season_label %} · {{ item.season_label }}{% endif %}
             </span>
             <span class="pipeline-activity-step-meta">{{ item.status|title }}</span>
             {% if item.error_summary %}
@@ -81,7 +81,7 @@
           {% for err in status.errors %}
             <li>
               {% if err.league_name %}{{ err.league_name }}{% else %}League {{ err.league_id }}{% endif %}
-              {% if err.season_year %} {{ err.season_year|season_label }}{% endif %}:
+              {% if err.season_label %} {{ err.season_label }}{% endif %}:
               {{ err.summary }}
             </li>
           {% endfor %}
@@ -99,7 +99,7 @@
             </span>
             <span class="pipeline-activity-recent-scope">
               {% if run.league_name %}{{ run.league_name }}{% elif run.league_id %}League {{ run.league_id }}{% else %}All{% endif %}
-              {% if run.season_year %} {{ run.season_year|season_label }}{% endif %}
+              {% if run.season_label %} {{ run.season_label }}{% endif %}
               {% if run.rows is not None %}<span class="pipeline-activity-recent-rows"> · {{ run.rows }} rows</span>{% endif %}
             </span>
             {% if run.started_at %}

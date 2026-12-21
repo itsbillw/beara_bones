@@ -7,7 +7,7 @@
       Running…
     {% endif %}
     {% if status.current.league_name %}
-      <span class="pipeline-chip-detail">{{ status.current.league_name }}{% if status.current.season_year %} {{ status.current.season_year }}{% endif %}</span>
+      <span class="pipeline-chip-detail">{{ status.current.league_name }}{% if status.current.season_label %} {{ status.current.season_label }}{% endif %}</span>
     {% endif %}
   </span>
 {% elif status.batch_outcome == "success" %}

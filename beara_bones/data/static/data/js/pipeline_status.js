@@ -96,8 +96,8 @@
       if (status.current && status.current.league_name) {
         detail =
           '<span class="pipeline-chip-detail">' + status.current.league_name;
-        if (status.current.season_year) {
-          detail += " " + status.current.season_year;
+        if (status.current.season_label) {
+          detail += " " + status.current.season_label;
         }
         detail += "</span>";
       }

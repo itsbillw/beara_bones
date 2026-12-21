@@ -72,10 +72,10 @@ from django.db import connection
 from django.db.models import Q
 from django.urls import reverse
 
-from football.seasons import season_label
+from football.seasons import CALENDAR, SPLIT, season_label
 
 from .cache_utils import football_dashboard_cache_version
-from .models import League, Season
+from .models import League, Season, season_label_for
 from .serving_models import (
     Fixture,
     ServingEloRating,
@@ -297,9 +297,13 @@ def _season_payload(league_id: int, season: int) -> dict[str, Any]:
     shape = ServingLeagueSeason.objects.filter(**_season(league_id, season)).values("total_rounds", "zones").first()
     league = League.objects.filter(id=league_id).first()
     season_obj = Season.objects.filter(api_year=season).first()
+    if league is not None and league.calendar == CALENDAR:
+        label = league.season_label(season)
+    else:  # August–May: the Season's own label, as typed in Admin
+        label = season_obj.display if season_obj else season_label(season)
     payload = {
         "league": {"id": league_id, "name": league.name if league else rows[0]["league_name"] or ""},
-        "season": {"year": season, "label": season_obj.display if season_obj else season_label(season)},
+        "season": {"year": season, "label": label},
         "teams": teams,
         "matches": matches,
         "zones": json.loads(shape["zones"]) if shape and shape["zones"] else [],
@@ -318,7 +322,7 @@ def _season_payload(league_id: int, season: int) -> dict[str, Any]:
 def _empty_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
     return {
         "league": {"id": league_id, "name": ""},
-        "season": {"year": season, "label": season_label(season) if season else ""},
+        "season": {"year": season, "label": season_label_for(league_id, season) if season else ""},
         "teams": [],
         "matches": [],
         "zones": [],
@@ -526,6 +530,7 @@ def _head_to_head(team_a: int, team_b: int) -> dict[str, Any]:
         .order_by("-date", "-fixture_id")
         .values(
             "date",
+            "league",
             "league_season",
             "league_name",
             "home_team_id",
@@ -536,6 +541,7 @@ def _head_to_head(team_a: int, team_b: int) -> dict[str, Any]:
             "goals_away",
         )
     )
+    calendars = dict(League.objects.values_list("id", "calendar"))
     meetings = []
     for f in found:
         a_goals, b_goals = (
@@ -544,7 +550,7 @@ def _head_to_head(team_a: int, team_b: int) -> dict[str, Any]:
         meetings.append(
             {
                 "date": f["date"].isoformat() if f["date"] else None,
-                "season": season_label(f["league_season"]),
+                "season": season_label(f["league_season"], calendars.get(f["league"], SPLIT)),
                 "competition": f["league_name"] or "",
                 "home": f["home_team_name"] or "",
                 "away": f["away_team_name"] or "",
@@ -607,9 +613,10 @@ def elo_history(league_id: int) -> dict[str, Any]:
 
 
 def _elo_history(league_id: int) -> dict[str, Any]:
-    labels = dict(Season.objects.values_list("api_year", "display"))
+    calendar = League.objects.filter(id=league_id).values_list("calendar", flat=True).first() or SPLIT
+    labels = dict(Season.objects.values_list("api_year", "display")) if calendar == SPLIT else {}
     seasons = [
-        {"year": year, "label": labels.get(year) or season_label(year), "start": start, "end": end}
+        {"year": year, "label": labels.get(year) or season_label(year, calendar), "start": start, "end": end}
         for year, start, end in ServingEloSeason.objects.filter(league=league_id)
         .order_by("season")
         .values_list("season", "start_day", "end_day")

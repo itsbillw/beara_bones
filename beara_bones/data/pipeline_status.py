@@ -5,11 +5,16 @@ from typing import Any
 
 from django.utils import timezone
 
-from data.models import League, PipelineRun, Season
+from data.models import League, PipelineRun, Season, season_label_for
 from data.pipeline_runner import INTERRUPTED_SUMMARY, latest_successful_run
 from football.locking import lock_info
 
 STALE_LOCK_MAX_AGE = timedelta(hours=2)
+
+
+def _season_label(league_id: int | None, year: int | None) -> str:
+    """The season's label in the league's calendar ("2025/26" or "2025"); '' without a season."""
+    return season_label_for(league_id, year) if year is not None else ""
 
 
 def _league_name(league_id: int | None) -> str | None:
@@ -37,6 +42,7 @@ def _serialize_run(run: PipelineRun, *, live: bool) -> dict:
         "id": run.id,
         "league_id": run.league_id,
         "season_year": run.season_year,
+        "season_label": _season_label(run.league_id, run.season_year),
         "league_name": _league_name(run.league_id),
         "source": run.source,
         "status": PipelineRun.Status.FAILED if interrupted else run.status,
@@ -100,6 +106,7 @@ def get_pipeline_status() -> dict:
 
     total_pairs = _batch_size(info)
     if total_pairs is None:
+        # One current season per league (its calendar's); current() is None only when there are no seasons.
         total_pairs = League.objects.count() * (1 if Season.objects.current() else 0)
 
     starts = [run.started_at for run in running_runs]
@@ -127,6 +134,7 @@ def get_pipeline_status() -> dict:
         current = {
             "league_id": active.league_id,
             "season_year": active.season_year,
+            "season_label": _season_label(active.league_id, active.season_year),
             "league_name": _league_name(active.league_id),
         }
 
@@ -134,6 +142,7 @@ def get_pipeline_status() -> dict:
         {
             "league_id": run.league_id,
             "season_year": run.season_year,
+            "season_label": _season_label(run.league_id, run.season_year),
             "league_name": _league_name(run.league_id),
             "summary": run.error_summary,
         }

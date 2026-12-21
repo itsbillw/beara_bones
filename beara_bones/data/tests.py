@@ -1558,6 +1558,32 @@ class PipelineStatusApiTests(TestCase):
             data = self._status()
         self.assertEqual(data["completed"], 2)
 
+    def test_panel_labels_runs_by_their_league_calendar(self) -> None:
+        League.objects.create(id=357, name="League of Ireland", order=1, calendar=League.Calendar.CALENDAR)
+        PipelineRun.objects.create(league_id=357, season_year=2025, source="test", status=PipelineRun.Status.SUCCESS)
+        self.client.force_login(self.staff)
+        html = self.client.get(reverse("data:pipeline_activity")).content.decode()
+        self.assertIn("League of Ireland", html)
+        self.assertNotIn("2025/26", html)
+        self.assertIn(" 2025", html)
+        self.assertEqual(self._status()["recent_runs"][0]["season_label"], "2025")
+
+    def test_chip_names_the_running_season_in_its_league_calendar(self) -> None:
+        League.objects.create(id=357, name="League of Ireland", order=1, calendar=League.Calendar.CALENDAR)
+        with _pipeline_running():
+            PipelineRun.objects.create(
+                league_id=357, season_year=2025, source="test", status=PipelineRun.Status.RUNNING
+            )
+            data = self._status()
+            self.client.force_login(self.staff)
+            html = self.client.get(reverse("data:pipeline_activity")).content.decode()
+        self.assertEqual(data["current"]["season_label"], "2025")
+        self.assertNotIn("2025/26", html)
+
+    def test_panel_labels_a_deleted_league_august_may(self) -> None:
+        PipelineRun.objects.create(league_id=4242, season_year=2025, source="test", status=PipelineRun.Status.SUCCESS)
+        self.assertEqual(self._status()["recent_runs"][0]["season_label"], "2025/26")
+
     def test_recent_runs_show_rows_and_step_timings(self) -> None:
         self._done(rows=380, timings={"dbt": 2.04, "pull": 1.23, "dlt": 0.4})
         self.client.force_login(self.staff)
@@ -1834,6 +1860,55 @@ class CurrentSeasonTests(TestCase):
         self.old.refresh_from_db()
         self.assertTrue(self.old.is_finished)
 
+    def test_calendar_current_falls_back_to_newest_when_none_flagged(self) -> None:
+        self.assertEqual(Season.objects.current("calendar"), self.now)
+
+    def test_each_calendar_has_its_own_current_season(self) -> None:
+        self.last.is_current = True
+        self.last.save()
+        self.old.is_current_calendar = True
+        self.old.save()
+        self.assertEqual(Season.objects.current(), self.last)
+        self.assertEqual(Season.objects.current("split"), self.last)
+        self.assertEqual(Season.objects.current("calendar"), self.old)
+
+    def test_flagging_a_calendar_season_leaves_the_august_may_flag_alone(self) -> None:
+        self.last.is_current = True
+        self.last.save()
+        self.now.is_current_calendar = True
+        self.now.save()
+        self.last.is_current_calendar = True
+        self.last.save()
+        self.assertEqual(list(Season.objects.filter(is_current_calendar=True)), [self.last])
+        self.assertEqual(list(Season.objects.filter(is_current=True)), [self.last])
+        self.now.refresh_from_db()  # its calendar flag was cleared in the database
+        self.now.is_current = True
+        self.now.save()
+        self.assertEqual(list(Season.objects.filter(is_current_calendar=True)), [self.last])
+
+    def test_migration_starts_the_calendar_flag_on_todays_current_season(self) -> None:
+        import importlib
+
+        from django.apps import apps
+
+        migration = importlib.import_module("data.migrations.0011_league_calendar")
+        self.last.is_current = True
+        self.last.save()
+        migration.copy_current_to_calendar(apps, None)
+        self.assertEqual(list(Season.objects.filter(is_current_calendar=True)), [self.last])
+
+    def test_league_labels_follow_its_calendar(self) -> None:
+        from data.models import season_label_for
+
+        ireland = League.objects.create(id=357, name="League of Ireland", order=1, calendar=League.Calendar.CALENDAR)
+        self.assertEqual(ireland.season_label(2026), "2026")
+        self.assertEqual(League.objects.get(id=39).season_label(2026), "2026/27")
+        self.assertEqual(League.objects.get(id=39).calendar, "split")
+        self.assertEqual(season_label_for(357, 2026), "2026")
+        self.assertEqual(season_label_for(39, 2026), "2026/27")
+        self.assertEqual(season_label_for(4242, 2026), "2026/27")
+        self.assertEqual(season_label_for(None, 2026), "2026/27")
+
     def _run(self, **options) -> list[int]:
         from io import StringIO
 
@@ -1843,6 +1918,90 @@ class CurrentSeasonTests(TestCase):
         with patch("football.stages.run_or_raise", side_effect=lambda league, season, **_kw: seen.append(season)):
             call_command("run_football_pipeline", stdout=StringIO(), **options)
         return seen
+
+    def _pairs(self, **options) -> list[tuple[int, int]]:
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        seen: list[tuple[int, int]] = []
+        with patch(
+            "football.stages.run_or_raise", side_effect=lambda league, season, **_kw: seen.append((league, season))
+        ):
+            call_command("run_football_pipeline", stdout=StringIO(), **options)
+        return seen
+
+    def _ireland(self) -> League:
+        return cast(
+            League, League.objects.create(id=357, name="League of Ireland", order=1, calendar=League.Calendar.CALENDAR)
+        )
+
+    def test_pipeline_refreshes_each_league_for_its_calendar(self) -> None:
+        self._ireland()
+        self.now.is_current = True
+        self.now.save()
+        self.last.is_current_calendar = True
+        self.last.save()
+        self.assertEqual(self._pairs(), [(39, 2026), (357, 2025)])
+
+    def test_named_seasons_cover_every_league_whatever_its_calendar(self) -> None:
+        self._ireland()
+        self.last.is_current_calendar = True
+        self.last.save()
+        self.assertEqual(sorted(self._pairs(seasons=[2024])), [(39, 2024), (357, 2024)])
+
+    def test_status_batch_size_counts_each_league_once(self) -> None:
+        from data.pipeline_status import get_pipeline_status
+
+        self._ireland()
+        self.assertEqual(get_pipeline_status()["total_pairs"], 2)
+
+    def _header(self) -> str:
+        from django.contrib.auth import get_user_model
+
+        self.client.force_login(get_user_model().objects.create_superuser("staff", "s@b.com", "pass"))
+        return cast(str, self.client.get(reverse("data:data")).content.decode())
+
+    def test_season_dropdown_follows_the_selected_league_calendar(self) -> None:
+        self._ireland()
+        html = self.client.get(reverse("data:data") + "?league=357").content.decode()
+        self.assertIn('data-calendar="calendar"', html)
+        self.assertRegex(
+            html, r'<option value="2026"[^>]*data-split="2026/27"[^>]*data-calendar="2026"[^>]*>2026</option>'
+        )
+        html = self.client.get(reverse("data:data") + "?league=39").content.decode()
+        self.assertRegex(html, r'<option value="2026"[^>]*>2026/27</option>')
+
+    def test_header_names_the_august_may_current_season(self) -> None:
+        self.now.is_current = True
+        self.now.save()
+        self.assertIn("· 2026/27 only", self._header())
+
+    def test_header_names_both_current_seasons_when_a_calendar_league_differs(self) -> None:
+        self._ireland()
+        self.last.is_current = True
+        self.last.save()
+        self.now.is_current_calendar = True
+        self.now.save()
+        self.assertIn("· 2025/26 and 2026 only", self._header())
+
+    def test_header_leaves_out_a_calendar_with_no_leagues(self) -> None:
+        from data.models import current_seasons_label
+
+        League.objects.exclude(id=357).delete()
+        self._ireland()
+        self.last.is_current = True
+        self.last.save()
+        self.assertEqual(current_seasons_label(), "2026")
+
+    def test_changing_a_league_calendar_clears_cached_labels(self) -> None:
+        from data.cache_utils import football_dashboard_cache_version
+
+        before = football_dashboard_cache_version()
+        league = League.objects.get(id=39)
+        league.calendar = League.Calendar.CALENDAR
+        league.save()
+        self.assertGreater(football_dashboard_cache_version(), before)
 
     def test_pipeline_refreshes_only_the_current_season(self) -> None:
         self.last.is_current = True
@@ -1949,6 +2108,29 @@ class SeasonAdminActionTests(TestCase):
         self.b.refresh_from_db()
         self.assertFalse(self.b.is_current)
 
+    def test_make_current_for_calendar_year_leagues(self) -> None:
+        response = self.client.post(
+            self.url, {"action": "make_current_calendar", "_selected_action": [self.a.pk]}, follow=True
+        )
+        self.assertEqual(Season.objects.current("calendar"), self.a)
+        self.b.refresh_from_db()
+        self.assertTrue(self.b.is_current)  # the August–May current is untouched
+        message = str(list(response.context["messages"])[0])
+        self.assertIn("for calendar-year leagues", message)
+
+    def test_make_current_actions_need_exactly_one_season(self) -> None:
+        for action in ("make_current", "make_current_calendar"):
+            response = self.client.post(
+                self.url, {"action": action, "_selected_action": [self.a.pk, self.b.pk]}, follow=True
+            )
+            self.assertContains(response, "Select exactly one season")
+        self.assertEqual(list(Season.objects.filter(is_current=True)), [self.b])
+        self.assertFalse(Season.objects.filter(is_current_calendar=True).exists())
+
+    def test_league_calendar_is_editable_in_the_list(self) -> None:
+        response = self.client.get(reverse("admin:data_league_changelist"))
+        self.assertContains(response, "calendar")
+
     @patch("data.admin.enqueue_pipeline_refresh", return_value={"status": "started"})
     def test_backfill_enqueues_the_selected_seasons(self, mock_enqueue: unittest.mock.Mock) -> None:
         self.client.post(self.url, {"action": "refresh_seasons", "_selected_action": [self.a.pk, self.b.pk]})
@@ -1977,14 +2159,13 @@ class PipelineTimeFilterTests(unittest.TestCase):
         self.assertIn('title="Mon 14 Dec 2026, 17:39"', html)
         self.assertEqual(when("not a date"), "not a date")
 
-    def test_duration_and_season_label(self) -> None:
-        from data.templatetags.pipeline_time import duration, season_label
+    def test_duration(self) -> None:
+        from data.templatetags.pipeline_time import duration
 
         run = {"started_at": "2026-12-14T16:39:08+00:00", "finished_at": "2026-12-14T16:39:08.300000+00:00"}
         self.assertEqual(duration(run), "0.3s")
         self.assertEqual(duration({**run, "finished_at": "2026-12-14T16:42:08+00:00"}), "3m")
         self.assertEqual(duration({**run, "finished_at": None}), "")
-        self.assertEqual(season_label(2017), "2017/18")
 
 
 FIXTURE_RESULT_COLUMNS = [
@@ -2915,6 +3096,48 @@ class ServingPayloadTests(TestCase):
         with self.assertNumQueries(0):
             self.assertEqual(serving_payload.season_payload(39, 2025), new)
             serving_payload.season_tables(39, 2025)
+
+    def _calendar_league(self) -> int:
+        """League 39, switched to a calendar-year league for this test (rolled back after it)."""
+        League.objects.update_or_create(id=39, defaults={"name": "League 39", "calendar": League.Calendar.CALENDAR})
+        return 39
+
+    def test_season_label_follows_the_league_calendar(self) -> None:
+        from data import serving_payload
+
+        league = self._calendar_league()
+        year = next(y for lg, y in self.LEAGUE_SEASONS if lg == league)
+        self.assertEqual(serving_payload.season_payload(league, year)["season"]["label"], str(year))
+
+    def test_season_label_of_a_league_not_in_admin_is_august_may(self) -> None:
+        from data import serving_payload
+
+        self.assertEqual(serving_payload.season_payload(4242, 2025)["season"]["label"], "2025/26")
+
+    def test_head_to_head_meetings_are_labelled_by_their_league(self) -> None:
+        from django.db.models import Q
+
+        from data import serving_payload
+
+        league = self._calendar_league()
+        a, b = sorted(
+            Fixture.objects.filter(league=league).values_list("home_team_id", "away_team_id").first() or (0, 0)
+        )
+        pair = Q(home_team_id=a, away_team_id=b) | Q(home_team_id=b, away_team_id=a)
+        in_league = Fixture.objects.filter(pair, league=league, state="played").count()
+        meetings = serving_payload.head_to_head(a, b)["meetings"]
+        plain = [m for m in meetings if "/" not in m["season"]]
+        self.assertGreater(in_league, 0)
+        self.assertLess(in_league, len(meetings))  # the same teams also meet in August–May leagues
+        self.assertEqual(len(plain), in_league)  # only league 39's meetings read "2025"
+
+    def test_elo_seasons_are_labelled_by_the_league_calendar(self) -> None:
+        from data import serving_payload
+
+        league = self._calendar_league()
+        seasons = serving_payload.elo_history(league)["seasons"]
+        self.assertTrue(seasons)
+        self.assertEqual([s["label"] for s in seasons], [str(s["year"]) for s in seasons])
 
     def test_golden_files(self) -> None:
         """Every fixture league-season's JSON equals the golden files D1 recorded from today's builders (proven

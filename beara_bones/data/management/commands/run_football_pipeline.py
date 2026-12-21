@@ -3,7 +3,8 @@ Run the football pipeline: every league-season goes through football.stages, whi
 pull, loads it into the warehouse and runs dbt and the Soda contract as blocking gates; a pull that
 passes becomes current. At the end, a run that made anything current publishes the marts the site reads.
 
-By default it refreshes only the current season (Season.is_current) for every league:
+By default it refreshes each league's current season for its calendar (Season.is_current for
+August–May leagues, Season.is_current_calendar for calendar-year ones; see League.calendar):
 finished seasons are static, so fetching them again wastes API calls. Pass --season
 to backfill particular seasons, or --all-seasons for everything, and --league to limit
 a run to some leagues (e.g. backfilling a newly added one:
@@ -78,16 +79,20 @@ class Command(BaseCommand):
             help="Refresh every season, finished ones included.",
         )
 
-    def _seasons(self, options) -> list:
+    def _pairs(self, options) -> list[tuple[int, int]]:
+        """(league id, season year) to refresh. By default each league's current season for its calendar
+        (Season.objects.current(league.calendar)); --season and --all-seasons give every league those seasons."""
         from data.models import Season
 
-        if options.get("all_seasons"):
-            return list(Season.objects.all())
-        years = options.get("seasons")
-        if years:
-            return list(Season.objects.filter(api_year__in=years))
-        current = Season.objects.current()
-        return [current] if current else []
+        leagues = self._leagues(options)
+        if options.get("all_seasons") or options.get("seasons"):
+            seasons = Season.objects.all()
+            if not options.get("all_seasons"):
+                seasons = seasons.filter(api_year__in=options["seasons"])
+            years = [season.api_year for season in seasons]
+            return [(league.id, year) for league in leagues for year in years]
+        current = {calendar: Season.objects.current(calendar) for calendar in {league.calendar for league in leagues}}
+        return [(league.id, current[league.calendar].api_year) for league in leagues if current[league.calendar]]
 
     def _leagues(self, options) -> list:
         from data.models import League
@@ -158,65 +163,59 @@ class Command(BaseCommand):
             interrupted = fail_interrupted_runs()
             if interrupted:
                 self.stdout.write(self.style.WARNING(f"Marked {interrupted} interrupted run(s) as failed."))
-            leagues = self._leagues(options)
-            seasons = self._seasons(options)
-            if not leagues or not seasons:
+            pairs = self._pairs(options)
+            if not pairs:
                 message = "No League or Season to refresh. Add them in Admin."
                 if scheduled:  # the timer has nothing to do: that is a broken setup, not a quiet night
                     raise CommandError(message)
                 self.stdout.write(self.style.WARNING(message))
                 return message
-            total = len(leagues) * len(seasons)
+            total = len(pairs)
             batch_id = uuid.uuid4()
             # The status panel reads the batch size and id from the lock.
-            lock.update_info(seasons=[s.api_year for s in seasons], total_pairs=total, batch_id=str(batch_id))
+            lock.update_info(seasons=sorted({sy for _, sy in pairs}), total_pairs=total, batch_id=str(batch_id))
             failed: dict[tuple[int, int], str] = {}
             report = BatchReport()
             loaded_any = False
-            for league in leagues:
-                for season in seasons:
-                    lid = league.id
-                    sy = season.api_year
-                    if verbose:
-                        self.stdout.write(f"Processing league={lid} season={sy} ...")
-                    try:
-                        if check_only:
-                            result = stages.run_league_season(lid, sy, source=stage_source, check_only=True)
-                            if result.failures:
-                                raise stages.GatesFailed(result)
-                            if result.empty:
-                                report.count(lid, sy, "empty")
-                                if verbose:
-                                    self.stdout.write(f"league={lid} season={sy}: empty (no data from the API)")
-                                continue
-                            diff = diff_against_db(result.rows_under_test, lid, sy)
-                            report.count(lid, sy, "identical" if diff.identical else "differ")
-                            if verbose or not diff.identical:
-                                self.stdout.write(f"league={lid} season={sy}: ok {diff}")
-                        else:
-                            results: list[stages.StageResult] = []
+            for lid, sy in pairs:
+                if verbose:
+                    self.stdout.write(f"Processing league={lid} season={sy} ...")
+                try:
+                    if check_only:
+                        result = stages.run_league_season(lid, sy, source=stage_source, check_only=True)
+                        if result.failures:
+                            raise stages.GatesFailed(result)
+                        if result.empty:
+                            report.count(lid, sy, "empty")
+                            if verbose:
+                                self.stdout.write(f"league={lid} season={sy}: empty (no data from the API)")
+                            continue
+                        diff = diff_against_db(result.rows_under_test, lid, sy)
+                        report.count(lid, sy, "identical" if diff.identical else "differ")
+                        if verbose or not diff.identical:
+                            self.stdout.write(f"league={lid} season={sy}: ok {diff}")
+                    else:
+                        results: list[stages.StageResult] = []
 
-                            def execute(
-                                run_id: int, lid: int = lid, sy: int = sy, results=results
-                            ) -> stages.StageResult:
-                                result = stages.run_or_raise(lid, sy, source=stage_source, run_id=str(run_id))
-                                results.append(result)
-                                return result
+                        def execute(run_id: int, lid: int = lid, sy: int = sy, results=results) -> stages.StageResult:
+                            result = stages.run_or_raise(lid, sy, source=stage_source, run_id=str(run_id))
+                            results.append(result)
+                            return result
 
-                            run_with_pipeline_run(
-                                league_id=lid, season_year=sy, source=trigger, execute=execute, batch_id=batch_id
-                            )
-                            if results and getattr(results[0], "empty", False) is True:
-                                report.count(lid, sy, "empty")
-                            else:
-                                loaded_any = True
-                                report.count(lid, sy, "loaded")
-                    except Exception as exc:
-                        failed[(lid, sy)] = str(exc)
-                        report.failed.append((lid, sy))
-                        self.stdout.write(
-                            self.style.ERROR(f"Pipeline failed for league={lid} season={sy}:\n{exc}"),
+                        run_with_pipeline_run(
+                            league_id=lid, season_year=sy, source=trigger, execute=execute, batch_id=batch_id
                         )
+                        if results and getattr(results[0], "empty", False) is True:
+                            report.count(lid, sy, "empty")
+                        else:
+                            loaded_any = True
+                            report.count(lid, sy, "loaded")
+                except Exception as exc:
+                    failed[(lid, sy)] = str(exc)
+                    report.failed.append((lid, sy))
+                    self.stdout.write(
+                        self.style.ERROR(f"Pipeline failed for league={lid} season={sy}:\n{exc}"),
+                    )
             if not check_only:
                 self._prune_raw()
             published = None

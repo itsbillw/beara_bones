@@ -7,8 +7,6 @@ from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
-from football.seasons import season_label as _season_label
-
 register = template.Library()
 
 
@@ -64,9 +62,3 @@ def duration(run: dict) -> str:
         return f"{round(seconds)}s"
     minutes, secs = divmod(round(seconds), 60)
     return f"{minutes}m {secs}s" if secs else f"{minutes}m"
-
-
-@register.filter
-def season_label(year: int | None) -> str:
-    """2017 -> '2017/18'."""
-    return _season_label(int(year)) if year is not None else ""

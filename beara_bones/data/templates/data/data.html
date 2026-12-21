@@ -29,7 +29,7 @@
           <span>League</span>
           <select name="league" id="fd-league">
             {% for league in leagues %}
-              <option value="{{ league.id }}" {% if league.id == league_id %}selected{% endif %}>{{ league.name }}</option>
+              <option value="{{ league.id }}" data-calendar="{{ league.calendar }}" {% if league.id == league_id %}selected{% endif %}>{{ league.name }}</option>
             {% empty %}
               <option value="">No leagues yet</option>
             {% endfor %}
@@ -39,7 +39,7 @@
           <span>Season</span>
           <select name="season" id="fd-season">
             {% for s in seasons %}
-              <option value="{{ s.api_year }}" {% if s.api_year == season %}selected{% endif %}>{{ s.display }}</option>
+              <option value="{{ s.api_year }}" data-split="{{ s.display }}" data-calendar="{{ s.api_year }}" {% if s.api_year == season %}selected{% endif %}>{% if league_calendar == "calendar" %}{{ s.api_year }}{% else %}{{ s.display }}{% endif %}</option>
             {% empty %}
               <option value="">No seasons yet</option>
             {% endfor %}

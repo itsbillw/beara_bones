@@ -22,8 +22,14 @@ def resolve_season(season: int | None) -> int:
     return current_season() if season is None else season
 
 
-def season_label(season: int) -> str:
-    """2026 -> '2026/27'."""
+SPLIT = "split"  # an August–May league: the season spans two years
+CALENDAR = "calendar"  # a league played within one calendar year (e.g. the League of Ireland)
+
+
+def season_label(season: int, calendar: str = SPLIT) -> str:
+    """2026 -> '2026/27' for an August–May league, '2026' for a calendar-year one."""
+    if calendar == CALENDAR:
+        return str(season)
     return f"{season}/{(season + 1) % 100:02d}"
 
 
