@@ -120,12 +120,14 @@ def copy_offsite(
 
 
 def _conninfo(db: Mapping[str, Any], name: str) -> str:
-    return psycopg.conninfo.make_conninfo(
-        host=db.get("HOST") or None,
-        port=db.get("PORT") or None,
-        user=db.get("USER") or None,
-        password=db.get("PASSWORD") or None,
-        dbname=name,
+    return str(
+        psycopg.conninfo.make_conninfo(
+            host=db.get("HOST") or None,
+            port=db.get("PORT") or None,
+            user=db.get("USER") or None,
+            password=db.get("PASSWORD") or None,
+            dbname=name,
+        )
     )
 
 

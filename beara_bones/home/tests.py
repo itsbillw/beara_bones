@@ -1188,8 +1188,9 @@ class RestoreTestTests(_FakeRcloneMixin, TransactionTestCase):
 
         self._install_fake_rclone()
         real = shutil.which("pg_dump", path=os.environ["PATH"])
-        if not real or not shutil.which("psql"):
+        if real is None or not shutil.which("psql"):
             self.skipTest("the Postgres client tools are not installed")
+        assert real is not None
         with connection.cursor() as cursor:
             server_major = cursor.connection.info.server_version // 10000
         client_major = _pg_dump_major(real)
@@ -1368,6 +1369,7 @@ class LoginThrottleTests(TestCase):
     """django-axes: five failed sign-ins for one username from one address lock both login pages."""
 
     password = "s3cret-pass"  # pragma: allowlist secret
+    wrong_password = "wrong"  # pragma: allowlist secret
 
     def setUp(self) -> None:
         self.user = get_user_model().objects.create_user("bill", "b@example.com", self.password)
@@ -1378,8 +1380,8 @@ class LoginThrottleTests(TestCase):
         for _ in range(times):
             response = self.client.post(
                 self.login_url,
-                {"username": username, "password": "wrong"},
-                **headers,  # pragma: allowlist secret
+                {"username": username, "password": self.wrong_password},
+                **headers,
             )
         return response
 
