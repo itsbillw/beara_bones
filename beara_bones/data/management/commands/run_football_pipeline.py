@@ -18,6 +18,7 @@ summary or "down" with the reason. Only scheduled runs push, so a manual refresh
 """
 
 import logging
+import uuid
 
 from django.core.management.base import BaseCommand, CommandError
 
@@ -166,8 +167,9 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING(message))
                 return message
             total = len(leagues) * len(seasons)
-            # The status panel reads the batch size from the lock.
-            lock.update_info(seasons=[s.api_year for s in seasons], total_pairs=total)
+            batch_id = uuid.uuid4()
+            # The status panel reads the batch size and id from the lock.
+            lock.update_info(seasons=[s.api_year for s in seasons], total_pairs=total, batch_id=str(batch_id))
             failed: dict[tuple[int, int], str] = {}
             report = BatchReport()
             loaded_any = False
@@ -194,10 +196,16 @@ class Command(BaseCommand):
                         else:
                             results: list[stages.StageResult] = []
 
-                            def execute(run_id: object, lid: int = lid, sy: int = sy, results=results) -> None:
-                                results.append(stages.run_or_raise(lid, sy, source=stage_source, run_id=str(run_id)))
+                            def execute(
+                                run_id: int, lid: int = lid, sy: int = sy, results=results
+                            ) -> stages.StageResult:
+                                result = stages.run_or_raise(lid, sy, source=stage_source, run_id=str(run_id))
+                                results.append(result)
+                                return result
 
-                            run_with_pipeline_run(league_id=lid, season_year=sy, source=trigger, execute=execute)
+                            run_with_pipeline_run(
+                                league_id=lid, season_year=sy, source=trigger, execute=execute, batch_id=batch_id
+                            )
                             if results and getattr(results[0], "empty", False) is True:
                                 report.count(lid, sy, "empty")
                             else:
@@ -214,7 +222,7 @@ class Command(BaseCommand):
             published = None
             publish_failed = False
             if loaded_any and not check_only:
-                published = publishing.publish_at_end(self.stdout)
+                published = publishing.publish_at_end(self.stdout, batch_id)
                 publish_failed = published is None or not published.published
             for heading, lines in report.grouped():
                 self.stdout.write(self.style.WARNING(heading))

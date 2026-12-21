@@ -272,6 +272,45 @@ class RunFootballPipelineCommandTests(TestCase):
         self.addCleanup(publish_patcher.stop)
 
     @patch("football.stages.run_or_raise")
+    def test_runs_of_one_invocation_share_a_batch_id(self, _stage) -> None:
+        League.objects.create(id=140, name="La Liga", order=1)
+        call_command("run_football_pipeline", stdout=StringIO())
+        first = set(PipelineRun.objects.values_list("batch_id", flat=True))
+        self.assertEqual(len(first), 1)
+        self.assertIsNotNone(next(iter(first)))
+        self.assertEqual(PipelineRun.objects.count(), 2)
+        call_command("run_football_pipeline", stdout=StringIO())
+        self.assertEqual(len(set(PipelineRun.objects.values_list("batch_id", flat=True))), 2)
+
+    @patch("football.stages.run_or_raise")
+    def test_publish_uses_the_batch_id(self, _stage) -> None:
+        call_command("run_football_pipeline", stdout=StringIO())
+        self.publish.assert_called_once_with(str(PipelineRun.objects.get().batch_id))
+
+    @patch("football.stages.run_or_raise")
+    def test_runs_record_rows_from_the_stage(self, mock_stage) -> None:
+        from dataclasses import replace
+
+        mock_stage.return_value = replace(_stage_result(), rows=380, pull_id="p1")
+        call_command("run_football_pipeline", stdout=StringIO())
+        run = PipelineRun.objects.get()
+        self.assertEqual((run.rows, run.pull_id), (380, "p1"))
+
+    @patch("football.stages.run_or_raise")
+    def test_lock_info_carries_the_batch_id(self, mock_stage) -> None:
+        from football.locking import lock_info
+
+        seen: list[str] = []
+
+        def stage(*args, **kwargs):
+            seen.append((lock_info() or {}).get("batch_id"))
+            return _stage_result()
+
+        mock_stage.side_effect = stage
+        call_command("run_football_pipeline", stdout=StringIO())
+        self.assertEqual(seen, [str(PipelineRun.objects.get().batch_id)])
+
+    @patch("football.stages.run_or_raise")
     def test_refuses_while_another_run_holds_the_lock(self, mock_stage: unittest.mock.Mock) -> None:
         with _pipeline_running(), self.assertRaises(CommandError):
             call_command("run_football_pipeline", stdout=StringIO())
@@ -607,6 +646,18 @@ class RebuildFootballFromStorageCommandTests(TestCase):
             api_year=2025,
             defaults={"display": "2025/26", "order": 0},
         )
+
+    @patch("football.stages.run_or_raise")
+    def test_rebuild_runs_share_a_batch_id_with_the_publish(self, mock_stage) -> None:
+        from dataclasses import replace
+
+        League.objects.create(id=140, name="La Liga", order=1)
+        mock_stage.return_value = replace(_stage_result(), rows=12)
+        call_command("rebuild_football_from_storage", stdout=StringIO())
+        batches = set(PipelineRun.objects.values_list("batch_id", flat=True))
+        self.assertEqual(len(batches), 1)
+        self.publish.assert_called_once_with(str(next(iter(batches))))
+        self.assertEqual(set(PipelineRun.objects.values_list("rows", flat=True)), {12})
 
     @patch("football.stages.run_or_raise")
     def test_refuses_while_another_run_holds_the_lock(self, mock_stage: unittest.mock.Mock) -> None:

@@ -50,14 +50,14 @@ def publish(run_id: str) -> PublishResult:
     return result
 
 
-def publish_at_end(command_stdout) -> PublishResult | None:
+def publish_at_end(command_stdout, batch_id: uuid.UUID) -> PublishResult | None:
     """Publish once, under the lock the caller holds. A good publish prints nothing: the caller folds
     str(result) into its one summary line. A failed one prints its own line, with the first failure,
     and returns the result (None after an error other than gate failures, which is logged and alerted,
-    never raised: the run's outcomes stand)."""
+    never raised: the run's outcomes stand). The publish log's run_id is the batch id the run's
+    PipelineRuns share, so a publish joins to the runs that caused it."""
     try:
-        # A batch spans many PipelineRuns, so the publish log gets a fresh id of its own.
-        result = publish(str(uuid.uuid4()))
+        result = publish(str(batch_id))
     except Exception as exc:
         logger.exception("Football publish failed")
         notify.notify(f"Football publish failed: {exc}")
