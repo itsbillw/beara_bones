@@ -1,16 +1,30 @@
--- One row per team key on any fixture, of any stage (a playoff-only team has a row). Ports team_key and short_name from the old data/season.py.
+-- One row per team key on any fixture, of any stage (a playoff-only team has a row).
+-- Ports team_key and short_name from the old data/season.py.
 {{ config(materialized='table') }}
 
 with sides as (
-    select home_key as team_key, home_team_id as team_id, home_team_name as name, date, fixture_id
+    select
+        home_key as team_key,
+        home_team_id as team_id,
+        home_team_name as name,
+        date,
+        fixture_id
     from {{ ref('int_matches') }}
     union all
-    select away_key, away_team_id, away_team_name, date, fixture_id
+    select
+        away_key,
+        away_team_id,
+        away_team_name,
+        date,
+        fixture_id
     from {{ ref('int_matches') }}
 ),
 
 latest as (
-    select team_key, team_id, name
+    select
+        team_key,
+        team_id,
+        name
     from sides
     where team_key is not null and name is not null
     qualify row_number() over (partition by team_key order by date desc nulls last, fixture_id desc) = 1

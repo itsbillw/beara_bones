@@ -51,3 +51,19 @@ models:
           - accepted_values:
               arguments:
                 values: ["lead", "level", "behind"]
+
+  - name: int_elo_ratings
+    description: >
+      Every Elo figure in one long table (python, so it shares football.elo): kind 'point' rows are a team's rating
+      at the start of a season or after a game, in series order (seq); kind 'season' rows are a season's first and last day. fct_elo_ratings and
+      fct_elo_seasons split it.
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || kind || '-' || coalesce(team_key, 0) || '-' || coalesce(seq, 0)"
+    columns:
+      - name: kind
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["point", "season"]

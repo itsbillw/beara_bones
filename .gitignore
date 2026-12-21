@@ -170,6 +170,10 @@ data_modelling/target/
 data_modelling/logs/
 data_modelling/dbt_packages/
 data_modelling/.user.yml
+dbt_checks/logs/
+dbt_checks/dbt_packages/
+dbt_checks/package-lock.yml
+dbt_checks/.user.yml
 
 # Django file cache (football dashboard)
 beara_bones/cache/

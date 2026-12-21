@@ -584,6 +584,10 @@ The one-off rollout of the marts (Project D, part 2) is [archived](runbooks/arch
 - **Live vitals (optional):** with [Netdata](https://www.netdata.cloud) running on the same machine, set `NETDATA_URL=http://127.0.0.1:19999` and the About page shows CPU, temperature, memory, uptime, disk and network figures, refreshed every 30 seconds. The app reads Netdata server-side and caches it for 15 seconds, so Netdata doesn't need to be reachable from outside.
 - **CSP problems after a deploy:** set `CSP_REPORT_ONLY=true` to log violations in the browser console without blocking anything, while you find the cause.
 
+## dbt docs on GitHub Pages
+
+GitHub, not the Pi, serves the [dbt docs](https://itsbillw.github.io/beara_bones/). The `dbt docs` workflow rebuilds them when `main` changes the models ([ADR-0017](adr/0017-dbt-docs-from-made-up-fixtures.md)). Once per repo, set **Settings → Pages → Source** to **GitHub Actions**; until then the workflow's deploy job fails and the link on the "How this works" page leads nowhere. To rebuild by hand, run the workflow from the Actions tab.
+
 ## Archived runbooks
 
 One-off rollouts that have been done, kept as a record in [`docs/runbooks/archive/`](runbooks/archive/):

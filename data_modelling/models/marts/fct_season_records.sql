@@ -10,7 +10,8 @@
 {{ config(materialized='table') }}
 
 with page as (
-    select * from {{ ref('fct_matches') }} where in_page
+    select * from {{ ref('fct_matches') }}
+    where in_page
 ),
 
 played as (
@@ -26,9 +27,25 @@ played as (
 ),
 
 sides as (
-    select league, season, date, fixture_id, 0 as side, home_key as team_key, home_team_name as name from page
+    select
+        league,
+        season,
+        date,
+        fixture_id,
+        0 as side,
+        home_key as team_key,
+        home_team_name as name
+    from page
     union all
-    select league, season, date, fixture_id, 1, away_key, away_team_name from page
+    select
+        league,
+        season,
+        date,
+        fixture_id,
+        1,
+        away_key,
+        away_team_name
+    from page
 ),
 
 first_names as (
@@ -45,44 +62,134 @@ first_names as (
 teams as (
     select
         s.*,
-        row_number() over (partition by s.league, s.season order by n.name collate "binary", n.appearance) as payload_order
+        row_number()
+            over (
+                partition by s.league, s.season
+                order by n.name collate "binary", n.appearance  -- noqa: RF02
+            )
+            as payload_order
     from {{ ref('fct_team_season') }} as s
     inner join first_names as n using (league, season, team_key)
 ),
 
 match_records as (
-    select league, season, 1 as ordinal, 'biggest_win' as record, fixture_id, margin::double as value
+    select
+        league,
+        season,
+        1 as ordinal,
+        'biggest_win' as record,
+        fixture_id,
+        margin::double as value
     from played
-    qualify row_number() over (partition by league, season order by margin desc, goals desc, seq) = 1
+    qualify row_number() over (partition by league, season order by margin desc, goals desc, seq asc) = 1
     union all
-    select league, season, 2, 'goal_fest', fixture_id, goals::double
+    select
+        league,
+        season,
+        2,
+        'goal_fest',
+        fixture_id,
+        goals::double
     from played
-    qualify row_number() over (partition by league, season order by goals desc, seq) = 1
+    qualify row_number() over (partition by league, season order by goals desc, seq asc) = 1
 ),
 
 team_values as (
-    select league, season, team_key, payload_order, 3 as ordinal, 'longest_winning_run' as record, best_win_run::double as value
+    select
+        league,
+        season,
+        team_key,
+        payload_order,
+        3 as ordinal,
+        'longest_winning_run' as record,
+        best_win_run::double as value
     from teams
     union all
-    select league, season, team_key, payload_order, 4, 'longest_unbeaten_run', best_unbeaten_run::double from teams
+    select
+        league,
+        season,
+        team_key,
+        payload_order,
+        4,
+        'longest_unbeaten_run',
+        best_unbeaten_run::double
+    from teams
     union all
-    select league, season, team_key, payload_order, 5, 'form_team', form_ppg::double from teams
+    select
+        league,
+        season,
+        team_key,
+        payload_order,
+        5,
+        'form_team',
+        form_ppg::double
+    from teams
     union all
-    select league, season, team_key, payload_order, 6, 'most_goals', gf::double from teams
+    select
+        league,
+        season,
+        team_key,
+        payload_order,
+        6,
+        'most_goals',
+        gf::double
+    from teams
     union all
-    select league, season, team_key, payload_order, 7, 'meanest_defence', ga::double from teams
+    select
+        league,
+        season,
+        team_key,
+        payload_order,
+        7,
+        'meanest_defence',
+        ga::double
+    from teams
     union all
-    select league, season, team_key, payload_order, 8, 'most_clean_sheets', clean_sheets::double from teams
+    select
+        league,
+        season,
+        team_key,
+        payload_order,
+        8,
+        'most_clean_sheets',
+        clean_sheets::double
+    from teams
     union all
-    select league, season, team_key, payload_order, 9, 'fortress', home_ppg::double from teams
+    select
+        league,
+        season,
+        team_key,
+        payload_order,
+        9,
+        'fortress',
+        home_ppg::double
+    from teams
     union all
-    select league, season, team_key, payload_order, 10, 'best_travellers', away_ppg::double from teams
+    select
+        league,
+        season,
+        team_key,
+        payload_order,
+        10,
+        'best_travellers',
+        away_ppg::double
+    from teams
 ),
 
 team_records as (
-    select league, season, ordinal, record, team_key, value
+    select
+        league,
+        season,
+        ordinal,
+        record,
+        team_key,
+        value
     from team_values as v
-    where exists (select 1 from played as p where p.league = v.league and p.season = v.season)
+    where
+        exists (
+            select 1 from played as p
+            where p.league = v.league and p.season = v.season
+        )
     -- Meanest defence is the one record sorted ascending (fewest conceded).
     qualify row_number() over (
         partition by league, season, ordinal
@@ -90,8 +197,22 @@ team_records as (
     ) = 1
 )
 
-select league, season, ordinal, record, fixture_id::bigint as fixture_id, null::bigint as team_key, value
+select
+    league,
+    season,
+    ordinal,
+    record,
+    fixture_id::bigint as fixture_id,
+    null::bigint as team_key,
+    value
 from match_records
 union all
-select league, season, ordinal, record, null::bigint, team_key::bigint, value
+select
+    league,
+    season,
+    ordinal,
+    record,
+    null::bigint,
+    team_key::bigint,
+    value
 from team_records

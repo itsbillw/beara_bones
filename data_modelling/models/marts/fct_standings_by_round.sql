@@ -11,15 +11,34 @@
 {{ config(materialized='table') }}
 
 with weeks as (
-    select league, season, k, games from {{ ref('fct_matchweeks') }}
+    select
+        league,
+        season,
+        k,
+        games
+    from {{ ref('fct_matchweeks') }}
 ),
 
 sides as (
-    select league, season, date, fixture_id, 0 as side, home_key as team_key, home_team_name as name
+    select
+        league,
+        season,
+        date,
+        fixture_id,
+        0 as side,
+        home_key as team_key,
+        home_team_name as name
     from {{ ref('int_matches') }}
     where in_page
     union all
-    select league, season, date, fixture_id, 1, away_key, away_team_name
+    select
+        league,
+        season,
+        date,
+        fixture_id,
+        1,
+        away_key,
+        away_team_name
     from {{ ref('int_matches') }}
     where in_page
 ),
@@ -33,7 +52,12 @@ appearances as (
 
 teams as (
     -- The payload registers each team the first time it appears; ties in name keep that order.
-    select league, season, team_key, coalesce(name, '') as name, appearance
+    select
+        league,
+        season,
+        team_key,
+        coalesce(name, '') as name,
+        appearance
     from appearances
     qualify row_number() over (partition by league, season, team_key order by appearance) = 1
 ),
@@ -54,19 +78,71 @@ counted as (
         row_number() over (partition by w.league, w.season, w.k, tm.team_key order by tm.seq desc) as recency
     from weeks as w
     inner join {{ ref('int_team_matches') }} as tm
-        on tm.league = w.league and tm.season = w.season and tm.seq <= w.games
+        on w.league = tm.league and w.season = tm.season and w.games >= tm.seq
 ),
 
 view_sides as (
-    select league, season, k, 'overall' as view, team_key, seq, fixture_id, gf, ga from counted
+    select
+        league,
+        season,
+        k,
+        'overall' as view,
+        team_key,
+        seq,
+        fixture_id,
+        gf,
+        ga
+    from counted
     union all
-    select league, season, k, 'home', team_key, seq, fixture_id, gf, ga from counted where is_home
+    select
+        league,
+        season,
+        k,
+        'home',
+        team_key,
+        seq,
+        fixture_id,
+        gf,
+        ga
+    from counted
+    where is_home
     union all
-    select league, season, k, 'away', team_key, seq, fixture_id, gf, ga from counted where not is_home
+    select
+        league,
+        season,
+        k,
+        'away',
+        team_key,
+        seq,
+        fixture_id,
+        gf,
+        ga
+    from counted
+    where not is_home
     union all
-    select league, season, k, 'form', team_key, seq, fixture_id, gf, ga from counted where recency <= 6
+    select
+        league,
+        season,
+        k,
+        'form',
+        team_key,
+        seq,
+        fixture_id,
+        gf,
+        ga
+    from counted
+    where recency <= 6
     union all
-    select league, season, k, 'ht', team_key, seq, fixture_id, ht_gf, ht_ga
+    select
+        league,
+        season,
+        k,
+        'ht',
+        team_key,
+        seq,
+        fixture_id,
+        ht_gf,
+        ht_ga
     from counted
     where ht_gf is not null and ht_ga is not null
 ),
@@ -89,11 +165,22 @@ totals as (
     group by league, season, k, view, team_key
 ),
 
+views as (
+    select unnest(['overall', 'home', 'away', 'form', 'ht']) as view
+),
+
 grid as (
-    select w.league, w.season, w.k, v.view, t.team_key, t.name, t.appearance
+    select
+        w.league,
+        w.season,
+        w.k,
+        v.view,
+        t.team_key,
+        t.name,
+        t.appearance
     from weeks as w
-    inner join teams as t on t.league = w.league and t.season = w.season
-    cross join (select unnest(['overall', 'home', 'away', 'form', 'ht']) as view) as v
+    inner join teams as t on w.league = t.league and w.season = t.season
+    cross join views as v
 ),
 
 rows as (
@@ -117,7 +204,10 @@ rows as (
 ),
 
 scored as (
-    select *, gf - ga as gd, 3 * w + d as pts
+    select
+        *,
+        gf - ga as gd,
+        3 * w + d as pts
     from rows
 )
 
@@ -129,7 +219,7 @@ select
     team_key,
     row_number() over (
         partition by league, season, k, view
-        order by pts desc, gd desc, gf desc, name collate en_us, name, appearance
+        order by pts desc, gd desc, gf desc, name collate en_us, name asc, appearance asc
     ) as pos,
     p,
     w,

@@ -75,6 +75,31 @@ jobs:
           SODA_CORE_TELEMETRY_ENABLED: "false"
         run: make coverage
 
+  dbt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.14
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # Structure rules (naming, layers, tests and docs on every model); the SQL's own rules are in Lint.
+      - name: Check the dbt project's structure
+        run: make dbt-checks
+
+      # .github/workflows/dbt-docs.yml publishes them from main; here they only have to build.
+      - name: Build the dbt docs
+        run: make dbt-docs
+
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20

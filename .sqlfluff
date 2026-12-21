@@ -1,0 +1,20 @@
+# SQL linting for the dbt project (the sqlfluff hooks in .pre-commit-config.yaml).
+# The jinja templater, not the dbt one: it needs no warehouse, so the hook takes a couple of seconds.
+
+[sqlfluff]
+dialect = duckdb
+templater = jinja
+max_line_length = 120
+# AL03: the expressions it flags sit in a union's later branches or a scalar subquery, where a name does nothing.
+# AM04: `select *` from a CTE defined a few lines up; the served marts' columns are pinned by contracts.
+# RF04: `date`, `name` and `result` are the published column names.
+# ST06: a contract fixes the column order.
+# ST07: `using` is fine, and shorter, when both sides share the name.
+exclude_rules = AL03, AM04, RF04, ST06, ST07
+
+[sqlfluff:templater:jinja]
+apply_dbt_builtins = True
+load_macros_from_path = data_modelling/macros
+
+[sqlfluff:templater:jinja:macros]
+load_relation = {% macro load_relation(relation) %}{{ relation }}{% endmacro %}

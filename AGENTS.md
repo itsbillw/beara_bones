@@ -6,6 +6,7 @@ Conventions for anyone changing this repo, human or agent. The README explains w
 
 - `football/`: the pipeline (extract, raw store, gates, stage function, publish). It never imports Django.
 - `data_modelling/`: the dbt project. Every deterministic football fact is a model here ([ADR-0006](docs/adr/0006-football-logic-in-dbt-marts.md)).
+- `dbt_checks/`: structure checks for `data_modelling/`, in a dbt project of their own ([ADR-0018](docs/adr/0018-dbt-checks-in-their-own-project.md)).
 - `beara_bones/`: the Django site (`home`, `data`, `learning`); `data` reads the published marts.
 - `tests/`: pytest for `football/` and the real Soda and dbt chain. Django tests live in each app's `tests.py`.
 
@@ -17,6 +18,7 @@ Run from the repo root. Tests need Postgres running (`service postgresql start`)
 make test                 # Django tests
 make test-football        # pytest: pipeline, dbt, Soda
 make coverage             # both, with the coverage floor CI enforces
+make dbt-checks           # dbt project structure (ADR-0018)
 make test-e2e             # Playwright browser tests (slow; run when templates or JS change)
 uv run pre-commit run --all-files
 DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run python beara_bones/manage.py test data.tests.ClassName
@@ -30,6 +32,7 @@ Use `uv` for everything (`uv add`, `uv run`); the lockfile is enforced in CI.
 - **Test first.** Write the failing test, watch it fail for the right reason, then write the code.
 - **Never edit the golden files by hand.** `tests/fixtures/marts/golden/` pins the site's JSON byte for byte. After a deliberate change, rewrite them with `UPDATE_MARTS_GOLDEN=1` and review the diff.
 - **Every served mart has an enforced contract and the `serving` tag**, and is listed in `football.gates.SERVING_MARTS`. Its `managed = False` Django model must match the contract; a test checks.
+- **Describe every model and serving column** for a stranger: they are public ([ADR-0017](docs/adr/0017-dbt-docs-from-made-up-fixtures.md)). A structure rule broken on purpose gets a line in `dbt_checks/seeds/` with the reason.
 - **Read one serving table per SQL statement** ([ADR-0008](docs/adr/0008-one-serving-table-per-statement.md)). No joins or `select_related` across `serving.*`.
 - **New columns on live tables get a `db_default`**, so the old code still running during `make deploy` can insert rows.
 - **Never log or commit secrets**: the RapidAPI key, the Telegram token, the Kuma push URLs (their last segment is a token), the S3 keys. Pass passwords to subprocesses through a passfile or the child's environment, never its command line.

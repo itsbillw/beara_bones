@@ -5,11 +5,25 @@
 {{ config(materialized='table') }}
 
 with sides as (
-    select league, season, date, fixture_id, 0 as side, home_key as team_key, home_team_name as name
+    select
+        league,
+        season,
+        date,
+        fixture_id,
+        0 as side,
+        home_key as team_key,
+        home_team_name as name
     from {{ ref('int_matches') }}
     where in_page
     union all
-    select league, season, date, fixture_id, 1, away_key, away_team_name
+    select
+        league,
+        season,
+        date,
+        fixture_id,
+        1,
+        away_key,
+        away_team_name
     from {{ ref('int_matches') }}
     where in_page
 ),

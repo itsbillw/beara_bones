@@ -17,6 +17,7 @@ select
         else 'D'
     end as result
 from {{ ref('fixtures_current') }}
-where status_short in ('FT', 'AET', 'PEN')  -- completed
-  and goals_home is not null
-  and goals_away is not null
+where
+    status_short in ('FT', 'AET', 'PEN')  -- completed
+    and goals_home is not null
+    and goals_away is not null

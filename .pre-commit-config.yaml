@@ -27,6 +27,15 @@ repos:
       - id: ruff-format
         exclude: ^beara_bones/(learning/static/learning/vendor/)
 
+  - repo: https://github.com/sqlfluff/sqlfluff
+    rev: 4.6.1
+    hooks:
+      - id: sqlfluff-lint # rules in .sqlfluff; `sqlfluff-fix` (manual) applies them
+        files: ^data_modelling/
+      - id: sqlfluff-fix
+        files: ^data_modelling/
+        stages: [manual]
+
   - repo: https://github.com/Yelp/detect-secrets
     rev: v1.5.0
     hooks:

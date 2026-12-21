@@ -2,15 +2,27 @@
 {{ config(materialized='table') }}
 
 with matches as (
-    select * from {{ ref('int_matches') }} where in_page
+    select * from {{ ref('int_matches') }}
+    where in_page
 ),
 
 teams as (
-    select league, season, count(distinct team_key) as team_count
+    select
+        league,
+        season,
+        count(distinct team_key) as team_count
     from (
-        select league, season, home_key as team_key from matches
+        select
+            league,
+            season,
+            home_key as team_key
+        from matches
         union all
-        select league, season, away_key from matches
+        select
+            league,
+            season,
+            away_key
+        from matches
     )
     group by league, season
 ),
@@ -29,7 +41,8 @@ summary as (
 seeded as (
     select
         league,
-        to_json(list({'from': pos_from, 'to': pos_to, 'label': label, 'kind': kind} order by pos_from))::varchar as zones
+        to_json(list({ 'from': pos_from, 'to': pos_to, 'label': label, 'kind': kind } order by pos_from))::varchar
+            as zones
     from {{ ref('league_zones') }}
     group by league
 )
@@ -44,14 +57,15 @@ select
     coalesce(
         z.zones,
         case
-            when t.team_count >= 8 then
-                to_json([
-                    {'from': 1, 'to': 4, 'label': 'Top four', 'kind': 'ucl'},
-                    {'from': t.team_count - 2, 'to': t.team_count, 'label': 'Relegation', 'kind': 'rel'}
-                ])::varchar
+            when t.team_count >= 8
+                then
+                    to_json([
+                        { 'from': 1, 'to': 4, 'label': 'Top four', 'kind': 'ucl' },
+                        { 'from': t.team_count - 2, 'to': t.team_count, 'label': 'Relegation', 'kind': 'rel' }
+                    ])::varchar
             else '[]'
         end
     ) as zones
 from summary as s
 inner join teams as t using (league, season)
-left join seeded as z on z.league = s.league
+left join seeded as z on s.league = z.league

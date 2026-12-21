@@ -1,0 +1,18 @@
+fct_name,column_name,id_to_exclude,comment
+fct_model_naming_conventions,resource_name,fixtures_current,The two views of stg_fixtures are named for their job: the pull under test and the one in use
+fct_model_naming_conventions,resource_name,fixtures_under_test,The two views of stg_fixtures are named for their job: the pull under test and the one in use
+fct_staging_dependent_on_staging,child,fixtures_current,Same: both only pick a pull from stg_fixtures
+fct_staging_dependent_on_staging,child,fixtures_under_test,Same: both only pick a pull from stg_fixtures
+fct_direct_join_to_source,child,fixtures_current,It picks the newest passed pull; the pull tables need no cleaning
+fct_multiple_sources_joined,child,fixtures_current,Same
+fct_multiple_sources_joined,child,stg_fixtures,Each raw fixture needs its pull's league and season
+fct_source_fanout,parent,raw_api_football.pulls,Same two readers as above
+fct_rejoining_of_upstream_concepts,child,int_matches,int_team_keys gives a key to teams with no API id; int_matches adds it back to each fixture
+fct_model_fanout,parent,int_matches,Every fact starts from a match
+fct_model_directories,current_file_path,models/staging/stg_fixtures.sql,One source so no folder per source
+fct_model_directories,current_file_path,models/staging/fixtures_current.sql,One source so no folder per source
+fct_model_directories,current_file_path,models/staging/fixtures_under_test.sql,One source so no folder per source
+fct_source_directories,current_file_path,models/sources.yml,Same
+fct_sources_without_freshness,resource_name,raw_api_football.pulls,Freshness is judged on pull_outcomes: the newest pull that passed
+fct_sources_without_freshness,resource_name,raw_api_football.fixtures,Same
+fct_missing_primary_key_tests,resource_name,stg_fixtures,A pull may repeat a fixture id: that is what the gates check on fixtures_under_test
