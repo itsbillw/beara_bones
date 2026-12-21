@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from datetime import UTC
 from io import StringIO
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest.mock import patch
 
 from django.core.management import BaseCommand, CommandError, call_command
@@ -270,6 +270,45 @@ class RunFootballPipelineCommandTests(TestCase):
         publish_patcher = patch("data.publishing.publish", return_value=_published())
         self.publish = publish_patcher.start()
         self.addCleanup(publish_patcher.stop)
+
+    @patch("football.stages.run_or_raise")
+    def test_runs_of_one_invocation_share_a_batch_id(self, _stage) -> None:
+        League.objects.create(id=140, name="La Liga", order=1)
+        call_command("run_football_pipeline", stdout=StringIO())
+        first = set(PipelineRun.objects.values_list("batch_id", flat=True))
+        self.assertEqual(len(first), 1)
+        self.assertIsNotNone(next(iter(first)))
+        self.assertEqual(PipelineRun.objects.count(), 2)
+        call_command("run_football_pipeline", stdout=StringIO())
+        self.assertEqual(len(set(PipelineRun.objects.values_list("batch_id", flat=True))), 2)
+
+    @patch("football.stages.run_or_raise")
+    def test_publish_uses_the_batch_id(self, _stage) -> None:
+        call_command("run_football_pipeline", stdout=StringIO())
+        self.publish.assert_called_once_with(str(PipelineRun.objects.get().batch_id))
+
+    @patch("football.stages.run_or_raise")
+    def test_runs_record_rows_from_the_stage(self, mock_stage) -> None:
+        from dataclasses import replace
+
+        mock_stage.return_value = replace(_stage_result(), rows=380, pull_id="p1")
+        call_command("run_football_pipeline", stdout=StringIO())
+        run = PipelineRun.objects.get()
+        self.assertEqual((run.rows, run.pull_id), (380, "p1"))
+
+    @patch("football.stages.run_or_raise")
+    def test_lock_info_carries_the_batch_id(self, mock_stage) -> None:
+        from football.locking import lock_info
+
+        seen: list[str] = []
+
+        def stage(*args, **kwargs):
+            seen.append((lock_info() or {}).get("batch_id"))
+            return _stage_result()
+
+        mock_stage.side_effect = stage
+        call_command("run_football_pipeline", stdout=StringIO())
+        self.assertEqual(seen, [str(PipelineRun.objects.get().batch_id)])
 
     @patch("football.stages.run_or_raise")
     def test_refuses_while_another_run_holds_the_lock(self, mock_stage: unittest.mock.Mock) -> None:
@@ -607,6 +646,18 @@ class RebuildFootballFromStorageCommandTests(TestCase):
             api_year=2025,
             defaults={"display": "2025/26", "order": 0},
         )
+
+    @patch("football.stages.run_or_raise")
+    def test_rebuild_runs_share_a_batch_id_with_the_publish(self, mock_stage) -> None:
+        from dataclasses import replace
+
+        League.objects.create(id=140, name="La Liga", order=1)
+        mock_stage.return_value = replace(_stage_result(), rows=12)
+        call_command("rebuild_football_from_storage", stdout=StringIO())
+        batches = set(PipelineRun.objects.values_list("batch_id", flat=True))
+        self.assertEqual(len(batches), 1)
+        self.publish.assert_called_once_with(str(next(iter(batches))))
+        self.assertEqual(set(PipelineRun.objects.values_list("rows", flat=True)), {12})
 
     @patch("football.stages.run_or_raise")
     def test_refuses_while_another_run_holds_the_lock(self, mock_stage: unittest.mock.Mock) -> None:
@@ -1057,6 +1108,102 @@ class PipelineRunnerTests(TestCase):
         run = run_with_pipeline_run(league_id=39, season_year=2025, source="test", execute=seen.append)
         self.assertEqual(seen, [run.pk])
 
+    def _run(self, execute, **kwargs) -> PipelineRun:
+        from data.pipeline_runner import run_with_pipeline_run
+
+        return run_with_pipeline_run(league_id=39, season_year=2025, source="test", execute=execute, **kwargs)
+
+    def _failed_run(self, error: Exception) -> PipelineRun:
+        def boom(run_id: int):
+            raise error
+
+        with self.assertRaises(type(error)):
+            self._run(boom)
+        return cast(PipelineRun, PipelineRun.objects.latest("id"))
+
+    def test_records_the_stage_result(self) -> None:
+        import uuid
+
+        from football.stages import Source, StageResult
+
+        batch = uuid.uuid4()
+        result = StageResult(
+            39, 2025, Source.API, rows=380, loaded=True, pull_id="p1", timings={"pull": 1.234, "dbt": 2.0}
+        )
+        run = self._run(lambda run_id: result, batch_id=batch)
+        run.refresh_from_db()
+        self.assertEqual(run.status, PipelineRun.Status.SUCCESS)
+        self.assertEqual(run.rows, 380)
+        self.assertEqual(run.pull_id, "p1")
+        self.assertEqual(run.timings, {"pull": 1.23, "dbt": 2.0})
+        self.assertEqual(run.failures, [])
+        self.assertEqual(run.batch_id, batch)
+
+    def test_records_gate_failures(self) -> None:
+        from dataclasses import replace
+
+        from football.stages import GatesFailed
+
+        result = replace(
+            _stage_result("soda: no_rows: 0 fixtures", "dbt: unique_fixture_id: 2 dupes"),
+            pull_id="p2",
+            timings={"pull": 0.5},
+        )
+        run = self._failed_run(GatesFailed(result))
+        self.assertEqual(run.status, PipelineRun.Status.FAILED)
+        self.assertEqual(run.pull_id, "p2")
+        self.assertEqual(run.rows, 1)
+        self.assertEqual(run.timings, {"pull": 0.5})
+        self.assertEqual(
+            run.failures,
+            [
+                {"tool": "soda", "check": "no_rows", "detail": "0 fixtures"},
+                {"tool": "dbt", "check": "unique_fixture_id", "detail": "2 dupes"},
+            ],
+        )
+        self.assertIn("no_rows", run.error_summary)
+
+    def test_records_a_failed_current_build(self) -> None:
+        from football.stages import CurrentBuildFailed
+
+        run = self._failed_run(CurrentBuildFailed("p3", [GateFailure("dbt", "fct_fixtures", "boom")]))
+        self.assertEqual(run.status, PipelineRun.Status.FAILED)
+        self.assertEqual(run.pull_id, "p3")
+        self.assertEqual(run.failures, [{"tool": "dbt", "check": "fct_fixtures", "detail": "boom"}])
+
+    def test_other_errors_record_only_the_message(self) -> None:
+        run = self._failed_run(RuntimeError("s3 down"))
+        self.assertEqual(run.error_summary, "s3 down")
+        self.assertIsNone(run.rows)
+        self.assertEqual(run.pull_id, "")
+        self.assertEqual(run.timings, {})
+        self.assertEqual(run.failures, [])
+        self.assertIsNone(run.batch_id)
+
+    def test_empty_result_records_zero_rows(self) -> None:
+        run = self._run(lambda run_id: _stage_result(empty=True))
+        run.refresh_from_db()
+        self.assertEqual(run.status, PipelineRun.Status.SUCCESS)
+        self.assertEqual(run.rows, 0)
+        self.assertEqual(run.pull_id, "")
+
+    def test_code_from_before_the_metadata_can_still_insert_runs(self) -> None:
+        """During a deploy the worker runs old code against the new schema, which must give the new columns
+        database defaults: old code's INSERT names only the columns it knows."""
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO data_pipelinerun (league_id, season_year, source, status, error_summary, started_at)"
+                " VALUES (39, 2025, 'old', 'RUNNING', '', now()) RETURNING id"
+            )
+            run_id = cursor.fetchone()[0]
+        run = PipelineRun.objects.get(pk=run_id)
+        self.assertEqual((run.pull_id, run.timings, run.failures, run.rows, run.batch_id), ("", {}, [], None, None))
+
+    def test_partial_success_is_gone(self) -> None:
+        self.assertNotIn("PARTIAL_SUCCESS", PipelineRun.Status.values)
+
     def test_fail_interrupted_runs_fails_only_running_rows(self) -> None:
         from data.pipeline_runner import INTERRUPTED_SUMMARY, fail_interrupted_runs
 
@@ -1362,6 +1509,69 @@ class PipelineStatusApiTests(TestCase):
         User = get_user_model()
         self.staff = User.objects.create_superuser("staff", "s@b.com", "pass")
         self.user = User.objects.create_user("user", "u@b.com", "pass")
+
+    def _status(self) -> dict:
+        self.client.force_login(self.staff)
+        return cast(dict, self.client.get(reverse("data:pipeline_status")).json())
+
+    def _done(self, **fields) -> PipelineRun:
+        from django.utils import timezone
+
+        run = PipelineRun.objects.create(
+            league_id=39,
+            season_year=2025,
+            source="test",
+            status=PipelineRun.Status.SUCCESS,
+            finished_at=timezone.now(),
+            **fields,
+        )
+        return cast(PipelineRun, run)
+
+    def test_runs_carry_their_metadata(self) -> None:
+        import uuid
+
+        batch = uuid.uuid4()
+        self._done(batch_id=batch, pull_id="p1", rows=380, timings={"pull": 1.2})
+        run = self._status()["recent_runs"][0]
+        self.assertEqual(run["batch_id"], str(batch))
+        self.assertEqual(run["pull_id"], "p1")
+        self.assertEqual(run["rows"], 380)
+        self.assertEqual(run["timings"], {"pull": 1.2})
+
+    def test_batch_is_the_lock_batch_id(self) -> None:
+        import uuid
+
+        batch = uuid.uuid4()
+        with _pipeline_running(batch_id=str(batch), total_pairs=2):
+            self._done(batch_id=batch)
+            self._done(batch_id=uuid.uuid4())  # started after the lock too, but another batch's
+            data = self._status()
+        self.assertEqual(data["completed"], 1)
+        self.assertEqual(len(data["batch_items"]), 1)
+
+    def test_batch_without_a_batch_id_in_the_lock_uses_timestamps(self) -> None:
+        import uuid
+
+        with _pipeline_running(total_pairs=2):
+            self._done(batch_id=uuid.uuid4())
+            self._done()
+            data = self._status()
+        self.assertEqual(data["completed"], 2)
+
+    def test_recent_runs_show_rows_and_step_timings(self) -> None:
+        self._done(rows=380, timings={"dbt": 2.04, "pull": 1.23, "dlt": 0.4})
+        self.client.force_login(self.staff)
+        html = self.client.get(reverse("data:pipeline_activity")).content.decode()
+        self.assertIn("380 rows", html)
+        self.assertIn('title="pull 1.2s · dlt 0.4s · dbt 2.0s"', html)
+
+    def test_old_runs_render_without_rows(self) -> None:
+        self._done()
+        self.client.force_login(self.staff)
+        html = self.client.get(reverse("data:pipeline_activity")).content.decode()
+        self.assertNotIn("rows", html)
+        self.assertNotIn("None", html)
+        self.assertNotIn('title=""', html)
 
     def test_pipeline_status_requires_staff(self) -> None:
         self.client.force_login(self.user)

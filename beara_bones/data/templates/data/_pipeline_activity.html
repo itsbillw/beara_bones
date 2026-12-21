@@ -93,13 +93,14 @@
       <h4 class="pipeline-activity-heading">Recent runs</h4>
       <ul class="pipeline-activity-recent">
         {% for run in status.recent_runs %}
-          <li>
+          <li{% if run.timings_text %} title="{{ run.timings_text }}"{% endif %}>
             <span class="pipeline-activity-recent-status pipeline-activity-recent-{{ run.status|lower }}">
               {{ run.status|title }}
             </span>
             <span class="pipeline-activity-recent-scope">
               {% if run.league_name %}{{ run.league_name }}{% elif run.league_id %}League {{ run.league_id }}{% else %}All{% endif %}
               {% if run.season_year %} {{ run.season_year|season_label }}{% endif %}
+              {% if run.rows is not None %}<span class="pipeline-activity-recent-rows"> · {{ run.rows }} rows</span>{% endif %}
             </span>
             {% if run.started_at %}
               <span class="pipeline-activity-recent-time">

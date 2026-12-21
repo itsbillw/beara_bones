@@ -8,6 +8,8 @@ Prints only failures and (check-only) differences, then a summary; -v 2 prints e
 Shares run_football_pipeline's lock: only one pipeline run at a time.
 """
 
+import uuid
+
 from django.core.management.base import BaseCommand, CommandError
 
 from data import publishing
@@ -17,6 +19,12 @@ from football import notify, stages
 from football.locking import PipelineLock
 
 TRIGGER = "mgmt_cmd_rebuild"
+
+
+def _kept(results: list[stages.StageResult], result: stages.StageResult) -> stages.StageResult:
+    """Append the stage's result for the caller, and return it for the PipelineRun."""
+    results.append(result)
+    return result
 
 
 def _has_passed_pull(league: int, season: int) -> bool:
@@ -36,7 +44,7 @@ class Command(BaseCommand):
             help="Run the Soda and dbt gates and report the diff against the site; decide nothing, record no runs.",
         )
 
-    def _attempt(self, lid: int, say: int, *, check_only: bool) -> tuple[str, str]:
+    def _attempt(self, lid: int, say: int, *, check_only: bool, batch_id: uuid.UUID) -> tuple[str, str]:
         """(line, outcome) on success; outcome is "identical", "differ", "loaded" or "empty".
         Raises on any failure (GatesFailed for gate failures, FileNotFoundError for no passed pull)."""
         source = stages.Source.RAW
@@ -55,7 +63,8 @@ class Command(BaseCommand):
             league_id=lid,
             season_year=say,
             source=f"{TRIGGER}_{source.value}",
-            execute=lambda run_id: results.append(stages.run_or_raise(lid, say, source=source, run_id=str(run_id))),
+            execute=lambda run_id: _kept(results, stages.run_or_raise(lid, say, source=source, run_id=str(run_id))),
+            batch_id=batch_id,
         )
         if results and getattr(results[0], "empty", False) is True:
             return f"league={lid} season={say}: empty (no data from the API)", "empty"
@@ -82,6 +91,8 @@ class Command(BaseCommand):
                 )
                 return
             total = len(leagues) * len(seasons)
+            batch_id = uuid.uuid4()
+            lock.update_info(batch_id=str(batch_id))  # the status panel groups the batch's runs by it
             failed: dict[tuple[int, int], str] = {}
             report = BatchReport()
             loaded_any = False
@@ -92,7 +103,7 @@ class Command(BaseCommand):
                         report.skipped.append((lid, say))
                         continue
                     try:
-                        line, outcome = self._attempt(lid, say, check_only=check_only)
+                        line, outcome = self._attempt(lid, say, check_only=check_only, batch_id=batch_id)
                     except FileNotFoundError:
                         report.skipped.append((lid, say))
                     except Exception as exc:
@@ -109,7 +120,7 @@ class Command(BaseCommand):
             published = None
             publish_failed = False
             if loaded_any and not check_only:
-                published = publishing.publish_at_end(self.stdout)
+                published = publishing.publish_at_end(self.stdout, batch_id)
                 publish_failed = published is None or not published.published
             for heading, lines in report.grouped():
                 self.stdout.write(self.style.WARNING(heading))

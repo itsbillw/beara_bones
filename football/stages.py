@@ -64,6 +64,7 @@ class CurrentBuildFailed(RuntimeError):
     def __init__(self, pull_id: str, failures: list[GateFailure]) -> None:
         lines = "\n".join(str(failure) for failure in failures)
         super().__init__(f"Pull {pull_id} passed, but rebuilding fixtures_current failed:\n{lines}")
+        self.pull_id = pull_id
         self.failures = failures
 
 
