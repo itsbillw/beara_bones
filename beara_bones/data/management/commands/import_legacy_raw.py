@@ -5,6 +5,8 @@ and every error; -v 2 also lists each imported pull and skipped league-season. E
 any error. Takes the pipeline lock.
 """
 
+from typing import Any
+
 from django.core.management.base import BaseCommand, CommandError
 
 from data.batch_report import group_by_league
@@ -16,7 +18,7 @@ from football.locking import PipelineLock
 class Command(BaseCommand):
     help = "Import legacy raw league-season files as the first raw pulls"
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         lock = PipelineLock()
         if not lock.acquire():
             raise CommandError("Another pipeline run is in progress; try again when it finishes.")

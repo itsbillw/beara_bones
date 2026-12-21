@@ -2,10 +2,11 @@
 
 import secrets
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
+from typing import Any
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
+from django.contrib.auth.models import User
 from django.contrib.postgres.indexes import GinIndex
 from django.db import models
 from django.db.models import F
@@ -15,10 +16,8 @@ from django.utils.text import slugify
 
 from .search import search_vector
 
-User = get_user_model()
 
-
-def _default_invite_expiry() -> timezone.datetime:
+def _default_invite_expiry() -> datetime:
     days = getattr(settings, "LEARNING_INVITE_EXPIRY_DAYS", 7)
     return timezone.now() + timedelta(days=days)
 
@@ -98,7 +97,7 @@ class LearningDirectory(models.Model):
     def __str__(self) -> str:
         return str(self.name)
 
-    def save(self, *args, **kwargs) -> None:
+    def save(self, *args: Any, **kwargs: Any) -> None:
         if not self.slug:
             base = slugify(self.name) or "folder"
             self.slug = base
@@ -107,7 +106,7 @@ class LearningDirectory(models.Model):
     @classmethod
     def name_taken(
         cls,
-        owner,
+        owner: User,
         parent: LearningDirectory | None,
         name: str,
         exclude: LearningDirectory | None = None,
@@ -158,7 +157,7 @@ class LearningTag(models.Model):
     def __str__(self) -> str:
         return str(self.name)
 
-    def save(self, *args, **kwargs) -> None:
+    def save(self, *args: Any, **kwargs: Any) -> None:
         if not self.slug:
             self.slug = slugify(self.name) or "tag"
         super().save(*args, **kwargs)

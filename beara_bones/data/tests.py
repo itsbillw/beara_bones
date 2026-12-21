@@ -272,7 +272,7 @@ class RunFootballPipelineCommandTests(TestCase):
     def test_lock_info_carries_the_batch_id(self, mock_stage) -> None:
         from football.locking import lock_info
 
-        seen: list[str] = []
+        seen: list[str | None] = []
 
         def stage(*args, **kwargs):
             seen.append((lock_info() or {}).get("batch_id"))
@@ -791,18 +791,17 @@ class IngestFootballCommandTests(TestCase):
 
         mock_run.return_value = "league=40/season=2024/pulled_at=20261219T060000Z"
         out = StringIO()
-        cmd = Command()
-        cmd.stdout = out
+        cmd = Command(stdout=out)
         cmd.handle(league=40, season=2024)
         self.assertIn("league=40/season=2024/pulled_at=20261219T060000Z", out.getvalue())
         mock_run.assert_called_once_with(league=40, season=2024)
 
     def test_data_command_add_arguments(self) -> None:
-        from argparse import ArgumentParser
+        from django.core.management.base import CommandParser
 
         from data.management.commands.ingest_football import Command
 
-        parser = ArgumentParser()
+        parser = CommandParser()
         cmd = Command()
         cmd.add_arguments(parser)
         args = parser.parse_args(["--league", "42", "--season", "2023"])
@@ -1091,7 +1090,7 @@ class PipelineRunnerTests(TestCase):
 
         with self.assertRaises(type(error)):
             self._run(boom)
-        return cast(PipelineRun, PipelineRun.objects.latest("id"))
+        return PipelineRun.objects.latest("id")
 
     def test_records_the_stage_result(self) -> None:
         import uuid
@@ -1497,7 +1496,7 @@ class PipelineStatusApiTests(TestCase):
             finished_at=timezone.now(),
             **fields,
         )
-        return cast(PipelineRun, run)
+        return run
 
     def test_runs_carry_their_metadata(self) -> None:
         import uuid
@@ -2014,9 +2013,7 @@ class CurrentSeasonTests(TestCase):
         return seen
 
     def _ireland(self) -> League:
-        return cast(
-            League, League.objects.create(id=357, name="League of Ireland", order=1, calendar=League.Calendar.CALENDAR)
-        )
+        return League.objects.create(id=357, name="League of Ireland", order=1, calendar=League.Calendar.CALENDAR)
 
     def test_pipeline_refreshes_each_league_for_its_calendar(self) -> None:
         self._ireland()
@@ -2042,7 +2039,7 @@ class CurrentSeasonTests(TestCase):
         from django.contrib.auth import get_user_model
 
         self.client.force_login(get_user_model().objects.create_superuser("staff", "s@b.com", "pass"))
-        return cast(str, self.client.get(reverse("data:data")).content.decode())
+        return self.client.get(reverse("data:data")).content.decode()
 
     def test_season_dropdown_follows_the_selected_league_calendar(self) -> None:
         self._ireland()
@@ -3331,7 +3328,8 @@ class ServingPayloadTests(TestCase):
             with self.subTest(pair=pair):
                 self.assertEqual(self.client.get(reverse("data:h2h_api"), {"a": a, "b": b}).json(), record)
                 self.assertEqual(self.client.get(reverse("data:h2h_api"), {"a": b, "b": a}).json(), _flip(record))
-        for bad in ({"a": 1}, {"a": 1, "b": 1}, {"a": "x", "b": 2}):
+        bad_params: list[dict[str, int | str]] = [{"a": 1}, {"a": 1, "b": 1}, {"a": "x", "b": 2}]
+        for bad in bad_params:
             self.assertEqual(self.client.get(reverse("data:h2h_api"), bad).status_code, 400)
         for league in sorted({league for league, _ in self.LEAGUE_SEASONS}):
             with self.subTest(league=league):

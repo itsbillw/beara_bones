@@ -85,6 +85,7 @@ Run `make help` for every target. The common ones:
 | `make test`          | Django tests (home, data, learning; need `make db-up`)          |
 | `make test-football` | pytest for the pipeline, including the real Soda and dbt chain  |
 | `make test-e2e`      | Browser tests in headless Chromium                              |
+| `make typecheck`     | mypy in strict mode, over the site, the pipeline and the tests  |
 | `make coverage`      | All tests with a combined coverage report                       |
 | `make lint`          | pre-commit checks: ruff, mypy, bandit, prettier, detect-secrets |
 | `make check`         | Lint and all tests; run before pushing                          |

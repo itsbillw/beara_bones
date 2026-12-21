@@ -293,7 +293,8 @@ def _season_payload(league_id: int, season: int) -> dict[str, Any]:
         .order_by("team_order")
         .values_list("team_key", "name", "short_name")
     ]
-    order = {t["id"]: i for i, t in enumerate(teams)}
+    team_ids = [int(t["id"]) for t in teams]
+    order = {team: i for i, team in enumerate(team_ids)}
     shape = ServingLeagueSeason.objects.filter(**_season(league_id, season)).values("total_rounds", "zones").first()
     league = League.objects.filter(id=league_id).first()
     season_obj = Season.objects.filter(api_year=season).first()
@@ -311,7 +312,7 @@ def _season_payload(league_id: int, season: int) -> dict[str, Any]:
         "h2h_url": reverse("data:h2h_api"),
         "elo_url": reverse("data:elo_api"),
         "snapshots": _snapshots(league_id, season),
-        **_table_and_series(league_id, season, index, [t["id"] for t in teams]),
+        **_table_and_series(league_id, season, index, team_ids),
         "team_stats": _team_stats(league_id, season, order),
         "records": _records(league_id, season, index),
         "game_state": _game_state(league_id, season, order),
@@ -562,11 +563,11 @@ def _head_to_head(team_a: int, team_b: int) -> dict[str, Any]:
             }
         )
     # The summary row is stored lower id first, as this record is built.
-    summary = ServingHeadToHead.objects.filter(team_a=team_a, team_b=team_b).values().first() or {}
+    summary = ServingHeadToHead.objects.filter(team_a=team_a, team_b=team_b).values(*_H2H_COUNTS).first()
     return {
         "team_a": team_a,
         "team_b": team_b,
-        **{c: summary.get(c) or 0 for c in _H2H_COUNTS},
+        **{c: (summary or {}).get(c) or 0 for c in _H2H_COUNTS},
         "meetings": meetings,
     }
 

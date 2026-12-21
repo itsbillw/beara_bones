@@ -2,9 +2,11 @@
 
 from django.contrib import messages
 from django.contrib.auth import login
+from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.views import LoginView, LogoutView
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse, reverse_lazy
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
@@ -25,7 +27,7 @@ class LearningLoginView(LoginView):
     def get_success_url(self) -> str:
         return str(reverse("learning:vault"))
 
-    def form_valid(self, form):
+    def form_valid(self, form: AuthenticationForm) -> HttpResponse:
         remember = form.cleaned_data.get("remember_me")
         if remember:
             self.request.session.set_expiry(1209600)  # 2 weeks
@@ -35,11 +37,11 @@ class LearningLoginView(LoginView):
 
 
 class LearningLogoutView(LogoutView):
-    next_page = reverse_lazy("learning:vault")
+    next_page = "learning:vault"  # LogoutView resolves the name
 
 
 @require_http_methods(["GET", "POST"])
-def join(request, token: str):
+def join(request: HttpRequest, token: str) -> HttpResponse:
     """Accept invite and create account."""
     invite = get_object_or_404(LearningInvite, token=token)
     if not invite.is_valid:

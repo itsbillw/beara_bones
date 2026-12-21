@@ -243,11 +243,16 @@ dependencies = [
 dev = [
     { name = "bandit" },
     { name = "coverage" },
+    { name = "django-stubs", extra = ["compatible-mypy"] },
     { name = "mypy" },
     { name = "playwright" },
     { name = "pre-commit" },
     { name = "pytest" },
     { name = "ruff" },
+    { name = "types-bleach" },
+    { name = "types-markdown" },
+    { name = "types-pytz" },
+    { name = "types-pyyaml" },
     { name = "types-requests" },
 ]
 
@@ -283,11 +288,16 @@ requires-dist = [
 dev = [
     { name = "bandit", specifier = ">=1.9.4" },
     { name = "coverage", extras = ["toml"], specifier = ">=7.0.0" },
+    { name = "django-stubs", extras = ["compatible-mypy"], specifier = ">=6.1" },
     { name = "mypy", specifier = ">=2.4.1" },
     { name = "playwright", specifier = ">=1.50" },
     { name = "pre-commit", specifier = ">=4.0.0" },
     { name = "pytest", specifier = ">=8.0.0" },
     { name = "ruff", specifier = ">=0.17.7" },
+    { name = "types-bleach", specifier = ">=6.4.0.20260728" },
+    { name = "types-markdown", specifier = ">=3.11.4.20261217" },
+    { name = "types-pytz", specifier = ">=2026.6.0.20261217" },
+    { name = "types-pyyaml", specifier = ">=6.0.12.20261220" },
     { name = "types-requests", specifier = ">=2.32.0" },
 ]
 
@@ -796,6 +806,26 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/ff/d6/2e50e378fff0408d558f36c4acffc090f9a641fd6e084af9e54d45307efa/django_storages-1.14.6.tar.gz", hash = "sha256:7a25ce8f4214f69ac9c7ce87e2603887f7ae99326c316bc8d2d75375e09341c9", size = 87587, upload-time = "2025-04-02T02:34:55.103Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1f/21/3cedee63417bc5553eed0c204be478071c9ab208e5e259e97287590194f1/django_storages-1.14.6-py3-none-any.whl", hash = "sha256:11b7b6200e1cb5ffcd9962bd3673a39c7d6a6109e8096f0e03d46fab3d3aabd9", size = 33095, upload-time = "2025-04-02T02:34:53.291Z" },
+]
+
+[[package]]
+name = "django-stubs"
+version = "6.1.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django" },
+    { name = "django-stubs-ext" },
+    { name = "types-pyyaml" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ff/8b/7526386c0ee5be4a8bb12796347eb9b260941d03be63f53a6fb2b5a6dfd2/django_stubs-6.1.3.tar.gz", hash = "sha256:ee74a2ac567dcfb99a135cc5d9f092ce9a56266b8b58431e608be1211a42f7a3", size = 348653, upload-time = "2026-12-05T18:38:21.022Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/04/47/9da25128418f78b87bffc5559340391d4377a9e9de6b4177794306828d1a/django_stubs-6.1.3-py3-none-any.whl", hash = "sha256:e23bc1b9e700817d1f369bfea62016c55c1d9ad7bc9ba73d3a21fc2008797816", size = 572723, upload-time = "2026-12-05T18:38:19.722Z" },
+]
+
+[package.optional-dependencies]
+compatible-mypy = [
+    { name = "mypy" },
 ]
 
 [[package]]
@@ -2753,6 +2783,57 @@ wheels = [
 ]
 
 [[package]]
+name = "types-bleach"
+version = "6.4.0.20260728"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "types-html5lib" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c0/58/b9f2678dd538de3aa8613825986dab68608447a25bd32aa336e65a6e2cdc/types_bleach-6.4.0.20260728.tar.gz", hash = "sha256:526a4fec997514bf3fe989ef59b86ec694bbb2ed70db22c59b622eb5a9b80fae", size = 11785, upload-time = "2026-07-28T04:52:17.359Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3c/3d/ac2809b7afe8ac7c907faacdd60bd3d194de0802d809b82327e969bc05da/types_bleach-6.4.0.20260728-py3-none-any.whl", hash = "sha256:ea9feed53196b24a6d9f0cb471c1cfbb0788b3194e8335dc8da1b951b4965d7f", size = 12012, upload-time = "2026-07-28T04:52:16.344Z" },
+]
+
+[[package]]
+name = "types-html5lib"
+version = "1.1.11.20261218"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "types-webencodings" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b4/e5/98644362b64a0c2267ebe85c6131296ff8feeec29acd9a838464d68d8c85/types_html5lib-1.1.11.20261218.tar.gz", hash = "sha256:c03427809c9a93e0214c0f9e14702f417b5033be5c66090691253b815bf8849b", size = 18791, upload-time = "2026-12-18T07:27:27.884Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1b/71/a299bf8b72bcd0717e8d193935c6e78246fec5214cb6ec7dd7fdd484cd23/types_html5lib-1.1.11.20261218-py3-none-any.whl", hash = "sha256:d15bcd60eca164ff2ad7857aa13fcbfd939a63594b021d4293bfe4271309200b", size = 24496, upload-time = "2026-12-18T07:27:27.104Z" },
+]
+
+[[package]]
+name = "types-markdown"
+version = "3.11.4.20261217"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/cc/85/e45707a3b8c13bc617670f50a2d37d79e2bd1e530629d3862dcc805ac6e2/types_markdown-3.11.4.20261217.tar.gz", hash = "sha256:949c0dd3393f645314a75af2ab7d069616b77d8ba7db2540f066185f02920c06", size = 21624, upload-time = "2026-12-17T07:52:38.686Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7b/14/07c6d90aa856be585f84ed650f74d08266d685163bc3bbe41be0a14ae999/types_markdown-3.11.4.20261217-py3-none-any.whl", hash = "sha256:83e15b373a7cd43455451aca26963b6bb140996d1d0e8cbfb8f4e52363e7f7d4", size = 26669, upload-time = "2026-12-17T07:52:37.885Z" },
+]
+
+[[package]]
+name = "types-pytz"
+version = "2026.6.0.20261217"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/97/ee/06e5f37e12e48f38479cc22a228b7e1af7563d83685005b850fc70f4101d/types_pytz-2026.6.0.20261217.tar.gz", hash = "sha256:09ae2f3948cc65f6d521847441df455e4eaaaa3fcb56b7c7e858a53f19c302f1", size = 11372, upload-time = "2026-12-17T07:52:36.223Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ad/6b/db9304bd984f9da9368d700213afe91c704c7265af7f491048da6c7d7c22/types_pytz-2026.6.0.20261217-py3-none-any.whl", hash = "sha256:42a6e7e34a2a3ba4b2666307dd28ca128caade5a7aedf892365ca43a6dc717ca", size = 10163, upload-time = "2026-12-17T07:52:35.536Z" },
+]
+
+[[package]]
+name = "types-pyyaml"
+version = "6.0.12.20261220"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a8/15/2448ba21f33c8a1b1eef7fdc2626dee3064bf46c0d285def28b110db4b8e/types_pyyaml-6.0.12.20261220.tar.gz", hash = "sha256:3b04312cb013424b07765f8ab386cd26b5e2b7f22026afe2ea74e3992726067e", size = 19436, upload-time = "2026-12-20T07:17:30.204Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/36/78/3c3a46c49bddee9391e86f327088e5a052f188d47f92b5e1b91a7f82ab3f/types_pyyaml-6.0.12.20261220-py3-none-any.whl", hash = "sha256:d64bf06d1c034cfbf3c9abebefdb3df3432511e21703a2225322b1d7f973feee", size = 21498, upload-time = "2026-12-20T07:17:29.359Z" },
+]
+
+[[package]]
 name = "types-requests"
 version = "2.33.0.20261030"
 source = { registry = "https://pypi.org/simple" }
@@ -2762,6 +2843,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/a6/15/63ec82f647272ae3df5124def156344ab8856d29d8c4931947f1f15c003b/types_requests-2.33.0.20261030.tar.gz", hash = "sha256:42d75eb02ed0f8220904c8fc08d3129742e7fce42fd5cf706395c8bb4c0ad990", size = 25538, upload-time = "2026-10-30T07:50:39.413Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/95/35/77ed86be430bd179d34905d62cdb5ba6747c635737092088fcf03c753c61/types_requests-2.33.0.20261030-py3-none-any.whl", hash = "sha256:06cfc2e92399bf46eda78a65cd0e2203d29ebbeede78b4ab0a5922f749ce1492", size = 21450, upload-time = "2026-10-30T07:50:38.247Z" },
+]
+
+[[package]]
+name = "types-webencodings"
+version = "0.6.0.20261104"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/63/b8/722e153333019ac643dfac24be7c8d2fa21cbea791c94c39a1c58f413211/types_webencodings-0.6.0.20261104.tar.gz", hash = "sha256:3021d7ea7011a4a51a43b2dc4c0e4856c8d9b1bb1a1a3d2500ab177224225b08", size = 7818, upload-time = "2026-11-04T08:13:58.651Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cb/3b/93a20758bf4b0a388a97672c7bd8212856bf744f6894fdaa8d2f877815cd/types_webencodings-0.6.0.20261104-py3-none-any.whl", hash = "sha256:a719903a309f35d43a99461e801df94af2def074dec2694423c7a2601ddcc45d", size = 8577, upload-time = "2026-11-04T08:13:57.726Z" },
 ]
 
 [[package]]

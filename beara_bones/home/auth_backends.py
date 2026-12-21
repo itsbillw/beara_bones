@@ -1,8 +1,12 @@
 """Sign-in that ignores the case of the username, as the old database's collation did."""
 
+from typing import Any
+
 from asgiref.sync import sync_to_async
 from django.contrib.auth import get_user_model
 from django.contrib.auth.backends import ModelBackend
+from django.contrib.auth.models import User
+from django.http import HttpRequest
 from django.views.decorators.debug import sensitive_variables
 
 UserModel = get_user_model()
@@ -17,7 +21,13 @@ class CaseInsensitiveModelBackend(ModelBackend):
     """
 
     @sensitive_variables("password")
-    def authenticate(self, request, username=None, password=None, **kwargs):
+    def authenticate(
+        self,
+        request: HttpRequest | None,
+        username: str | None = None,
+        password: str | None = None,
+        **kwargs: Any,
+    ) -> User | None:
         if username is None:
             username = kwargs.get(UserModel.USERNAME_FIELD)
         if username is None or password is None:
@@ -33,5 +43,11 @@ class CaseInsensitiveModelBackend(ModelBackend):
         return None
 
     @sensitive_variables("password")
-    async def aauthenticate(self, request, username=None, password=None, **kwargs):
+    async def aauthenticate(
+        self,
+        request: HttpRequest | None,
+        username: str | None = None,
+        password: str | None = None,
+        **kwargs: Any,
+    ) -> User | None:
         return await sync_to_async(self.authenticate)(request, username=username, password=password, **kwargs)

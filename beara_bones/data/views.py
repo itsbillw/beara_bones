@@ -7,7 +7,7 @@ import logging
 import zlib
 
 from django.core.cache import caches
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.template.response import TemplateResponse
 from django.utils.html import escape
 from django.views.decorators.http import require_GET, require_http_methods
@@ -38,14 +38,14 @@ logger = logging.getLogger(__name__)
 CREST_CACHE_SECONDS = 60 * 60 * 24
 
 
-def _int_param(request, name: str, default: int | None) -> int | None:
+def _int_param(request: HttpRequest, name: str, default: int | None) -> int | None:
     try:
         return int(request.GET[name])
     except KeyError, TypeError, ValueError:
         return default
 
 
-def _league_season(request) -> tuple[int | None, int | None]:
+def _league_season(request: HttpRequest) -> tuple[int | None, int | None]:
     default_league, default_season = league_season_defaults()
     league_id = _int_param(request, "league", default_league)
     season = _int_param(request, "season", default_season if league_id == default_league else None)
@@ -54,7 +54,7 @@ def _league_season(request) -> tuple[int | None, int | None]:
     return league_id, season
 
 
-def how_it_works(request):
+def how_it_works(request: HttpRequest) -> HttpResponse:
     """GET /data/how-it-works: the pipeline's steps, lineage, latest runs and publishes. Public (ADR-0016)."""
     latest = pipeline_figures.latest_runs()
     runs = [run for run in latest if run["current"]]
@@ -75,7 +75,7 @@ def how_it_works(request):
     )
 
 
-def data_page(request):
+def data_page(request: HttpRequest) -> HttpResponse:
     """Football page: season race, live table, team spotlight, results grid and records."""
     league_id, season = _league_season(request)
     leagues = list(League.objects.all())
@@ -100,7 +100,7 @@ def data_page(request):
 
 @require_GET
 @cached_api
-def season_api(request):
+def season_api(request: HttpRequest) -> HttpResponse:
     """GET /data/api/season?league=&season= : teams and matches for one season."""
     league_id, season = _league_season(request)
     return JsonResponse(season_payload(league_id, season))
@@ -108,7 +108,7 @@ def season_api(request):
 
 @require_GET
 @cached_api
-def season_tables_api(request):
+def season_tables_api(request: HttpRequest) -> HttpResponse:
     """GET /data/api/season/tables?league=&season= : the five table views at every matchweek (the page
     prefetches them after its first render). Without a season, the league's latest."""
     league_id = _int_param(request, "league", None)
@@ -120,7 +120,7 @@ def season_tables_api(request):
 
 @require_GET
 @cached_api
-def h2h_api(request):
+def h2h_api(request: HttpRequest) -> HttpResponse:
     """GET /data/api/h2h?a=&b= : every stored meeting between two teams."""
     team_a = _int_param(request, "a", None)
     team_b = _int_param(request, "b", None)
@@ -131,7 +131,7 @@ def h2h_api(request):
 
 @require_GET
 @cached_api
-def elo_api(request):
+def elo_api(request: HttpRequest) -> HttpResponse:
     """GET /data/api/elo?league= : every team's Elo rating across the league's stored seasons."""
     league_id = _int_param(request, "league", None)
     if league_id is None:
@@ -192,7 +192,7 @@ def _load_crest(team_id: int, px: int) -> tuple[str, bytes]:
 
 
 @require_GET
-def crest_serve(request, team_id: int):
+def crest_serve(request: HttpRequest, team_id: int) -> HttpResponse:
     """GET /data/crest/<team_id>/[?s=lg] : a sized crest, or a generated monogram; 404 for an unknown team.
 
     Crests are shown at 20-36 px almost everywhere, so the default is a 64 px copy;
@@ -214,7 +214,7 @@ def crest_serve(request, team_id: int):
 
 
 @require_http_methods(["POST"])
-def data_refresh(request):
+def data_refresh(request: HttpRequest) -> HttpResponse:
     """POST /data/refresh: start pipeline (staff only). Returns 403 for non-staff."""
     if not request.user.is_authenticated or not request.user.is_staff:
         return JsonResponse({"error": "Forbidden"}, status=403)
@@ -224,14 +224,14 @@ def data_refresh(request):
     return JsonResponse(result, status=status_code)
 
 
-def _staff_only_json(request):
+def _staff_only_json(request: HttpRequest) -> HttpResponse | None:
     if not request.user.is_authenticated or not request.user.is_staff:
         return JsonResponse({"error": "Forbidden"}, status=403)
     return None
 
 
 @require_http_methods(["GET"])
-def pipeline_status(request):
+def pipeline_status(request: HttpRequest) -> HttpResponse:
     """GET /data/pipeline/status: pipeline run progress (staff only)."""
     denied = _staff_only_json(request)
     if denied is not None:
@@ -240,7 +240,7 @@ def pipeline_status(request):
 
 
 @require_http_methods(["GET"])
-def pipeline_activity(request):
+def pipeline_activity(request: HttpRequest) -> HttpResponse:
     """GET /data/pipeline/activity: HTMX partial for pipeline activity panel."""
     denied = _staff_only_json(request)
     if denied is not None:

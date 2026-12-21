@@ -19,6 +19,8 @@ ADR-0008: query one serving table per SQL statement (no joins, no select_related
 tables), so a reader never holds locks on two tables in an order that could deadlock with the swap.
 """
 
+from typing import Any
+
 from django.db import models
 
 
@@ -26,19 +28,20 @@ def _serving(mart: str) -> str:
     return f'serving"."{mart}'
 
 
-def _bigint(**kwargs) -> models.BigIntegerField:
+# Every column is nullable to Django; the mart contracts say which never are. So the values are typed Any.
+def _bigint(**kwargs: Any) -> models.BigIntegerField[Any, Any]:
     return models.BigIntegerField(null=True, **kwargs)
 
 
-def _int() -> models.IntegerField:
+def _int() -> models.IntegerField[Any, Any]:
     return models.IntegerField(null=True)
 
 
-def _text() -> models.TextField:
+def _text() -> models.TextField[Any, Any]:
     return models.TextField(null=True)
 
 
-def _float() -> models.FloatField:
+def _float() -> models.FloatField[Any, Any]:
     return models.FloatField(null=True)
 
 

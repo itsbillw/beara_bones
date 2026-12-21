@@ -66,14 +66,15 @@ repos:
         # Test fixtures use obviously fake credentials.
         exclude: ^(tests/|beara_bones/.*/tests\.py$)
 
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1
-    hooks:
-      - id: mypy
-        additional_dependencies: [types-requests]
-
   - repo: local
     hooks:
+      # From the project's environment, so it sees Django's and the other packages' types.
+      - id: mypy
+        name: mypy
+        entry: uv run mypy
+        language: system
+        types_or: [python, toml]
+        pass_filenames: false
       - id: test-all
         name: test-all
         entry: make test-all

@@ -12,6 +12,7 @@ import subprocess
 import zlib
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
@@ -41,7 +42,7 @@ def release_id() -> str:
     return out.stdout.strip() or "dev"
 
 
-def api_etag(request: HttpRequest, *args, **kwargs) -> str:
+def api_etag(request: HttpRequest, *args: Any, **kwargs: Any) -> str:
     path = zlib.crc32(request.get_full_path().encode())
     return f"{published_version() or 0}-{football_dashboard_cache_version()}-{release_id()}-{path:08x}"
 

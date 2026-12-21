@@ -22,7 +22,7 @@ def load_env_file(path: Path = REPO_ROOT_ENV) -> None:
     load_dotenv(path, override=False)
 
 
-def main():
+def main() -> None:
     """Run administrative tasks."""
     load_env_file()
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "beara_bones.settings.dev")

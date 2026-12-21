@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.db import models
 from django.db.models import JSONField, Value
 
@@ -31,10 +33,10 @@ class League(models.Model):
     class Meta:
         ordering = ["order", "id"]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: Any, **kwargs: Any) -> None:
         super().save(*args, **kwargs)
         from data.cache_utils import invalidate_football_dashboard_cache
 
@@ -91,14 +93,14 @@ class Season(models.Model):
     class Meta:
         ordering = ["-api_year"]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.display
 
     @property
     def is_finished(self) -> bool:
         return not (self.is_current or self.is_current_calendar)
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: Any, **kwargs: Any) -> None:
         from django.db import transaction
 
         with transaction.atomic():
@@ -189,4 +191,5 @@ class PipelineRun(models.Model):
 # The read models over the pipeline's serving.* tables, Fixture among them, live in their own module;
 # importing them here registers them with the app (they are managed = False: Django never creates
 # those tables).
-from .serving_models import SERVING_MODELS, Fixture  # noqa: E402, F401
+from .serving_models import SERVING_MODELS as SERVING_MODELS  # noqa: E402
+from .serving_models import Fixture as Fixture  # noqa: E402

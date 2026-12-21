@@ -6,6 +6,7 @@ import uuid
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -36,6 +37,7 @@ from ..storage import (
     overwrite_file,
 )
 from ._helpers import (
+    VaultRequest,
     _all_user_documents,
     _compute_content_hash,
     _get_directory_for_user,
@@ -47,7 +49,7 @@ from ._helpers import (
 )
 
 
-def _split_note(user, note_id: str | None) -> tuple[LearningDocument | None, str]:
+def _split_note(user: User, note_id: str | None) -> tuple[LearningDocument | None, str]:
     """The markdown note shown beside a PDF (``?note=<id>``), rendered to HTML.
 
     The note goes straight into the page rather than an iframe: the site's CSP forbids
@@ -76,7 +78,7 @@ def _split_note(user, note_id: str | None) -> tuple[LearningDocument | None, str
 
 @login_required
 @require_http_methods(["GET"])
-def document_view(request, doc_id: uuid.UUID):
+def document_view(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
     """Render PDF or markdown document."""
     document = _get_document_for_user(request.user, doc_id)
     breadcrumbs = document.directory.get_ancestors() + [document.directory]
@@ -146,7 +148,7 @@ def document_view(request, doc_id: uuid.UUID):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-def document_edit(request, doc_id: uuid.UUID):
+def document_edit(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
     """Edit markdown document content."""
     document = _get_document_for_user(request.user, doc_id)
     if document.content_type != LearningDocument.ContentType.MARKDOWN:
@@ -187,7 +189,7 @@ def document_edit(request, doc_id: uuid.UUID):
 
 @login_required
 @require_http_methods(["GET"])
-def document_raw(request, doc_id: uuid.UUID):
+def document_raw(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
     """Stream raw file bytes for PDF.js or download."""
     document = _get_document_for_user(request.user, doc_id)
     try:
@@ -207,7 +209,7 @@ def document_raw(request, doc_id: uuid.UUID):
 
 @login_required
 @require_http_methods(["GET"])
-def document_thumbnail(request, doc_id: uuid.UUID):
+def document_thumbnail(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
     """Serve document thumbnail PNG."""
     document = _get_document_for_user(request.user, doc_id)
     if not document.thumbnail_key:
@@ -230,7 +232,7 @@ def document_thumbnail(request, doc_id: uuid.UUID):
 
 @login_required
 @require_http_methods(["POST"])
-def document_progress(request, doc_id: uuid.UUID):
+def document_progress(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
     """Save PDF reading progress."""
     document = _get_document_for_user(request.user, doc_id)
     # The PDF viewer posts form data. CsrfViewMiddleware has already parsed that
@@ -249,7 +251,7 @@ def document_progress(request, doc_id: uuid.UUID):
 
 @login_required
 @require_http_methods(["POST"])
-def document_meta(request, doc_id: uuid.UUID):
+def document_meta(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
     """Update document metadata and tags."""
     document = _get_document_for_user(request.user, doc_id)
     form = DocumentMetadataForm(request.POST, instance=document)
@@ -270,7 +272,7 @@ def document_meta(request, doc_id: uuid.UUID):
 
 @login_required
 @require_http_methods(["POST"])
-def document_star(request, doc_id: uuid.UUID):
+def document_star(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
     """Toggle starred status."""
     document = _get_document_for_user(request.user, doc_id)
     starred = LearningStarred.objects.filter(user=request.user, document=document)
@@ -294,7 +296,7 @@ def document_star(request, doc_id: uuid.UUID):
 
 @login_required
 @require_http_methods(["POST"])
-def document_delete(request, doc_id: uuid.UUID):
+def document_delete(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
     """Delete a document and its storage."""
     document = _get_document_for_user(request.user, doc_id)
     directory_id = document.directory_id
@@ -308,7 +310,7 @@ def document_delete(request, doc_id: uuid.UUID):
 
 @login_required
 @require_http_methods(["POST"])
-def document_rename(request, doc_id: uuid.UUID):
+def document_rename(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
     """Rename a document title."""
     document = _get_document_for_user(request.user, doc_id)
     form = RenameDocumentForm(request.POST)
@@ -323,7 +325,7 @@ def document_rename(request, doc_id: uuid.UUID):
 
 @login_required
 @require_http_methods(["POST"])
-def document_move(request, doc_id: uuid.UUID):
+def document_move(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
     """Move a document to another directory."""
     document = _get_document_for_user(request.user, doc_id)
     form = MoveItemForm(request.POST)

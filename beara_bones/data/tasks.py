@@ -2,13 +2,14 @@
 
 import logging
 import sys
+from typing import Any
 
 from django.tasks import task
 
 logger = logging.getLogger(__name__)
 
 
-def _call_and_flush(name: str, **options) -> None:
+def _call_and_flush(name: str, **options: Any) -> None:
     """Run a management command, then flush stdout. Under systemd the worker's stdout is a pipe, so
     block-buffered: without the flush the run's summary line ("...; published 12 tables, ...") would
     sit in the buffer instead of reaching `journalctl -u beara-worker`. Flushed on failure too."""

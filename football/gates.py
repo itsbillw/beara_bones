@@ -5,10 +5,14 @@ import os
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 os.environ.setdefault("SODA_CORE_TELEMETRY_ENABLED", "false")
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if TYPE_CHECKING:
+    from dbt.cli.main import dbtRunnerResult
+
 DBT_PROJECT_DIR = REPO_ROOT / "data_modelling"
 # What the publisher builds: fixtures_current, everything downstream (the marts), and the seed the marts read.
 CURRENT_SELECT = "fixtures_current+ league_zones"
@@ -85,7 +89,7 @@ def run_soda(db_path: Path, league: int, season: int) -> list[GateFailure]:
     return failures
 
 
-def _detail(check_result) -> str:
+def _detail(check_result: Any) -> str:
     values = check_result.diagnostic_metric_values or {}
     return ", ".join(f"{k}={v}" for k, v in values.items()) or "check failed"
 
@@ -101,10 +105,10 @@ def _close_dbt_duckdb() -> None:
     """
     from dbt.adapters.duckdb.connections import DuckDBConnectionManager
 
-    DuckDBConnectionManager.close_all_connections()
+    DuckDBConnectionManager.close_all_connections()  # type: ignore[no-untyped-call]
 
 
-def _invoke_dbt(db_path: Path, args: list[str]):
+def _invoke_dbt(db_path: Path, args: list[str]) -> dbtRunnerResult:
     """
     Run one dbt command in-process against the DuckDB file, with its target and logs next to the
     file (never under data_modelling/), then close dbt's connection and restore the environment.

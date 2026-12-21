@@ -2,10 +2,12 @@
 
 import io
 import zipfile
+from collections.abc import Callable
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, BinaryIO
+from typing import IO, TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.db.models.functions import Lower
 from django.utils.text import slugify
 
@@ -13,7 +15,7 @@ from .forms import ALLOWED_EXTENSIONS, validate_upload_file
 from .models import LearningDirectory
 
 if TYPE_CHECKING:
-    from django.contrib.auth.models import AbstractBaseUser
+    from django.contrib.auth.models import User
 
 MAX_ZIP_MEMBERS = 500
 MAX_ZIP_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
@@ -32,10 +34,10 @@ def _safe_zip_path(name: str) -> PurePosixPath | None:
 
 
 def extract_zip_to_directory(
-    user: AbstractBaseUser,
+    user: User,
     parent: LearningDirectory,
-    zip_file: BinaryIO,
-    save_document_fn,
+    zip_file: IO[bytes],
+    save_document_fn: Callable[[User, LearningDirectory, ContentFile[bytes]], object],
 ) -> tuple[int, int]:
     """Extract allowed files from zip into directory tree. Returns (dirs, docs) counts."""
     dirs_created = 0
@@ -78,7 +80,7 @@ def extract_zip_to_directory(
                 if path_key not in dir_cache:
                     # Add to a folder that already exists (names ignore case, as the
                     # database's unique constraint does) rather than clash with it.
-                    subdir = (
+                    subdir: LearningDirectory | None = (
                         LearningDirectory.objects.annotate(lowered_name=Lower("name"))
                         .filter(owner=user, parent=current, lowered_name=part.lower())
                         .first()
@@ -95,9 +97,7 @@ def extract_zip_to_directory(
                 current = dir_cache[path_key]
 
             data = zf.read(info)
-            buffer: io.BytesIO = io.BytesIO(data)
-            buffer.name = filename
-            buffer.size = len(data)  # type: ignore[attr-defined]
+            buffer = ContentFile(data, name=filename)
             try:
                 validate_upload_file(buffer)
             except ValidationError as exc:

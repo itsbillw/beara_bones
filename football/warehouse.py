@@ -181,7 +181,7 @@ def delete_pulls(db_path: Path, pull_ids: list[str]) -> None:
         con.close()
 
 
-def _stringify_source_fields(item: dict) -> dict:
+def _stringify_source_fields(item: dict[str, Any]) -> dict[str, Any]:
     """A copy of `item` with the value at every SOURCE_FIELDS path as text (None stays None)."""
     out = copy.deepcopy(item)
     for path in SOURCE_FIELDS.values():
@@ -214,7 +214,7 @@ def load_pull(
     league: int,
     season: int,
     pulled_at: datetime,
-    pages: list[dict],
+    pages: list[dict[str, Any]],
     *,
     legacy_import: bool = False,
 ) -> list[GateFailure]:
@@ -256,7 +256,7 @@ def load_pull(
                 }
 
     @dlt.resource(name="pulls", write_disposition="append", columns=_PULL_COLUMNS, schema_contract=SCHEMA_CONTRACT)
-    def pulls() -> Iterator[dict]:
+    def pulls() -> Iterator[dict[str, Any]]:
         yield {
             "pull_id": pull_id,
             "league": league,
