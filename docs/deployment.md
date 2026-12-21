@@ -392,10 +392,10 @@ A key is never written twice. dlt loads each pull into the DuckDB warehouse (`da
 
 ### Rolling out the raw layer (Project C)
 
-On the Pi (`bill@itsbillw.eu`, repo `~/website/beara_bones`):
+On the Pi (`deploy@example.com`, repo `/srv/beara_bones`):
 
 ```bash
-cd ~/website/beara_bones && git pull && make deploy
+cd /srv/beara_bones && git pull && make deploy
 cd beara_bones
 uv run --no-dev python manage.py import_legacy_raw
 uv run --no-dev python manage.py rebuild_football_from_storage --check-only   # summary: 0 differ, 0 failed (empty is fine)
@@ -421,8 +421,8 @@ Part 1 added the marts and proved them against the old code with a parity check;
 Run the block one line at a time and check each line's "good" before the next. The `# STOP` line is the rule for the publish: don't deploy past a bad one.
 
 ```bash
-ssh bill@itsbillw.eu                                                 # good: a shell prompt on the Pi
-cd ~/website/beara_bones && git pull                                 # good: fast-forwards to the part 2 commit with no conflicts; the new code is on disk, nothing running uses it yet
+ssh deploy@example.com                                               # good: a shell prompt on the Pi
+cd /srv/beara_bones && git pull                                      # good: fast-forwards to the part 2 commit with no conflicts; the new code is on disk, nothing running uses it yet
 uv sync --locked --no-dev                                            # good: ends without an error; the lockfile matches pyproject.toml, so the publish below runs the new code
 cd beara_bones && uv run --no-dev python manage.py publish_marts     # good: "published 12 tables, N rows in Xs (dbt Ys, copy Zs)", N about 427,453 (part 1's count; a little more if new games were pulled since), X under 90: serving.* is complete before anything reads it
 # STOP: if that printed "not published: ...", said another run holds the lock ("Another pipeline run is in progress"), or X is 90 or more, paste that line and don't run make deploy

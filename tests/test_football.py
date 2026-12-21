@@ -19,8 +19,7 @@ from football.crests import (
     resize_crest,
     sync_crests_from_response,
 )
-from football.ingest import get_client
-from football.object_store import ensure_bucket
+from football.object_store import ensure_bucket, get_s3_client
 
 
 def _png(width: int, height: int) -> bytes:
@@ -83,14 +82,9 @@ class TestCrests:
         sync_crests_from_response({})
         sync_crests_from_response({"response": []})
 
-    @patch("football.crests.get_client")
-    def test_sync_crests_skips_when_object_exists(
-        self,
-        mock_get_client: MagicMock,
-    ) -> None:
+    def test_sync_crests_skips_when_object_exists(self) -> None:
         mock_client = MagicMock()
         mock_client.stat_object.return_value = None  # exists
-        mock_get_client.return_value = mock_client
         raw = {
             "response": [
                 {
@@ -173,7 +167,7 @@ class TestIngest:
         },
     )
     def test_get_client_returns_s3_client(self) -> None:
-        client = get_client()
+        client = get_s3_client()
         assert client is not None
 
 

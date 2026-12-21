@@ -106,13 +106,6 @@ class Command(BaseCommand):
                         loaded_any = loaded_any or outcome == "loaded"
                         if verbose or outcome == "differ":
                             self.stdout.write(line)
-            if loaded_any:
-                try:
-                    from data.cache_utils import invalidate_football_dashboard_cache
-
-                    invalidate_football_dashboard_cache()
-                except Exception:  # nosec B110
-                    pass
             published = None
             publish_failed = False
             if loaded_any and not check_only:

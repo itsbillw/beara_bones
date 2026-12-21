@@ -63,13 +63,6 @@ def get_sized_crest(client: Minio, bucket: str, team_id: int, px: int) -> bytes:
     return sized
 
 
-def get_client() -> Minio:
-    """
-    Backwards-compatible alias for tests that import football.crests.get_client.
-    """
-    return get_s3_client()
-
-
 def _ensure_crest(
     client: Minio,
     bucket: str,

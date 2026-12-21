@@ -12,7 +12,7 @@ help:  ## Show this help message
 
 .PHONY: run-dev
 run-dev:  ## Run Django dev server (needs make db-up)
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run python manage.py runserver
+	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run python manage.py runserver
 
 .PHONY: db-up
 db-up:  ## Start local Postgres (compose.yaml) and wait until it is healthy
@@ -24,7 +24,7 @@ db-down:  ## Stop local Postgres (data stays in the pgdata volume)
 
 .PHONY: test
 test:  ## Run Django tests (home + data + learning apps)
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run python manage.py test
+	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run python manage.py test
 
 .PHONY: test-football
 test-football:  ## Run pipeline tests incl. the real Soda and dbt chain (from repo root)
@@ -32,21 +32,25 @@ test-football:  ## Run pipeline tests incl. the real Soda and dbt chain (from re
 
 .PHONY: test-e2e
 test-e2e:  ## Run browser smoke tests (Playwright; once: uv run playwright install chromium)
-	cd beara_bones && E2E=1 DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run python manage.py test e2e
+	cd beara_bones && E2E=1 DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run python manage.py test e2e
 
 .PHONY: test-all
 test-all: test test-football  ## Run Django and football tests
 
 .PHONY: coverage
-coverage:  ## Run all tests with combined coverage report
+# Both runs start from the repo root, so both read [tool.coverage] in pyproject.toml (source,
+# omit, branch, fail_under); the report fails below the floor. CI runs this target.
+# The labels name the test modules, not the apps: from the repo root a bare `data` would be the
+# pipeline's data/ working directory, and Django would search that and skip the data app's tests.
+coverage:  ## Run all tests with combined coverage report (fails below the floor in pyproject.toml)
 	uv run coverage erase
-	(cd beara_bones && COVERAGE_FILE=$(CURDIR)/.coverage DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run coverage run -m django test home data learning)
-	COVERAGE_FILE=$(CURDIR)/.coverage uv run coverage run -a -m pytest tests/ -q
-	uv run coverage report --omit='*/migrations/*,*/tests.py,*/test_*.py,manage.py,beara_bones/beara_bones/settings/*,beara_bones/beara_bones/asgi.py,beara_bones/beara_bones/wsgi.py'
+	DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run coverage run beara_bones/manage.py test home.tests data.tests learning.tests
+	uv run coverage run -a -m pytest tests/ -q
+	uv run coverage report
 
 # --- Linting & pre-commit ---
 .PHONY: install-hooks
-install-hooks:  ## Install pre-commit git hooks (run once per clone)
+install-hooks:  ## Install the git hooks: lint on commit, full tests on push (run once per clone)
 	uv run pre-commit install
 
 .PHONY: lint
@@ -125,7 +129,7 @@ publish-marts:  ## Rebuild the dbt marts and publish them into Postgres serving.
 GRANIAN_ARGS ?= --interface wsgi --workers 2 --blocking-threads 4 --respawn-failed-workers
 .PHONY: serve-granian
 serve-granian:  ## Run the site under Granian locally (production server, dev settings) on :8000
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run granian $(GRANIAN_ARGS) --host 127.0.0.1 --port 8000 beara_bones.wsgi:application
+	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run granian $(GRANIAN_ARGS) --host 127.0.0.1 --port 8000 beara_bones.wsgi:application
 
 # --- Production deploy (run after git pull on server) ---
 SYSTEMCTL_SERVICE ?= beara-web

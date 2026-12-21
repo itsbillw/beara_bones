@@ -61,12 +61,25 @@ filterwarnings = [
 ]
 
 [tool.coverage.run]
+# Paths are relative to the repo root: run coverage from there (make coverage does).
 source = ["beara_bones", "football"]
-omit = ["*/migrations/*", "*/tests.py", "*/test_*.py", "manage.py"]
+branch = true
+omit = [
+    "*/migrations/*",
+    "*/tests.py",
+    "*/test_*.py",
+    "*/e2e/*",
+    "beara_bones/manage.py",
+    "beara_bones/beara_bones/settings/*",
+    "beara_bones/beara_bones/asgi.py",
+    "beara_bones/beara_bones/wsgi.py",
+]
 
 [tool.coverage.report]
 exclude_lines = ["pragma: no cover", "raise NotImplementedError"]
-fail_under = 70
+fail_under = 90
+skip_covered = true
+show_missing = true
 
 [tool.bandit]
 skips = ["B101", "B404", "B603", "B607"]

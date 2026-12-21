@@ -17,6 +17,7 @@ from django.core.management import BaseCommand, CommandError, call_command
 from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
+from data import publishing
 from data.fixture_diff import FixtureDiff
 from data.models import Fixture, League, PipelineRun, Season
 from football.gates import GateFailure
@@ -111,6 +112,10 @@ def _gates_failed(*failures: str):
     from football.stages import GatesFailed
 
     return GatesFailed(_stage_result(*failures))
+
+
+# The real publish, kept before the command tests' setUp replaces it, for the tests about what it does.
+_REAL_PUBLISH = publishing.publish
 
 
 def _published(failures=()):
@@ -212,7 +217,7 @@ class DataViewTests(TestCase):
     @patch("data.views.get_sized_crest", return_value=b"RIFF-small-webp")
     def test_crest_serve_returns_small_webp_by_default(self, mock_sized: unittest.mock.MagicMock) -> None:
         """Crests are shown at 20-36 px, so the default is the 64 px WebP copy."""
-        with patch("data.views.get_client"):
+        with patch("data.views.get_s3_client"):
             response = self.client.get(reverse("data:crest", kwargs={"team_id": 42}))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "image/webp")
@@ -221,7 +226,7 @@ class DataViewTests(TestCase):
 
     @patch("data.views.get_sized_crest", return_value=b"RIFF-large-webp")
     def test_crest_serve_large_size_for_spotlight(self, mock_sized: unittest.mock.MagicMock) -> None:
-        with patch("data.views.get_client"):
+        with patch("data.views.get_s3_client"):
             response = self.client.get(reverse("data:crest", kwargs={"team_id": 42}), {"s": "lg"})
         self.assertEqual(response["Content-Type"], "image/webp")
         self.assertEqual(mock_sized.call_args.args[2:], (42, 160))
@@ -230,7 +235,7 @@ class DataViewTests(TestCase):
     def test_crest_serve_falls_back_to_original_png(self, _mock_sized: unittest.mock.MagicMock) -> None:
         """If the stored crest can't be resized, serve the original as it is."""
         fake_png = b"\x89PNG\r\n\x1a\n"
-        with patch("data.views.get_client") as mock_get_client:
+        with patch("data.views.get_s3_client") as mock_get_client:
             mock_get_client.return_value.get_object.return_value.read.return_value = fake_png
             response = self.client.get(reverse("data:crest", kwargs={"team_id": 42}))
         self.assertEqual(response.status_code, 200)
@@ -446,14 +451,32 @@ class RunFootballPipelineCommandTests(TestCase):
         self.assertEqual(PipelineRun.objects.get().source, "web")
 
     @patch("data.cache_utils.invalidate_football_dashboard_cache")
+    @patch("data.publishing.publish_marts", return_value=_published())
     @patch("football.stages.run_or_raise")
-    def test_cache_invalidated_once_when_any_pair_loaded(
+    def test_cache_invalidated_once_by_the_publish(
         self,
         _mock_stage: unittest.mock.Mock,
+        _mock_publish: unittest.mock.Mock,
         mock_invalidate: unittest.mock.Mock,
     ) -> None:
+        """The site reads the serving marts, so only a good publish changes what it shows."""
+        self.publish.side_effect = _REAL_PUBLISH  # setUp mocks publish; only publish_marts is stubbed here
         call_command("run_football_pipeline", stdout=StringIO())
         mock_invalidate.assert_called_once()
+
+    @patch("data.cache_utils.invalidate_football_dashboard_cache")
+    @patch("data.publishing.publish_marts", side_effect=RuntimeError("Postgres down"))
+    @patch("football.stages.run_or_raise")
+    def test_cache_kept_when_the_publish_fails(
+        self,
+        _mock_stage: unittest.mock.Mock,
+        _mock_publish: unittest.mock.Mock,
+        mock_invalidate: unittest.mock.Mock,
+    ) -> None:
+        self.publish.side_effect = _REAL_PUBLISH  # setUp mocks publish; only publish_marts is stubbed here
+        with self.assertRaises(CommandError):
+            call_command("run_football_pipeline", stdout=StringIO())
+        mock_invalidate.assert_not_called()
 
 
 class RebuildFootballFromStorageCommandTests(TestCase):
@@ -591,12 +614,15 @@ class RebuildFootballFromStorageCommandTests(TestCase):
             call_command("rebuild_football_from_storage", "--from-raw", stdout=StringIO())
 
     @patch("data.cache_utils.invalidate_football_dashboard_cache")
+    @patch("data.publishing.publish_marts", return_value=_published())
     @patch("football.stages.run_or_raise")
-    def test_cache_invalidated_when_any_pair_loaded(
+    def test_cache_invalidated_once_by_the_publish(
         self,
         _mock_stage: unittest.mock.Mock,
+        _mock_publish: unittest.mock.Mock,
         mock_invalidate: unittest.mock.Mock,
     ) -> None:
+        self.publish.side_effect = _REAL_PUBLISH  # setUp mocks publish; only publish_marts is stubbed here
         call_command("rebuild_football_from_storage", stdout=StringIO())
         mock_invalidate.assert_called_once()
 
@@ -1419,7 +1445,7 @@ class MonogramTests(TestCase):
         cache.clear()
 
     def _badge(self, team_id: int) -> str:
-        with patch("data.views.get_client") as mock_get_client:
+        with patch("data.views.get_s3_client") as mock_get_client:
             mock_get_client.return_value.get_object.side_effect = Exception("Not found")
             response = self.client.get(reverse("data:crest", kwargs={"team_id": team_id}))
         self.assertEqual(response.status_code, 200)
@@ -1466,7 +1492,7 @@ class NothingPublishedTests(TestCase):
         self.assertEqual(self.client.get(reverse("data:season_tables_api"), {"league": 39}).status_code, 200)
         self.assertEqual(self.client.get(reverse("data:h2h_api"), {"a": 1, "b": 2}).json()["played"], 0)
         self.assertEqual(self.client.get(reverse("data:elo_api"), {"league": 39}).json()["teams"], {})
-        with patch("data.views.get_client", side_effect=Exception("no store")):
+        with patch("data.views.get_s3_client", side_effect=Exception("no store")):
             self.assertIn(">?<", self.client.get(reverse("data:crest", kwargs={"team_id": 5})).content.decode())
 
 

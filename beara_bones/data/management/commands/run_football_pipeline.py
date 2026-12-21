@@ -178,13 +178,6 @@ class Command(BaseCommand):
                         self.stdout.write(
                             self.style.ERROR(f"Pipeline failed for league={lid} season={sy}:\n{exc}"),
                         )
-            if loaded_any:
-                try:
-                    from data.cache_utils import invalidate_football_dashboard_cache
-
-                    invalidate_football_dashboard_cache()
-                except Exception:  # nosec B110
-                    pass
             if not check_only:
                 self._prune_raw()
             published = None

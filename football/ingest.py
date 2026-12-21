@@ -8,22 +8,12 @@ It writes no outcome, so nothing loads it and retention removes it. Use the pipe
 import logging
 import uuid
 
-from dotenv import load_dotenv
-from minio import Minio
-
 from football.extract import pull_fixtures
 from football.locking import PipelineLock, PipelineLocked
 from football.object_store import ensure_bucket, football_bucket, get_s3_client
 from football.seasons import DEFAULT_LEAGUE, league_season_parser, resolve_season
 
-load_dotenv()
-
 logger = logging.getLogger(__name__)
-
-
-def get_client() -> Minio:
-    """The object-store client (data.views imports it from here)."""
-    return get_s3_client()
 
 
 def run_ingest(league: int = DEFAULT_LEAGUE, season: int | None = None) -> str:
@@ -41,7 +31,11 @@ def run_ingest(league: int = DEFAULT_LEAGUE, season: int | None = None) -> str:
 
 
 if __name__ == "__main__":
+    from dotenv import load_dotenv
+
     from football.logging_config import configure_logging
+
+    load_dotenv()  # run outside Django (make ingest), so read .env here; Django's settings do it otherwise
 
     args = league_season_parser("Fetch fixtures from API-Football and store them as a new raw pull.").parse_args()
     configure_logging()

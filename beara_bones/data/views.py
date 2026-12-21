@@ -13,8 +13,7 @@ from django.utils.html import escape
 from django.views.decorators.http import require_GET, require_http_methods
 
 from football.crests import CREST_KEY_TEMPLATE, CREST_SIZES, get_sized_crest
-from football.ingest import get_client
-from football.object_store import football_bucket
+from football.object_store import football_bucket, get_s3_client
 
 from .models import Fixture, League, Season
 from .pipeline_service import enqueue_pipeline_refresh
@@ -138,7 +137,7 @@ def _load_crest(team_id: int, px: int) -> tuple[str, bytes]:
     """A small WebP copy of the crest; the original PNG if it can't be resized; else a monogram."""
     bucket = football_bucket()
     try:
-        client = get_client()
+        client = get_s3_client()
     except Exception:
         return "image/svg+xml", _monogram_svg(team_id)
     try:
