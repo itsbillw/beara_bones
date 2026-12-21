@@ -19,6 +19,17 @@ def _league_name(league_id: int | None) -> str | None:
     return league.name if league else f"League {league_id}"
 
 
+# The order football.stages runs its steps in; the panel lists timings in it.
+STEP_ORDER = ("pull", "dlt", "dbt", "soda", "decide", "current")
+
+
+def _timings_text(timings: dict[str, float]) -> str:
+    """'pull 1.2s · dlt 0.4s · dbt 2.0s' in step order (unknown steps last); '' when there are none."""
+    order = {step: index for index, step in enumerate(STEP_ORDER)}
+    steps = sorted(timings, key=lambda step: (order.get(step, len(order)), step))
+    return " · ".join(f"{step} {timings[step]:.1f}s" for step in steps)
+
+
 def _serialize_run(run: PipelineRun, *, live: bool) -> dict:
     """``live`` is False when no run holds the lock: a RUNNING row then belongs to a dead process."""
     interrupted = run.status == PipelineRun.Status.RUNNING and not live
@@ -32,6 +43,11 @@ def _serialize_run(run: PipelineRun, *, live: bool) -> dict:
         "error_summary": INTERRUPTED_SUMMARY if interrupted else run.error_summary,
         "started_at": run.started_at.isoformat() if run.started_at else None,
         "finished_at": run.finished_at.isoformat() if run.finished_at else None,
+        "batch_id": str(run.batch_id) if run.batch_id else None,
+        "pull_id": run.pull_id,
+        "rows": run.rows,
+        "timings": run.timings,
+        "timings_text": _timings_text(run.timings or {}),
     }
 
 
@@ -91,7 +107,10 @@ def get_pipeline_status() -> dict:
         starts.append(lock_started)
     batch_start = min(starts) if starts else None
     batch_runs: list[PipelineRun] = []
-    if batch_start is not None:
+    batch_id = (info or {}).get("batch_id") if running else None
+    if batch_id:
+        batch_runs = list(PipelineRun.objects.filter(batch_id=batch_id).order_by("started_at"))
+    elif batch_start is not None:  # a lock without a batch id: a run on code from before batch ids
         batch_runs = list(
             PipelineRun.objects.filter(started_at__gte=batch_start).order_by(
                 "started_at",

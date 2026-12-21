@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from datetime import UTC
 from io import StringIO
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest.mock import patch
 
 from django.core.management import BaseCommand, CommandError, call_command
@@ -1119,7 +1119,7 @@ class PipelineRunnerTests(TestCase):
 
         with self.assertRaises(type(error)):
             self._run(boom)
-        return PipelineRun.objects.latest("id")
+        return cast(PipelineRun, PipelineRun.objects.latest("id"))
 
     def test_records_the_stage_result(self) -> None:
         import uuid
@@ -1495,6 +1495,69 @@ class PipelineStatusApiTests(TestCase):
         User = get_user_model()
         self.staff = User.objects.create_superuser("staff", "s@b.com", "pass")
         self.user = User.objects.create_user("user", "u@b.com", "pass")
+
+    def _status(self) -> dict:
+        self.client.force_login(self.staff)
+        return cast(dict, self.client.get(reverse("data:pipeline_status")).json())
+
+    def _done(self, **fields) -> PipelineRun:
+        from django.utils import timezone
+
+        run = PipelineRun.objects.create(
+            league_id=39,
+            season_year=2025,
+            source="test",
+            status=PipelineRun.Status.SUCCESS,
+            finished_at=timezone.now(),
+            **fields,
+        )
+        return cast(PipelineRun, run)
+
+    def test_runs_carry_their_metadata(self) -> None:
+        import uuid
+
+        batch = uuid.uuid4()
+        self._done(batch_id=batch, pull_id="p1", rows=380, timings={"pull": 1.2})
+        run = self._status()["recent_runs"][0]
+        self.assertEqual(run["batch_id"], str(batch))
+        self.assertEqual(run["pull_id"], "p1")
+        self.assertEqual(run["rows"], 380)
+        self.assertEqual(run["timings"], {"pull": 1.2})
+
+    def test_batch_is_the_lock_batch_id(self) -> None:
+        import uuid
+
+        batch = uuid.uuid4()
+        with _pipeline_running(batch_id=str(batch), total_pairs=2):
+            self._done(batch_id=batch)
+            self._done(batch_id=uuid.uuid4())  # started after the lock too, but another batch's
+            data = self._status()
+        self.assertEqual(data["completed"], 1)
+        self.assertEqual(len(data["batch_items"]), 1)
+
+    def test_batch_without_a_batch_id_in_the_lock_uses_timestamps(self) -> None:
+        import uuid
+
+        with _pipeline_running(total_pairs=2):
+            self._done(batch_id=uuid.uuid4())
+            self._done()
+            data = self._status()
+        self.assertEqual(data["completed"], 2)
+
+    def test_recent_runs_show_rows_and_step_timings(self) -> None:
+        self._done(rows=380, timings={"dbt": 2.04, "pull": 1.23, "dlt": 0.4})
+        self.client.force_login(self.staff)
+        html = self.client.get(reverse("data:pipeline_activity")).content.decode()
+        self.assertIn("380 rows", html)
+        self.assertIn('title="pull 1.2s · dlt 0.4s · dbt 2.0s"', html)
+
+    def test_old_runs_render_without_rows(self) -> None:
+        self._done()
+        self.client.force_login(self.staff)
+        html = self.client.get(reverse("data:pipeline_activity")).content.decode()
+        self.assertNotIn("rows", html)
+        self.assertNotIn("None", html)
+        self.assertNotIn('title=""', html)
 
     def test_pipeline_status_requires_staff(self) -> None:
         self.client.force_login(self.user)
