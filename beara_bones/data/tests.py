@@ -17,6 +17,7 @@ from django.core.management import BaseCommand, CommandError, call_command
 from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
+from data import publishing
 from data.fixture_diff import FixtureDiff
 from data.models import Fixture, League, PipelineRun, Season
 from football.gates import GateFailure
@@ -111,6 +112,10 @@ def _gates_failed(*failures: str):
     from football.stages import GatesFailed
 
     return GatesFailed(_stage_result(*failures))
+
+
+# The real publish, kept before the command tests' setUp replaces it, for the tests about what it does.
+_REAL_PUBLISH = publishing.publish
 
 
 def _published(failures=()):
@@ -446,14 +451,32 @@ class RunFootballPipelineCommandTests(TestCase):
         self.assertEqual(PipelineRun.objects.get().source, "web")
 
     @patch("data.cache_utils.invalidate_football_dashboard_cache")
+    @patch("data.publishing.publish_marts", return_value=_published())
     @patch("football.stages.run_or_raise")
-    def test_cache_invalidated_once_when_any_pair_loaded(
+    def test_cache_invalidated_once_by_the_publish(
         self,
         _mock_stage: unittest.mock.Mock,
+        _mock_publish: unittest.mock.Mock,
         mock_invalidate: unittest.mock.Mock,
     ) -> None:
+        """The site reads the serving marts, so only a good publish changes what it shows."""
+        self.publish.side_effect = _REAL_PUBLISH  # setUp mocks publish; only publish_marts is stubbed here
         call_command("run_football_pipeline", stdout=StringIO())
         mock_invalidate.assert_called_once()
+
+    @patch("data.cache_utils.invalidate_football_dashboard_cache")
+    @patch("data.publishing.publish_marts", side_effect=RuntimeError("Postgres down"))
+    @patch("football.stages.run_or_raise")
+    def test_cache_kept_when_the_publish_fails(
+        self,
+        _mock_stage: unittest.mock.Mock,
+        _mock_publish: unittest.mock.Mock,
+        mock_invalidate: unittest.mock.Mock,
+    ) -> None:
+        self.publish.side_effect = _REAL_PUBLISH  # setUp mocks publish; only publish_marts is stubbed here
+        with self.assertRaises(CommandError):
+            call_command("run_football_pipeline", stdout=StringIO())
+        mock_invalidate.assert_not_called()
 
 
 class RebuildFootballFromStorageCommandTests(TestCase):
@@ -591,12 +614,15 @@ class RebuildFootballFromStorageCommandTests(TestCase):
             call_command("rebuild_football_from_storage", "--from-raw", stdout=StringIO())
 
     @patch("data.cache_utils.invalidate_football_dashboard_cache")
+    @patch("data.publishing.publish_marts", return_value=_published())
     @patch("football.stages.run_or_raise")
-    def test_cache_invalidated_when_any_pair_loaded(
+    def test_cache_invalidated_once_by_the_publish(
         self,
         _mock_stage: unittest.mock.Mock,
+        _mock_publish: unittest.mock.Mock,
         mock_invalidate: unittest.mock.Mock,
     ) -> None:
+        self.publish.side_effect = _REAL_PUBLISH  # setUp mocks publish; only publish_marts is stubbed here
         call_command("rebuild_football_from_storage", stdout=StringIO())
         mock_invalidate.assert_called_once()
 
