@@ -55,16 +55,13 @@ jobs:
           sudo apt-get install -y postgresql-client-17
           echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
 
-      - name: Django tests
+      # Django tests, then the pipeline tests (the real dlt, Soda and dbt chain), under coverage;
+      # fails below fail_under in pyproject.toml.
+      - name: Tests with coverage
         env:
-          DJANGO_SETTINGS_MODULE: beara_bones.settings.dev
           TZ: UTC
-        run: uv run python beara_bones/manage.py test home data learning
-
-      - name: Pipeline tests (includes the real Soda and dbt chain)
-        env:
           SODA_CORE_TELEMETRY_ENABLED: "false"
-        run: uv run pytest tests/ -q
+        run: make coverage
 
   e2e:
     runs-on: ubuntu-latest

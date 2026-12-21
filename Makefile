@@ -38,11 +38,15 @@ test-e2e:  ## Run browser smoke tests (Playwright; once: uv run playwright insta
 test-all: test test-football  ## Run Django and football tests
 
 .PHONY: coverage
-coverage:  ## Run all tests with combined coverage report
+# Both runs start from the repo root, so both read [tool.coverage] in pyproject.toml (source,
+# omit, branch, fail_under); the report fails below the floor. CI runs this target.
+# The labels name the test modules, not the apps: from the repo root a bare `data` would be the
+# pipeline's data/ working directory, and Django would search that and skip the data app's tests.
+coverage:  ## Run all tests with combined coverage report (fails below the floor in pyproject.toml)
 	uv run coverage erase
-	(cd beara_bones && COVERAGE_FILE=$(CURDIR)/.coverage DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run coverage run -m django test home data learning)
-	COVERAGE_FILE=$(CURDIR)/.coverage uv run coverage run -a -m pytest tests/ -q
-	uv run coverage report --omit='*/migrations/*,*/tests.py,*/test_*.py,manage.py,beara_bones/beara_bones/settings/*,beara_bones/beara_bones/asgi.py,beara_bones/beara_bones/wsgi.py'
+	DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run coverage run beara_bones/manage.py test home.tests data.tests learning.tests
+	uv run coverage run -a -m pytest tests/ -q
+	uv run coverage report
 
 # --- Linting & pre-commit ---
 .PHONY: install-hooks
