@@ -193,14 +193,11 @@ class Command(BaseCommand):
                                 self.stdout.write(f"league={lid} season={sy}: ok {diff}")
                         else:
                             results: list[stages.StageResult] = []
-                            run_with_pipeline_run(
-                                league_id=lid,
-                                season_year=sy,
-                                source=trigger,
-                                execute=lambda run_id, lid=lid, sy=sy, results=results: results.append(
-                                    stages.run_or_raise(lid, sy, source=stage_source, run_id=str(run_id))
-                                ),
-                            )
+
+                            def execute(run_id: object, lid: int = lid, sy: int = sy, results=results) -> None:
+                                results.append(stages.run_or_raise(lid, sy, source=stage_source, run_id=str(run_id)))
+
+                            run_with_pipeline_run(league_id=lid, season_year=sy, source=trigger, execute=execute)
                             if results and getattr(results[0], "empty", False) is True:
                                 report.count(lid, sy, "empty")
                             else:
