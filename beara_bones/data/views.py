@@ -15,7 +15,9 @@ from django.views.decorators.http import require_GET, require_http_methods
 from football.crests import CREST_KEY_TEMPLATE, CREST_SIZES, get_sized_crest
 from football.object_store import football_bucket, get_s3_client
 
+from . import how_it_works as pipeline_figures
 from .http_cache import cached_api
+from .lineage_layout import project_layout
 from .models import Fixture, League, Season, current_seasons_label
 from .pipeline_service import enqueue_pipeline_refresh
 from .pipeline_status import get_pipeline_status
@@ -50,6 +52,27 @@ def _league_season(request) -> tuple[int | None, int | None]:
     if season is None and league_id is not None:
         season = latest_season(league_id) or default_season
     return league_id, season
+
+
+def how_it_works(request):
+    """GET /data/how-it-works: the pipeline's steps, lineage, latest runs and publishes. Public (ADR-0016)."""
+    latest = pipeline_figures.latest_runs()
+    runs = [run for run in latest if run["current"]]
+    publishes = pipeline_figures.publishes()
+    return TemplateResponse(
+        request,
+        "data/how_it_works.html",
+        {
+            "steps": pipeline_figures.steps(runs, publishes),
+            "runs": runs,
+            "older_runs": [run for run in latest if not run["current"]],
+            "record": pipeline_figures.gate_record(),
+            "record_days": pipeline_figures.RECORD_DAYS,
+            "freshness": pipeline_figures.freshness(publishes),
+            "publishes": publishes,
+            "lineage": project_layout(),
+        },
+    )
 
 
 def data_page(request):

@@ -20,6 +20,7 @@ The source for [itsbillw.eu](https://itsbillw.eu): a personal site and Django pl
   - A results grid, an attack-vs-defence chart and season records.
   - The server sends the whole season in one compact payload, and the browser does the rest, so scrubbing never waits on a request.
 - **Data pipeline:** fetches results from API-Football, saves every pull's raw responses in S3 storage, loads them into a DuckDB warehouse with dlt, flattens them with dbt and loads the database. A Soda contract and dbt models gate every load, a failed run is alerted on Telegram, and it runs on demand or as a background job.
+- **How this works (`/data/how-it-works`):** a public page showing the pipeline itself: its steps, the dbt lineage, the latest run of each season, what the quality gates caught and the recent publishes.
 - **Learning vault (`/learning`):** an invite-only library of markdown notes and PDFs.
   - Notes support wikilinks with backlinks and hover previews.
   - The PDF reader remembers your page and can show a note alongside the document.

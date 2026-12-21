@@ -44,7 +44,7 @@ test-all: test test-football  ## Run Django and football tests
 # pipeline's data/ working directory, and Django would search that and skip the data app's tests.
 coverage:  ## Run all tests with combined coverage report (fails below the floor in pyproject.toml)
 	uv run coverage erase
-	DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run coverage run beara_bones/manage.py test home.tests data.tests learning.tests
+	DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run coverage run beara_bones/manage.py test home.tests data.tests data.test_how_it_works learning.tests
 	uv run coverage run -a -m pytest tests/ -q
 	uv run coverage report
 

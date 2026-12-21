@@ -184,7 +184,7 @@ class SitePulseTests(TestCase):
         body = html[html.index(">", start) + 1 : html.index("</script>", start)]
         rules = json.loads(body)
         patterns = [m["pathname"] for rule in rules["prerender"] for m in rule["where"]["href_matches"]]
-        assert patterns == ["/", "/about", "/data", "/if-"]
+        assert patterns == ["/", "/about", "/data", "/data/how-it-works", "/if-"]
         for pathname in patterns:
             resolve(pathname)  # every allowed page exists
 

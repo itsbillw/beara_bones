@@ -219,7 +219,7 @@ class BrowserSmokeTests(BrowserTestCase):
     # --- Public pages -----------------------------------------------------------
 
     def test_public_pages_load_without_errors(self) -> None:
-        for path in ("/", "/about", "/data", "/learning/login/"):
+        for path in ("/", "/about", "/data", "/data/how-it-works", "/learning/login/"):
             with self.subTest(path=path):
                 response = self.page.goto(self.url(path))
                 self.assertEqual(response.status, 200)
