@@ -14,7 +14,7 @@ def client_ip(request: HttpRequest) -> str | None:
     """The client's address. Behind NGINX (TRUST_X_REAL_IP) that is X-Real-IP, which NGINX sets from the
     connection; the app server listens only on 127.0.0.1, so nothing else can set it. Elsewhere REMOTE_ADDR."""
     if getattr(settings, "TRUST_X_REAL_IP", False):
-        forwarded = request.META.get("HTTP_X_REAL_IP", "").strip()
+        forwarded = str(request.META.get("HTTP_X_REAL_IP", "")).strip()
         if forwarded:
             return forwarded
-    return request.META.get("REMOTE_ADDR") or None
+    return str(request.META.get("REMOTE_ADDR") or "") or None
