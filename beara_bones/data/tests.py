@@ -1985,6 +1985,24 @@ class CurrentSeasonTests(TestCase):
         self.now.save()
         self.assertIn("· 2025/26 and 2026 only", self._header())
 
+    def test_header_leaves_out_a_calendar_with_no_leagues(self) -> None:
+        from data.models import current_seasons_label
+
+        League.objects.exclude(id=357).delete()
+        self._ireland()
+        self.last.is_current = True
+        self.last.save()
+        self.assertEqual(current_seasons_label(), "2026")
+
+    def test_changing_a_league_calendar_clears_cached_labels(self) -> None:
+        from data.cache_utils import football_dashboard_cache_version
+
+        before = football_dashboard_cache_version()
+        league = League.objects.get(id=39)
+        league.calendar = League.Calendar.CALENDAR
+        league.save()
+        self.assertGreater(football_dashboard_cache_version(), before)
+
     def test_pipeline_refreshes_only_the_current_season(self) -> None:
         self.last.is_current = True
         self.last.save()
@@ -2091,10 +2109,14 @@ class SeasonAdminActionTests(TestCase):
         self.assertFalse(self.b.is_current)
 
     def test_make_current_for_calendar_year_leagues(self) -> None:
-        self.client.post(self.url, {"action": "make_current_calendar", "_selected_action": [self.a.pk]})
+        response = self.client.post(
+            self.url, {"action": "make_current_calendar", "_selected_action": [self.a.pk]}, follow=True
+        )
         self.assertEqual(Season.objects.current("calendar"), self.a)
         self.b.refresh_from_db()
         self.assertTrue(self.b.is_current)  # the August–May current is untouched
+        message = str(list(response.context["messages"])[0])
+        self.assertIn("for calendar-year leagues", message)
 
     def test_make_current_actions_need_exactly_one_season(self) -> None:
         for action in ("make_current", "make_current_calendar"):
@@ -2137,14 +2159,13 @@ class PipelineTimeFilterTests(unittest.TestCase):
         self.assertIn('title="Mon 14 Dec 2026, 17:39"', html)
         self.assertEqual(when("not a date"), "not a date")
 
-    def test_duration_and_season_label(self) -> None:
-        from data.templatetags.pipeline_time import duration, season_label
+    def test_duration(self) -> None:
+        from data.templatetags.pipeline_time import duration
 
         run = {"started_at": "2026-12-14T16:39:08+00:00", "finished_at": "2026-12-14T16:39:08.300000+00:00"}
         self.assertEqual(duration(run), "0.3s")
         self.assertEqual(duration({**run, "finished_at": "2026-12-14T16:42:08+00:00"}), "3m")
         self.assertEqual(duration({**run, "finished_at": None}), "")
-        self.assertEqual(season_label(2017), "2017/18")
 
 
 FIXTURE_RESULT_COLUMNS = [

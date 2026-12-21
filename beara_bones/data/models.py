@@ -34,6 +34,12 @@ class League(models.Model):
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        from data.cache_utils import invalidate_football_dashboard_cache
+
+        invalidate_football_dashboard_cache()  # cached payloads carry season labels in this calendar
+
     def season_label(self, year: int) -> str:
         return seasons.season_label(year, self.calendar)
 
@@ -104,10 +110,11 @@ class Season(models.Model):
 
 
 def current_seasons_label() -> str:
-    """What a routine refresh fetches: '2026/27', or '2026/27 and 2026' when a calendar-year league exists."""
+    """What a routine refresh fetches: one label per calendar that has leagues, e.g. '2026/27 and 2026'."""
+    in_use = set(League.objects.values_list("calendar", flat=True)) or {seasons.SPLIT}
     labels = []
     for calendar in (seasons.SPLIT, seasons.CALENDAR):
-        if calendar == seasons.CALENDAR and not League.objects.filter(calendar=calendar).exists():
+        if calendar not in in_use:
             continue
         season = Season.objects.current(calendar)
         if season is not None:

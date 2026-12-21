@@ -106,6 +106,7 @@ def get_pipeline_status() -> dict:
 
     total_pairs = _batch_size(info)
     if total_pairs is None:
+        # One current season per league (its calendar's); current() is None only when there are no seasons.
         total_pairs = League.objects.count() * (1 if Season.objects.current() else 0)
 
     starts = [run.started_at for run in running_runs]

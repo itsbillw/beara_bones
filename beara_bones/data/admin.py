@@ -1,9 +1,11 @@
 from django.contrib import admin, messages
 
-from football.seasons import season_label
+from football.seasons import CALENDAR, SPLIT, season_label
 
 from .models import Fixture, League, Season
 from .pipeline_service import enqueue_pipeline_refresh
+
+_IN_MESSAGE = {SPLIT: "August–May", CALENDAR: "calendar-year"}
 
 
 @admin.register(League)
@@ -29,7 +31,7 @@ class SeasonAdmin(admin.ModelAdmin):
         label = season_label(season.api_year, calendar)
         self.message_user(
             request,
-            f"{label} is now the current season for {League.Calendar(calendar).label} leagues. "
+            f"{label} is now the current season for {_IN_MESSAGE[calendar]} leagues. "
             "Refreshes fetch only it for them; their other seasons count as finished.",
         )
 
