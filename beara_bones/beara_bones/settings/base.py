@@ -135,7 +135,17 @@ CACHES = {
         "OPTIONS": {"MAX_ENTRIES": 1000},
         "TIMEOUT": FOOTBALL_DASHBOARD_CACHE_TIMEOUT,
     },
+    # Crests apart, so serving many crests can't evict the season payloads above. A subfolder: the file
+    # cache only lists (and culls) the files directly in its own folder.
+    "crests": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": BASE_DIR / "cache" / "crests",
+        "OPTIONS": {"MAX_ENTRIES": 2000},
+        "TIMEOUT": 60 * 60 * 24,
+    },
 }
+# The deployed commit, for the API ETags; empty means ask git (data/http_cache.py).
+RELEASE_ID = os.getenv("RELEASE_ID", "")
 
 # Background tasks: Django's built-in Tasks framework with the database backend
 # (django-tasks-db). Tasks are rows in the database; `manage.py db_worker` runs them.

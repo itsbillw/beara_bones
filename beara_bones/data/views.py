@@ -6,8 +6,8 @@ import colorsys
 import logging
 import zlib
 
-from django.core.cache import cache
-from django.http import HttpResponse, JsonResponse
+from django.core.cache import caches
+from django.http import Http404, HttpResponse, JsonResponse
 from django.template.response import TemplateResponse
 from django.utils.html import escape
 from django.views.decorators.http import require_GET, require_http_methods
@@ -15,9 +15,11 @@ from django.views.decorators.http import require_GET, require_http_methods
 from football.crests import CREST_KEY_TEMPLATE, CREST_SIZES, get_sized_crest
 from football.object_store import football_bucket, get_s3_client
 
+from .http_cache import cached_api
 from .models import Fixture, League, Season, current_seasons_label
 from .pipeline_service import enqueue_pipeline_refresh
 from .pipeline_status import get_pipeline_status
+from .serving_models import ServingTeam
 from .serving_payload import (
     elo_history,
     head_to_head,
@@ -74,6 +76,7 @@ def data_page(request):
 
 
 @require_GET
+@cached_api
 def season_api(request):
     """GET /data/api/season?league=&season= : teams and matches for one season."""
     league_id, season = _league_season(request)
@@ -81,6 +84,7 @@ def season_api(request):
 
 
 @require_GET
+@cached_api
 def season_tables_api(request):
     """GET /data/api/season/tables?league=&season= : the five table views at every matchweek (the page
     prefetches them after its first render). Without a season, the league's latest."""
@@ -92,6 +96,7 @@ def season_tables_api(request):
 
 
 @require_GET
+@cached_api
 def h2h_api(request):
     """GET /data/api/h2h?a=&b= : every stored meeting between two teams."""
     team_a = _int_param(request, "a", None)
@@ -102,12 +107,18 @@ def h2h_api(request):
 
 
 @require_GET
+@cached_api
 def elo_api(request):
     """GET /data/api/elo?league= : every team's Elo rating across the league's stored seasons."""
     league_id = _int_param(request, "league", None)
     if league_id is None:
         return JsonResponse({"error": "Pass a league id as league."}, status=400)
     return JsonResponse(elo_history(league_id))
+
+
+def _known_team(team_id: int) -> bool:
+    """Whether the team is in serving.dim_team: crests are served only for teams the site shows."""
+    return published_version() is not None and ServingTeam.objects.filter(team_id=team_id).exists()
 
 
 def _team_name(team_id: int) -> str:
@@ -159,17 +170,20 @@ def _load_crest(team_id: int, px: int) -> tuple[str, bytes]:
 
 @require_GET
 def crest_serve(request, team_id: int):
-    """GET /data/crest/<team_id>/[?s=lg] : a sized crest, or a generated monogram.
+    """GET /data/crest/<team_id>/[?s=lg] : a sized crest, or a generated monogram; 404 for an unknown team.
 
     Crests are shown at 20-36 px almost everywhere, so the default is a 64 px copy;
     ``?s=lg`` asks for the larger one used by the 84 px team spotlight.
     """
     size = "lg" if request.GET.get("s") == "lg" else "sm"
     key = f"football:crest:{team_id}:{size}"
-    cached = cache.get(key)
+    crest_cache = caches["crests"]
+    cached = crest_cache.get(key)
     if cached is None:
+        if not _known_team(team_id):
+            raise Http404("No such team.")
         cached = _load_crest(team_id, CREST_SIZES[size])
-        cache.set(key, cached, timeout=CREST_CACHE_SECONDS)
+        crest_cache.set(key, cached, timeout=CREST_CACHE_SECONDS)
     content_type, body = cached
     response = HttpResponse(body, content_type=content_type)
     response["Cache-Control"] = f"public, max-age={CREST_CACHE_SECONDS}"
