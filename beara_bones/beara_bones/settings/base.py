@@ -171,6 +171,9 @@ CACHES = {
 BACKUP_REMOTE = os.getenv("BACKUP_REMOTE", "").strip()
 RESTORE_TEST_DB_NAME = os.getenv("RESTORE_TEST_DB_NAME", "").strip()
 
+# Telegram messages when a page fails (home/error_alerts.py). Only production sends them.
+ERROR_ALERTS = False
+
 # The deployed commit, for the API ETags; empty means ask git (data/http_cache.py).
 RELEASE_ID = os.getenv("RELEASE_ID", "")
 

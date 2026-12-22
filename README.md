@@ -193,7 +193,7 @@ Settings come from environment variables, read from `.env` in the repo root. `.e
 | `ALLOWED_HOSTS`                                           | Comma-separated host names (production)                                                                                        |
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | Postgres connection; defaults `beara`, `beara`, `beara`, `127.0.0.1`, `5432` (production must set the name, user and password) |
 | `RAPIDAPI_KEY`                                            | API-Football access for the pipeline                                                                                           |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                  | Telegram alerts for failed pipeline runs (unset = log only)                                                                    |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                  | Telegram alerts for failed pipeline runs, backups, deploys and pages of the live site (unset = log only)                       |
 | `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`           | S3 object store; leave the endpoint empty to use local files                                                                   |
 | `S3_REGION`, `S3_SECURE`                                  | Signing region and HTTPS for the object store                                                                                  |
 | `TASK_WORKER`                                             | `true` once a `db_worker` process runs background jobs                                                                         |

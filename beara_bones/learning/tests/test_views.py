@@ -369,7 +369,10 @@ class VaultBadInputTests(TestCase):
     @patch("learning.views._helpers.save_file", side_effect=OSError("No space left on device"))
     @patch("learning.views._helpers._maybe_generate_thumbnail")
     def test_zip_import_logs_an_unexpected_failure(self, *_mocks: object) -> None:
-        with self.assertLogs("learning.views.directories", level="ERROR") as logs:
+        with (
+            self.assertLogs("learning.views.directories", level="ERROR") as logs,
+            patch("learning.views.directories.page_failed") as alert,
+        ):
             response = self.client.post(
                 reverse("learning:directory_import_zip", kwargs={"dir_id": self.docs.id}),
                 {"file": self._zip("verbs.md")},
@@ -377,6 +380,7 @@ class VaultBadInputTests(TestCase):
             )
         self.assertContains(response, "Could not import zip file.")
         self.assertIn("OSError: No space left on device", "\n".join(logs.output))
+        alert.assert_called_once()
 
     def _import(self, upload: SimpleUploadedFile) -> Any:
         return self.client.post(
