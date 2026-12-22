@@ -137,7 +137,7 @@ disallow_any_generics = false
 
 # No type information of their own.
 [[tool.mypy.overrides]]
-module = ["pypdfium2.*", "soda_core.*"]
+module = ["pypdfium2.*", "soda_core.*", "whitenoise.*"]
 ignore_missing_imports = true
 
 [tool.django-stubs]

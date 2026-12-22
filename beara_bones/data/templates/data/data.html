@@ -238,8 +238,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="{% static 'data/js/football_models.js' %}"></script>
-<script src="{% static 'data/js/season.js' %}"></script>
+<script type="module" src="{% static 'data/js/season/main.js' %}"></script>
 {% if user.is_staff %}
 <script src="{% static 'data/js/pipeline_status.js' %}"></script>
 {% endif %}

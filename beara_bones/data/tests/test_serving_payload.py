@@ -414,7 +414,7 @@ class ServingPayloadTests(TestCase):
 
     def test_a_season_with_no_games_played_has_a_start_table(self) -> None:
         """Every July: every fixture NS, no goals (all_upcoming.json). The page's Start table needs a k = 0
-        row for every team, and season.js picks its first team from it."""
+        row for every team, and the page picks its first team from it."""
         from data import serving_payload
 
         payload = serving_payload.season_payload(981, 2025)
