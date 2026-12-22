@@ -1,0 +1,251 @@
+# Project map
+
+A plain-English guide to what this project is, how it runs and where it is weak. Written on 22 December 2026 from commit `f752262`, after a health check by five AI reviewers, one each for architecture, usability, testing, security and hosting.
+
+**How sure we are.** "Tried" means someone ran it on a private copy for this check. "Read" means it comes from the code or the documents. Nobody looked at the live server or the live site, so anything about them is marked "not checked".
+
+This file is public. Some security details are left out on purpose and were given to the owner directly.
+
+## In short
+
+- The football pages are in good shape. The vault (the private notes library) isn't ready for more members yet.
+- Merging to `main` puts code live by itself, probably within 40 minutes in the daytime. There is no rehearsal copy.
+- Most releases can be undone with the **Revert** button on GitHub. A release that removes stored data can't, and the steps for that have never been practised.
+- The most urgent job is to prove that the backups work, uploaded files included.
+
+## 1. What it does and its main parts
+
+It is the source of [itsbillw.eu](https://itsbillw.eu), a personal website run from a Raspberry Pi (a small, cheap computer) at home. It has:
+
+- **Public pages:** a homepage, an About page, a football page with tables, charts and team pages, and a "How this works" page about the football data.
+- **The Learning vault:** an invite-only library of notes and PDFs. Each member sees only their own files.
+- **An admin area** for the owner: leagues, seasons, invites and accounts.
+
+| Part            | What it does                                                                                       | Where it lives                                             |
+| --------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Website         | Shows the pages. It only displays football facts; it doesn't work them out                         | `beara_bones/home`, `beara_bones/data`                     |
+| Vault           | Accounts, notes, PDFs, search, zip import and export                                               | `beara_bones/learning`                                     |
+| Pipeline        | Fetches match data, checks it, works out tables and statistics                                     | `football/`, `data_modelling/`                             |
+| Scheduler       | Starts the nightly football update and records each run (a tool called Dagster, or a simple timer) | `beara_bones/orchestration`, `deploy/`                     |
+| Database        | Accounts, note titles, finished football tables (Postgres)                                         | On the Pi                                                  |
+| File store      | Uploaded files, club crests and the raw football downloads (Garage)                                | On the Pi                                                  |
+| Outside helpers | API-Football supplies the data; Telegram carries alerts; Uptime Kuma watches for silence           | API-Football and Telegram are outside; see risk 7 for Kuma |
+
+**How a result reaches the screen.** At 23:45 Spain time the pipeline asks API-Football for each league's current season. It saves the raw answer, checks it, recalculates every table, then swaps the new set in all at once. Visitors see results the next day, not live. If a check fails, the site keeps the previous night's data and the owner gets a Telegram message.
+
+## 2. Commands to install, run, test and build it
+
+Run these from the project's top folder. You need [uv](https://docs.astral.sh/uv/) (it installs Python and everything the project uses), Docker (it runs the database) and Node 22.19 or later (for the JavaScript checks).
+
+Every command marked "Works" was run for this check on 22 December 2026. The times are from a small, busy test machine.
+
+**Install and run**
+
+| Step | Command                                                  | Result                                                                                                            |
+| ---- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 1    | `uv sync --locked`                                       | Works, under a minute                                                                                             |
+| 2    | `cp .env.example .env`, then fill in one value           | **Not run.** The project's rules keep AI assistants away from that settings file, so we set the value another way |
+| 3    | `make db-up`                                             | Works. Starts the local database                                                                                  |
+| 4    | `uv run python beara_bones/manage.py migrate`            | Works. Creates the tables                                                                                         |
+| 5    | `uv run python beara_bones/manage.py seed_demo_football` | Works. Loads a made-up league                                                                                     |
+| 6    | `make run-dev`                                           | Works. The site is at http://127.0.0.1:8000                                                                       |
+|      | `make serve-granian`                                     | Works. The same site on the web server used in production                                                         |
+|      | `make db-down`                                           | Works. Stops the database and keeps its data                                                                      |
+
+**Test**
+
+| Command           | What it checks                                        | Result                                                                                                                       |
+| ----------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `make test`       | The main tests                                        | Works. 1,040 passed, 53 skipped, 8 minutes                                                                                   |
+| `make coverage`   | The same, and how much of the code they reach         | Works. 91% reached; it fails below 90%                                                                                       |
+| `make test-e2e`   | The site in a real browser                            | Works. 28 passed, 1 skipped. First time only: `uv run playwright install chromium` (not run: we used a browser already here) |
+| `make test-site`  | The website without the pipeline's tools              | Works. 250 passed, 13 skipped                                                                                                |
+| `make test-store` | A real file store (needs Docker and a tool, `rclone`) | Works. 20 passed                                                                                                             |
+| `make test-js`    | The JavaScript                                        | Works. 16 passed                                                                                                             |
+| `make lighthouse` | Page size and speed limits (needs Chrome)             | Works. All three pages are within their limits                                                                               |
+| `make lint`       | Code style and common mistakes                        | Works                                                                                                                        |
+| `make typecheck`  | Mismatched kinds of data in the code                  | Works                                                                                                                        |
+| `make dbt-checks` | The structure of the football calculations            | **Couldn't run here** (blocked network). It passed on GitHub for this version                                                |
+| `make audit`      | Known security faults in outside packages             | **Partly run.** The JavaScript half found none; the Python half was blocked here. Both passed on GitHub on 22 December       |
+
+Run one full test command at a time. They share one test database, so two at once break each other (it happened to us).
+
+**Build**
+
+The website has no build step: the files are served as written. The nearest things are:
+
+| Command              | What it makes                                  | Result                     |
+| -------------------- | ---------------------------------------------- | -------------------------- |
+| `make web-env`       | The slimmer install that the live website uses | Works                      |
+| `make dbt-build`     | The football tables, and checks them           | Works. All 97 steps passed |
+| `make publish-marts` | The same, then hands them to the website       | Works                      |
+| `make dbt-docs`      | The public guide to the football data          | Works                      |
+
+**Not run, and why:** `make pipeline` and `make pipeline-all` need the paid football data key. `make rebuild-football` and `make prune-raw` stopped because they need a file store. `make deploy`, `make backup-db`, `make offsite-backup` and `make restore-test` are for the live server only. `make install-hooks` changes how git behaves on your machine.
+
+## 3. What happens when something is merged into `main`
+
+**Yes, it goes live by itself.** Nobody presses a button.
+
+1. Before the merge, GitHub requires nine checks to pass. Nobody can skip them or push straight to `main`. It doesn't require anyone else's approval.
+2. After the merge, GitHub runs the checks again on `main`. The last five merges took 6 to 9 minutes.
+3. The Pi looks for a new version every 15 minutes, from 07:00 to 22:45 Spain time.
+4. If every check on that merge passed, the Pi installs the new version, copies the database, makes any database changes and restarts the site.
+5. It then asks the site which version is running. If the site doesn't answer and the database wasn't changed, the Pi goes back to the version before by itself and sends a Telegram message.
+
+Allow 10 to 25 minutes, plus the Pi's own time, which isn't recorded anywhere we could see. Something merged after about 22:35 waits until 07:00.
+
+Three things to know:
+
+- **Step 5 only asks "is the site up, and is the database there?"** It doesn't look at any page. A release can break the football page and still count as a success.
+- **A successful release sends no message.** The commit in the page footer shows which version is live.
+- **To pause releases,** create a file called `.deploy-hold` in the project folder on the Pi. Nothing reminds you to remove it.
+
+How it is set up: [deployment.md](deployment.md#self-deploying). Why: [ADR-0023](adr/0023-self-deploying.md).
+
+## 4. Hosting, staging and undoing a release
+
+**Hosting.** Everything is on one Raspberry Pi 4 at home: the site, the database, the uploaded files and the most recent backups, all on one disk according to the documents. It depends on that disk, one power supply, one home internet connection and GitHub.
+
+**Staging.** There is no staging copy (a private copy for rehearsing a release). Users see every change first. The [release template](templates/deployment-plan.md) asks for a staging rehearsal, so those boxes can't honestly be ticked today.
+
+### How to undo a release today
+
+First, find out whether the release changed the database: look at its pull request on GitHub under "Files changed". If it added a file in a folder called `migrations`, it did.
+
+**A. The release failed and Telegram says "The site is back on …".** The site has already been put back. On GitHub, open the bad pull request, click **Revert**, and merge the new pull request when its checks pass. If the message says "It needs you", get technical help: there are no written steps for that case.
+
+**B. The release went live but something is wrong, and the database didn't change.** Click **Revert** on the pull request and merge when green. Allow 15 to 35 minutes plus the Pi's own time, daytime only. This was tried with a stand-in for the Pi, and it works.
+
+It can be done sooner by someone who can sign in to the Pi, in the project folder:
+
+1. `touch .deploy-hold` pauses automatic releases. **Without this, the Pi puts the bad version back within 15 minutes.**
+2. `systemctl is-active beara-self-deploy` should say `inactive`. If not, wait and try again.
+3. `tail deploys.log` shows a line like "Deployed BAD (was GOOD)". Note the GOOD code.
+4. `git reset --keep GOOD`, with the real code in place of GOOD.
+5. `make deploy`. The page footer should then show the GOOD code.
+6. Revert the pull request on GitHub too. Once that is merged, `rm .deploy-hold`.
+
+**C. The database changed.** It depends on the change:
+
+- **It only added things:** use B. The old code ran against the newest such change when we tried it.
+- **It removed or reshaped things:** don't revert. The old code would look for data that has gone, pages would fail, and the Pi would still call it a success (tried). The database copy made just before the release has to be restored, and **anything members added since then is lost**. The [restore steps](deployment.md#operations) leave out pausing releases, stopping Dagster and going back to the old code first, so get technical help.
+
+**Never rehearsed, as far as the project shows:** any undo on the real Pi, or restoring the database as part of one.
+
+## 5. How well it is tested
+
+**Well overall, and very well for the football data. The vault is the weak spot.**
+
+- There are about 1,100 automated tests. None failed, here or on GitHub.
+- We broke two important things on purpose, to see if the tests would notice. Letting bad football data through was caught by nine tests. **Letting one member delete another member's notes was not caught at all.**
+- A plain `make test` can skip 11 backup tests without saying so loudly, if the machine's database tool is older than version 17. GitHub has the right version and runs them.
+
+| Area                                        | How well tested                                      |
+| ------------------------------------------- | ---------------------------------------------------- |
+| Football data checks, tables and publishing | Strong                                               |
+| Automatic releases                          | Strong, but on stand-ins, never a real server        |
+| Sign-in, lockout and invites                | Good                                                 |
+| Backups and restore                         | Good for the database; nothing opens a restored file |
+| Football page in the browser                | Fair                                                 |
+| PDF reader                                  | Fair                                                 |
+| Keeping members' files apart                | Weak                                                 |
+| Upload, import and export in the vault      | Weak                                                 |
+
+**Important areas with no tests:**
+
+1. **One member changing, moving, deleting or exporting another's files.** Only viewing, downloading and searching are tested. The code is right today: all 19 attempts we made by hand were refused.
+2. **The limits on what can be uploaded,** such as file type and size.
+3. **Uploading a file in the browser,** and the owner's progress panel for football updates.
+4. **Awkward files.** We found cases that show the server-error page: a very long file name, and importing a file that isn't a zip.
+5. **Updating a database that already has real data in it.** Nearly all tests start from an empty one.
+6. **The front web server's settings (NGINX).** They exist only as text in the deployment guide, so nothing checks that the live ones match.
+
+## 6. The ten biggest risks, worst first
+
+1. **Members' notes and files could be lost for good.** Everything is on one disk. A nightly encrypted copy to somewhere else was added on 21 December, but it stays off until someone sets it up on the Pi, and we found no sign that it has run. The twice-monthly restore test covers the database and never opens an uploaded file. The server's own settings aren't copied at all. _For users:_ if the disk fails, notes, PDFs and accounts could be gone, or the site could be down for days while it is rebuilt by hand.
+
+2. **A bad release reaches everyone, and undoing it could make things worse.** There is no staging copy, no written guide for "it went live but it's wrong", and no practised way back from a release that removes data. _For users:_ broken pages for hours, or losing whatever they added that day.
+
+3. **"Deleted" doesn't always mean deleted, and members aren't told what is kept.** Deleting a document in the admin leaves its file behind (tried). If the file store is down, a member sees "Document deleted" while the file stays (tried). Backup copies are kept too. There is no privacy notice, and members can't close their own account. _For users:_ private notes can outlive their wish to remove them. This may also be a legal duty under data-protection law (GDPR), so ask someone qualified.
+
+4. **Control of the owner's GitHub account is control of the server.** Anything merged runs on the Pi within minutes with no second approval, and the documented setup gives the website, the releases and the backups the same user account on the Pi. _For users:_ one stolen login could expose private notes or take the site over.
+
+5. **A future change could open up private notes, and no test would notice.** The rules that keep members apart are right today, but most have no test (see section 5), and changes go live automatically. _For users:_ another member could read, change or delete their private files.
+
+6. **One badly written note breaks all of a member's notes.** A note's header with an extra colon, such as `title: Notes: part one`, makes every note that member opens show an error page until it is fixed (tried twice). The error doesn't say which note is to blame. _For users:_ it looks as if all their notes are gone. Importing an existing collection could easily set it off.
+
+7. **If the Pi goes down, probably nobody is told.** The site's own About page lists Uptime Kuma, the tool meant to notice, as running on the same Pi. The documents also mention a 04:00 backup that stops the database, so the site may be down for a while every night. _For users:_ they find an outage before the owner does.
+
+8. **Football data can go stale or wrong, sometimes without a warning.** _For users:_ old tables, or most of a season missing. Three ways it can happen:
+   - Someone has to remember to switch each group of leagues to the new season. If they forget, the update keeps fetching last season, no alert is sent and the public page still says "On schedule" (partly tried, partly read). Leagues that run by calendar year, such as the League of Ireland, are due about now.
+   - A cut-short answer is accepted. When we fed in 12 matches, they replaced a season of 380 (tried).
+   - One league's bad data can stop the update for every league, and no command rejects the bad download (tried). This one is unlikely, and the owner does get an alert.
+
+9. **A slow file store could freeze the whole site.** The site waits up to five minutes for the file store, more than once, and the documented setup answers only eight requests at a time. A few stuck requests could block everyone, football visitors included. With the store switched off, one club crest took 18 seconds to give up; the full freeze is our reasoning, not something we tried. _For users:_ pages that never load.
+
+10. **The tool that makes notes safe to display is no longer maintained.** Its makers (the package is called `bleach`) stopped on 5 June 2026, so new flaws won't be fixed. It removed every hostile sample we tried. The daily package check looks for known faults, so it won't warn about this. _For users:_ nothing today; over time, a growing chance that a hostile note could act as the person reading it.
+
+**Just outside the ten:** every league is ranked by points, goal difference, then goals scored, and points deductions aren't handled. Spain and Italy, for example, use results between the tied teams first, so some positions may differ from the official table.
+
+## 7. Where people get stuck or give up today
+
+Found by using a private copy of the site as each type of user. We have no visitor numbers, so the order is a judgement.
+
+**A first-time visitor**
+
+- The homepage card says "Notes, PDFs and markdown I'm working through … Open the vault", but it leads to a sign-in page. Neither says the vault is invite-only. This is probably where most people give up.
+
+**A football follower on a phone**
+
+- In "Projected finish", the title, top-four and relegation chances are off the right-hand edge, with no hint that the table scrolls.
+- Some team names are cut to "Ca…" or "P..", and the 1 to 5 difficulty numbers are explained only when you hover with a mouse.
+
+**A vault member**
+
+- **Forgotten password:** there is no reset link and no contact. After five wrong tries they are locked out for 15 minutes. Signed-in members can't change their password either.
+- **First visit:** the invite says only "You've been invited", not to what or by whom. They land in an empty vault and must create a folder before they can add anything.
+- **Reading a PDF:** on a phone the text is tiny and the + button doesn't enlarge it. A screen reader (software that reads the page aloud for blind people) gets none of the document's text, so those members can't read PDFs here at all.
+- **Writing a note:** leaving the page loses unsaved typing without a warning.
+- **Search:** the homepage promises "Full-text search", but it looks only at titles and file names. People may think a note is lost.
+- **Importing a zip:** files it can't handle are skipped without a word, so someone could delete the originals.
+- **Large uploads (possible, not checked):** the site promises 25 MB. The web server settings in our guide don't raise that server's usual limit of 1 MB. If the live server matches the guide, most PDFs would be refused.
+
+**The owner**
+
+- The invite screen shows a shortened address that doesn't work if copied, and nothing emails it to the person.
+- The page with "Rebuild from storage" isn't linked from the admin home page.
+
+**What works well:** automatic accessibility checks found nothing on the six public pages, upload errors name the file and the reason, and PDFs reopen where you stopped.
+
+## 8. Questions for you
+
+**Most urgent**
+
+1. Has the off-site backup been set up, has it run, and has a restore test passed even once?
+2. Are the passwords that unlock those backups kept somewhere other than the Pi? Without them the backups can't be read.
+3. Does anything outside your home watch the site? Is Uptime Kuma on the same Pi?
+4. Has the League of Ireland's 2026 season finished, and is 2027 set up in the admin?
+5. Does your GitHub account use a passkey or two-step sign-in, and which apps can write to this repository?
+
+**About the vault**
+
+6. Is it meant to share your notes, or to give each person a private space? The homepage suggests the first; it does the second.
+7. Who are the members, how many are there, and do you plan to invite more soon?
+8. Are you happy to reset passwords by hand, or do you want people to do it by email?
+9. How long should a deleted document stay in the backups?
+10. What is the largest upload the live web server accepts?
+
+**About the football page**
+
+11. Who is it for: casual fans, or people who enjoy statistics?
+12. Which leagues are live, and must their tables match the official ones? Is next-day data enough?
+
+**About running it**
+
+13. What is the 04:00 backup, where does it copy to, and how long is the site down?
+14. Has a release ever failed on the Pi, and how long does one take there? The file `deploys.log` would show it.
+15. Is Dagster running the nightly update, or the simple timer? Do you want to keep both?
+16. Do you have a spare machine that could be a staging copy, and can anyone else sign in to the Pi if you're away?
+
+There is no `docs/STAKEHOLDERS.md` yet, so we couldn't check any of this against what people have been promised.
