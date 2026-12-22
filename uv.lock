@@ -8,6 +8,12 @@ resolution-markers = [
     "(python_full_version < '3.15' and platform_python_implementation == 'PyPy') or (python_full_version < '3.15' and sys_platform == 'emscripten')",
 ]
 
+[manifest]
+members = [
+    "beara-bones",
+    "football",
+]
+
 [[package]]
 name = "agate"
 version = "1.9.1"
@@ -226,16 +232,13 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "bleach" },
-    { name = "dbt-duckdb" },
     { name = "django" },
     { name = "django-axes" },
     { name = "django-htmx" },
     { name = "django-storages" },
     { name = "django-tasks-db" },
-    { name = "dlt", extra = ["duckdb"] },
-    { name = "duckdb" },
+    { name = "football" },
     { name = "granian" },
-    { name = "httpx" },
     { name = "markdown" },
     { name = "minio" },
     { name = "pillow" },
@@ -243,10 +246,7 @@ dependencies = [
     { name = "pypdfium2" },
     { name = "python-dotenv" },
     { name = "python-frontmatter" },
-    { name = "pytz" },
     { name = "requests" },
-    { name = "soda-core" },
-    { name = "soda-duckdb" },
     { name = "tzdata" },
     { name = "whitenoise" },
 ]
@@ -270,20 +270,26 @@ dev = [
     { name = "types-pyyaml" },
     { name = "types-requests" },
 ]
+pipeline = [
+    { name = "football", extra = ["pipeline"] },
+]
+test = [
+    { name = "hypothesis" },
+    { name = "pytest" },
+    { name = "pytest-django" },
+    { name = "pytest-xdist" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "bleach", specifier = ">=6.2.0" },
-    { name = "dbt-duckdb", specifier = ">=1.9.0" },
     { name = "django", specifier = ">=6.1" },
     { name = "django-axes", specifier = ">=9.1" },
     { name = "django-htmx", specifier = ">=1.27.0" },
     { name = "django-storages", specifier = ">=1.14.0" },
     { name = "django-tasks-db", specifier = ">=0.13.0" },
-    { name = "dlt", extras = ["duckdb"], specifier = ">=1.33.0" },
-    { name = "duckdb", specifier = ">=1.0.0" },
+    { name = "football", editable = "football" },
     { name = "granian", specifier = ">=2.8.10" },
-    { name = "httpx", specifier = ">=0.29.0" },
     { name = "markdown", specifier = ">=3.7" },
     { name = "minio", specifier = ">=7.2.0" },
     { name = "pillow", specifier = ">=13.0.0" },
@@ -291,10 +297,7 @@ requires-dist = [
     { name = "pypdfium2", specifier = ">=4.30.0" },
     { name = "python-dotenv", specifier = ">=1.0.1" },
     { name = "python-frontmatter", specifier = ">=1.1.0" },
-    { name = "pytz", specifier = ">=2024.1" },
     { name = "requests", specifier = ">=2.32.0" },
-    { name = "soda-core", specifier = ">=4.0.7" },
-    { name = "soda-duckdb", specifier = ">=4.0.7" },
     { name = "tzdata", specifier = ">=2024.1" },
     { name = "whitenoise", specifier = ">=6.8.2" },
 ]
@@ -317,6 +320,13 @@ dev = [
     { name = "types-markdown", specifier = ">=3.11.4.20261217" },
     { name = "types-pyyaml", specifier = ">=6.0.12.20261220" },
     { name = "types-requests", specifier = ">=2.32.0" },
+]
+pipeline = [{ name = "football", extras = ["pipeline"], editable = "football" }]
+test = [
+    { name = "hypothesis", specifier = ">=6.177.1" },
+    { name = "pytest", specifier = ">=8.0.0" },
+    { name = "pytest-django", specifier = ">=4.14.0" },
+    { name = "pytest-xdist", specifier = ">=3.9.0" },
 ]
 
 [[package]]
@@ -948,6 +958,46 @@ sdist = { url = "https://files.pythonhosted.org/packages/12/dd/24042b44033a30ca2
 wheels = [
     { url = "https://files.pythonhosted.org/packages/2f/35/d72bd04a1be8d06047cb25274cd7e3f368b7a0cb8757d47bedc01042fcff/filelock-4.6.0-py3-none-any.whl", hash = "sha256:3ace890db0e3a1ac9491681fc86467f5f48cef4c90ffb82a2692aedd52f6fb15", size = 249819, upload-time = "2026-12-14T16:40:29.761Z" },
 ]
+
+[[package]]
+name = "football"
+version = "0.1.0"
+source = { editable = "football" }
+dependencies = [
+    { name = "minio" },
+    { name = "pillow" },
+    { name = "python-dotenv" },
+    { name = "requests" },
+]
+
+[package.optional-dependencies]
+pipeline = [
+    { name = "dbt-duckdb" },
+    { name = "dlt", extra = ["duckdb"] },
+    { name = "duckdb" },
+    { name = "httpx" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "pytz" },
+    { name = "soda-core" },
+    { name = "soda-duckdb" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dbt-duckdb", marker = "extra == 'pipeline'", specifier = ">=1.9.0" },
+    { name = "dlt", extras = ["duckdb"], marker = "extra == 'pipeline'", specifier = ">=1.33.0" },
+    { name = "duckdb", marker = "extra == 'pipeline'", specifier = ">=1.0.0" },
+    { name = "httpx", marker = "extra == 'pipeline'", specifier = ">=0.29.0" },
+    { name = "minio", specifier = ">=7.2.0" },
+    { name = "pillow", specifier = ">=13.0.0" },
+    { name = "psycopg", extras = ["binary"], marker = "extra == 'pipeline'", specifier = ">=3.3" },
+    { name = "python-dotenv", specifier = ">=1.0.1" },
+    { name = "pytz", marker = "extra == 'pipeline'", specifier = ">=2024.1" },
+    { name = "requests", specifier = ">=2.32.0" },
+    { name = "soda-core", marker = "extra == 'pipeline'", specifier = ">=4.0.7" },
+    { name = "soda-duckdb", marker = "extra == 'pipeline'", specifier = ">=4.0.7" },
+]
+provides-extras = ["pipeline"]
 
 [[package]]
 name = "fsspec"

@@ -110,10 +110,13 @@ git clone https://github.com/itsbillw/beara_bones.git /srv/beara_bones
 cd /srv/beara_bones
 echo 'export UV_NO_DEV=1' >> ~/.profile && export UV_NO_DEV=1
 uv sync --locked --no-dev
+make web-env
 cp .env.example .env
 ```
 
 `UV_NO_DEV=1` keeps the development tools (pytest, Playwright, mypy...) off the server: without it, every `uv run` installs them again. The `make` targets that run on the server pass `--no-dev` themselves.
+
+There are two environments ([ADR-0020](adr/0020-web-service-without-the-pipeline.md)). `.venv` has everything the site and the pipeline need; the worker, the timers and every command use it. `make web-env` makes `.venv-web`, which leaves out dbt, Soda, dlt and DuckDB; only the web service uses it.
 
 Edit `.env`. Production needs at least:
 
@@ -182,7 +185,7 @@ After=network.target postgresql.service
 User=deploy
 WorkingDirectory=/srv/beara_bones/beara_bones
 Environment=DJANGO_SETTINGS_MODULE=beara_bones.settings.prod
-ExecStart=/srv/beara_bones/.venv/bin/granian \
+ExecStart=/srv/beara_bones/.venv-web/bin/granian \
     --interface wsgi --workers 2 --blocking-threads 4 --respawn-failed-workers \
     --host 127.0.0.1 --port 8001 \
     beara_bones.wsgi:application
@@ -224,7 +227,7 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
-Set `TASK_WORKER=true` in `.env` so the site queues jobs. Without it, the refresh buttons start a detached subprocess instead. `manage.py prune_db_task_results` clears old results.
+Set `TASK_WORKER=true` in `.env` so the site queues jobs. Without it, the refresh buttons start a detached subprocess instead, with the Python in `.venv`. `manage.py prune_db_task_results` clears old results.
 
 Enable both services:
 
@@ -517,11 +520,13 @@ make deploy
 
 It runs, stopping at the first step that fails:
 
-1. `uv sync --locked --no-dev`: installs exactly what `uv.lock` lists, and stops if the lockfile is out of step with `pyproject.toml`. When `.python-version` changes, it downloads that Python and rebuilds `.venv` in place; the services pick it up at step 5.
-2. `manage.py check --deploy`: stops on any settings error, including a database it can't reach. Warnings are printed but don't stop it.
+1. `uv sync --locked --no-dev`, then `make web-env` for `.venv-web`: installs exactly what `uv.lock` lists, and stops if the lockfile is out of step with `pyproject.toml`. When `.python-version` changes, it downloads that Python and rebuilds both in place; the services pick it up at step 5.
+2. `manage.py check --deploy`: stops on any settings error, including a database it can't reach. Warnings are printed but don't stop it. Then a plain `check` with `.venv-web`, which stops if the site needs a package it lacks.
 3. `manage.py backup_db`: dumps the database to `backups/` before `migrate` can change it.
 4. `migrate`, then `collectstatic --noinput --clear`.
 5. Restarts `beara-web`, and also `beara-worker` if that's running. If your services have other names, use `make deploy SYSTEMCTL_SERVICE=... WORKER_SERVICE=...`.
+
+To go back to a version from before `.venv-web` existed, first point `beara-web` at `.venv/bin/granian` again: that version's `make deploy` doesn't update `.venv-web`.
 
 If uv says it can't read `uv.lock`, update it first with `uv self update`.
 

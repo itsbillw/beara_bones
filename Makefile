@@ -40,6 +40,12 @@ node_modules/.package-lock.json: package-lock.json
 	npm ci --no-audit --no-fund
 	@touch $@
 
+.PHONY: test-site
+# In a throwaway environment with only the site's packages, as .venv-web has (ADR-0020).
+test-site:  ## Test that the site runs without the pipeline's packages (dbt, Soda, dlt, DuckDB)
+	SITE_ONLY=1 uv run --isolated --locked --no-default-groups --group test pytest -q -n auto \
+		beara_bones/home beara_bones/learning beara_bones/data/tests/test_site_environment.py
+
 .PHONY: coverage
 # Each worker, and each command the tests start, writes its own data file; combine puts them together.
 # Settings are in [tool.coverage] in pyproject.toml. CI runs this target.
@@ -156,12 +162,18 @@ PROD_MANAGE = cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod
 .PHONY: deploy
 deploy:  ## After git pull: locked install, settings check, DB backup, migrate, collectstatic, restart (SYSTEMCTL_SERVICE=beara-web, WORKER_SERVICE=beara-worker)
 	uv sync --locked --no-dev
+	$(MAKE) web-env
 	$(PROD_MANAGE) check --deploy
+	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod $(CURDIR)/.venv-web/bin/python manage.py check
 	$(PROD_MANAGE) backup_db
 	$(PROD_MANAGE) migrate
 	$(PROD_MANAGE) collectstatic --noinput --clear
 	sudo systemctl restart $(SYSTEMCTL_SERVICE)
 	@if systemctl is-active --quiet $(WORKER_SERVICE); then sudo systemctl restart $(WORKER_SERVICE); fi
+
+.PHONY: web-env
+web-env:  ## Install .venv-web, the web service's environment: the site without dbt, Soda, dlt or DuckDB
+	UV_PROJECT_ENVIRONMENT=.venv-web uv sync --locked --no-default-groups
 
 .PHONY: backup-db
 backup-db:  ## Back up the production database to backups/ as gzipped SQL (keeps the newest 10)

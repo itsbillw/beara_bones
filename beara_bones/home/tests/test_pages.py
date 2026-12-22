@@ -4,7 +4,9 @@ import json
 import re
 import shutil
 import tempfile
+import unittest
 from datetime import UTC, datetime
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -16,6 +18,9 @@ from django.test import TestCase, override_settings
 from django.urls import resolve, reverse
 
 from home.services import SELF_HOSTED_SERVICES
+
+# These publish marts, which `make test-site` has no packages for (ADR-0020).
+needs_pipeline = unittest.skipUnless(find_spec("duckdb"), "needs the pipeline's packages")
 
 
 def _kuma_response(payload: dict) -> mock.Mock:
@@ -282,6 +287,7 @@ class LandingPageTests(TestCase):
         get.assert_not_called()
 
 
+@needs_pipeline
 class FootballTeaserEmptyTests(TestCase):
     """Nothing published yet: the teaser shows its empty state."""
 
@@ -300,6 +306,7 @@ class FootballTeaserEmptyTests(TestCase):
         self.assertContains(response, "fresh from my data pipeline")
 
 
+@needs_pipeline
 class FootballTeaserTests(TestCase):
     """The landing page's teaser: the top of the default league's overall table at its last matchweek,
     read from the published marts."""
