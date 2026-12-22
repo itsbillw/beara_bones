@@ -34,17 +34,7 @@ MARTS_FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "m
 GOLDEN_LEAGUE, GOLDEN_SEASON = 980, 2024
 
 # Keep the app off the network and off real object storage while the browser drives it.
-_NO_OBJECT_STORE = {
-    key: ""
-    for key in (
-        "S3_ENDPOINT",
-        "S3_ACCESS_KEY",
-        "S3_SECRET_KEY",
-        "MINIO_ENDPOINT",
-        "MINIO_ACCESS_KEY",
-        "MINIO_SECRET_KEY",
-    )
-}
+_NO_OBJECT_STORE = dict.fromkeys(("S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY"), "")
 
 
 def _after_a_pause(route: Route) -> None:

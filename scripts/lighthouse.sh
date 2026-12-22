@@ -9,7 +9,7 @@ tmp="$(mktemp -d)"
 export LIGHTHOUSE_TMP="$tmp" DJANGO_SETTINGS_MODULE=beara_bones.settings.lighthouse
 export FOOTBALL_DUCKDB_PATH="$tmp/football.duckdb" PIPELINE_LOCK_FILE="$tmp/refresh.lock"
 # No object store: the site draws its own crests. Set but empty, so that .env's isn't used.
-export S3_ENDPOINT="" MINIO_ENDPOINT=""
+export S3_ENDPOINT=""
 manage() { uv run --quiet python beara_bones/manage.py "$@"; }
 
 # CREATE or DROP this run's database (DROP if it is there), over a connection to the usual one.

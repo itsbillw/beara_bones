@@ -413,7 +413,7 @@ class OffsiteBackupTests(_FakeRcloneMixin, TestCase):
     def test_an_unconfigured_store_fails_before_copying_anything(self) -> None:
         from home.offsite import OffsiteFailed
 
-        with mock.patch.dict(os.environ, {"S3_ENDPOINT": "", "MINIO_ENDPOINT": ""}):
+        with mock.patch.dict(os.environ, {"S3_ENDPOINT": ""}):
             with self.assertRaisesMessage(OffsiteFailed, "S3_ENDPOINT"):
                 self._copy()
         self.assertEqual(self._calls(), [])
