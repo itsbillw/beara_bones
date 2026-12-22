@@ -1,11 +1,15 @@
 # Weekly dependency updates, grouped into one PR per ecosystem so they're quick to review.
 # Major versions get their own PRs, since those are the ones that can break things.
+# A new release waits a week (cooldown): a bad one is usually found and pulled within days.
+# Security updates don't wait, once switched on under Settings > Advanced Security.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     # Soda pins duckdb<2 and requests<2.34; newer ones can only resolve by downgrading
     # Soda. Remove these when a Soda release allows them.
     ignore:
@@ -26,6 +30,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       javascript:
         update-types: [minor, patch]
@@ -34,6 +40,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         update-types: [minor, patch]

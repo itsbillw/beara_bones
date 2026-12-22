@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from dlt.common.schema.typing import TSchemaContractDict
 
 os.environ.setdefault("RUNTIME__DLTHUB_TELEMETRY", "false")
+os.environ.setdefault("DLT_USE_JSON", "simplejson")  # not orjson, while its faults are unfixed (ADR-0021)
 
 logger = logging.getLogger(__name__)
 
