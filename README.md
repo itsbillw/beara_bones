@@ -3,6 +3,7 @@
 [![CI](https://github.com/itsbillw/beara_bones/actions/workflows/ci.yml/badge.svg)](https://github.com/itsbillw/beara_bones/actions/workflows/ci.yml)
 ![Python 3.14](https://img.shields.io/badge/python-3.14-3776ab)
 ![Django 6.1](https://img.shields.io/badge/django-6.1-0c4b33)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/itsbillw/beara_bones/badge)](https://scorecard.dev/viewer/?uri=github.com/itsbillw/beara_bones)
 [![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
 The source for [itsbillw.eu](https://itsbillw.eu): a personal site and Django playground, self-hosted on a Raspberry Pi. It has an interactive football data section fed by its own data pipeline, a private notes and PDF library, and a landing page with live status for the services running alongside it.
@@ -34,13 +35,13 @@ The source for [itsbillw.eu](https://itsbillw.eu): a personal site and Django pl
 
 ## Tech stack
 
-| Area        | Choices                                                                                                                                                               |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web         | Django 6.1, Python 3.14, HTMX, Granian (WSGI) behind NGINX                                                                                                            |
-| Data        | Postgres 17 everywhere (Docker locally, apt on the server); Django Tasks for background jobs                                                                          |
-| Pipeline    | API-Football (via RapidAPI), DuckDB; S3 storage (Garage in production); dbt-duckdb, Soda Core                                                                         |
-| Quality     | pytest (with Hypothesis), Playwright browser tests, ruff, mypy, bandit, pre-commit, GitHub CI; Biome, TypeScript (checking only) and `node --test` for the JavaScript |
-| Environment | uv for Python and dependencies                                                                                                                                        |
+| Area        | Choices                                                                                                                                                                                                    |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web         | Django 6.1, Python 3.14, HTMX, Granian (WSGI) behind NGINX                                                                                                                                                 |
+| Data        | Postgres 17 everywhere (Docker locally, apt on the server); Django Tasks for background jobs                                                                                                               |
+| Pipeline    | API-Football (via RapidAPI), DuckDB; S3 storage (Garage in production); dbt-duckdb, Soda Core                                                                                                              |
+| Quality     | pytest (with Hypothesis), Playwright browser tests, ruff, mypy, bandit, pre-commit, GitHub CI; Biome, TypeScript (checking only) and `node --test` for the JavaScript; CodeQL and a daily dependency audit |
+| Environment | uv for Python and dependencies                                                                                                                                                                             |
 
 ## Getting started
 
@@ -76,20 +77,21 @@ make install-hooks
 
 Run `make help` for every target. The common ones:
 
-| Command              | What it does                                                       |
-| -------------------- | ------------------------------------------------------------------ |
-| `make db-up`         | Start local Postgres 17 (Docker) and wait until it is healthy      |
-| `make db-down`       | Stop it; the data stays in the `pgdata` volume                     |
-| `make run-dev`       | Development server (needs `make db-up`, `DEBUG=True`)              |
-| `make serve-granian` | The production web server, Granian, with development settings      |
-| `make test`          | All tests but the browser ones, in parallel (need `make db-up`)    |
-| `make test-e2e`      | Browser tests in headless Chromium                                 |
-| `make test-site`     | The site's tests without dbt, Soda, dlt or DuckDB installed        |
-| `make test-js`       | Lint, type-check and test the JavaScript (needs Node 20 or later)  |
-| `make typecheck`     | mypy: strict for the site, pipeline and scripts, relaxed for tests |
-| `make coverage`      | All tests with a combined coverage report                          |
-| `make lint`          | pre-commit checks: ruff, mypy, bandit, prettier, detect-secrets    |
-| `make check`         | Lint, `make test` and `make test-js`; run before pushing           |
+| Command              | What it does                                                                                        |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| `make db-up`         | Start local Postgres 17 (Docker) and wait until it is healthy                                       |
+| `make db-down`       | Stop it; the data stays in the `pgdata` volume                                                      |
+| `make run-dev`       | Development server (needs `make db-up`, `DEBUG=True`)                                               |
+| `make serve-granian` | The production web server, Granian, with development settings                                       |
+| `make test`          | All tests but the browser ones, in parallel (need `make db-up`)                                     |
+| `make test-e2e`      | Browser tests in headless Chromium                                                                  |
+| `make test-site`     | The site's tests without dbt, Soda, dlt or DuckDB installed                                         |
+| `make test-js`       | Lint, type-check and test the JavaScript (needs Node 20 or later)                                   |
+| `make typecheck`     | mypy: strict for the site, pipeline and scripts, relaxed for tests                                  |
+| `make coverage`      | All tests with a combined coverage report                                                           |
+| `make lint`          | pre-commit checks: ruff, mypy, bandit, prettier, detect-secrets                                     |
+| `make audit`         | Check the locked packages for known vulnerabilities ([ADR-0021](docs/adr/0021-dependency-audit.md)) |
+| `make check`         | Lint, `make test` and `make test-js`; run before pushing                                            |
 
 pytest runs everything. To run some of the tests, name a file, a class or a word: `uv run pytest beara_bones/data/tests/test_admin.py`, or `uv run pytest -k standings`.
 

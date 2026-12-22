@@ -30,6 +30,15 @@ test:  ## Run all the tests but the browser ones, on every core (needs make db-u
 test-e2e:  ## Run browser smoke tests (Playwright; once: uv run playwright install chromium)
 	E2E=1 uv run pytest -q -n auto beara_bones/e2e
 
+# Known faults with no fixed release, and why each can wait: docs/adr/0021-dependency-audit.md.
+# --ignore-until-fixed fails again as soon as a fixed release exists.
+AUDIT_WAITING = CVE-2026-137940 CVE-2026-111182 CVE-2026-111186 CVE-2026-111189 CVE-2026-120506
+
+.PHONY: audit
+audit:  ## Check the locked Python and JavaScript packages for known vulnerabilities
+	uv audit --preview-features audit-command --locked $(addprefix --ignore-until-fixed ,$(AUDIT_WAITING))
+	npm audit --package-lock-only
+
 .PHONY: test-js
 test-js: node_modules/.package-lock.json  ## Lint, type-check and test the site's JavaScript (needs Node 20 or later)
 	npm run --silent lint

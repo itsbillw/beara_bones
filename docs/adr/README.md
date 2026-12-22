@@ -25,6 +25,8 @@ Format: `NNNN-short-title.md` with **Status** (Accepted, Superseded by ADR-NNNN)
 | [0017](0017-dbt-docs-from-made-up-fixtures.md)     | The public dbt docs are built from made-up fixtures                    |
 | [0018](0018-dbt-checks-in-their-own-project.md)    | dbt-project-evaluator runs from its own dbt project                    |
 | [0019](0019-javascript-modules-without-a-build.md) | JavaScript modules, checked by tools but never built                   |
+| [0020](0020-web-service-without-the-pipeline.md)   | The web service runs without the pipeline's packages                   |
+| [0021](0021-dependency-audit.md)                   | The dependency audit waits only for faults with no fix                 |
 
 ## The R-rulings
 
