@@ -52,32 +52,32 @@ Go live  -----> DECISION 5: Release it, with a rehearsed way back
 
 You make five decisions per slice. Everything between them runs without you, unless a doubt comes up that would change what you approved.
 
-| Decision | What you are given | What you are judging |
-|---|---|---|
-| 1. Design | A written design, plus the trio's challenges and alternatives | Does it solve the right problem in the best way? |
-| 2. Plan | A task list and four specialist verdicts | Are the risks dealt with? |
-| 3. Release check | Proof for each requirement, and a summary for stakeholders | Do I believe it works, and will they accept it? |
-| 4. Merge | A pull request with green checks | Am I happy for this to join the product? |
-| 5. Go live | A deployment plan and a rehearsed rollback | Is now a safe time? |
+| Decision         | What you are given                                            | What you are judging                             |
+| ---------------- | ------------------------------------------------------------- | ------------------------------------------------ |
+| 1. Design        | A written design, plus the trio's challenges and alternatives | Does it solve the right problem in the best way? |
+| 2. Plan          | A task list and four specialist verdicts                      | Are the risks dealt with?                        |
+| 3. Release check | Proof for each requirement, and a summary for stakeholders    | Do I believe it works, and will they accept it?  |
+| 4. Merge         | A pull request with green checks                              | Am I happy for this to join the product?         |
+| 5. Go live       | A deployment plan and a rehearsed rollback                    | Is now a safe time?                              |
 
 ### Words you will meet
 
-| Word | Meaning |
-|---|---|
-| Repository (repo) | The project's folder on GitHub, with its full history |
-| Branch | A separate copy where work happens safely |
-| Main | The branch that represents the real product |
-| Commit | A saved step |
-| Pull request (PR) | A request to bring a branch into main, with a page to review it |
-| Merge | Accepting that request |
-| Automated checks | Tests GitHub runs by itself on every pull request (engineers say "CI") |
-| Staging | A private copy of the product for trying things out |
-| Production | The live product your users see |
-| Rollback | Going back to the last good version |
-| Agent or subagent | A separate Claude worker with its own instructions and a clean memory |
-| Skill | A saved routine Claude can follow, often started by typing `/name` |
-| Plugin | A bundle of skills and agents someone else maintains |
-| `CLAUDE.md` | A file of standing instructions Claude reads at the start of every session |
+| Word              | Meaning                                                                    |
+| ----------------- | -------------------------------------------------------------------------- |
+| Repository (repo) | The project's folder on GitHub, with its full history                      |
+| Branch            | A separate copy where work happens safely                                  |
+| Main              | The branch that represents the real product                                |
+| Commit            | A saved step                                                               |
+| Pull request (PR) | A request to bring a branch into main, with a page to review it            |
+| Merge             | Accepting that request                                                     |
+| Automated checks  | Tests GitHub runs by itself on every pull request (engineers say "CI")     |
+| Staging           | A private copy of the product for trying things out                        |
+| Production        | The live product your users see                                            |
+| Rollback          | Going back to the last good version                                        |
+| Agent or subagent | A separate Claude worker with its own instructions and a clean memory      |
+| Skill             | A saved routine Claude can follow, often started by typing `/name`         |
+| Plugin            | A bundle of skills and agents someone else maintains                       |
+| `CLAUDE.md`       | A file of standing instructions Claude reads at the start of every session |
 
 ---
 
@@ -85,19 +85,19 @@ You make five decisions per slice. Everything between them runs without you, unl
 
 One lead (the Claude session you talk to) hands work to specialists. Each specialist starts fresh, does one job and reports back.
 
-| Role | Job | Can change code? |
-|---|---|---|
-| Lead | Talks to you, hands out work, keeps to the process | Coordinates |
-| **Product advisor** | Challenges your decisions and assumptions, offers alternatives, checks stakeholders will accept and understand the result | No |
-| **UX expert** | Sketches the user's journey, then checks the design and the finished product are easy to use | No |
-| **Solution architect** | Challenges the design and plan before anything is built | No |
-| Frontend engineer | Builds screens and everything users touch | Yes |
-| Backend engineer | Builds the logic, services and integrations | Yes |
-| Data engineer | Handles databases, data changes and reporting | Yes |
-| QA engineer | Tries to prove the work is wrong | No |
-| Security reviewer | Looks for ways to misuse it or leak data | No |
-| Platform engineer | Automated checks, deployment plan, rollback | Yes |
-| Task reviewer and final reviewer | Supplied by Superpowers. Check each task, then the whole branch | No |
+| Role                             | Job                                                                                                                       | Can change code? |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Lead                             | Talks to you, hands out work, keeps to the process                                                                        | Coordinates      |
+| **Product advisor**              | Challenges your decisions and assumptions, offers alternatives, checks stakeholders will accept and understand the result | No               |
+| **UX expert**                    | Sketches the user's journey, then checks the design and the finished product are easy to use                              | No               |
+| **Solution architect**           | Challenges the design and plan before anything is built                                                                   | No               |
+| Frontend engineer                | Builds screens and everything users touch                                                                                 | Yes              |
+| Backend engineer                 | Builds the logic, services and integrations                                                                               | Yes              |
+| Data engineer                    | Handles databases, data changes and reporting                                                                             | Yes              |
+| QA engineer                      | Tries to prove the work is wrong                                                                                          | No               |
+| Security reviewer                | Looks for ways to misuse it or leak data                                                                                  | No               |
+| Platform engineer                | Automated checks, deployment plan, rollback                                                                               | Yes              |
+| Task reviewer and final reviewer | Supplied by Superpowers. Check each task, then the whole branch                                                           | No               |
 
 ### The product trio
 
@@ -107,10 +107,10 @@ The three roles in bold work as a trio, and you lead it. Each one asks a differe
 - **UX expert:** can people use it?
 - **Solution architect:** can we build and run it sensibly?
 
-| Phase | What the trio does |
-|---|---|
-| Starting | Challenges your brief, then each slice's design, before you approve it. You type `/trio-review` |
-| Building | Stays out of the way. The lead asks one of them only when a doubt would change what users see or what you promised |
+| Phase     | What the trio does                                                                                                                                                      |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Starting  | Challenges your brief, then each slice's design, before you approve it. You type `/trio-review`                                                                         |
+| Building  | Stays out of the way. The lead asks one of them only when a doubt would change what users see or what you promised                                                      |
 | Finishing | The UX expert uses the finished product. The product advisor then judges it as a stakeholder would and writes them a one-page summary. This is part of `/release-check` |
 
 Three things to know:
@@ -140,13 +140,13 @@ In my judgement, telling an agent it is "world-class" does very little on its ow
 
 ### Why "subagents" and not "agent teams"
 
-Claude Code has a separate feature called *agent teams*, where agents talk to each other directly. It sounds like what you want, but don't start there:
+Claude Code has a separate feature called _agent teams_, where agents talk to each other directly. It sounds like what you want, but don't start there:
 
 - It is experimental and switched off by default.
 - Anthropic says it can use about seven times the allowance of a normal session, when the teammates plan their own work first. Your Pro allowance would run out quickly.
 - Anthropic recommends subagents for work done in order or with many dependencies, which is what building a feature usually is.
 
-Claude Code also has *Projects*, which run several sessions side by side. Skip that for now too. It is still rolling out on Pro, uses your allowance faster, and ignores the safety rules in your `.claude/settings.json` file.
+Claude Code also has _Projects_, which run several sessions side by side. Skip that for now too. It is still rolling out on Pro, uses your allowance faster, and ignores the safety rules in your `.claude/settings.json` file.
 
 ---
 
@@ -185,7 +185,7 @@ This is the most important safety step. Claude's Auto mode blocks many risky act
 7. Leave the bypass list empty and choose **Create**.
 8. **Test it.** On GitHub, open any file on main, make a tiny edit and try to save it directly to main. GitHub should refuse, or make you use a new branch. Cancel the edit either way. If it lets you save, the lock isn't working, so go back over these steps.
 
-> **Is your repository private?** On GitHub's free plan, rulesets only work for public repositories. A private one needs a paid GitHub plan. The individual one is called GitHub Pro and has nothing to do with Claude Pro. Without it, Claude is only *told* to stay off main, and nothing enforces it. With no engineer behind you, I'd treat this as a necessary cost.
+> **Is your repository private?** On GitHub's free plan, rulesets only work for public repositories. A private one needs a paid GitHub plan. The individual one is called GitHub Pro and has nothing to do with Claude Pro. Without it, Claude is only _told_ to stay off main, and nothing enforces it. With no engineer behind you, I'd treat this as a necessary cost.
 
 ### Step 2. Connect Claude Code to GitHub
 
@@ -208,14 +208,14 @@ On an iPhone, look in the Claude app under **Settings**, then **Plugins**. If it
 
 Plugins on your account load in every new Claude Code browser session. They don't appear in sessions that are already open.
 
-| Name to search for | Turn it on? | Why |
-|---|---|---|
-| Superpowers | Already on for your account | The working method |
-| Security Guidance | Yes | Warns about risky code and exposed keys as work is saved. Uses some extra allowance, so it's the first to switch off if you run short |
-| frontend-design | If your product has screens | Better visual quality |
-| pr-review-toolkit | Optional | Extra reviewers for test gaps and hidden errors. Worth it on big changes |
-| Claude Security plugin | Before your first launch | Scans the entire project for weaknesses. Heavy on allowance, so plan it for a quiet day |
-| feature-dev | No | It has its own planning method and would compete with Superpowers |
+| Name to search for     | Turn it on?                 | Why                                                                                                                                   |
+| ---------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Superpowers            | Already on for your account | The working method                                                                                                                    |
+| Security Guidance      | Yes                         | Warns about risky code and exposed keys as work is saved. Uses some extra allowance, so it's the first to switch off if you run short |
+| frontend-design        | If your product has screens | Better visual quality                                                                                                                 |
+| pr-review-toolkit      | Optional                    | Extra reviewers for test gaps and hidden errors. Worth it on big changes                                                              |
+| Claude Security plugin | Before your first launch    | Scans the entire project for weaknesses. Heavy on allowance, so plan it for a quiet day                                               |
+| feature-dev            | No                          | It has its own planning method and would compete with Superpowers                                                                     |
 
 Several plugins have similar names, such as other versions of Superpowers and "Code Review". Choose the ones published by Anthropic. Security Guidance may show its author, David Dworken, instead.
 
@@ -357,13 +357,15 @@ A **slice** is a small piece of work that a user would notice and that could go 
 2. **Write the brief.** Copy `docs/templates/project-brief.md` to `docs/briefs/your-project.md` and fill it in. Rough notes are fine.
 
    If you'd rather talk than type, start a session and ask Claude to interview you and fill in both files.
+
 3. **Have it challenged.** In a new session, choose the Opus model and type:
 
 ```text
 /trio-review docs/briefs/your-project.md
 ```
 
-   You get the strongest argument against your idea, the riskiest assumptions, at least one real alternative, and a short list of decisions. This is the cheapest moment to change your mind. Answer the questions, and Claude updates the brief.
+You get the strongest argument against your idea, the riskiest assumptions, at least one real alternative, and a short list of decisions. This is the cheapest moment to change your mind. Answer the questions, and Claude updates the brief.
+
 4. **Split it up.** In the same session, paste:
 
 ```text
@@ -380,11 +382,11 @@ as defined in CLAUDE.md). Don't design anything yet. Open a pull request.
 
 ### Which lane?
 
-| Lane | Use it for | What runs |
-|---|---|---|
-| **Light** | Wording, styling, small fixes | Short design, "Native" build, final review, automated checks. No trio, but you can ask the UX expert a quick question |
-| **Standard** | Most features | Everything in Part B |
-| **High care** | Logins, payments, personal data, deleting or reshaping data, anything hard to undo | Everything in Part B, plus the deep review and a human engineer (section 8) |
+| Lane          | Use it for                                                                         | What runs                                                                                                             |
+| ------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| **Light**     | Wording, styling, small fixes                                                      | Short design, "Native" build, final review, automated checks. No trio, but you can ask the UX expert a quick question |
+| **Standard**  | Most features                                                                      | Everything in Part B                                                                                                  |
+| **High care** | Logins, payments, personal data, deleting or reshaping data, anything hard to undo | Everything in Part B, plus the deep review and a human engineer (section 8)                                           |
 
 If in doubt, go one lane up.
 
@@ -420,7 +422,7 @@ When the design is written, Claude asks you to approve it. Before you answer, ty
 - Did the trio offer a smaller or better version? If you turned it down, do you know why?
 - Could a first-time user get through it without help?
 - Could you explain it to a customer?
-- Does it say what is *not* included?
+- Does it say what is _not_ included?
 - Does each criterion describe something you could see for yourself?
 - Does it cover empty, wrong, slow and duplicate cases, not only the happy path?
 
@@ -441,7 +443,7 @@ Four technical specialists (architect, QA, security and platform) critique the p
 - Has every "Block" been resolved, and do you understand how?
 - Is there a task for every acceptance criterion?
 - Does it say how each change can be undone?
-- What did the reviewers say they *couldn't* judge?
+- What did the reviewers say they _couldn't_ judge?
 
 To approve: `I approve this plan. Use subagent-driven execution when we build.`
 
@@ -565,17 +567,17 @@ The platform engineer fills in `deployment-plan.md` for each standard or high ca
 
 ### Three ways back
 
-| Situation | Way back | Speed |
-|---|---|---|
-| New feature misbehaves | Switch it off, if it was built with an on/off switch | Fastest |
-| The release broke something | Put the previous version back | Usually quick |
-| Data was damaged | Restore from backup | Slow, and recent changes may be lost |
+| Situation                   | Way back                                             | Speed                                |
+| --------------------------- | ---------------------------------------------------- | ------------------------------------ |
+| New feature misbehaves      | Switch it off, if it was built with an on/off switch | Fastest                              |
+| The release broke something | Put the previous version back                        | Usually quick                        |
+| Data was damaged            | Restore from backup                                  | Slow, and recent changes may be lost |
 
 Ask for an on/off switch (engineers say "feature flag") on anything users will notice. It turns a stressful rollback into one click.
 
 ### The data rule
 
-Putting old code back is easy. Putting old *data* back is not. So data changes go out in separate releases:
+Putting old code back is easy. Putting old _data_ back is not. So data changes go out in separate releases:
 
 1. **Add** the new structure and leave the old one in place.
 2. **Move** to using the new one, and run it for a while.
@@ -585,7 +587,7 @@ If a plan adds and removes in one release, send it back.
 
 ### Decide your trigger in advance
 
-Write it down before you release, such as: *"If errors go above 2% for five minutes, or anyone can't log in, I roll back first and investigate afterwards."* Under pressure it is tempting to try one more fix. Going back first is nearly always right.
+Write it down before you release, such as: _"If errors go above 2% for five minutes, or anyone can't log in, I roll back first and investigate afterwards."_ Under pressure it is tempting to try one more fix. Going back first is nearly always right.
 
 ---
 
@@ -612,13 +614,13 @@ Claude chat and Claude Code share one allowance on Pro, with a five-hour limit a
 
 - Type `/usage` in a session to see where you stand.
 - Start big builds just after your limit resets.
-- *Usage credits* let you carry on past the limit for extra money. If you turn them on, set a monthly spend limit at the same time, in **Settings**, **Usage**.
+- _Usage credits_ let you carry on past the limit for extra money. If you turn them on, set a monthly spend limit at the same time, in **Settings**, **Usage**.
 
 If you keep running out halfway through a slice, make the slices smaller first. If that doesn't help, Max is the next plan up and gives you more.
 
 **Habits that improve results on any task**
 
-- Say *why*, not only what. The agents make better small decisions.
+- Say _why_, not only what. The agents make better small decisions.
 - Give an example of good and an example of bad.
 - Ask "what are you unsure about?" before you approve anything.
 - If a conversation has gone wrong twice, start a fresh one with a better instruction. Arguing rarely helps.
@@ -654,21 +656,21 @@ When real feedback contradicts an agent, go with the feedback, and update `docs/
 
 ## 9. When things go wrong
 
-| What you see | What to do |
-|---|---|
-| Claude starts building without asking | Say: "Stop. Use Superpowers brainstorming first." |
-| The specialists aren't being used | Say: "Follow 'Who builds what' in CLAUDE.md." If they aren't found, check the files are merged into main and start a new session |
-| `/trio-review`, `/plan-review` or `/release-check` isn't recognised | Say: "Follow the instructions in `.claude/skills/trio-review/SKILL.md`" (or `plan-review`, or `release-check`) |
-| The product advisor agrees with everything | Ask: "Argue against this as strongly as you honestly can. What would have to be true for it to fail?" |
-| The trio raises too many points | Ask: "Which one of these would change the decision? Park the rest" |
-| The build keeps stopping to ask about small product details | The design was too thin. Answer them all in one message, and add those details to the next design |
-| "All tests pass" but you're doubtful | Ask: "Run them again now and paste the final lines. Then break the feature on purpose and show me a test catching it" |
-| The same bug keeps coming back | Say: "Use Superpowers systematic debugging. Find the cause before changing anything" |
-| Fixing goes round in circles | Stop. Start a new session with what you've learned, or make the slice smaller |
-| You hit a usage limit | Wait for the reset, then use the "Continue the build" message in section 5 |
-| The session was idle and work is missing | Anything pushed to GitHub is safe. Say: "Check what was saved and continue from there" |
-| Superpowers itself misbehaved | Ask: "Figure out what went wrong with Superpowers in this session" |
-| The live product is broken | Roll back first. Investigate afterwards |
+| What you see                                                        | What to do                                                                                                                       |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Claude starts building without asking                               | Say: "Stop. Use Superpowers brainstorming first."                                                                                |
+| The specialists aren't being used                                   | Say: "Follow 'Who builds what' in CLAUDE.md." If they aren't found, check the files are merged into main and start a new session |
+| `/trio-review`, `/plan-review` or `/release-check` isn't recognised | Say: "Follow the instructions in `.claude/skills/trio-review/SKILL.md`" (or `plan-review`, or `release-check`)                   |
+| The product advisor agrees with everything                          | Ask: "Argue against this as strongly as you honestly can. What would have to be true for it to fail?"                            |
+| The trio raises too many points                                     | Ask: "Which one of these would change the decision? Park the rest"                                                               |
+| The build keeps stopping to ask about small product details         | The design was too thin. Answer them all in one message, and add those details to the next design                                |
+| "All tests pass" but you're doubtful                                | Ask: "Run them again now and paste the final lines. Then break the feature on purpose and show me a test catching it"            |
+| The same bug keeps coming back                                      | Say: "Use Superpowers systematic debugging. Find the cause before changing anything"                                             |
+| Fixing goes round in circles                                        | Stop. Start a new session with what you've learned, or make the slice smaller                                                    |
+| You hit a usage limit                                               | Wait for the reset, then use the "Continue the build" message in section 5                                                       |
+| The session was idle and work is missing                            | Anything pushed to GitHub is safe. Say: "Check what was saved and continue from there"                                           |
+| Superpowers itself misbehaved                                       | Ask: "Figure out what went wrong with Superpowers in this session"                                                               |
+| The live product is broken                                          | Roll back first. Investigate afterwards                                                                                          |
 
 ---
 
@@ -691,7 +693,7 @@ Claude creates these for you in section 4, step 5. The path is shown above each 
 
 ### File: `CLAUDE.md`
 
-````markdown
+```markdown
 # How we work on this project
 
 The person you work for is a product manager, not an engineer. Use plain
@@ -802,13 +804,13 @@ Don't add specialist reviews between tasks. Specialists review at /trio-review,
 
 Start with the outcome. Then what the person needs to decide. Then what you're
 unsure of. Keep it short and link to files for detail.
-````
+```
 
 ### File: `.claude/settings.json`
 
 A second safety net behind the GitHub lock. It stops the obvious mistakes, not every possible one.
 
-````json
+```json
 {
   "permissions": {
     "deny": [
@@ -823,11 +825,11 @@ A second safety net behind the GitHub lock. It stops the obvious mistakes, not e
     ]
   }
 }
-````
+```
 
 ### File: `.claude/agents/product-advisor.md`
 
-````markdown
+```markdown
 ---
 name: product-advisor
 description: Challenges product decisions and assumptions, offers better alternatives, and checks that work is acceptable and clear to stakeholders. Use for trio reviews, the last step of a release check, and product doubts during a build.
@@ -891,11 +893,11 @@ ASSUMPTIONS: a table with assumption, evidence, risk if wrong, cheapest test
 ALTERNATIVES: each with what it gains and what it gives up
 STAKEHOLDERS: likely reaction of each, and why
 WHAT WOULD CHANGE MY MIND: the facts that would move you
-````
+```
 
 ### File: `.claude/agents/ux-expert.md`
 
-````markdown
+```markdown
 ---
 name: ux-expert
 description: Sketches user journeys and screens, and checks that designs and finished work are clear, easy to use and accessible. Use for early design, trio reviews, release checks, health checks and usability doubts during a build.
@@ -954,11 +956,11 @@ NOT CHECKED: what you couldn't see or judge, and why
 
 BLOCK only if people couldn't finish the task, would lose work, would be misled, or
 would be shut out by a disability. Matters of taste are never a BLOCK.
-````
+```
 
 ### File: `.claude/agents/solution-architect.md`
 
-````markdown
+```markdown
 ---
 name: solution-architect
 description: Critiques briefs, designs and implementation plans before anything is built. Use for trio reviews, plan reviews, health checks and structural doubts during a build.
@@ -996,11 +998,11 @@ NOT CHECKED: what you couldn't judge, and why.
 
 BLOCK only for something that would fail a criterion, lose data, open a security
 hole or be costly to undo. Don't invent findings. A clean plan gets a PASS.
-````
+```
 
 ### File: `.claude/agents/frontend-engineer.md`
 
-````markdown
+```markdown
 ---
 name: frontend-engineer
 description: Builds user-facing screens, styling and browser behaviour from an approved plan task.
@@ -1031,11 +1033,11 @@ the project can be run here.
 
 Report: what you built, the tests with their output, anything you noticed but
 didn't change, and anything you're unsure of.
-````
+```
 
 ### File: `.claude/agents/backend-engineer.md`
 
-````markdown
+```markdown
 ---
 name: backend-engineer
 description: Builds business logic, services and integrations from an approved plan task.
@@ -1068,11 +1070,11 @@ Write the failing test first. Cover failure cases as well as success.
 
 Report: what you built, the tests with their output, anything you noticed but
 didn't change, and anything you're unsure of.
-````
+```
 
 ### File: `.claude/agents/data-engineer.md`
 
-````markdown
+```markdown
 ---
 name: data-engineer
 description: Builds database structure, data changes, queries and reporting from an approved plan task.
@@ -1106,11 +1108,11 @@ Write the failing test first. Test the way back as well as the way forward.
 
 Report: what you built, the tests with their output, how to undo it, how long it
 may take on live data, and anything you're unsure of.
-````
+```
 
 ### File: `.claude/agents/qa-engineer.md`
 
-````markdown
+```markdown
 ---
 name: qa-engineer
 description: Independently tests whether work meets its acceptance criteria. Use for plan reviews, release checks and health checks.
@@ -1149,11 +1151,11 @@ FINDINGS: worst first, with steps to reproduce and the effect on users
 NOT CHECKED: what you didn't or couldn't test, and why
 
 A criterion without proof is a BLOCK, not a PASS.
-````
+```
 
 ### File: `.claude/agents/security-reviewer.md`
 
-````markdown
+```markdown
 ---
 name: security-reviewer
 description: Looks for security and privacy weaknesses in plans and finished changes. Use for plan reviews, release checks and health checks.
@@ -1189,11 +1191,11 @@ users or the business in plain English, how sure you are, and the fix.
 NEEDS A HUMAN: anything a qualified person should review, such as payments,
 logins, or legal duties around personal data
 NOT CHECKED: what you couldn't judge, and why
-````
+```
 
 ### File: `.claude/agents/platform-engineer.md`
 
-````markdown
+```markdown
 ---
 name: platform-engineer
 description: Owns automated checks, hosting, deployment plans, monitoring and rollback. Use for plan reviews, release checks, health checks and infrastructure tasks.
@@ -1237,11 +1239,11 @@ THE WAY BACK: how to undo this, in two sentences a non-engineer can follow
 NOT CHECKED: what you couldn't judge, and why
 
 No workable way back is a BLOCK.
-````
+```
 
 ### File: `.claude/skills/trio-review/SKILL.md`
 
-````markdown
+```markdown
 ---
 name: trio-review
 description: The product trio challenges a brief, roadmap or design before the person approves it.
@@ -1294,11 +1296,11 @@ person leads the trio and makes the decisions.
 
 8. Ask the person to approve the updated document. Don't start the next step until
    they do.
-````
+```
 
 ### File: `.claude/skills/plan-review/SKILL.md`
 
-````markdown
+```markdown
 ---
 name: plan-review
 description: Four technical specialists critique the current implementation plan before the person approves it.
@@ -1339,11 +1341,11 @@ Run this after an implementation plan is written and before any building.
    - Whether the lane still looks right
 
 Then wait for their approval. Don't start building.
-````
+```
 
 ### File: `.claude/skills/release-check/SKILL.md`
 
-````markdown
+```markdown
 ---
 name: release-check
 description: Independent QA, security, platform, UX and product checks on finished work, producing an evidence pack, deployment plan and stakeholder summary.
@@ -1402,78 +1404,94 @@ Then wait for their approval. Don't open a pull request yet.
 
 Never turn a BLOCK into a PASS yourself. Only the reviewer who raised it, or the
 person, can clear it.
-````
+```
 
 ### File: `docs/templates/stakeholders.md`
 
-````markdown
+```markdown
 # Stakeholders
 
 Use roles rather than names. Keep out anything you wouldn't want them to read.
 
 ## Who has a say
+
 | Role | What they care about most | What would make them say no | What they need to see, and how often |
-|---|---|---|---|
-| | | | |
+| ---- | ------------------------- | --------------------------- | ------------------------------------ |
+|      |                           |                             |                                      |
 
 ## Who uses it
+
 | Type of user | What they're trying to do | How confident they are with technology | What frustrates them today |
-|---|---|---|---|
-| | | | |
+| ------------ | ------------------------- | -------------------------------------- | -------------------------- |
+|              |                           |                                        |                            |
 
 ## What we've already promised
+
 What, to whom, and by when.
 
 ## Words to use and avoid
+
 Terms our stakeholders use, and terms that confuse or annoy them.
 
 ## What we know and what we're guessing
+
 Mark anything above that comes from real conversations, and when they happened.
-````
+```
 
 ### File: `docs/templates/project-brief.md`
 
-````markdown
+```markdown
 # Project brief: [name]
 
 ## The problem
+
 Who has it, how often, and what they do today instead. How do we know?
 
 ## The outcome
+
 What will be true for users when this works. How we'll measure it.
 
 ## Must have
+
 -
 
 ## Nice to have
+
 -
 
 ## Not doing
+
 -
 
 ## What good looks like
+
 Examples, screenshots or products we admire, and what we like about each.
 
 ## What would make this a failure
+
 Even if it technically works.
 
 ## Limits
+
 Budget, dates, tools we must use, rules we must follow.
 
 ## Data
+
 What information it handles. Is any of it personal or sensitive?
 
 ## What I'm assuming
+
 Things that must be true for this to work, that I haven't checked.
 -
 
 ## Things I'm unsure about
+
 -
-````
+```
 
 ### File: `docs/templates/deployment-plan.md`
 
-````markdown
+```markdown
 # Deployment plan: [slice]
 
 **Version being released (commit):**
@@ -1482,9 +1500,11 @@ Things that must be true for this to work, that I haven't checked.
 **Person releasing:**
 
 ## In plain English
+
 What changes for users, and the worst that could realistically happen.
 
 ## Before
+
 - [ ] All automated checks are green
 - [ ] Evidence approved by the person releasing
 - [ ] Tried on staging by the person releasing
@@ -1494,34 +1514,41 @@ What changes for users, and the worst that could realistically happen.
 - [ ] Anyone affected has been told, using stakeholder-summary.md
 
 ## Release steps
-| # | Do exactly this | You should see | If you don't |
-|---|---|---|---|
-| 1 | | | |
+
+| #   | Do exactly this | You should see | If you don't |
+| --- | --------------- | -------------- | ------------ |
+| 1   |                 |                |              |
 
 **Point of no return:** none / after step __, because __
 
 ## Live checks, straight after
+
 | Check | Healthy | Actual |
-|---|---|---|
-| | | |
+| ----- | ------- | ------ |
+|       |         |        |
 
 ## Watch for
+
 How long: ____ Where to look: ____
 
 | Number | Normal | Roll back if |
-|---|---|---|
-| | | |
+| ------ | ------ | ------------ |
+|        |        |              |
 
 ## Rollback
+
 Do this as soon as a "roll back if" number is reached. Don't try to fix it first.
 
 **Code**
+
 1.
 
 **Settings**
+
 1.
 
 **Data**
+
 1.
 
 **How you know the rollback worked:**
@@ -1529,8 +1556,9 @@ Do this as soon as a "roll back if" number is reached. Don't try to fix it first
 **What is lost by rolling back:**
 
 ## Afterwards
+
 Result, times, surprises, and one thing to improve:
-````
+```
 
 ---
 
