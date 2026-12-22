@@ -1,0 +1,18 @@
+# The page: http://<the server>:3070. It has no login, so it is view-only and answers only the home network.
+[Unit]
+Description=beara_bones Dagster: the page
+PartOf=beara-dagster.target
+After=beara-dagster-code.service
+
+[Service]
+User=@USER@
+# Not the repo's own folder: Dagster would read .env there, and this needs none of its secrets.
+WorkingDirectory=@ROOT@/data/dagster
+Environment=DAGSTER_HOME=@ROOT@/data/dagster
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@ROOT@/.venv/bin/dagster-webserver --read-only -h 0.0.0.0 -p 3070 -w @ROOT@/deploy/dagster/workspace.yaml
+Restart=always
+RestartSec=10
+OOMScoreAdjust=500
+IPAddressDeny=any
+IPAddressAllow=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16

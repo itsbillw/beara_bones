@@ -238,7 +238,9 @@ sudo systemctl enable --now beara-web beara-worker
 
 ### Nightly refresh
 
-A systemd timer refreshes the football data once a night, at 23:45 Spain time, late enough for the day's results. It runs `run_football_pipeline --scheduled`, which also checks that the newest passed pull is under 36 hours old (dbt source freshness) and reports the run to an Uptime Kuma push monitor. Only this scheduled run reports to Kuma, so a manual refresh from the admin can't keep the monitor green while the timer is broken.
+The football data is refreshed once a night, at 23:45 Spain time, late enough for the day's results. Set up the systemd timer below first. [Dagster](#dagster) can then take over from it: it runs the same refresh and shows every run on a page.
+
+The timer runs `run_football_pipeline --scheduled`, which also checks that the newest passed pull is under 36 hours old (dbt source freshness) and reports the run to an Uptime Kuma push monitor. Only the scheduled run reports to Kuma, so a manual refresh from the admin can't keep the monitor green while the timer, or Dagster, is broken.
 
 `/etc/systemd/system/beara-refresh.service`:
 
@@ -284,6 +286,40 @@ journalctl -u beara-refresh -n 50           # the run's output, ending with the 
 The summary line ends with the freshness result, for example `; freshness ok (newest passed pull 2h old)`. A stale result also sends a Telegram alert (see [Alerts](#alerts)). Runs are recorded with source `timer` on the pipeline runs page.
 
 **Uptime Kuma push monitor.** In Kuma, add a monitor of type **Push**, set the heartbeat interval to 93600 seconds (26 hours, so a run that's a little late doesn't page you) and retries to 0, and copy its push URL into `.env` as `UPTIME_KUMA_PUSH_URL`. Paste it with or without the `?status=up&msg=OK&ping=` Kuma shows: the query is replaced. Each scheduled run pushes `up` with its summary line, or `down` with the reason as soon as it fails (a failed league-season, a failed publish, another run holding the lock). If no push arrives for 26 hours, Kuma alerts, which is how a dead timer or a powered-off Pi shows up. Without the setting, the result is only logged. The URL holds the monitor's token, so the app never logs it.
+
+### Dagster
+
+Dagster can run the nightly refresh instead of the timer ([ADR-0024](adr/0024-dagster-runs-the-refresh.md)). The steps, the checks, the Telegram messages and the Uptime Kuma push are the same. Its page shows the path from the downloads to the site, every table with the results of its tests, and every run, those started in the admin included. It uses about 500 MB of memory all day.
+
+To switch over, as the user who runs the pipeline:
+
+```bash
+cd /srv/beara_bones && bash scripts/dagster.sh on
+```
+
+It asks for your sudo password, then:
+
+1. checks that no refresh is running and that ports 3070 and 3071 are free;
+2. installs and starts three services from `deploy/dagster/`: `beara-dagster-code` (the pipeline's code), `beara-dagster-daemon` (the scheduler) and `beara-dagster-web` (the page). `beara-dagster.target` starts, stops and restarts them as one. It also lets your user restart that target without a password, in `/etc/sudoers.d/zz-beara-dagster`, so that deploys can;
+3. does one real refresh through Dagster, and prints how long it took and how much memory was left;
+4. sets `DAGSTER_HOME` in `.env`, restarts the worker so that it reads it, and turns `beara-refresh.timer` off.
+
+If anything goes wrong before the end, or less than 1 GB of memory was left, it puts everything back and the timer carries on. It ends by saying which of the two runs the refresh. To go back later:
+
+```bash
+cd /srv/beara_bones && bash scripts/dagster.sh off
+```
+
+This stops a refresh that Dagster is in the middle of. The timer then usually starts one at once, to make up for the nights it was off.
+
+The page is at `http://<the server's address>:3070`. It has no login, so it is view-only and answers only private addresses, such as your home network's. Don't put it behind NGINX.
+
+```bash
+systemctl list-units 'beara-dagster*'              # the target and its three services
+sudo journalctl -u beara-dagster-code -n 50        # the last refresh's output
+```
+
+A night missed while the server was off is made up for when it starts, and a refresh that takes longer than two hours is stopped. The history is in `data/dagster`, which backups leave out: losing it loses only the record of past runs. Runs are kept for a year. After a change to a file in `deploy/dagster/`, run `bash scripts/dagster.sh on` again to install it.
 
 ### Off-site backups and the restore test
 
@@ -524,9 +560,9 @@ It runs, stopping at the first step that fails:
 2. `manage.py check --deploy`: stops on any settings error, including a database it can't reach. Warnings are printed but don't stop it. Then a plain `check` with `.venv-web`, which stops if the site needs a package it lacks.
 3. `manage.py backup_db`: dumps the database to `backups/` before `migrate` can change it.
 4. `migrate`, then `collectstatic --noinput --clear`.
-5. Restarts `beara-web`, and also `beara-worker` if it is running or has crashed. If your services have other names, use `make deploy SYSTEMCTL_SERVICE=... WORKER_SERVICE=...`.
+5. Restarts `beara-web`, and also `beara-worker` and Dagster if they are running or have crashed. If your services have other names, use `make deploy SYSTEMCTL_SERVICE=... WORKER_SERVICE=...`.
 
-To go back to a version from before `.venv-web` existed, first point `beara-web` at `.venv/bin/granian` again: that version's `make deploy` doesn't update `.venv-web`.
+To go back to a version from before `.venv-web` existed, first point `beara-web` at `.venv/bin/granian` again: that version's `make deploy` doesn't update `.venv-web`. Before going back to a version without Dagster, or merging a change that takes it out, run `bash scripts/dagster.sh off`: that version removes Dagster's packages, and nothing would run the nightly refresh.
 
 If uv says it can't read `uv.lock`, update it first with `uv self update`.
 
@@ -542,7 +578,7 @@ The server can do all of this itself ([ADR-0023](adr/0023-self-deploying.md)). E
    deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart beara-web, /usr/bin/systemctl restart beara-worker
    ```
 
-   Now this must restart both without asking for one: `sudo -k; sudo -n systemctl restart beara-web && sudo -n systemctl restart beara-worker`.
+   If Dagster runs the refresh, `scripts/dagster.sh` has added the line for it already. Now this must restart both without asking for one: `sudo -k; sudo -n systemctl restart beara-web && sudo -n systemctl restart beara-worker`.
 
 3. **Check that the script can ask the site for its version.** This must print the same commit as `git rev-parse --short=12 HEAD`, with your own domain as the host:
 

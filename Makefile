@@ -171,6 +171,7 @@ serve-granian:  ## Run the site under Granian locally (production server, dev se
 # --- Production deploy (run after git pull on server) ---
 SYSTEMCTL_SERVICE ?= beara-web
 WORKER_SERVICE ?= beara-worker
+DAGSTER_SERVICE = beara-dagster.target
 PROD_MANAGE = cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod $(RUN) python manage.py
 
 # Each step stops the deploy if it fails: a lockfile out of step with pyproject.toml, a
@@ -188,9 +189,10 @@ deploy:  ## After git pull: locked install, settings check, DB backup, migrate, 
 	$(MAKE) restart-services
 
 .PHONY: restart-services
-restart-services:  ## Restart the web service, and the worker unless it is stopped or was never set up
+restart-services:  ## Restart the web service, and the worker and Dagster unless stopped or never set up
 	sudo systemctl restart $(SYSTEMCTL_SERVICE)
 	@case "$$(systemctl is-active $(WORKER_SERVICE))" in ""|inactive|unknown) ;; *) sudo systemctl restart $(WORKER_SERVICE) ;; esac
+	@case "$$(systemctl is-active $(DAGSTER_SERVICE))" in ""|inactive|unknown) ;; *) sudo systemctl restart $(DAGSTER_SERVICE) ;; esac
 
 .PHONY: web-env
 web-env:  ## Install .venv-web, the web service's environment: the site without dbt, Soda, dlt or DuckDB

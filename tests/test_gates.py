@@ -1,6 +1,7 @@
 """Tests for the Soda and dbt gates, against real DuckDB, the real contract and the real dbt project."""
 
 import itertools
+import json
 import os
 import subprocess  # nosec B404
 import sys
@@ -10,7 +11,7 @@ from pathlib import Path
 import duckdb
 
 from football.fixtures_table import COLUMNS
-from football.gates import GateFailure, run_dbt, run_freshness, run_soda
+from football.gates import GateFailure, last_build, run_dbt, run_freshness, run_soda
 from football.raw_store import make_pull_id
 from football.warehouse import SOURCE_FIELDS, load_pull
 
@@ -331,3 +332,15 @@ def test_freshness_releases_the_warehouse_file(tmp_path):
     code = f"import duckdb; duckdb.connect({str(db)!r}).execute('CREATE TABLE probe (a INT)')"
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)  # nosec B603
     assert done.returncode == 0, done.stderr[-500:]
+
+
+def test_only_a_build_since_then_is_read(tmp_path):
+    warehouse = tmp_path / "football.duckdb"
+    built = datetime(2026, 1, 2, 23, 45, tzinfo=UTC)
+    assert last_build(warehouse, since=built) == []  # there never was one
+    results = tmp_path / "dbt" / "target" / "run_results.json"
+    results.parent.mkdir(parents=True)
+    metadata = {"generated_at": "2026-01-02T23:45:00.000000Z"}
+    results.write_text(json.dumps({"metadata": metadata, "results": [{"unique_id": "model.x"}]}))
+    assert last_build(warehouse, since=built) == [{"unique_id": "model.x"}]
+    assert last_build(warehouse, since=built + timedelta(seconds=1)) == []

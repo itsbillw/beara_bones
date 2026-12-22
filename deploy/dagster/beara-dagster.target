@@ -1,0 +1,7 @@
+# Dagster's three services, started, stopped and restarted as one.
+[Unit]
+Description=beara_bones Dagster
+Wants=beara-dagster-code.service beara-dagster-daemon.service beara-dagster-web.service
+
+[Install]
+WantedBy=multi-user.target

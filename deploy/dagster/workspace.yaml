@@ -1,0 +1,6 @@
+# Where Dagster's page and scheduler find our code: the beara-dagster-code service.
+load_from:
+  - grpc_server:
+      host: 127.0.0.1
+      port: 3071
+      location_name: football

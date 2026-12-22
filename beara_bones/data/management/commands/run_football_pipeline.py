@@ -13,21 +13,25 @@ a run to some leagues (e.g. backfilling a newly added one:
 runs the gates, decides nothing and prints the diff against the site. Only one pipeline run at a time:
 see football.locking. The run itself is data.batch_runner, shared with rebuild_football_from_storage.
 
---scheduled is for the nightly timer (docs/deployment.md): it also checks dbt source freshness, adds it to
-the summary line (alerting when stale), and pushes the result to the Uptime Kuma push monitor, "up" with the
-summary or "down" with the reason. Only scheduled runs push, so a manual refresh never hides a dead timer.
+--scheduled is for a systemd timer, where Dagster doesn't run the nightly refresh (docs/deployment.md). Like
+Dagster's, that run also checks dbt source freshness, adds it to the summary line (alerting when stale), and pushes
+the result to the Uptime Kuma push monitor, "up" with the summary or "down" with the reason. Only nightly runs push,
+so a manual refresh never hides a dead schedule.
 """
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
-from data.batch_runner import BatchRunner, NothingToRun
+from data.batch_runner import BatchRunner, NothingToRun, Pair
 from data.models import League, Season
 from football import gates, heartbeat, notify, stages
 
 logger = logging.getLogger(__name__)
+
+NOTHING_TO_RUN = "No League or Season to refresh. Add them in Admin."
 
 
 class Command(BaseCommand):
@@ -142,6 +146,17 @@ class Command(BaseCommand):
 
     def _run(self, options: dict[str, Any]) -> str:
         """The run itself; returns the summary line, or raises CommandError when anything failed."""
+        runner, find_pairs = self.prepare(options)
+        try:
+            return runner.run(find_pairs)
+        except NothingToRun:
+            if options.get("scheduled"):  # it has nothing to do: that is a broken setup, not a quiet night
+                raise CommandError(NOTHING_TO_RUN) from None
+            self.stdout.write(self.style.WARNING(NOTHING_TO_RUN))
+            return NOTHING_TO_RUN
+
+    def prepare(self, options: dict[str, Any]) -> tuple[BatchRunner, Callable[[], list[Pair]]]:
+        """The runner for these options, and what finds its league-seasons. Dagster's nightly run uses it too."""
         scheduled = options.get("scheduled", False)
         runner = BatchRunner(
             stdout=self.stdout,
@@ -154,11 +169,4 @@ class Command(BaseCommand):
             before_publish=self._prune_raw,
             closing_note=(lambda: str(self._freshness())) if scheduled else None,
         )
-        try:
-            return runner.run(lambda: self._pairs(options))
-        except NothingToRun:
-            message = "No League or Season to refresh. Add them in Admin."
-            if scheduled:  # the timer has nothing to do: that is a broken setup, not a quiet night
-                raise CommandError(message) from None
-            self.stdout.write(self.style.WARNING(message))
-            return message
+        return runner, lambda: self._pairs(options)

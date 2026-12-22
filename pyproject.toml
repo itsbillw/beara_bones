@@ -33,8 +33,13 @@ dependencies = [
 ]
 
 [dependency-groups]
-# What loading football data needs on top of the site: dbt, Soda, dlt, DuckDB (ADR-0020).
-pipeline = ["football[pipeline]"]
+# What loading football data needs on top of the site: dbt, Soda, dlt, DuckDB (ADR-0020), and Dagster (ADR-0024).
+pipeline = [
+    "football[pipeline]",
+    "dagster>=1.13.35",
+    "dagster-dbt>=0.29.35",
+    "dagster-webserver>=1.13.35",
+]
 test = [
     "hypothesis>=6.177.1",
     "pytest>=8.0.0",

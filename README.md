@@ -176,7 +176,7 @@ python manage.py rebuild_football_from_storage --check-only                     
 python manage.py import_legacy_raw                                               # one-off: import the old raw JSON files as pulls
 ```
 
-In production a systemd timer runs `run_football_pipeline --scheduled` once a night at 23:45 Spain time; that run also checks source freshness and reports to an Uptime Kuma push monitor (`docs/deployment.md`, "Nightly refresh").
+In production Dagster runs the refresh once a night at 23:45 Spain time and shows every run, table and test on a page of its own; a systemd timer running `run_football_pipeline --scheduled` can do it instead. That run also checks source freshness and reports to an Uptime Kuma push monitor ([Nightly refresh](docs/deployment.md#nightly-refresh)).
 
 A check-only run compares what it would load with the database. It prints a line, `league=<L> season=<S>: ok db=… new=… added=… removed=… changed=…`, only for a league-season that differs, plus any failures, then a summary such as `102 league-season(s): 93 identical, 0 differ, 9 empty, 0 skipped (no passed pull), 0 failed`. `rebuild_football_from_storage` refills the warehouse from the latest passed pull of each league-season and loads the database. Both commands list, grouped by league, the league-seasons that are empty (the API has no fixtures for them, e.g. before a league's coverage starts) and those skipped because they have no passed pull. An empty pull is saved with an `empty` outcome; it is not checked, loaded or alerted on. These commands, `import_legacy_raw` and `prune_raw` all print counts by default; add `-v 2` to see every league-season or pull.
 
@@ -197,6 +197,7 @@ Settings come from environment variables, read from `.env` in the repo root. `.e
 | `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`           | S3 object store; leave the endpoint empty to use local files                                                                   |
 | `S3_REGION`, `S3_SECURE`                                  | Signing region and HTTPS for the object store                                                                                  |
 | `TASK_WORKER`                                             | `true` once a `db_worker` process runs background jobs                                                                         |
+| `DAGSTER_HOME`                                            | Where Dagster keeps its history; set = every refresh is recorded there (`scripts/dagster.sh` sets it)                          |
 | `UPTIME_KUMA_URL`, `UPTIME_KUMA_STATUS_SLUG`              | Status page for the landing page's service dots                                                                                |
 | `UPTIME_KUMA_PUSH_URL`                                    | Uptime Kuma push monitor the nightly refresh reports to (unset = log only)                                                     |
 | `BACKUP_REMOTE`                                           | rclone remote the nightly off-site backup copies dumps and buckets to                                                          |
@@ -216,13 +217,15 @@ beara_bones/              Django project (manage.py lives here)
   home/                   Landing and about pages, base template, shared CSS and JS
   data/                   Football page, season API, pipeline admin, demo data command
   learning/               Learning vault: models, storage, markdown and PDF views
+  orchestration/          Dagster: the nightly refresh, and the record of every run
   e2e/                    Playwright browser and accessibility tests
 football/                 The data pipeline (a plain Python package, not a Django app)
 data_modelling/           dbt-duckdb models of the fixtures data (Soda/dbt gates)
 dbt_checks/               dbt-project-evaluator checks of data_modelling/
-scripts/                  Self-deploy, speed budgets, test store, and icon and image generators
+scripts/                  Self-deploy, the switch to Dagster, speed budgets, test store, and icon and image generators
 tests/                    The pipeline's tests; each Django app has its own `tests/`
 js_tests/                 Unit tests of the JavaScript (`node --test`)
+deploy/                   Dagster's settings and systemd services
 docs/                     Deployment guide, decision records (adr/), archived runbooks, README images
 AGENTS.md                 Conventions for changing the repo: commands, rules, commit style
 ```
