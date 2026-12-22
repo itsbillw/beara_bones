@@ -67,12 +67,13 @@ def _truncate(text: str) -> str:
     return "\n".join(kept) + footer
 
 
-def notify(text: str) -> None:
+def notify(text: str) -> bool:
+    """Send ``text``. False if it wasn't sent and another try could help."""
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
     if not token or not chat_id:
         logger.warning("Telegram not configured; alert not sent: %s", text)
-        return
+        return True
 
     def redact(value: object) -> str:
         return str(value).replace(token, "***")
@@ -89,5 +90,7 @@ def notify(text: str) -> None:
                 response.status_code,
                 redact(response.text)[:LOGGED_BODY_LIMIT],
             )
+        return bool(response.ok)
     except Exception as exc:  # never let an alert take the pipeline down
         logger.warning("Telegram alert failed: %s", redact(exc))
+        return False

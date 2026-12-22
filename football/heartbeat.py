@@ -1,5 +1,5 @@
 """
-Uptime Kuma push heartbeats: the scheduled pipeline run, the off-site backup and the restore test.
+Uptime Kuma push heartbeats: the scheduled pipeline run, the off-site backup, the restore test and self-deploys.
 
 ``push`` never raises and never logs the push URL: its last path segment is the
 monitor's token. The URL is read at call time from ``UPTIME_KUMA_PUSH_URL``, or the

@@ -524,11 +524,98 @@ It runs, stopping at the first step that fails:
 2. `manage.py check --deploy`: stops on any settings error, including a database it can't reach. Warnings are printed but don't stop it. Then a plain `check` with `.venv-web`, which stops if the site needs a package it lacks.
 3. `manage.py backup_db`: dumps the database to `backups/` before `migrate` can change it.
 4. `migrate`, then `collectstatic --noinput --clear`.
-5. Restarts `beara-web`, and also `beara-worker` if that's running. If your services have other names, use `make deploy SYSTEMCTL_SERVICE=... WORKER_SERVICE=...`.
+5. Restarts `beara-web`, and also `beara-worker` if it is running or has crashed. If your services have other names, use `make deploy SYSTEMCTL_SERVICE=... WORKER_SERVICE=...`.
 
 To go back to a version from before `.venv-web` existed, first point `beara-web` at `.venv/bin/granian` again: that version's `make deploy` doesn't update `.venv-web`.
 
 If uv says it can't read `uv.lock`, update it first with `uv self update`.
+
+### Self-deploying
+
+The server can do all of this itself ([ADR-0023](adr/0023-self-deploying.md)). Every 15 minutes by day, it looks for a new commit on GitHub's `main`. When every check of that commit has passed, it runs `make deploy`, then asks `/healthz` whether the new version is answering. To set it up:
+
+1. **On GitHub, require the checks.** Merging now puts code live, so in Settings > Rules > Rulesets, edit the rule that protects `main`, turn on **Require status checks to pass**, and add `check`, `dbt`, `js`, `e2e`, `store`, `lighthouse` and the three named `analyse`. Leave out `audit`: it only runs when the packages change, so a pull request without it could never merge.
+
+2. **Let the deploy user restart the services without a password.** Run `sudo visudo -f /etc/sudoers.d/beara-deploy` and add this line, with the path that `command -v systemctl` prints:
+
+   ```text
+   deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart beara-web, /usr/bin/systemctl restart beara-worker
+   ```
+
+   Now this must restart both without asking for one: `sudo -k; sudo -n systemctl restart beara-web && sudo -n systemctl restart beara-worker`.
+
+3. **Check that the script can ask the site for its version.** This must print the same commit as `git rev-parse --short=12 HEAD`, with your own domain as the host:
+
+   ```bash
+   curl -s -H 'Host: example.com' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8001/healthz
+   ```
+
+   If Granian listens elsewhere, use that address, and set it as `DEPLOY_HEALTH_URL` in `.env`. If it listens on a Unix socket, set the public address, `https://example.com/healthz`, as long as the server can reach it.
+
+4. **Add the service**, `/etc/systemd/system/beara-self-deploy.service`. `PATH` must include the folder that `command -v uv` prints:
+
+   ```ini
+   [Unit]
+   Description=beara_bones self-deploy
+   After=network-online.target postgresql.service
+   Wants=network-online.target
+
+   [Service]
+   Type=oneshot
+   User=deploy
+   WorkingDirectory=/srv/beara_bones
+   Environment=PATH=/home/deploy/.local/bin:/usr/local/bin:/usr/bin:/bin
+   ExecStart=/srv/beara_bones/.venv/bin/python scripts/self_deploy.py
+   TimeoutStartSec=45min
+   ```
+
+   If your services have other names, add `Environment=SYSTEMCTL_SERVICE=... WORKER_SERVICE=...`, and use those names in the sudo line.
+
+5. **Add its timer**, `/etc/systemd/system/beara-self-deploy.timer`. The hours keep it clear of the nightly refresh and of a backup that stops Postgres. It also looks after a reboot, to finish a deploy that a power cut stopped:
+
+   ```ini
+   [Unit]
+   Description=Look for a new version every 15 minutes, 07:00 to 22:45 Spain time
+
+   [Timer]
+   OnBootSec=2min
+   OnCalendar=*-*-* 07..22:00/15:00 Europe/Madrid
+
+   [Install]
+   WantedBy=timers.target
+   ```
+
+6. **Try it, then turn it on:**
+
+   ```bash
+   sudo systemctl daemon-reload
+   sudo systemctl start beara-self-deploy.service   # one look now
+   journalctl -u beara-self-deploy -n 20            # "abc1234 is the newest", or the deploy
+   sudo systemctl enable --now beara-self-deploy.timer
+   ```
+
+**Uptime Kuma push monitor (recommended).** A timer that is off, or a broken `.venv`, can't send a message. In Kuma, add a **Push** monitor with a heartbeat interval of 36000 seconds (10 hours, as it doesn't look at night) and put its URL in `.env` as `DEPLOY_PUSH_URL`. Every look that finds nothing wrong reports to it. While the site is broken after a failed deploy, none does.
+
+**Pausing it.** `touch .deploy-hold` in the repo root stops it until you remove the file. Do that before merging anything that needs a step on the server first, such as a new setting.
+
+**When a deploy fails,** you get one Telegram message (see [Alerts](#alerts)), and that commit isn't tried again:
+
+- **No migration ran:** the site is put back on the commit before. Merge a fix, and it is deployed as usual. If the commit was fine and the trouble has passed, run `git pull && make deploy` by hand.
+- **A migration ran:** the new version stays in place, because the old code might not work with the changed database. Look at `journalctl -u beara-self-deploy`. Then either merge a fix, or restore the dump that `make deploy` took and check out the commit before.
+
+It also sends a message, and deploys nothing, when:
+
+- a check failed on GitHub;
+- the checkout has changed files, commits of its own or another branch, or a file that the new commit would overwrite;
+- the site isn't running the commit that is checked out, for example after a `git pull` without `make deploy`;
+- sudo wants a password, or the disk is nearly full;
+- it couldn't look for two hours.
+
+It waits while a pipeline run is under way, and the pipeline page shows a run while it deploys. If a power cut stops a deploy, the look after the reboot finishes it. A commit that skipped CI is never deployed by itself; the next one takes it along.
+
+`deploys.log` in the repo root has a line for each deploy. The page footer and `/healthz` show the running commit. An Uptime Kuma HTTP monitor on `https://example.com/healthz` also notices when the database is down.
+
+You can still deploy by hand; put `.deploy-hold` there first, so that the two don't meet.
 
 ## Alerts
 

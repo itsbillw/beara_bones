@@ -62,6 +62,7 @@ TEMPLATES = [
                 "django.template.context_processors.csp",
                 "home.context_processors.self_hosted_services",
                 "home.context_processors.site_meta",
+                "home.context_processors.release",
             ],
             "builtins": ["home.templatetags.icons"],
         },

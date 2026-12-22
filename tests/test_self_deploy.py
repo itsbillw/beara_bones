@@ -1,0 +1,898 @@
+"""
+Tests of the self-deploy script, on a real git repository and a real `make deploy` of its own.
+
+The test Makefile's deploy "restarts the site" by writing the checked-out commit to `running`. Only
+GitHub's answer, sudo, the web server and the migrations table are stand-ins.
+"""
+
+import json
+import os
+import subprocess
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+import psycopg
+import pytest
+import requests
+
+from football.locking import PipelineLock, is_locked
+from scripts import self_deploy
+
+MAKEFILE = """deploy:
+	@test ! -e breaks-install
+	@if test -e migration; then cp migration ../migrated; fi
+	@test ! -e breaks-after-migrate
+	@git rev-parse HEAD >> ../deploys
+	@if test -e unhealthy; then echo none > ../running; else git rev-parse HEAD > ../running; fi
+"""
+
+
+def git(where: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=where, check=True, capture_output=True, text=True).stdout.strip()
+
+
+class Pi:
+    """The server's checkout, the repository it pulls from, and what the outside world says."""
+
+    def __init__(self, tmp: Path) -> None:
+        self.tmp, self.root, self.dev = tmp, tmp / "pi", tmp / "dev"
+        git(tmp, "init", "-q", "--bare", "-b", "main", "origin.git")
+        git(tmp, "clone", "-q", "origin.git", "dev")
+        for key, value in (("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false")):
+            git(self.dev, "config", key, value)
+        (self.dev / ".gitignore").write_text(".deploy-hold\n.self-deploy.json\ndeploys.log\n")
+        (self.dev / "Makefile").write_text(MAKEFILE)
+        self.first = self.merge("first")
+        git(tmp, "clone", "-q", "origin.git", "pi")
+        (tmp / "running").write_text(self.first)
+        self.runs: list[dict] | None = None  # None: every check of every commit passed
+        self.alerts: list[str] = []
+        self.sudo = True
+        self.worker = True
+
+    def merge(self, *files: str, remove: tuple[str, ...] = ()) -> str:
+        """A new commit on GitHub's main, with these files in it."""
+        for name in files:
+            (self.dev / name).write_text(name)
+        for name in remove:
+            (self.dev / name).unlink()
+        git(self.dev, "add", "-A")
+        git(self.dev, "commit", "-q", "-m", " ".join(files) or "remove")
+        git(self.dev, "push", "-q", "origin", "HEAD:main")
+        return git(self.dev, "rev-parse", "HEAD")
+
+    def check(self) -> int:
+        """One tick of the timer."""
+        return self_deploy.Deployer(self.root).run()
+
+    @property
+    def head(self) -> str:
+        return git(self.root, "rev-parse", "HEAD")
+
+    @property
+    def running(self) -> str:
+        return (self.tmp / "running").read_text().strip()
+
+    @property
+    def deploys(self) -> list[str]:
+        log = self.tmp / "deploys"
+        return log.read_text().split() if log.exists() else []
+
+    def state(self) -> dict:
+        path = self.root / ".self-deploy.json"
+        return json.loads(path.read_text()) if path.exists() else {}
+
+
+def _run(conclusion: str | None = "success", path: str = "ci.yml", name: str = "CI") -> dict:
+    status = "completed" if conclusion else "in_progress"
+    return {"name": name, "path": f".github/workflows/{path}", "status": status, "conclusion": conclusion}
+
+
+@pytest.fixture
+def pi(tmp_path, monkeypatch):
+    pi = Pi(tmp_path)
+    monkeypatch.setenv("PIPELINE_LOCK_FILE", str(tmp_path / "lock"))
+    monkeypatch.setattr(self_deploy, "HEALTH_SECONDS", 0)
+    monkeypatch.delenv("RELEASE_ID", raising=False)
+    monkeypatch.setattr(self_deploy, "WORKER_SETTLES", 0)
+    monkeypatch.setattr(self_deploy, "notify", lambda text: pi.alerts.append(text) or True)
+    monkeypatch.setattr(self_deploy, "push", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        self_deploy.Deployer, "_push_runs", lambda self, commit: [_run()] if pi.runs is None else pi.runs
+    )
+    monkeypatch.setattr(self_deploy.Deployer, "_may_restart", lambda self: pi.sudo)
+    monkeypatch.setattr(self_deploy.Deployer, "_worker_wanted", lambda self: pi.worker)
+    monkeypatch.setattr(self_deploy.Deployer, "_worker_pid", lambda self: "42")
+    monkeypatch.setattr(self_deploy.Deployer, "_healthy", lambda self, commit: pi.running == commit)
+
+    def migrations(self):
+        migrated = pi.tmp / "migrated"
+        return ["home.0001"] + ([migrated.read_text()] if migrated.exists() else [])
+
+    monkeypatch.setattr(self_deploy.Deployer, "_migrations", migrations)
+    return pi
+
+
+# --- When it deploys ---
+
+
+def test_a_new_commit_whose_checks_passed_is_deployed(pi):
+    new = pi.merge("feature")
+    assert pi.check() == 0
+    assert (pi.head, pi.running, pi.deploys) == (new, new, [new])
+    assert git(pi.root, "status", "--porcelain") == ""
+    assert pi.check() == 0
+    assert pi.deploys == [new]  # and only once
+    assert pi.alerts == []
+
+
+def test_the_log_has_a_line_for_each_deploy(pi):
+    good = pi.merge("feature")
+    pi.check()
+    bad = pi.merge("unhealthy")
+    pi.check()
+    pi.check()
+    lines = [line.split(" ", 1) for line in (pi.root / "deploys.log").read_text().splitlines()]
+    assert [text for _, text in lines] == [
+        f"Deployed {good[:7]} (was {pi.first[:7]})",
+        f"Deploying {bad[:7]} failed: the site didn't come up. The site is back on {good[:7]}.",
+    ]
+    assert all(datetime.fromisoformat(when).tzinfo for when, _ in lines)
+
+
+def test_nothing_new_does_nothing(pi):
+    assert pi.check() == 0
+    assert (pi.head, pi.deploys, pi.alerts) == (pi.first, [], [])
+
+
+def test_only_the_newest_commit_is_deployed(pi):
+    pi.merge("one")
+    new = pi.merge("two")
+    pi.check()
+    assert pi.deploys == [new]
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [
+        [],
+        [_run(None)],
+        [_run(), _run(None, "codeql.yml")],
+        [_run(path="codeql.yml")],  # CI itself hasn't been registered yet
+    ],
+    ids=["none yet", "running", "one still running", "no CI yet"],
+)
+def test_it_waits_for_the_checks_to_finish(pi, runs):
+    pi.merge("feature")
+    pi.runs = runs
+    assert pi.check() == 0
+    assert (pi.head, pi.deploys, pi.alerts) == (pi.first, [], [])
+    pi.runs = [_run(), _run("skipped", "codeql.yml")]
+    pi.check()
+    assert len(pi.deploys) == 1
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "cancelled", "timed_out", "action_required", "startup_failure"])
+def test_a_commit_whose_checks_failed_is_not_deployed(pi, conclusion):
+    new = pi.merge("feature")
+    pi.runs = [_run(), _run(conclusion, "codeql.yml", "CodeQL")]
+    assert (pi.check(), pi.check()) == (1, 1)
+    assert (pi.head, pi.deploys) == (pi.first, [])
+    assert len(pi.alerts) == 1  # said once, not every quarter of an hour
+    assert "CodeQL" in pi.alerts[0] and new[:7] in pi.alerts[0]
+
+    pi.runs = None  # re-run on GitHub, and passed
+    assert pi.check() == 0
+    assert pi.deploys == [new]
+
+
+def test_a_commit_whose_ci_was_skipped_is_not_deployed(pi):
+    pi.merge("feature")
+    pi.runs = [_run("skipped")]
+    assert pi.check() == 1
+    assert pi.deploys == [] and "CI" in pi.alerts[0]
+
+
+def test_the_hold_file_stops_it(pi):
+    new = pi.merge("feature")
+    (pi.root / ".deploy-hold").touch()
+    assert pi.check() == 0
+    assert pi.deploys == []
+    (pi.root / ".deploy-hold").unlink()
+    pi.check()
+    assert pi.deploys == [new]
+
+
+def test_it_waits_for_a_pipeline_run_to_finish(pi):
+    """Deploying restarts the worker, which would kill the run."""
+    pi.merge("feature")
+    with PipelineLock():
+        assert pi.check() == 0
+        assert (pi.head, pi.deploys) == (pi.first, [])
+    pi.check()
+    assert len(pi.deploys) == 1
+
+
+def test_no_pipeline_run_can_start_while_it_deploys(pi, monkeypatch):
+    pi.merge("feature")
+    locked = []
+    real = self_deploy.Deployer._make
+    monkeypatch.setattr(self_deploy.Deployer, "_make", lambda *args: locked.append(is_locked()) or real(*args))
+    pi.check()
+    assert locked == [True]
+    assert not is_locked()
+
+
+# --- What it refuses ---
+
+
+@pytest.mark.parametrize("new", [False, True])
+def test_a_site_that_is_not_running_the_checkout_is_told_not_deployed_over(pi, new):
+    """Pulled by hand and not deployed, or a wrong DEPLOY_HEALTH_URL, which would fail every deploy."""
+    if new:
+        pi.merge("feature")
+    (pi.tmp / "running").write_text("something else")
+    assert (pi.check(), pi.check()) == (1, 1)
+    assert pi.deploys == []
+    assert len(pi.alerts) == 1 and "healthz" in pi.alerts[0]
+    _reboot(pi)
+    assert pi.check() == 0
+
+
+def _edit(pi):
+    (pi.root / "Makefile").write_text(MAKEFILE + "# mine\n")
+
+
+def _other_branch(pi):
+    git(pi.root, "switch", "-q", "-c", "mine")
+
+
+def _own_commit(pi):
+    git(pi.root, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "mine")
+
+
+def _no_sudo(pi):
+    pi.sudo = False
+
+
+@pytest.mark.parametrize(
+    ("spoil", "says"),
+    [(_edit, "changed files"), (_other_branch, "branch"), (_own_commit, "commits"), (_no_sudo, "sudo")],
+)
+def test_it_leaves_an_unexpected_checkout_alone_and_says_so_once(pi, spoil, says):
+    pi.merge("feature")
+    spoil(pi)
+    head, makefile = pi.head, (pi.root / "Makefile").read_text()
+    assert (pi.check(), pi.check()) == (1, 1)
+    assert (pi.head, (pi.root / "Makefile").read_text(), pi.deploys) == (head, makefile, [])
+    assert len(pi.alerts) == 1 and says in pi.alerts[0]
+
+
+def test_a_fixed_version_name_is_refused(pi, monkeypatch):
+    """With RELEASE_ID set, /healthz never names the commit, so every deploy would look like a failure."""
+    pi.merge("feature")
+    monkeypatch.setenv("RELEASE_ID", "v2")
+    assert pi.check() == 1
+    assert pi.deploys == [] and "RELEASE_ID" in pi.alerts[0]
+
+
+def test_github_or_the_database_out_of_reach_changes_nothing(pi, monkeypatch):
+    pi.merge("feature")
+
+    def fail(error):
+        def raises(*args):
+            raise error
+
+        return raises
+
+    with monkeypatch.context() as patch:
+        patch.setattr(self_deploy.Deployer, "_push_runs", fail(requests.ConnectionError("no route")))
+        assert pi.check() == 1
+    with monkeypatch.context() as patch:
+        patch.setattr(self_deploy.Deployer, "_migrations", fail(psycopg.OperationalError("refused")))
+        assert pi.check() == 1
+    git(pi.root, "remote", "set-url", "origin", str(pi.tmp / "gone.git"))
+    assert pi.check() == 1
+    assert (pi.head, pi.deploys, pi.alerts, pi.state().get("started")) == (pi.first, [], [], None)
+
+
+# --- When a deploy goes wrong ---
+
+
+@pytest.mark.parametrize("fault", ["breaks-install", "unhealthy", "breaks-after-migrate"])
+def test_a_failed_deploy_goes_back_and_is_not_tried_again(pi, fault):
+    bad = pi.merge(fault)
+    assert pi.check() == 1
+    assert (pi.head, pi.running) == (pi.first, pi.first)
+    assert len(pi.alerts) == 1
+    assert bad[:7] in pi.alerts[0] and pi.first[:7] in pi.alerts[0]
+    deploys = pi.deploys
+    assert pi.check() == 0
+    assert (pi.deploys, len(pi.alerts)) == (deploys, 1)
+
+    fixed = pi.merge(remove=(fault,))
+    assert pi.check() == 0
+    assert (pi.head, pi.running) == (fixed, fixed)
+
+
+@pytest.mark.parametrize("fault", ["breaks-after-migrate", "unhealthy"])
+def test_a_failed_deploy_that_changed_the_database_is_left_for_a_person(pi, fault):
+    bad = pi.merge("migration", fault)
+    assert pi.check() == 1
+    assert pi.head == bad
+    assert pi.first not in pi.deploys
+    assert len(pi.alerts) == 1 and "database" in pi.alerts[0]
+    assert pi.check() == 1  # still broken, but said once
+    assert len(pi.alerts) == 1
+
+
+def test_it_never_goes_back_when_it_cannot_tell_if_the_database_changed(pi, monkeypatch):
+    bad = pi.merge("unhealthy")
+    answers = iter([["home.0001"]])
+
+    def migrations(self):
+        try:
+            return next(answers)
+        except StopIteration:
+            raise psycopg.OperationalError("refused") from None
+
+    monkeypatch.setattr(self_deploy.Deployer, "_migrations", migrations)
+    assert pi.check() == 1
+    assert pi.head == bad
+    assert "database" in pi.alerts[0]
+
+
+def test_going_back_that_fails_too_says_the_site_may_be_down(pi, monkeypatch):
+    pi.merge("unhealthy")
+    with monkeypatch.context() as patch:
+        real = self_deploy.Deployer._make
+        patch.setattr(self_deploy.Deployer, "_make", lambda self, c: False if c == pi.first else real(self, c))
+        assert pi.check() == 1
+    assert "may be down" in pi.alerts[0]
+    assert pi.running == "none"
+    assert pi.check() == 1
+    assert len(pi.alerts) == 1
+
+    fixed = pi.merge(remove=("unhealthy",))  # and the site being down doesn't hold up the fix
+    assert pi.check() == 0
+    assert pi.running == fixed
+
+
+@pytest.mark.parametrize("pids", [("42", "43"), ("0", "0"), ("42", "0"), ("", "")])
+def test_a_worker_that_does_not_stay_up_fails_the_deploy(pi, monkeypatch, pids):
+    """systemd keeps restarting a worker that crashes, and calls it active each time: its pid tells."""
+    pi.merge("feature")
+    seen = iter([*pids, "50", "50"])  # the old version's worker stays up
+    monkeypatch.setattr(self_deploy.Deployer, "_worker_pid", lambda self: next(seen))
+    assert pi.check() == 1
+    assert (pi.running, len(pi.alerts)) == (pi.first, 1)
+    assert "worker" in pi.alerts[0]
+
+
+def test_a_server_without_a_worker_can_deploy(pi):
+    new = pi.merge("feature")
+    pi.worker = False
+    assert pi.check() == 0
+    assert pi.running == new
+
+
+def test_a_commit_is_marked_failed_before_going_back(pi, monkeypatch):
+    bad = pi.merge("unhealthy")
+    _cut_off(pi, monkeypatch, "_move_to", commit=pi.first)
+    assert pi.state()["failed"] == bad
+
+
+# --- When it is cut off halfway: a reboot, or systemd's time limit ---
+
+
+def _cut_off(pi, monkeypatch, when, *, after=False, commit=None):
+    """Run once, dying as `when` is called, or just after it (for `commit`, if given)."""
+    real = getattr(self_deploy.Deployer, when)
+
+    def die(self, *args):
+        if commit is None or commit in args:
+            if after:
+                real(self, *args)
+            raise KeyboardInterrupt
+        return real(self, *args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(self_deploy.Deployer, when, die)
+        with pytest.raises(KeyboardInterrupt):
+            pi.check()
+
+
+def _reboot(pi):
+    """The site starts from whatever is checked out, deployed or not."""
+    (pi.tmp / "running").write_text(pi.head)
+
+
+@pytest.mark.parametrize("reboot", [False, True])
+@pytest.mark.parametrize(("when", "after"), [("_move_to", True), ("_make", False)])
+def test_cut_off_during_a_deploy_finishes_it(pi, monkeypatch, when, after, reboot):
+    """After a reboot the site answers as the new commit, though `make deploy` never finished."""
+    new = pi.merge("migration")
+    _cut_off(pi, monkeypatch, when, after=after)
+    if reboot:
+        _reboot(pi)
+    assert pi.check() == 0
+    assert (pi.head, pi.running, pi.deploys, pi.alerts) == (new, new, [new], [])
+    assert (pi.tmp / "migrated").exists()
+    assert f"Deployed {new[:7]}" in (pi.root / "deploys.log").read_text()
+
+
+def test_cut_off_twice_goes_back(pi, monkeypatch):
+    """A deploy that keeps hitting the time limit would do so for ever."""
+    bad = pi.merge("feature")
+    _cut_off(pi, monkeypatch, "_make")
+    _cut_off(pi, monkeypatch, "_make")
+    assert pi.check() == 1
+    assert (pi.head, pi.running, len(pi.alerts)) == (pi.first, pi.first, 1)
+    assert bad not in pi.deploys
+    assert pi.check() == 0
+
+
+def test_cut_off_after_the_restart_finds_it_worked(pi, monkeypatch):
+    new = pi.merge("feature")
+    _cut_off(pi, monkeypatch, "_make", after=True)
+    pi.check()
+    assert (pi.head, pi.running, pi.alerts) == (new, new, [])
+    assert not pi.state().get("started")
+
+
+def test_cut_off_while_the_site_starts_does_not_deploy_twice(pi, monkeypatch):
+    new = pi.merge("feature")
+    _cut_off(pi, monkeypatch, "_wait_until_healthy", commit=new)
+    assert pi.check() == 0
+    assert (pi.deploys, pi.alerts) == ([new], [])
+
+
+def test_cut_off_before_anything_changed_starts_again(pi, monkeypatch):
+    new = pi.merge("feature")
+    _cut_off(pi, monkeypatch, "_move_to")
+    assert pi.head == pi.first
+    assert pi.check() == 0
+    assert (pi.head, pi.alerts) == (new, [])
+
+
+@pytest.mark.parametrize("when", ["_move_to", "_make"])
+def test_cut_off_while_going_back_finishes_going_back(pi, monkeypatch, when):
+    bad = pi.merge("unhealthy")
+    _cut_off(pi, monkeypatch, "_recover", after=False)
+    _cut_off(pi, monkeypatch, when, commit=pi.first)
+    assert pi.state()["failed"] == bad
+    assert pi.check() == 1
+    assert (pi.head, pi.running, len(pi.alerts)) == (pi.first, pi.first, 1)
+    assert pi.check() == 0
+
+
+def test_cut_off_again_and_again_while_going_back_stops_and_says_so(pi, monkeypatch):
+    pi.merge("unhealthy")
+    for _ in range(5):
+        with monkeypatch.context() as patch:
+
+            def die(self, commit):
+                raise KeyboardInterrupt
+
+            patch.setattr(self_deploy.Deployer, "_make", die)
+            try:
+                pi.check()
+            except KeyboardInterrupt:
+                continue
+    assert len(pi.alerts) == 1
+    assert "needs you" in pi.alerts[0]
+    assert not pi.state().get("started")
+
+
+def test_cut_off_and_then_sorted_out_by_hand(pi, monkeypatch):
+    pi.merge("feature")
+    _cut_off(pi, monkeypatch, "_make")
+    pi.merge("fix")
+    git(pi.root, "pull", "-q")
+    subprocess.run(["make", "deploy"], cwd=pi.root, check=True)
+    assert pi.check() == 0
+    assert pi.alerts == []
+
+
+@pytest.mark.parametrize("ran_make", [True, False])
+def test_a_fix_made_by_hand_while_going_back_was_cut_off_is_kept(pi, monkeypatch, ran_make):
+    pi.merge("unhealthy")
+    _cut_off(pi, monkeypatch, "_make", commit=pi.first)
+    git(pi.root, "pull", "-q")
+    (pi.root / "unhealthy").unlink()
+    git(pi.root, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-a", "-m", "my fix")
+    mine = pi.head
+    if ran_make:
+        subprocess.run(["make", "deploy"], cwd=pi.root, check=True)
+    pi.check()
+    pi.check()
+    assert pi.head == mine
+    assert pi.running == (mine if ran_make else "none")
+    assert len(pi.alerts) == (0 if ran_make else 1)
+
+
+def test_a_half_written_checkout_is_not_deployed(pi, monkeypatch):
+    """After a power cut, git can say that it moved while files it wrote are still empty."""
+    bad = pi.merge("feature")
+    _cut_off(pi, monkeypatch, "_make")
+    (pi.root / "feature").write_text("")
+    assert pi.check() == 1
+    assert bad not in pi.deploys
+    assert len(pi.alerts) == 1 and "changed files" in pi.alerts[0]
+
+
+def test_going_back_is_finished_without_asking_the_database_again(pi, monkeypatch):
+    """After a power cut Postgres may not be up yet, but it was already decided."""
+    pi.merge("unhealthy")
+    _cut_off(pi, monkeypatch, "_make", commit=pi.first)
+
+    def refused(self):
+        raise psycopg.OperationalError("refused")
+
+    monkeypatch.setattr(self_deploy.Deployer, "_migrations", refused)
+    assert pi.check() == 1
+    assert (pi.head, pi.running) == (pi.first, pi.first)
+    assert len(pi.alerts) == 1 and "back on" in pi.alerts[0]
+
+
+@pytest.mark.parametrize("save", range(1, 8))
+@pytest.mark.parametrize("files", [("unhealthy",), ("migration", "unhealthy")])
+def test_the_message_survives_a_cut_at_any_save(pi, monkeypatch, files, save):
+    pi.merge(*files)
+    real, saves = self_deploy.Deployer._save, []
+
+    def die(self, **changes):
+        real(self, **changes)
+        saves.append(changes)
+        if len(saves) == save:
+            raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(self_deploy.Deployer, "_save", die)
+        try:
+            pi.check()
+        except KeyboardInterrupt:
+            pass
+    for _ in range(3):
+        pi.check()
+    assert pi.alerts and "failed" in pi.alerts[-1]
+
+
+# --- When the server itself is in trouble ---
+
+
+def test_an_error_while_moving_changes_nothing_and_is_told_once(pi):
+    pi.merge("feature")
+    (pi.root / ".git" / "index.lock").touch()  # as a power cut leaves it
+    assert (pi.check(), pi.check()) == (1, 1)
+    assert (pi.head, pi.running, pi.deploys) == (pi.first, pi.first, [])
+    assert len(pi.alerts) == 1 and "index.lock" in pi.alerts[0]
+    (pi.root / ".git" / "index.lock").unlink()
+    assert pi.check() == 0  # not held against the commit
+    assert len(pi.deploys) == 1
+
+
+def test_an_error_while_going_back_is_told(pi, monkeypatch):
+    bad = pi.merge("unhealthy")
+    real = self_deploy.Deployer._recover
+
+    def locked(self, *args):
+        (pi.root / ".git" / "index.lock").touch()
+        real(self, *args)
+
+    monkeypatch.setattr(self_deploy.Deployer, "_recover", locked)
+    assert pi.check() == 1
+    assert pi.head == bad
+    assert len(pi.alerts) == 1 and "may be down" in pi.alerts[0] and "index.lock" in pi.alerts[0]
+    assert pi.check() == 1
+    assert len(pi.alerts) == 1
+
+
+@pytest.mark.parametrize("ignored", [False, True])
+def test_a_file_in_the_way_of_the_new_commit_is_kept(pi, ignored):
+    """Git itself would overwrite an ignored one, such as .env."""
+    name = "deploys.log" if ignored else "notes.txt"
+    (pi.root / name).write_text("mine")
+    (pi.dev / name).write_text("theirs")
+    git(pi.dev, "add", "-f", name)
+    pi.merge("feature")
+    assert (pi.check(), pi.check()) == (1, 1)
+    assert (pi.root / name).read_text() == "mine"
+    assert pi.deploys == []
+    assert len(pi.alerts) == 1 and name in pi.alerts[0]
+
+
+def test_a_file_where_the_new_commit_has_a_folder_is_kept(pi):
+    (pi.root / "deploys.log").write_text("mine")
+    (pi.dev / "deploys.log").mkdir()
+    (pi.dev / "deploys.log" / "x").write_text("theirs")
+    git(pi.dev, "add", "-f", "deploys.log/x")
+    pi.merge("feature")
+    assert pi.check() == 1
+    assert (pi.root / "deploys.log").read_text() == "mine"
+    assert pi.deploys == [] and "deploys.log" in pi.alerts[0]
+
+
+def test_a_tracked_file_may_become_a_folder(pi):
+    pi.merge("thing")
+    pi.check()
+    (pi.dev / "thing").unlink()
+    (pi.dev / "thing").mkdir()
+    (pi.dev / "thing" / "x").write_text("x")
+    new = pi.merge("feature")
+    assert pi.check() == 0
+    assert pi.running == new
+
+
+def test_an_unrelated_untracked_file_is_no_obstacle(pi):
+    (pi.root / "notes.txt").write_text("mine")
+    pi.merge("feature")
+    assert pi.check() == 0
+    assert len(pi.deploys) == 1
+
+
+def test_moving_never_loses_a_changed_file(pi):
+    new = pi.merge("migration")
+    deployer = self_deploy.Deployer(pi.root)
+    git(pi.root, "fetch", "-q")
+    git(pi.root, "merge", "-q", "--ff-only", new)
+    (pi.root / "migration").write_text("mine")
+    with pytest.raises(subprocess.SubprocessError):
+        deployer._move_to(pi.first)
+    assert (pi.root / "migration").read_text() == "mine"
+
+
+def test_a_nearly_full_disk_stops_it_before_it_starts(pi, monkeypatch):
+    pi.merge("feature")
+    monkeypatch.setattr(self_deploy.shutil, "disk_usage", lambda path: SimpleNamespace(free=10**8))
+    assert pi.check() == 1
+    assert pi.deploys == [] and "disk" in pi.alerts[0]
+
+
+def test_when_it_cannot_write_its_notes_it_does_nothing_but_say_so(pi, monkeypatch):
+    pi.merge("feature")
+
+    def full(self, **changes):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(self_deploy.Deployer, "_save", full)
+    assert pi.check() == 1
+    assert pi.deploys == [] and "No space left" in pi.alerts[0]
+
+
+def test_a_disk_that_fills_during_a_deploy_does_not_stop_it_going_back(pi, monkeypatch):
+    pi.merge("unhealthy")
+    real, full = self_deploy.Deployer._save, []
+
+    def save(self, **changes):
+        if full:
+            raise OSError(28, "No space left on device")
+        if "started" in changes:
+            full.append(True)
+        real(self, **changes)
+
+    monkeypatch.setattr(self_deploy.Deployer, "_save", save)
+    assert pi.check() == 1
+    assert (pi.head, pi.running, len(pi.alerts)) == (pi.first, pi.first, 1)
+
+
+def test_a_message_that_cannot_be_sent_is_sent_later(pi, monkeypatch):
+    pi.merge("unhealthy")
+    with monkeypatch.context() as patch:
+        patch.setattr(self_deploy, "notify", lambda text: False)
+        pi.check()
+        pi.check()
+    assert pi.alerts == []
+    pi.check()
+    pi.check()
+    assert len(pi.alerts) == 1 and "failed" in pi.alerts[0]
+
+
+def test_two_hours_without_an_answer_are_told_once(pi, monkeypatch):
+    git(pi.root, "remote", "set-url", "origin", str(pi.tmp / "gone.git"))
+    codes = [pi.check() for _ in range(12)]
+    assert set(codes) == {1}
+    assert len(pi.alerts) == 1 and "8 times" in pi.alerts[0]
+
+
+def test_a_look_that_got_through_starts_the_count_again(pi):
+    gone, there = str(pi.tmp / "gone.git"), git(pi.root, "remote", "get-url", "origin")
+    for url in [gone] * 5 + [there] + [gone] * 5:
+        git(pi.root, "remote", "set-url", "origin", url)
+        pi.check()
+    assert pi.alerts == []
+
+
+def test_the_same_trouble_a_second_time_is_told_again(pi):
+    (pi.tmp / "running").write_text("none")
+    pi.check()
+    _reboot(pi)
+    pi.check()
+    (pi.tmp / "running").write_text("none")
+    pi.merge("feature")
+    pi.check()
+    pi.check()
+    assert len(pi.alerts) == 2
+
+
+def test_notes_that_cannot_be_read_are_told(pi):
+    pi.merge("feature")
+    (pi.root / ".self-deploy.json").mkdir()
+    assert pi.check() == 1
+    assert pi.deploys == [] and ".self-deploy.json" in pi.alerts[0]
+
+
+def test_a_message_still_goes_out_while_on_hold(pi, monkeypatch):
+    pi.merge("unhealthy")
+    with monkeypatch.context() as patch:
+        patch.setattr(self_deploy, "notify", lambda text: False)
+        pi.check()
+    (pi.root / ".deploy-hold").touch()
+    assert pi.check() == 0
+    assert len(pi.alerts) == 1
+
+
+def test_each_good_look_reports_to_kuma(pi, monkeypatch):
+    """So that a dead timer or a broken .venv, which can say nothing, is noticed."""
+    pushes = []
+    monkeypatch.setattr(self_deploy, "push", lambda status, msg, url_env: pushes.append((status, url_env)))
+    pi.check()
+    pi.merge("unhealthy")
+    pi.check()
+    assert pushes == [("up", "DEPLOY_PUSH_URL")]
+
+
+def test_a_site_known_to_be_broken_does_not_report_to_kuma_until_it_is_mended(pi, monkeypatch):
+    pushes = []
+    pi.merge("migration", "unhealthy")
+    pi.check()
+    monkeypatch.setattr(self_deploy, "push", lambda status, msg, url_env: pushes.append(status))
+    assert pi.check() == 1
+    assert pushes == []
+    _reboot(pi)  # mended by hand
+    assert pi.check() == 0
+    assert pushes == ["up"]
+    (pi.tmp / "running").write_text("none")  # and from now on, watched as before
+    assert pi.check() == 1
+    assert len(pi.alerts) == 2
+
+
+# --- What it asks the outside world ---
+
+
+def test_it_asks_github_for_the_pushs_runs_only(pi, monkeypatch):
+    """The daily audit runs on main's newest commit too: its failing must not hold up the fix."""
+    monkeypatch.undo()
+    git(pi.root, "remote", "set-url", "origin", "git@github.com:someone/a.site.git")
+    asked = []
+
+    def get(url, **kwargs):
+        asked.append((url, kwargs["params"]))
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"workflow_runs": [_run()]})
+
+    monkeypatch.setattr(self_deploy.requests, "get", get)
+    assert self_deploy.Deployer(pi.root)._push_runs("abc") == [_run()]
+    url, params = asked[0]
+    assert url == "https://api.github.com/repos/someone/a.site/actions/runs"
+    assert (params["head_sha"], params["event"], params["branch"]) == ("abc", "push", "main")
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "healthy"),
+    [
+        (200, {"status": "ok", "version": "a" * 12}, True),
+        (200, {"status": "ok", "version": "b" * 12}, False),  # the old one is still up
+        (503, {"status": "error", "version": "a" * 12}, False),
+        (200, {"status": "ok", "version": ""}, False),
+        (200, ["not ours"], False),
+    ],
+)
+def test_healthy_means_this_commit_is_answering(pi, monkeypatch, status, body, healthy):
+    monkeypatch.undo()
+    monkeypatch.setenv("ALLOWED_HOSTS", ".example.com, www.example.com")
+    monkeypatch.delenv("DEPLOY_HEALTH_URL", raising=False)
+    asked = []
+
+    def get(self, url, **kwargs):
+        assert kwargs["timeout"] and kwargs["allow_redirects"] is False
+        asked.append((url, kwargs["headers"], self.trust_env))
+        return SimpleNamespace(status_code=status, json=lambda: body)
+
+    monkeypatch.setattr(self_deploy.requests.Session, "get", get)
+    assert self_deploy.Deployer(pi.root)._healthy("a" * 40) is healthy
+    # As NGINX would ask, or the production settings answer with a redirect to HTTPS or a 400.
+    assert asked == [("http://127.0.0.1:8001/healthz", {"Host": "example.com", "X-Forwarded-Proto": "https"}, False)]
+
+
+def test_a_site_that_does_not_answer_is_not_healthy(pi, monkeypatch):
+    monkeypatch.undo()
+    monkeypatch.setenv("DEPLOY_HEALTH_URL", "http://127.0.0.1:1/healthz")
+    assert self_deploy.Deployer(pi.root)._healthy("a" * 40) is False
+
+
+def test_it_waits_for_the_site_to_start(pi, monkeypatch):
+    answers = iter([False, False, True])
+    monkeypatch.setattr(self_deploy, "HEALTH_SECONDS", 60)
+    monkeypatch.setattr(self_deploy.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(self_deploy.Deployer, "_healthy", lambda self, commit: next(answers))
+    assert self_deploy.Deployer(pi.root)._wait_until_healthy("a" * 40) is True
+
+
+WEB, WORKER = "/usr/bin/systemctl restart beara-web", "/usr/bin/systemctl restart beara-worker"
+
+
+@pytest.mark.parametrize(
+    ("rules", "allowed"),
+    [
+        (["(ALL : ALL) ALL", f"(root) NOPASSWD: {WEB}, {WORKER}"], True),
+        (["(ALL) NOPASSWD: ALL"], True),
+        (["(ALL : ALL) ALL", f"(root) NOPASSWD: {WEB}"], False),
+        (["(ALL : ALL) ALL", "(root) NOPASSWD: /usr/bin/apt-get update"], False),
+        ([f"(root) NOPASSWD: {WEB}, PASSWD: {WORKER}"], False),
+        ([f"(root) NOPASSWD: {WEB}, {WORKER}", "(ALL : ALL) ALL"], False),  # the last match counts
+        ([f"(www-data) NOPASSWD: {WEB}, {WORKER}"], False),
+        ([], False),
+    ],
+)
+def test_sudo_must_need_no_password_for_both_services(pi, monkeypatch, rules, allowed):
+    """`sudo -l <command>` says yes to a command that needs a password, so the rules are read instead."""
+    monkeypatch.undo()
+    listing = "Matching Defaults entries for deploy on pi:\n    env_reset\n\nUser deploy may run the following:\n"
+    listing += "".join(f"    {rule}\n" for rule in rules)
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        return SimpleNamespace(returncode=0, stdout=listing)
+
+    monkeypatch.setattr(self_deploy.subprocess, "run", run)
+    monkeypatch.setattr(self_deploy.shutil, "which", lambda name: f"/usr/bin/{name}")
+    assert self_deploy.Deployer(pi.root)._may_restart() is allowed
+    assert ["sudo", "-n", "-l"] in calls
+
+
+def test_the_migrations_are_read_from_the_database(pi, monkeypatch, db):
+    from django.db import connection
+
+    monkeypatch.undo()
+    settings = connection.settings_dict
+    for name in ("HOST", "PORT", "NAME", "USER", "PASSWORD"):
+        monkeypatch.setenv(f"DB_{name}", str(settings[name]))
+    found = self_deploy.Deployer(pi.root)._migrations()
+    assert "home.0001_initial" in found or "auth.0001_initial" in found
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT count(*) FROM django_migrations")
+        assert len(found) == cursor.fetchone()[0]
+
+
+def test_it_reads_the_settings_file_and_looks_once(tmp_path, monkeypatch):
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / ".env").write_text("DEPLOY_HEALTH_URL=http://127.0.0.1:9/healthz\n")
+    seen = []
+    monkeypatch.setenv("DEPLOY_HEALTH_URL", "")
+    monkeypatch.delenv("DEPLOY_HEALTH_URL")
+    monkeypatch.setattr(self_deploy, "__file__", str(tmp_path / "scripts" / "self_deploy.py"))
+    monkeypatch.setattr(
+        self_deploy.Deployer, "run", lambda self: seen.append((self.root, os.environ["DEPLOY_HEALTH_URL"])) or 3
+    )
+    assert self_deploy.main() == 3
+    assert seen == [(tmp_path, "http://127.0.0.1:9/healthz")]
+
+
+@pytest.mark.parametrize(
+    ("state", "wanted"),
+    [("active", True), ("failed", True), ("activating", True), ("inactive", False), ("unknown", False)],
+)
+def test_a_crashed_worker_is_restarted_and_a_stopped_one_left(tmp_path, monkeypatch, state, wanted):
+    """`make deploy` and the script must agree, or a deploy could fail on a sudo rule nobody checked."""
+    for name, body in (("systemctl", f"echo {state}; test {state} = active"), ("sudo", 'echo "$@" >> "$CALLS"')):
+        (tmp_path / name).write_text(f"#!/bin/sh\n{body}\n")
+        (tmp_path / name).chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    monkeypatch.setenv("CALLS", str(tmp_path / "calls"))
+    root = Path(self_deploy.__file__).resolve().parents[1]
+    assert self_deploy.Deployer(root)._worker_wanted() is wanted
+    subprocess.run(["make", "restart-services"], cwd=root, check=True, capture_output=True)
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert calls == ["systemctl restart beara-web"] + ["systemctl restart beara-worker"] * wanted

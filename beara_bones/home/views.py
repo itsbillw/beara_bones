@@ -6,15 +6,22 @@ The landing page loads its live bits (service status, football leaders) with HTM
 first paint; those views render named partials of home/index.html.
 """
 
+import logging
+
+from beara_bones.release import release_id
 from data.serving_payload import league_season_defaults, season_payload, teaser
 from django.conf import settings
-from django.http import HttpRequest, HttpResponse
+from django.db import Error, connection
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.template.response import TemplateResponse
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from .services import SELF_HOSTED_SERVICES
 from .status import MonitorStatus, get_monitor_statuses, status_for, status_for_service
 from .vitals import get_vitals
+
+logger = logging.getLogger(__name__)
 
 FOOTBALL_TEASER_ROWS = 3
 
@@ -93,3 +100,20 @@ def pi_vitals(request: HttpRequest) -> HttpResponse:
 def poetry(request: HttpRequest) -> HttpResponse:
     """If— by Rudyard Kipling (static poem page)."""
     return TemplateResponse(request, "home/if-.html")
+
+
+@require_GET
+@never_cache
+def healthz(request: HttpRequest) -> JsonResponse:
+    """GET /healthz: the running commit, and whether the database answers. For monitors and self-deploys."""
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+        database = "ok"
+    except Error:
+        logger.exception("/healthz can't reach the database")
+        database = "error"
+    healthy = database == "ok"
+    return JsonResponse(
+        {"status": database, "version": release_id(), "database": database}, status=200 if healthy else 503
+    )

@@ -287,6 +287,7 @@
         <p>
           © {% now 'Y' %} itsbillw · Served from a Raspberry Pi 4 ·
           <a href="https://github.com/itsbillw/beara_bones" rel="noopener" target="_blank">Source on GitHub</a>
+          {% if release_commit %}· Version <a href="https://github.com/itsbillw/beara_bones/commit/{{ release_commit }}" rel="noopener" target="_blank">{{ release_commit|slice:":7" }}</a>{% endif %}
         </p>
         <a class="back-to-top" href="#top">Back to top {% icon "arrow-right" %}</a>
       </div>
