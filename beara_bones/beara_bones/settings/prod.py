@@ -34,3 +34,6 @@ SILENCED_SYSTEM_CHECKS = ["security.W021"]
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 # NGINX sets X-Real-IP from the connection, and the app server listens only on 127.0.0.1 (or a socket).
 TRUST_X_REAL_IP = True
+
+# A page that fails sends a Telegram message (home/error_alerts.py).
+ERROR_ALERTS = True

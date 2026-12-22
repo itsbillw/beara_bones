@@ -751,14 +751,24 @@ You can still deploy by hand; put `.deploy-hold` there first, so that the two do
 
 ## Alerts
 
-A failed pipeline run sends one Telegram message per run. To set it up:
+A failed pipeline run sends one Telegram message per run, and so does a failed backup or deploy. A page of the live site that fails sends one too ([ADR-0025](adr/0025-alerts-for-site-errors.md)). To set it up:
 
 1. Message `@BotFather` on Telegram, send `/newbot`, and copy the bot token.
 2. Send any message to your new bot, then open `https://api.telegram.org/bot<token>/getUpdates` and read `chat.id` from the result.
 3. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env`.
-4. Restart the worker: `sudo systemctl restart beara-worker`.
+4. Restart the site and the worker: `sudo systemctl restart beara-web beara-worker`.
 
 Without them, failures are only logged.
+
+**When a page fails,** the message gives the kind of error, the line of code, the page and the running version, and the command that shows the full error in the site's log. The same fault is normally sent once an hour. If the site can't connect to the database, nothing is sent, as a nightly backup may stop it. An Uptime Kuma monitor on `/healthz` reports that (see [Self-deploying](#self-deploying)).
+
+To check that messages arrive, send one from the repo root:
+
+```bash
+.venv/bin/python beara_bones/manage.py shell -c "from football.notify import notify; notify('Test from beara_bones')"
+```
+
+If the settings are missing, it says "Telegram not configured" instead.
 
 ## Raw layer
 

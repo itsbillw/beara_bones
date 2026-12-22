@@ -9,6 +9,7 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
+from home.error_alerts import page_failed
 
 from ..forms import (
     MoveItemForm,
@@ -118,6 +119,7 @@ def directory_import_zip(request: VaultRequest, dir_id: uuid.UUID) -> HttpRespon
         messages.error(request, str(exc))
     except Exception:
         logger.exception("Zip import into folder %s failed", directory.id)
+        page_failed(request)
         if is_ajax:
             return JsonResponse(
                 {"status": "error", "message": "Could not import zip file."},
