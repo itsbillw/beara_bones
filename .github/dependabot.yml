@@ -13,6 +13,11 @@ updates:
         versions: [">=2"]
       - dependency-name: requests
         versions: [">=2.34"]
+      # Our own workspace package. PyPI has an unrelated one of the same name.
+      - dependency-name: football
+      # The newest mypy that django-stubs supports is 2.4. Raise this when it supports more.
+      - dependency-name: mypy
+        versions: [">=2.5"]
     groups:
       python:
         update-types: [minor, patch]
