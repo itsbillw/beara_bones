@@ -12,8 +12,8 @@ Environment=DAGSTER_HOME=@ROOT@/data/dagster
 Environment=DJANGO_SETTINGS_MODULE=beara_bones.settings.prod
 Environment=PYTHONUNBUFFERED=1
 ExecStart=@ROOT@/.venv/bin/dagster api grpc -h 127.0.0.1 -p 3071 -m orchestration.definitions -d @ROOT@/beara_bones --location-name football
-# Not started until it answers, so that the other two find it.
-ExecStartPost=/bin/bash -c 'until (exec 3<>/dev/tcp/127.0.0.1/3071) 2>/dev/null; do sleep 1; done'
+# Not started until it answers, so that the other two find it. Code that can't be loaded ends the wait.
+ExecStartPost=/bin/bash -c 'until (exec 3<>/dev/tcp/127.0.0.1/3071) 2>/dev/null; do kill -0 $MAINPID || exit 1; sleep 1; done'
 TimeoutStartSec=300
 Restart=always
 RestartSec=10

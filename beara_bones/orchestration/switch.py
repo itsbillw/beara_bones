@@ -1,7 +1,7 @@
 """
 For scripts/dagster.sh: is Dagster ready to take over the nightly refresh?
 
-    python -m orchestration.switch clear      # before Dagster starts: end the runs an earlier try left behind
+    python -m orchestration.switch clear      # before Dagster starts: forget what an earlier try left behind
     python -m orchestration.switch ready      # wait until the page, the scheduler and the schedule are all up
     python -m orchestration.switch refresh    # refresh once, started as the scheduler starts it, and wait
 
@@ -39,13 +39,18 @@ def _ask(query: str) -> dict[str, Any]:
 
 
 def clear() -> None:
-    """A run left waiting would start with Dagster, and get in the way of the one that `refresh` starts."""
+    """
+    A run left waiting would start with Dagster, and so would one for a night when Dagster was off: it remembers
+    when its schedule last ran. Either would be in the way of the one that `refresh` starts.
+    """
     import dagster as dg
 
     unfinished = [status for status in dg.DagsterRunStatus if status.value not in ENDED]
     with dg.DagsterInstance.get() as instance:
         for run in instance.get_runs(dg.RunsFilter(statuses=unfinished)):
             instance.report_run_canceled(run, message="Left behind when Dagster was stopped.")
+        for state in instance.all_instigator_state():
+            instance.delete_instigator_state(state.instigator_origin_id, state.selector_id)
 
 
 def ready() -> None:
@@ -126,6 +131,8 @@ def main(args: list[str]) -> int:
         return 2
     try:
         COMMANDS[args[0]]()
+    except KeyboardInterrupt:
+        return 130
     except (NotReady, OSError) as exc:
         print(f"    no: {exc}", file=sys.stderr)
         return 1

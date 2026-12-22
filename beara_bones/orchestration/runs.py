@@ -19,6 +19,7 @@ from functools import partial
 from typing import Any
 
 import dagster as dg
+from dagster._utils import interrupts
 from data.batch_runner import Attempt, BatchRunner, NothingToRun
 from data.models import League
 from django.core.management.base import CommandError
@@ -32,7 +33,8 @@ logger = logging.getLogger(__name__)
 
 JOB = "refresh"
 KEEP_RUNS = timedelta(days=365)  # each takes about 0.6 MB
-UNFINISHED = [dg.DagsterRunStatus.STARTING, dg.DagsterRunStatus.STARTED, dg.DagsterRunStatus.CANCELING]
+# Not STARTING: that is the nightly run before it asks for the lock. Dagster itself fails one that never gets on.
+UNFINISHED = [dg.DagsterRunStatus.STARTED, dg.DagsterRunStatus.CANCELING]
 
 Event = dg.AssetMaterialization | dg.AssetCheckEvaluation
 
@@ -209,6 +211,20 @@ def _job(session: dg.ResourceDefinition) -> dg.JobDefinition:
 refresh = _job(nightly_session)
 
 
+@contextmanager
+def _signals_left_alone() -> Iterator[None]:
+    """
+    Dagster takes over Ctrl-C and SIGTERM during a run. The worker needs its own: when it is restarted, it
+    finishes the refresh first and then stops. With Dagster's, the refresh dies and the worker doesn't stop.
+    """
+    dagsters = interrupts._replace_interrupt_signal
+    interrupts._replace_interrupt_signal = lambda new_signal_handler: None
+    try:
+        yield
+    finally:
+        interrupts._replace_interrupt_signal = dagsters
+
+
 def run_in_dagster(runner: BatchRunner) -> str:
     """
     Do the opened runner's work as a Dagster run; returns its summary or raises its error, as run_steps() does.
@@ -217,7 +233,7 @@ def run_in_dagster(runner: BatchRunner) -> str:
     session = Session(runner)
     trouble: Exception | None = None
     try:
-        with dg.DagsterInstance.get() as instance:
+        with _signals_left_alone(), dg.DagsterInstance.get() as instance:
             _tidy(instance)
             _job(dg.ResourceDefinition.hardcoded_resource(session)).execute_in_process(
                 instance=instance,
@@ -243,8 +259,11 @@ def run_in_dagster(runner: BatchRunner) -> str:
 def _tidy(instance: dg.DagsterInstance, but: str | None = None) -> None:
     """Forget the runs of long ago, and end the dead ones: whoever holds the lock is the only run there is, so any
     other still marked as running was killed."""
-    for run in instance.get_runs(dg.RunsFilter(created_before=datetime.now(UTC) - KEEP_RUNS), limit=50):
-        instance.delete_run(run.run_id)
-    for run in instance.get_runs(dg.RunsFilter(job_name=JOB, statuses=UNFINISHED)):
-        if run.run_id != but:
-            instance.report_run_failed(run, "This run was cut off: a newer one has the pipeline's lock.")
+    try:
+        for run in instance.get_runs(dg.RunsFilter(created_before=datetime.now(UTC) - KEEP_RUNS), limit=50):
+            instance.delete_run(run.run_id)
+        for run in instance.get_runs(dg.RunsFilter(job_name=JOB, statuses=UNFINISHED)):
+            if run.run_id != but:
+                instance.report_run_failed(run, "This run was cut off: a newer one has the pipeline's lock.")
+    except Exception:
+        logger.exception("Could not tidy Dagster's history")

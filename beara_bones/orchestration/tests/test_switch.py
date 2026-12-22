@@ -34,6 +34,27 @@ class ClearTests(SimpleTestCase):
         ended = {status.NOT_STARTED: status.CANCELED, status.STARTED: status.CANCELED}
         self.assertEqual(found, ended | {state: state for state in (status.SUCCESS, status.FAILURE)})
 
+    def test_a_night_missed_while_it_was_off_is_forgotten(self) -> None:
+        """Dagster would make up for it the moment it starts, and that run would hold the lock."""
+        import dagster as dg
+        from dagster._core.definitions.run_request import InstigatorType
+        from dagster._core.remote_origin import (
+            GrpcServerCodeLocationOrigin,
+            RemoteInstigatorOrigin,
+            RemoteRepositoryOrigin,
+        )
+        from dagster._core.scheduler.instigation import InstigatorState, InstigatorStatus, ScheduleInstigatorData
+
+        location = GrpcServerCodeLocationOrigin(host="127.0.0.1", port=3071, location_name="football")
+        origin = RemoteInstigatorOrigin(RemoteRepositoryOrigin(location, "__repository__"), "nightly")
+        with dg.instance_for_test() as instance:
+            data = ScheduleInstigatorData("45 23 * * *", 1.0)
+            state = InstigatorState(origin, InstigatorType.SCHEDULE, InstigatorStatus.DECLARED_IN_CODE, data)
+            instance.add_instigator_state(state)
+            self.assertEqual(len(instance.all_instigator_state()), 1)
+            self.assertEqual(switch.main(["clear"]), 0)
+            self.assertEqual(list(instance.all_instigator_state()), [])
+
 
 class ReadyTests(SimpleTestCase):
     def setUp(self) -> None:

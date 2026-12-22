@@ -29,32 +29,63 @@ restart_worker() {
   esac
 }
 
+on() { systemctl is-active --quiet "$1"; }
+
+# From here nothing stops the undoing: not a second Ctrl-C, not a lost connection, not a step that fails.
+no_way_back() {
+  trap - ERR
+  trap '' INT TERM HUP PIPE
+  set +e
+}
+
+# The timer comes first, so that there is never a moment with nothing to run the refresh.
 turn_off() {
+  sudo -n true 2>/dev/null || sudo -v || return 1
+  if exists "$timer"; then
+    sudo systemctl enable --quiet --now "$timer" || sudo systemctl enable --quiet --now "$timer"
+    on "$timer" || return 1
+  fi
   if exists beara-dagster.target; then
-    sudo systemctl disable --quiet --now beara-dagster.target
+    sudo systemctl disable --quiet --now beara-dagster.target || sudo systemctl disable --quiet --now beara-dagster.target
     sudo systemctl stop beara-dagster-web beara-dagster-daemon beara-dagster-code
   fi
-  if exists "$timer"; then
-    sudo systemctl enable --quiet --now "$timer"
-  fi
+  on beara-dagster.target && return 1
   sed -i '/^DAGSTER_HOME=/d' "$root/.env"
   sudo rm -f "$sudoers" "$units/beara-dagster.target" \
     "$units/beara-dagster-code.service" "$units/beara-dagster-daemon.service" "$units/beara-dagster-web.service"
   sudo systemctl daemon-reload
   restart_worker
+  return 0
+}
+
+# What is true now, whatever was meant to happen.
+say_what_runs() {
+  if on "$timer" && on beara-dagster.target; then
+    say "Both are on. The timer runs the nightly refresh, and Dagster leaves it to the timer."
+    say "To clear Dagster away: bash scripts/dagster.sh off"
+  elif on "$timer"; then
+    say "The timer runs the nightly refresh. Any history Dagster has is still in $home."
+  elif on beara-dagster.target; then
+    say "Dagster is still on and runs the nightly refresh. To try again: bash scripts/dagster.sh off"
+  else
+    say "Dagster is off and so is $timer, so nothing runs the nightly refresh."
+  fi
 }
 
 put_back() {
-  trap - ERR INT TERM
+  no_way_back
   say "That didn't work, so I'm putting everything back. The last messages from Dagster:"
-  sudo journalctl --no-pager -n 30 -u 'beara-dagster*' || true
-  turn_off
-  if systemctl is-active --quiet "$timer"; then
-    say "The nightly timer is on, as before."
-  else
-    say "There is no nightly refresh: $timer isn't set up on this machine."
-  fi
+  sudo -n journalctl --no-pager -n 30 -u 'beara-dagster*'
+  turn_off || say "I couldn't put everything back."
+  say_what_runs
   exit 1
+}
+
+# sudo forgets the password after 15 minutes, and the refresh may take longer.
+keep_sudo() {
+  while sleep 50 && kill -0 $$; do sudo -n -v || exit; done </dev/null >/dev/null 2>&1 &
+  keeper=$!
+  trap 'kill "$keeper" 2>/dev/null || true' EXIT
 }
 
 turn_on() {
@@ -64,15 +95,16 @@ turn_on() {
   [ -x "$root/.venv/bin/dagster" ] || stop "Dagster isn't installed yet: run make deploy first."
   "$python" -c 'import sys; from football.locking import is_locked; sys.exit(is_locked())' \
     || stop "A refresh is running. Try again when it has finished."
-  if ! systemctl is-active --quiet beara-dagster.target; then
+  if ! on beara-dagster.target; then
     for port in 3070 3071; do
       ! (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null || stop "Something else is using port $port."
     done
   fi
   sudo -v
+  keep_sudo
 
   say "2/4 Starting Dagster (about a minute)"
-  trap put_back ERR INT TERM
+  trap put_back ERR INT TERM HUP
   mkdir -p "$home"
   ln -sfn "$root/deploy/dagster/dagster.yaml" "$home/dagster.yaml"
   work="$(mktemp -d)"
@@ -105,7 +137,7 @@ turn_on() {
   if exists "$timer"; then
     sudo systemctl disable --quiet --now "$timer"
   fi
-  trap - ERR INT TERM
+  no_way_back
   say ""
   say "Done. Dagster now runs the nightly refresh, at 23:45 Spain time."
   say "Its page, from your home network: http://$(hostname -I | awk '{print $1}'):3070"
@@ -114,12 +146,11 @@ turn_on() {
 case "${1:-}" in
   on) turn_on ;;
   off)
+    no_way_back
     turn_off
-    if systemctl is-active --quiet "$timer"; then
-      say "Done. The timer runs the nightly refresh again. Dagster's history is still in $home."
-    else
-      say "Dagster is off, but $timer isn't set up here, so nothing runs the nightly refresh."
-    fi
+    failed=$?
+    say_what_runs
+    exit "$failed"
     ;;
   *) stop "Usage: bash scripts/dagster.sh on|off" ;;
 esac

@@ -304,11 +304,13 @@ It asks for your sudo password, then:
 3. does one real refresh through Dagster, and prints how long it took and how much memory was left;
 4. sets `DAGSTER_HOME` in `.env`, restarts the worker so that it reads it, and turns `beara-refresh.timer` off.
 
-If anything goes wrong before the end, or less than 1 GB of memory was left, it puts everything back and the timer carries on. To go back later:
+If anything goes wrong before the end, or less than 1 GB of memory was left, it puts everything back and the timer carries on. It ends by saying which of the two runs the refresh. To go back later:
 
 ```bash
 cd /srv/beara_bones && bash scripts/dagster.sh off
 ```
+
+This stops a refresh that Dagster is in the middle of. The timer then usually starts one at once, to make up for the nights it was off.
 
 The page is at `http://<the server's address>:3070`. It has no login, so it is view-only and answers only private addresses, such as your home network's. Don't put it behind NGINX.
 
@@ -560,7 +562,7 @@ It runs, stopping at the first step that fails:
 4. `migrate`, then `collectstatic --noinput --clear`.
 5. Restarts `beara-web`, and also `beara-worker` and Dagster if they are running or have crashed. If your services have other names, use `make deploy SYSTEMCTL_SERVICE=... WORKER_SERVICE=...`.
 
-To go back to a version from before `.venv-web` existed, first point `beara-web` at `.venv/bin/granian` again: that version's `make deploy` doesn't update `.venv-web`.
+To go back to a version from before `.venv-web` existed, first point `beara-web` at `.venv/bin/granian` again: that version's `make deploy` doesn't update `.venv-web`. Before going back to a version without Dagster, or merging a change that takes it out, run `bash scripts/dagster.sh off`: that version removes Dagster's packages, and nothing would run the nightly refresh.
 
 If uv says it can't read `uv.lock`, update it first with `uv self update`.
 

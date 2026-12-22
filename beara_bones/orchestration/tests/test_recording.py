@@ -2,9 +2,10 @@
 
 import json
 import os
+import signal
 import tempfile
 from contextlib import suppress
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 from pathlib import Path
 from typing import Any
@@ -68,11 +69,18 @@ class DagsterTestCase(TestCase):
         result.timings = {"pull": 1.25}
         return result
 
+    def _stage_failing_with_a_pull(self, league: int, season: int, **_kwargs: Any) -> Any:
+        if league == 39:
+            failed = _gates_failed("soda: no_rows: 0 fixtures")
+            failed.result.pull_id = f"league={league}/season={season}/x"
+            raise failed
+        return self._stage(league, season)
+
     def _publish(self, _run_id: str) -> Any:
         """As the real one: dbt leaves its results beside the warehouse."""
         target = self.warehouse.parent / "dbt" / "target"
         target.mkdir(parents=True, exist_ok=True)
-        when = _now()
+        when = datetime.now(UTC).isoformat()
         (target / "run_results.json").write_text(
             json.dumps({"metadata": {"generated_at": when}, "results": self.build})
         )
@@ -97,12 +105,6 @@ def _defs() -> dg.Definitions:
     from orchestration.definitions import defs
 
     return defs
-
-
-def _now() -> str:
-    from datetime import UTC, datetime
-
-    return datetime.now(UTC).isoformat()
 
 
 def _test_id(name: str) -> str:
@@ -152,6 +154,31 @@ class CommandInDagsterTests(DagsterTestCase):
                 "relationships_fct_matches_home_key__team_key__ref_dim_team_": "FAILED",
             },
         )
+
+    def test_a_table_that_was_not_built_is_not_recorded_as_built(self) -> None:
+        self.build[0]["status"] = "error"
+        self._refresh()
+        self.assertIsNone(self.instance.get_latest_materialization_event(dg.AssetKey("fct_matches")))
+
+    def test_a_pull_that_failed_its_checks_is_kept_but_not_in_the_warehouse(self) -> None:
+        self.stage.side_effect = self._stage_failing_with_a_pull
+        with self.assertRaises(CommandError):
+            self._refresh()
+        self.assertEqual(self.instance.get_materialized_partitions(dg.AssetKey("raw_pulls")), {PREMIER, LA_LIGA})
+        self.assertEqual(self.instance.get_materialized_partitions(WAREHOUSE), {LA_LIGA})
+
+    def test_the_callers_signals_are_its_own(self) -> None:
+        """The worker finishes the refresh and then stops, when it is restarted. It can't if Dagster takes these."""
+        signals = (signal.SIGINT, signal.SIGTERM)
+        before = [signal.getsignal(number) for number in signals]
+        during = []
+        self.stage.side_effect = lambda *args, **kwargs: (
+            during.append([signal.getsignal(number) for number in signals]),
+            self._stage(*args, **kwargs),
+        )[1]
+        self._refresh()
+        self.assertEqual(during, [before, before])
+        self.assertEqual([signal.getsignal(number) for number in signals], before)
 
     def test_an_earlier_builds_results_are_not_taken_for_this_ones(self) -> None:
         self._refresh()
@@ -204,17 +231,19 @@ class CommandInDagsterTests(DagsterTestCase):
                 self.assertIn("without Dagster", self.notify.call_args.args[0])
 
     def test_nothing_is_done_twice_when_dagster_breaks_halfway(self) -> None:
-        def cut_short(job: Any, **_kwargs: Any) -> None:
-            session = job.resource_defs["session"].resource_fn(None)
-            session.begun = True
+        run_job = dg.JobDefinition.execute_in_process
+
+        def breaks_after_the_first_step(job: Any, **kwargs: Any) -> None:
+            run_job(job, **kwargs, op_selection=["load_pulls"])
             raise OSError("disk full")
 
         with (
-            patch.object(dg.JobDefinition, "execute_in_process", autospec=True, side_effect=cut_short),
+            patch.object(dg.JobDefinition, "execute_in_process", breaks_after_the_first_step),
             self.assertRaisesMessage(CommandError, "disk full"),
         ):
             self._refresh()
-        self.stage.assert_not_called()
+        self.assertEqual(self.stage.call_count, 2)  # once for each league
+        self.publish.assert_not_called()
 
     def test_trouble_with_the_record_does_not_stop_the_work(self) -> None:
         self._start(patch("orchestration.runs.partition_name", side_effect=ValueError("odd name")))
@@ -227,6 +256,14 @@ class CommandInDagsterTests(DagsterTestCase):
         found = self.instance.get_run_by_id(dead.run_id)
         assert found is not None
         self.assertEqual(found.status, dg.DagsterRunStatus.FAILURE)
+
+    def test_a_nightly_run_that_is_about_to_start_is_let_be(self) -> None:
+        """It will find the lock taken, and say so to Kuma. Marked as failed now, it would say nothing."""
+        waiting = self.instance.create_run_for_job(runs.refresh, status=dg.DagsterRunStatus.STARTING)
+        self._refresh()
+        found = self.instance.get_run_by_id(waiting.run_id)
+        assert found is not None
+        self.assertEqual(found.status, dg.DagsterRunStatus.STARTING)
 
     def test_runs_of_long_ago_are_forgotten(self) -> None:
         self._refresh()
@@ -271,6 +308,18 @@ class NightlyRunTests(DagsterTestCase):
         self.assertEqual({run.source for run in PipelineRun.objects.all()}, {"dagster"})
         self.assertIsNone(lock_info())
 
+    def test_it_does_not_take_itself_for_a_dead_run(self) -> None:
+        self._nightly()
+        log = self.instance.all_logs(self._only_run().run_id)
+        self.assertEqual([entry.message for entry in log if "cut off" in entry.message], [])
+
+    def test_trouble_with_the_history_does_not_stop_it(self) -> None:
+        with patch.object(dg.DagsterInstance, "delete_run", side_effect=OSError("database is locked")):
+            self._refresh()
+            with patch.object(runs, "KEEP_RUNS", timedelta(0)):
+                self.assertTrue(self._nightly().success)
+        self.assertEqual(self._pushed()[0], "up")
+
     def test_a_failure_tells_kuma(self) -> None:
         self.fails = {39}
         self.assertFalse(self._nightly().success)
@@ -302,3 +351,14 @@ class NightlyRunTests(DagsterTestCase):
         schedule = _defs().get_schedule_def("nightly")
         self.assertEqual((schedule.cron_schedule, schedule.execution_timezone), ("45 23 * * *", "Europe/Madrid"))
         self.assertEqual(schedule.default_status, dg.DefaultScheduleStatus.RUNNING)
+
+    def test_a_night_has_a_two_hour_limit_and_is_left_to_the_timer_while_that_is_on(self) -> None:
+        schedule = _defs().get_schedule_def("nightly")
+        with dg.build_schedule_context(scheduled_execution_time=datetime(2026, 1, 1, 22, 45, tzinfo=UTC)) as context:
+            with patch("orchestration.definitions._timer_is_on", return_value=False):
+                (request,) = schedule.evaluate_tick(context).run_requests or []
+            self.assertEqual(request.tags["dagster/max_runtime"], "7200")
+            with patch("orchestration.definitions._timer_is_on", return_value=True):
+                tick = schedule.evaluate_tick(context)
+        self.assertFalse(tick.run_requests)
+        self.assertIn("beara-refresh.timer is on", tick.skip_message or "")
