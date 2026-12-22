@@ -243,7 +243,10 @@ function renderProjection() {
     box.appendChild(
       el("p", {
         class: "fd-proj-note",
-        text: "A model, not a crystal ball: it knows only this season's goals, nothing about injuries, transfers or form swings.",
+        text:
+          "A model, not a crystal ball: it knows only this season's goals" +
+          (proj.fit.eloPrior ? " and each team's pre-season Elo" : "") +
+          ", nothing about injuries, transfers or form swings.",
       }),
     );
 }
