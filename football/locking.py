@@ -11,7 +11,7 @@ While a run holds the lock, the file carries JSON about it (pid, start time,
 batch size) for the status panel; read it with ``lock_info``.
 
 The ``PIPELINE_LOCK_FILE`` environment variable moves the lock elsewhere. The test
-suites set it, so tests never take the lock a real run in the same checkout uses.
+settings set it, so tests never take the lock a real run in the same checkout uses.
 Every process that runs or watches the pipeline must agree on it.
 """
 

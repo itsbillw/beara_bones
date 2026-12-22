@@ -10,9 +10,9 @@ view at every matchweek; and up to six teams' spotlights. Clock times are blanke
 season is dated from now.
 
     # on the commit before the change
-    PAGE_DUMP_OUT=/tmp/before.json E2E=1 python manage.py test e2e.test_page_dump
+    PAGE_DUMP_OUT=/tmp/before.json E2E=1 uv run pytest beara_bones/e2e/test_page_dump.py
     # on the change: fails with the first regions that differ
-    PAGE_DUMP_BASELINE=/tmp/before.json E2E=1 python manage.py test e2e.test_page_dump
+    PAGE_DUMP_BASELINE=/tmp/before.json E2E=1 uv run pytest beara_bones/e2e/test_page_dump.py
 
 Skipped unless one of those is set, so `make test-e2e` doesn't run it.
 """

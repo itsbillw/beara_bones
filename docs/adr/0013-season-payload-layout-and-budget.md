@@ -1,6 +1,6 @@
 # ADR-0013: What the season payload embeds, and its size budget
 
-**Status:** Accepted (Project D, December 2026; backfilled). Reconstructs rulings R9 and R10 from commit e8afc94, `data/serving_payload.py` and the budget test in `data/tests.py`.
+**Status:** Accepted (Project D, December 2026; backfilled). Reconstructs rulings R9 and R10 from commit e8afc94, `data/serving_payload.py` and the budget test in `data/tests/test_serving_payload.py`.
 
 ## Context
 

@@ -39,7 +39,7 @@ The source for [itsbillw.eu](https://itsbillw.eu): a personal site and Django pl
 | Web         | Django 6.1, Python 3.14, HTMX, Granian (WSGI) behind NGINX                                    |
 | Data        | Postgres 17 everywhere (Docker locally, apt on the server); Django Tasks for background jobs  |
 | Pipeline    | API-Football (via RapidAPI), DuckDB; S3 storage (Garage in production); dbt-duckdb, Soda Core |
-| Quality     | pytest and Django tests, Playwright browser tests, ruff, mypy, bandit, pre-commit, GitHub CI  |
+| Quality     | pytest (with Hypothesis), Playwright browser tests, ruff, mypy, bandit, pre-commit, GitHub CI |
 | Environment | uv for Python and dependencies                                                                |
 
 ## Getting started
@@ -82,13 +82,14 @@ Run `make help` for every target. The common ones:
 | `make db-down`       | Stop it; the data stays in the `pgdata` volume                     |
 | `make run-dev`       | Development server (needs `make db-up`, `DEBUG=True`)              |
 | `make serve-granian` | The production web server, Granian, with development settings      |
-| `make test`          | Django tests (home, data, learning; need `make db-up`)             |
-| `make test-football` | pytest for the pipeline, including the real Soda and dbt chain     |
+| `make test`          | All tests but the browser ones, in parallel (need `make db-up`)    |
 | `make test-e2e`      | Browser tests in headless Chromium                                 |
 | `make typecheck`     | mypy: strict for the site, pipeline and scripts, relaxed for tests |
 | `make coverage`      | All tests with a combined coverage report                          |
 | `make lint`          | pre-commit checks: ruff, mypy, bandit, prettier, detect-secrets    |
 | `make check`         | Lint and all tests; run before pushing                             |
+
+pytest runs everything. To run some of the tests, name a file, a class or a word: `uv run pytest beara_bones/data/tests/test_admin.py`, or `uv run pytest -k standings`.
 
 The browser tests need Chromium once, with `uv run playwright install chromium`. They load each page, then exercise:
 
@@ -207,7 +208,7 @@ football/                 The data pipeline (a plain Python package, not a Djang
 data_modelling/           dbt-duckdb models of the fixtures data (Soda/dbt gates)
 dbt_checks/               dbt-project-evaluator checks of data_modelling/
 scripts/                  Icon sprite and site image generators
-tests/                    pytest suite for the pipeline
+tests/                    The pipeline's tests; each Django app has its own `tests/`
 docs/                     Deployment guide, decision records (adr/), archived runbooks, README images
 AGENTS.md                 Conventions for changing the repo: commands, rules, commit style
 ```

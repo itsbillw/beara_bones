@@ -1,0 +1,141 @@
+"""Tests of the data app: views."""
+
+import unittest
+from unittest.mock import patch
+
+from django.test import TestCase
+from django.urls import reverse
+
+from data.models import League, Season
+
+from .helpers import _pipeline_running
+
+
+class DataViewTests(TestCase):
+    """Data page, crests and refresh endpoint behave correctly."""
+
+    def setUp(self) -> None:
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def test_data_page_returns_200(self) -> None:
+        response = self.client.get(reverse("data:data"))
+        self.assertEqual(response.status_code, 200)
+
+    def test_data_page_renders_season_app(self) -> None:
+        response = self.client.get(reverse("data:data"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="fd-season-data"')
+        self.assertContains(response, 'id="fd-race-chart"')
+        self.assertContains(response, "data/js/season.js")
+        html = response.content.decode()
+        self.assertLess(html.index("data/js/football_models.js"), html.index("data/js/season.js"))
+        self.assertNotIn("season_facts.js", html)  # the facts come precomputed in the payload
+        self.assertIn(f'data-tables-url="{reverse("data:season_tables_api")}"', html)
+        self.assertNotContains(response, "plotly")
+
+    def test_data_page_opens_on_overview_tab(self) -> None:
+        html = self.client.get(reverse("data:data")).content.decode()
+        self.assertIn('aria-controls="fd-panel-overview" aria-selected="true"', html)
+        self.assertIn('id="fd-panel-team" aria-labelledby="fd-tab-team" hidden', html)
+
+    def test_data_page_opens_on_team_tab_from_url(self) -> None:
+        html = self.client.get(reverse("data:data"), {"view": "team"}).content.decode()
+        self.assertIn('aria-controls="fd-panel-team" aria-selected="true"', html)
+        self.assertIn('id="fd-panel-overview" aria-labelledby="fd-tab-overview" hidden', html)
+        self.assertNotIn('id="fd-panel-team" aria-labelledby="fd-tab-team" hidden', html)
+
+    def test_data_refresh_post_returns_403_when_not_staff(self) -> None:
+        """POST to refresh when not staff returns 403."""
+        response = self.client.post(reverse("data:data_refresh"))
+        self.assertEqual(response.status_code, 403)
+
+    @patch("data.views.enqueue_pipeline_refresh")
+    def test_data_refresh_post_staff_returns_202_or_409(
+        self,
+        mock_enqueue: unittest.mock.Mock,
+    ) -> None:
+        """POST to refresh as staff returns 202 or 409."""
+        from django.contrib.auth import get_user_model
+
+        mock_enqueue.return_value = {"status": "started", "message": "Refresh started"}
+        User = get_user_model()
+        user = User.objects.create_superuser("admin", "a@b.com", "pass")
+        self.client.force_login(user)
+        response = self.client.post(reverse("data:data_refresh"))
+        self.assertIn(response.status_code, (202, 409, 500))
+
+    def test_data_refresh_get_not_allowed(self) -> None:
+        response = self.client.get(reverse("data:data_refresh"))
+        self.assertEqual(response.status_code, 405)
+
+
+class DataViewsExtendedTests(TestCase):
+    """Theme support and refresh lock behaviour."""
+
+    def setUp(self) -> None:
+        League.objects.get_or_create(
+            id=39,
+            defaults={"name": "Premier League", "order": 0},
+        )
+        Season.objects.get_or_create(
+            api_year=2025,
+            defaults={"display": "2025/26", "order": 0},
+        )
+
+    def test_data_page_has_theme_support(self) -> None:
+        response = self.client.get(reverse("data:data"))
+        self.assertContains(response, "itsbillw-theme")
+
+    def test_data_refresh_post_returns_409_while_a_run_holds_the_lock(self) -> None:
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        user = User.objects.create_superuser("lockadmin", "lock@b.com", "pass")
+        self.client.force_login(user)
+        with _pipeline_running():
+            response = self.client.post(reverse("data:data_refresh"))
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["status"], "already_running")
+
+
+class DataViewParamTests(TestCase):
+    """Query param parsing for the season API."""
+
+    def setUp(self) -> None:
+        from django.core.cache import cache
+
+        cache.clear()
+        League.objects.get_or_create(
+            id=39,
+            defaults={"name": "Premier League", "order": 0},
+        )
+        Season.objects.get_or_create(
+            api_year=2025,
+            defaults={"display": "2025/26", "order": 0},
+        )
+
+    def test_season_api_invalid_params_use_defaults(self) -> None:
+        response = self.client.get(reverse("data:season_api"), {"league": "bad", "season": "nope"})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["league"]["id"], 39)
+        self.assertEqual(data["season"]["year"], 2025)
+
+    @patch("data.views.enqueue_pipeline_refresh")
+    def test_data_refresh_returns_409_when_already_running(
+        self,
+        mock_enqueue: unittest.mock.Mock,
+    ) -> None:
+        from django.contrib.auth import get_user_model
+
+        mock_enqueue.return_value = {
+            "status": "already_running",
+            "message": "Pipeline already in progress",
+        }
+        User = get_user_model()
+        user = User.objects.create_superuser("admin409", "a@b.com", "pass")
+        self.client.force_login(user)
+        response = self.client.post(reverse("data:data_refresh"))
+        self.assertEqual(response.status_code, 409)
