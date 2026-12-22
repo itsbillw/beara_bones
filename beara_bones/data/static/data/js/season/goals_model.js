@@ -40,8 +40,8 @@ const ELO_PRIOR_GAMES = 8;
 // league average, narrower around an Elo-based guess.
 const PRIOR_SPREAD = 0.25;
 const ELO_PRIOR_SPREAD = 0.18;
-// Log-goals edge per 100 Elo points, set so the goals model gives the same expected
-// result as the Elo formula (within 1% from 50 to 300 points apart).
+// Log-goals edge per 100 Elo points between two teams, set so the goals model gives the
+// same expected result as the Elo formula (within 1% from 50 to 300 points apart).
 const ELO_GOALS = 0.45;
 
 /* Prior attack/defence multipliers from Elo ratings, or null if they say nothing. */
@@ -59,8 +59,10 @@ function eloPrior(elo, ids) {
   ids.forEach((id) => {
     const r = typeof elo[id] === "number" ? (elo[id] - mean) / 100 : 0;
     spread = Math.max(spread, Math.abs(r));
-    att[id] = Math.exp(ELO_GOALS * r);
-    def[id] = Math.exp(-ELO_GOALS * r);
+    // Half each: a side's goals come from its attack times the other's defence, so the two
+    // teams' halves add up to the whole edge.
+    att[id] = Math.exp((ELO_GOALS / 2) * r);
+    def[id] = Math.exp((-ELO_GOALS / 2) * r);
   });
   // Everyone on the same rating (the league's first stored season): no information.
   return spread > 0 ? { att: att, def: def } : null;

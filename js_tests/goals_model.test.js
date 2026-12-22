@@ -65,22 +65,35 @@ test("Elo ratings set the starting strengths, unless they say nothing", () => {
   assert.equal(fitStrengths([], IDS, { 1: 1700 }).eloPrior, false); // too few teams rated
 });
 
-// Known fault, there since the Elo prior was added: the gap is applied twice, so 100 points
-// gives 0.755 here, not Elo's 0.640. Putting it right changes the odds on the site.
-test(
-  "an Elo gap gives the expected result Elo itself gives",
-  {
-    todo: "the gap counts twice in fitStrengths",
-  },
-  () => {
+test("an Elo gap gives the expected result Elo itself gives, over home and away", () => {
+  const goals = [
+    [1.35, 1.35],
+    [1.5, 1.2],
+    [1.6, 1.3],
+  ];
+  for (const [homeAvg, awayAvg] of goals)
     for (const gap of [50, 100, 200, 300]) {
-      const fit = fitStrengths([], [1, 2], { 1: 1500 + gap, 2: 1500 });
-      fit.homeAvg = fit.awayAvg = 1.35; // no home advantage, as in the plain Elo formula
-      const p = matchProbs(fit, 1, 2);
-      near(p.home + p.draw / 2, 1 / (1 + 10 ** (-gap / 400)), 0.01);
+      const elo = { 1: 1500 + gap, 2: 1500 };
+      const fit = { ...fitStrengths([], [1, 2], elo), homeAvg, awayAvg };
+      const home = matchProbs(fit, 1, 2);
+      const away = matchProbs(fit, 2, 1);
+      const expected =
+        (home.home + home.draw / 2 + away.away + away.draw / 2) / 2;
+      near(expected, 1 / (1 + 10 ** (-gap / 400)), 0.01);
     }
-  },
-);
+});
+
+test("the Elo gap still counts once between every pair of a full league", () => {
+  const ids = Array.from({ length: 20 }, (_, i) => i + 1);
+  const elo = Object.fromEntries(ids.map((id) => [id, 1730 - 20 * (id - 1)]));
+  const fit = { ...fitStrengths([], ids, elo), homeAvg: 1.35, awayAvg: 1.35 };
+  for (const a of ids)
+    for (const b of ids.slice(a)) {
+      const chances = matchProbs(fit, a, b);
+      const expected = 1 / (1 + 10 ** ((elo[b] - elo[a]) / 400));
+      near(chances.home + chances.draw / 2, expected, 0.015);
+    }
+});
 
 test("a match's chances add up to one and favour the better side at home", () => {
   const fit = fitStrengths(RESULTS, IDS);
