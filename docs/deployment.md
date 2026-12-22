@@ -524,7 +524,7 @@ It runs, stopping at the first step that fails:
 2. `manage.py check --deploy`: stops on any settings error, including a database it can't reach. Warnings are printed but don't stop it. Then a plain `check` with `.venv-web`, which stops if the site needs a package it lacks.
 3. `manage.py backup_db`: dumps the database to `backups/` before `migrate` can change it.
 4. `migrate`, then `collectstatic --noinput --clear`.
-5. Restarts `beara-web`, and also `beara-worker` if that's running. If your services have other names, use `make deploy SYSTEMCTL_SERVICE=... WORKER_SERVICE=...`.
+5. Restarts `beara-web`, and also `beara-worker` if it is running or has crashed. If your services have other names, use `make deploy SYSTEMCTL_SERVICE=... WORKER_SERVICE=...`.
 
 To go back to a version from before `.venv-web` existed, first point `beara-web` at `.venv/bin/granian` again: that version's `make deploy` doesn't update `.venv-web`.
 
@@ -571,13 +571,14 @@ The server can do all of this itself ([ADR-0023](adr/0023-self-deploying.md)). E
 
    If your services have other names, add `Environment=SYSTEMCTL_SERVICE=... WORKER_SERVICE=...`, and use those names in the sudo line.
 
-5. **Add its timer**, `/etc/systemd/system/beara-self-deploy.timer`. The hours keep it clear of the nightly refresh and of a backup that stops Postgres:
+5. **Add its timer**, `/etc/systemd/system/beara-self-deploy.timer`. The hours keep it clear of the nightly refresh and of a backup that stops Postgres. It also looks after a reboot, to finish a deploy that a power cut stopped:
 
    ```ini
    [Unit]
    Description=Look for a new version every 15 minutes, 07:00 to 22:45 Spain time
 
    [Timer]
+   OnBootSec=2min
    OnCalendar=*-*-* 07..22:00/15:00 Europe/Madrid
 
    [Install]
@@ -593,7 +594,7 @@ The server can do all of this itself ([ADR-0023](adr/0023-self-deploying.md)). E
    sudo systemctl enable --now beara-self-deploy.timer
    ```
 
-**Uptime Kuma push monitor (recommended).** A timer that is off, or a broken `.venv`, can't send a message. In Kuma, add a **Push** monitor with a heartbeat interval of 36000 seconds (10 hours, as it doesn't look at night) and put its URL in `.env` as `DEPLOY_PUSH_URL`. Every look that finds nothing wrong reports to it.
+**Uptime Kuma push monitor (recommended).** A timer that is off, or a broken `.venv`, can't send a message. In Kuma, add a **Push** monitor with a heartbeat interval of 36000 seconds (10 hours, as it doesn't look at night) and put its URL in `.env` as `DEPLOY_PUSH_URL`. Every look that finds nothing wrong reports to it. While the site is broken after a failed deploy, none does.
 
 **Pausing it.** `touch .deploy-hold` in the repo root stops it until you remove the file. Do that before merging anything that needs a step on the server first, such as a new setting.
 
@@ -610,7 +611,7 @@ It also sends a message, and deploys nothing, when:
 - sudo wants a password, or the disk is nearly full;
 - it couldn't look for two hours.
 
-It waits while a pipeline run is under way, and the pipeline page shows a run while it deploys. If a power cut stops a deploy, the next look finishes it. A commit that skipped CI is never deployed by itself; the next one takes it along.
+It waits while a pipeline run is under way, and the pipeline page shows a run while it deploys. If a power cut stops a deploy, the look after the reboot finishes it. A commit that skipped CI is never deployed by itself; the next one takes it along.
 
 `deploys.log` in the repo root has a line for each deploy. The page footer and `/healthz` show the running commit. An Uptime Kuma HTTP monitor on `https://example.com/healthz` also notices when the database is down.
 

@@ -38,7 +38,7 @@ logger = logging.getLogger("self_deploy")
 CI = ".github/workflows/ci.yml"
 PASSED = {"success", "skipped", "neutral"}
 HEALTH_SECONDS = 120  # how long the site may take to start
-WORKER_SETTLES = 10  # seconds to give the worker to fall over in
+WORKER_SETTLES = 20  # seconds to give the worker to fall over in
 FETCH_SECONDS = 120
 MIN_FREE_BYTES = 10**9
 MISSES_TOLD = 8  # looks in a row that got no answer: two hours
@@ -69,20 +69,20 @@ class Deployer:
 
     def run(self) -> int:
         """Look once, and deploy if there is something to deploy. Returns the exit code."""
-        if (self.root / ".deploy-hold").exists():
-            logger.info("On hold: remove .deploy-hold to deploy again")
-            push("up", "on hold", url_env="DEPLOY_PUSH_URL")
-            return 0
-        self._load()
         try:
+            self._load()
             self._save()
         except OSError as exc:
             # Without its notes it could try a bad commit again and again. It can't note this either, so
             # it says it each time.
-            logger.error("Can't write %s: %s", self._state_file, exc)
-            notify(f"beara_bones: self-deploys have stopped: can't write {self._state_file.name}: {exc}")
+            logger.error("Can't use %s: %s", self._state_file, exc)
+            notify(f"beara_bones: self-deploys have stopped: can't use {self._state_file.name}: {exc}")
             return 1
         self._send_waiting()
+        if (self.root / ".deploy-hold").exists():
+            logger.info("On hold: remove .deploy-hold to deploy again")
+            push("up", "on hold", url_env="DEPLOY_PUSH_URL")
+            return 0
         try:
             code = self._work()
         except Refused as exc:
@@ -90,12 +90,16 @@ class Deployer:
             code = 1
         except TROUBLE as exc:
             logger.error("Could not look for a new version: %s", exc)
-            self._remember(misses=self._state.get("misses", 0) + 1)
-            if self._state["misses"] == MISSES_TOLD:
-                self._tell(f"I've looked for a new version {MISSES_TOLD} times in a row and couldn't: {exc}")
+            misses = self._state.get("misses", 0) + 1
+            if misses == MISSES_TOLD:
+                text = f"I've looked for a new version {MISSES_TOLD} times in a row and couldn't: {exc}"
+                self._tell(text, misses=misses)
+            else:
+                self._remember(misses=misses)
             return 1
         self._remember(misses=0)
         if code == 0:
+            self._remember(told=None)  # nothing is wrong now, so the same trouble later is news
             push("up", "looked for a new version", url_env="DEPLOY_PUSH_URL")
         return code
 
@@ -128,17 +132,22 @@ class Deployer:
         new = target not in (current, self._state.get("failed"))
         if new:
             self._refuse_unless_expected(target)
-        if current != self._state.get("broken"):
+        broken = current == self._state.get("broken")
+        if broken and self._healthy(current):
+            self._remember(broken=None)
+            broken = False
+        elif not broken:
             self._refuse_unless_running(current)
+        nothing_new = 1 if broken else 0  # said already, so don't say it again; but it isn't well either
         if target == current:
             logger.info("%s is the newest", _short(current))
-            return 0
+            return nothing_new
         if not new:
             logger.info("%s failed before: waiting for a newer commit", _short(target))
-            return 0
+            return nothing_new
         if not self._checks_passed(target):
             logger.info("%s: its checks haven't finished", _short(target))
-            return 0
+            return nothing_new
         code: int = self._with_lock(self._deploy, target, current)
         return code
 
@@ -147,13 +156,11 @@ class Deployer:
         branch = self._git("rev-parse", "--abbrev-ref", "HEAD")
         if branch != "main":
             raise Refused(f"{new}: the server's checkout is on the branch {branch}, not main.")
-        if self._git("status", "--porcelain", "--untracked-files=no"):
+        if self._changed_files():
             raise Refused(f"{new}: the server's checkout has changed files. See `git status` there.")
         if self._git("merge-base", "HEAD", target) != self._git("rev-parse", "HEAD"):
             raise Refused(f"{new}: the server's checkout has commits that GitHub's main doesn't.")
-        # Git would refuse too, but not for an ignored file: that it overwrites without a word.
-        added = self._git("diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", "HEAD", target)
-        in_the_way = [name for name in added.split("\0") if name and os.path.lexists(self.root / name)]
+        in_the_way = self._in_the_way(target)
         if in_the_way:
             raise Refused(f"{new}: it brings files that the server already has: {', '.join(in_the_way[:5])}.")
         if shutil.disk_usage(self.root).free < MIN_FREE_BYTES:
@@ -162,6 +169,20 @@ class Deployer:
             raise Refused(f"{new}: RELEASE_ID is set in .env, so I couldn't tell which version is running.")
         if not self._may_restart():
             raise Refused(f"{new}: sudo wants a password to restart the services. See docs/deployment.md.")
+
+    def _in_the_way(self, target: str) -> list[str]:
+        """Files here that git doesn't know and `target` would replace.
+
+        Git refuses too, but not for an ignored file: that it overwrites without a word.
+        """
+        added = self._git("diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", "HEAD", target)
+        names = [name for name in added.split("\0") if name]
+        # A file can also be in the way of a folder.
+        folders = {str(folder) for name in names for folder in Path(name).parents}
+        files = {name for name in folders if os.path.lexists(self.root / name) and not (self.root / name).is_dir()}
+        if files:
+            files -= set(self._git("ls-files", "-z").split("\0"))
+        return sorted(files | {name for name in names if os.path.lexists(self.root / name)})
 
     def _refuse_unless_running(self, current: str) -> None:
         """The checkout must be what the site runs, or a good deploy would look like a failure."""
@@ -209,7 +230,7 @@ class Deployer:
             "commit": target,
             "previous": current,
             "migrations": self._migrations(),
-            "worker": self._worker_active(),
+            "worker": self._worker_wanted(),
         }
         self._save(started=started)
         try:
@@ -234,6 +255,9 @@ class Deployer:
         """Deploy what is checked out; None if it is now answering, or else what went wrong."""
         started = self._state["started"]
         if started.get("made") != commit:
+            # After a power cut, git can say that it moved while files it wrote are still empty.
+            if self._changed_files():
+                return "the checkout has changed files"
             if not self._make(commit):
                 return "`make deploy` failed"
             # /healthz alone can't show this: after a reboot, the site answers as whatever is checked out.
@@ -242,8 +266,9 @@ class Deployer:
         if not self._wait_until_healthy(commit):
             return "the site didn't come up"
         if started["worker"]:
+            pid = self._worker_pid()
             time.sleep(WORKER_SETTLES)
-            if not self._worker_active():
+            if pid in ("", "0") or self._worker_pid() != pid:
                 return "the worker didn't stay up"
         return None
 
@@ -264,8 +289,10 @@ class Deployer:
         self._remember(started=started, failed=commit)
         logger.error("Deploying %s failed: %s", _short(commit), fault)
         try:
-            changed = self._migrations() != started["migrations"]
-        except psycopg.Error:
+            # Already on the commit before: it was cut off while going back, which had been decided.
+            going_back = self._git("rev-parse", "HEAD") == previous
+            changed = not going_back and self._migrations() != started["migrations"]
+        except TROUBLE:
             changed = True  # can't tell, so don't risk old code on a new database
         if changed:
             broken: str | None = commit
@@ -275,10 +302,9 @@ class Deployer:
             )
         else:
             broken, outcome = self._go_back(commit, previous)
-        self._remember(started=None, broken=broken)
         text = f"Deploying {_short(commit)} failed: {fault}. {outcome}"
         self._log(text)
-        self._tell(text)
+        self._tell(text, started=None, broken=broken)
 
     def _go_back(self, commit: str, previous: str) -> tuple[str | None, str]:
         """The commit now in place if it doesn't work, and what to say."""
@@ -296,18 +322,20 @@ class Deployer:
         """Sort out a deploy that a reboot or a time limit cut off. None if there is nothing to sort out."""
         started, head = self._state["started"], self._git("rev-parse", "HEAD")
         commit = started["commit"]
+        if head not in (commit, started["previous"]):  # a person has taken over
+            self._remember(started=None)
+            return None
         started["cuts"] = cuts = started.get("cuts", 0) + 1
         self._save(started=started)
         if self._state.get("failed") == commit:  # cut off while going back
             if cuts > MAX_CUTS:
-                self._remember(started=None, broken=head)
                 text = f"Deploying {_short(commit)} failed, and so did going back: I keep being cut off. It needs you."
                 self._log(text)
-                self._tell(text)
+                self._tell(text, started=None, broken=head)
             else:
                 self._recover(started["fault"])
             return 1
-        if head != commit:  # it hadn't begun, or a person has moved the checkout on
+        if head != commit:  # it hadn't begun
             self._remember(started=None)
             return None
         if cuts > 1 and started.get("made") != commit:
@@ -334,9 +362,17 @@ class Deployer:
             rows = conn.execute("SELECT app || '.' || name FROM django_migrations ORDER BY 1").fetchall()
         return [row[0] for row in rows]
 
-    def _worker_active(self) -> bool:
-        worker = os.getenv("WORKER_SERVICE", "beara-worker")
-        return subprocess.run(["systemctl", "is-active", "--quiet", worker], check=False).returncode == 0  # nosec B603 B607
+    def _systemctl(self, *args: str) -> str:
+        command = ["systemctl", *args, os.getenv("WORKER_SERVICE", "beara-worker")]
+        return subprocess.run(command, capture_output=True, text=True, check=False).stdout.strip()  # nosec B603
+
+    def _worker_wanted(self) -> bool:
+        """Whether the worker should be running: anything but stopped or never set up, as in the Makefile."""
+        return self._systemctl("is-active") not in ("", "inactive", "unknown")
+
+    def _worker_pid(self) -> str:
+        """Changes with each restart, while systemd calls a worker that keeps crashing active each time."""
+        return self._systemctl("show", "--property=MainPID", "--value")
 
     def _may_restart(self) -> bool:
         """Whether sudo lets us restart the services without a password, as `make deploy` will need to.
@@ -348,7 +384,7 @@ class Deployer:
         if listing.returncode != 0 or systemctl is None:
             return False
         services = [os.getenv("SYSTEMCTL_SERVICE", "beara-web")]
-        if self._worker_active():
+        if self._worker_wanted():
             services.append(os.getenv("WORKER_SERVICE", "beara-worker"))
         return all(_passwordless(listing.stdout, systemctl, ["restart", service]) for service in services)
 
@@ -377,6 +413,9 @@ class Deployer:
             return False
         version = str(answer.get("version", "")) if isinstance(answer, dict) else ""
         return response.status_code == 200 and len(version) >= 7 and commit.startswith(version)
+
+    def _changed_files(self) -> bool:
+        return bool(self._git("status", "--porcelain", "--untracked-files=no"))
 
     def _git(self, *args: str, timeout: int = 60) -> str:
         env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
@@ -424,9 +463,10 @@ class Deployer:
         except OSError as exc:
             logger.error("Can't write deploys.log: %s", exc)
 
-    def _tell(self, text: str) -> None:
+    def _tell(self, text: str, **changes: Any) -> None:
+        """Send `text`, once. The changes are noted with it, so that a power cut can't come in between."""
         logger.error(text)
-        self._remember(outbox=[*self._state.get("outbox", []), f"beara_bones: {text}"])
+        self._remember(**changes, outbox=[*self._state.get("outbox", []), f"beara_bones: {text}"])
         self._send_waiting()
 
     def _send_waiting(self) -> None:
@@ -439,8 +479,7 @@ class Deployer:
         if self._state.get("told") == text:
             logger.error(text)
             return
-        self._remember(told=text)
-        self._tell(text)
+        self._tell(text, told=text)
 
 
 def _passwordless(listing: str, program: str, args: list[str]) -> bool:

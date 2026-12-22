@@ -102,7 +102,8 @@ def pi(tmp_path, monkeypatch):
         self_deploy.Deployer, "_push_runs", lambda self, commit: [_run()] if pi.runs is None else pi.runs
     )
     monkeypatch.setattr(self_deploy.Deployer, "_may_restart", lambda self: pi.sudo)
-    monkeypatch.setattr(self_deploy.Deployer, "_worker_active", lambda self: pi.worker)
+    monkeypatch.setattr(self_deploy.Deployer, "_worker_wanted", lambda self: pi.worker)
+    monkeypatch.setattr(self_deploy.Deployer, "_worker_pid", lambda self: "42")
     monkeypatch.setattr(self_deploy.Deployer, "_healthy", lambda self, commit: pi.running == commit)
 
     def migrations(self):
@@ -322,7 +323,7 @@ def test_a_failed_deploy_that_changed_the_database_is_left_for_a_person(pi, faul
     assert pi.head == bad
     assert pi.first not in pi.deploys
     assert len(pi.alerts) == 1 and "database" in pi.alerts[0]
-    assert pi.check() == 0
+    assert pi.check() == 1  # still broken, but said once
     assert len(pi.alerts) == 1
 
 
@@ -350,7 +351,7 @@ def test_going_back_that_fails_too_says_the_site_may_be_down(pi, monkeypatch):
         assert pi.check() == 1
     assert "may be down" in pi.alerts[0]
     assert pi.running == "none"
-    assert pi.check() == 0
+    assert pi.check() == 1
     assert len(pi.alerts) == 1
 
     fixed = pi.merge(remove=("unhealthy",))  # and the site being down doesn't hold up the fix
@@ -358,9 +359,12 @@ def test_going_back_that_fails_too_says_the_site_may_be_down(pi, monkeypatch):
     assert pi.running == fixed
 
 
-def test_a_worker_that_does_not_stay_up_fails_the_deploy(pi, monkeypatch):
-    bad = pi.merge("feature")
-    monkeypatch.setattr(self_deploy.Deployer, "_worker_active", lambda self: bad not in pi.deploys[-1:])
+@pytest.mark.parametrize("pids", [("42", "43"), ("0", "0"), ("42", "0"), ("", "")])
+def test_a_worker_that_does_not_stay_up_fails_the_deploy(pi, monkeypatch, pids):
+    """systemd keeps restarting a worker that crashes, and calls it active each time: its pid tells."""
+    pi.merge("feature")
+    seen = iter([*pids, "50", "50"])  # the old version's worker stays up
+    monkeypatch.setattr(self_deploy.Deployer, "_worker_pid", lambda self: next(seen))
     assert pi.check() == 1
     assert (pi.running, len(pi.alerts)) == (pi.first, 1)
     assert "worker" in pi.alerts[0]
@@ -491,6 +495,70 @@ def test_cut_off_and_then_sorted_out_by_hand(pi, monkeypatch):
     assert pi.alerts == []
 
 
+@pytest.mark.parametrize("ran_make", [True, False])
+def test_a_fix_made_by_hand_while_going_back_was_cut_off_is_kept(pi, monkeypatch, ran_make):
+    pi.merge("unhealthy")
+    _cut_off(pi, monkeypatch, "_make", commit=pi.first)
+    git(pi.root, "pull", "-q")
+    (pi.root / "unhealthy").unlink()
+    git(pi.root, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-a", "-m", "my fix")
+    mine = pi.head
+    if ran_make:
+        subprocess.run(["make", "deploy"], cwd=pi.root, check=True)
+    pi.check()
+    pi.check()
+    assert pi.head == mine
+    assert pi.running == (mine if ran_make else "none")
+    assert len(pi.alerts) == (0 if ran_make else 1)
+
+
+def test_a_half_written_checkout_is_not_deployed(pi, monkeypatch):
+    """After a power cut, git can say that it moved while files it wrote are still empty."""
+    bad = pi.merge("feature")
+    _cut_off(pi, monkeypatch, "_make")
+    (pi.root / "feature").write_text("")
+    assert pi.check() == 1
+    assert bad not in pi.deploys
+    assert len(pi.alerts) == 1 and "changed files" in pi.alerts[0]
+
+
+def test_going_back_is_finished_without_asking_the_database_again(pi, monkeypatch):
+    """After a power cut Postgres may not be up yet, but it was already decided."""
+    pi.merge("unhealthy")
+    _cut_off(pi, monkeypatch, "_make", commit=pi.first)
+
+    def refused(self):
+        raise psycopg.OperationalError("refused")
+
+    monkeypatch.setattr(self_deploy.Deployer, "_migrations", refused)
+    assert pi.check() == 1
+    assert (pi.head, pi.running) == (pi.first, pi.first)
+    assert len(pi.alerts) == 1 and "back on" in pi.alerts[0]
+
+
+@pytest.mark.parametrize("save", range(1, 8))
+@pytest.mark.parametrize("files", [("unhealthy",), ("migration", "unhealthy")])
+def test_the_message_survives_a_cut_at_any_save(pi, monkeypatch, files, save):
+    pi.merge(*files)
+    real, saves = self_deploy.Deployer._save, []
+
+    def die(self, **changes):
+        real(self, **changes)
+        saves.append(changes)
+        if len(saves) == save:
+            raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(self_deploy.Deployer, "_save", die)
+        try:
+            pi.check()
+        except KeyboardInterrupt:
+            pass
+    for _ in range(3):
+        pi.check()
+    assert pi.alerts and "failed" in pi.alerts[-1]
+
+
 # --- When the server itself is in trouble ---
 
 
@@ -517,7 +585,7 @@ def test_an_error_while_going_back_is_told(pi, monkeypatch):
     assert pi.check() == 1
     assert pi.head == bad
     assert len(pi.alerts) == 1 and "may be down" in pi.alerts[0] and "index.lock" in pi.alerts[0]
-    assert pi.check() == 0
+    assert pi.check() == 1
     assert len(pi.alerts) == 1
 
 
@@ -533,6 +601,28 @@ def test_a_file_in_the_way_of_the_new_commit_is_kept(pi, ignored):
     assert (pi.root / name).read_text() == "mine"
     assert pi.deploys == []
     assert len(pi.alerts) == 1 and name in pi.alerts[0]
+
+
+def test_a_file_where_the_new_commit_has_a_folder_is_kept(pi):
+    (pi.root / "deploys.log").write_text("mine")
+    (pi.dev / "deploys.log").mkdir()
+    (pi.dev / "deploys.log" / "x").write_text("theirs")
+    git(pi.dev, "add", "-f", "deploys.log/x")
+    pi.merge("feature")
+    assert pi.check() == 1
+    assert (pi.root / "deploys.log").read_text() == "mine"
+    assert pi.deploys == [] and "deploys.log" in pi.alerts[0]
+
+
+def test_a_tracked_file_may_become_a_folder(pi):
+    pi.merge("thing")
+    pi.check()
+    (pi.dev / "thing").unlink()
+    (pi.dev / "thing").mkdir()
+    (pi.dev / "thing" / "x").write_text("x")
+    new = pi.merge("feature")
+    assert pi.check() == 0
+    assert pi.running == new
 
 
 def test_an_unrelated_untracked_file_is_no_obstacle(pi):
@@ -614,6 +704,35 @@ def test_a_look_that_got_through_starts_the_count_again(pi):
     assert pi.alerts == []
 
 
+def test_the_same_trouble_a_second_time_is_told_again(pi):
+    (pi.tmp / "running").write_text("none")
+    pi.check()
+    _reboot(pi)
+    pi.check()
+    (pi.tmp / "running").write_text("none")
+    pi.merge("feature")
+    pi.check()
+    pi.check()
+    assert len(pi.alerts) == 2
+
+
+def test_notes_that_cannot_be_read_are_told(pi):
+    pi.merge("feature")
+    (pi.root / ".self-deploy.json").mkdir()
+    assert pi.check() == 1
+    assert pi.deploys == [] and ".self-deploy.json" in pi.alerts[0]
+
+
+def test_a_message_still_goes_out_while_on_hold(pi, monkeypatch):
+    pi.merge("unhealthy")
+    with monkeypatch.context() as patch:
+        patch.setattr(self_deploy, "notify", lambda text: False)
+        pi.check()
+    (pi.root / ".deploy-hold").touch()
+    assert pi.check() == 0
+    assert len(pi.alerts) == 1
+
+
 def test_each_good_look_reports_to_kuma(pi, monkeypatch):
     """So that a dead timer or a broken .venv, which can say nothing, is noticed."""
     pushes = []
@@ -622,6 +741,21 @@ def test_each_good_look_reports_to_kuma(pi, monkeypatch):
     pi.merge("unhealthy")
     pi.check()
     assert pushes == [("up", "DEPLOY_PUSH_URL")]
+
+
+def test_a_site_known_to_be_broken_does_not_report_to_kuma_until_it_is_mended(pi, monkeypatch):
+    pushes = []
+    pi.merge("migration", "unhealthy")
+    pi.check()
+    monkeypatch.setattr(self_deploy, "push", lambda status, msg, url_env: pushes.append(status))
+    assert pi.check() == 1
+    assert pushes == []
+    _reboot(pi)  # mended by hand
+    assert pi.check() == 0
+    assert pushes == ["up"]
+    (pi.tmp / "running").write_text("none")  # and from now on, watched as before
+    assert pi.check() == 1
+    assert len(pi.alerts) == 2
 
 
 # --- What it asks the outside world ---
@@ -744,3 +878,21 @@ def test_it_reads_the_settings_file_and_looks_once(tmp_path, monkeypatch):
     )
     assert self_deploy.main() == 3
     assert seen == [(tmp_path, "http://127.0.0.1:9/healthz")]
+
+
+@pytest.mark.parametrize(
+    ("state", "wanted"),
+    [("active", True), ("failed", True), ("activating", True), ("inactive", False), ("unknown", False)],
+)
+def test_a_crashed_worker_is_restarted_and_a_stopped_one_left(tmp_path, monkeypatch, state, wanted):
+    """`make deploy` and the script must agree, or a deploy could fail on a sudo rule nobody checked."""
+    for name, body in (("systemctl", f"echo {state}; test {state} = active"), ("sudo", 'echo "$@" >> "$CALLS"')):
+        (tmp_path / name).write_text(f"#!/bin/sh\n{body}\n")
+        (tmp_path / name).chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    monkeypatch.setenv("CALLS", str(tmp_path / "calls"))
+    root = Path(self_deploy.__file__).resolve().parents[1]
+    assert self_deploy.Deployer(root)._worker_wanted() is wanted
+    subprocess.run(["make", "restart-services"], cwd=root, check=True, capture_output=True)
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert calls == ["systemctl restart beara-web"] + ["systemctl restart beara-worker"] * wanted
