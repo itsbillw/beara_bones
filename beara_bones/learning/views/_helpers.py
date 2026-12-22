@@ -25,8 +25,11 @@ from ..models import (
     LearningTag,
 )
 from ..storage import (
+    build_storage_key,
+    build_thumbnail_key,
     save_file,
     save_thumbnail,
+    undo_files,
 )
 from ..thumbnail_utils import generate_pdf_thumbnail
 from ..tree_utils import active_directory_path, build_directory_tree
@@ -267,23 +270,23 @@ def _save_uploaded_document(
 
     doc_id = uuid.uuid4()
     content_type = _content_type_from_filename(name)
-    storage_key = save_file(
-        user.id,
-        str(directory.id),
-        str(doc_id),
-        name,
-        io.BytesIO(data),
-    )
-    document = LearningDocument.objects.create(
-        id=doc_id,
-        owner=user,
-        directory=directory,
-        title=_title_from_filename(name),
-        original_filename=Path(name).name,
-        content_type=content_type,
-        storage_key=storage_key,
-        size_bytes=len(data),
-        content_hash=content_hash,
-    )
-    _maybe_generate_thumbnail(document, data)
+    try:
+        storage_key = save_file(user.id, str(directory.id), str(doc_id), name, io.BytesIO(data))
+        with transaction.atomic():
+            document = LearningDocument.objects.create(
+                id=doc_id,
+                owner=user,
+                directory=directory,
+                title=_title_from_filename(name),
+                original_filename=Path(name).name,
+                content_type=content_type,
+                storage_key=storage_key,
+                size_bytes=len(data),
+                content_hash=content_hash,
+            )
+            _maybe_generate_thumbnail(document, data)
+    except Exception:
+        # Either file may be there, whole or in part, whatever failed.
+        undo_files([build_storage_key(user.id, str(directory.id), str(doc_id), name), build_thumbnail_key(str(doc_id))])
+        raise
     return document, duplicate_msg
