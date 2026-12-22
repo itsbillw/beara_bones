@@ -38,11 +38,15 @@ logger = logging.getLogger("self_deploy")
 CI = ".github/workflows/ci.yml"
 PASSED = {"success", "skipped", "neutral"}
 HEALTH_SECONDS = 120  # how long the site may take to start
-WORKER_SETTLES = 20  # seconds to give the worker to fall over in
+SETTLES = 20  # seconds to give the worker and Dagster to fall over in
 FETCH_SECONDS = 120
 MIN_FREE_BYTES = 10**9
 MISSES_TOLD = 8  # looks in a row that got no answer: two hours
 MAX_CUTS = 3
+
+DAGSTER = "beara-dagster.target"
+# Without these two there is no nightly refresh. Its page is only for looking at, so that may be down.
+DAGSTER_ESSENTIAL = ["beara-dagster-code", "beara-dagster-daemon"]
 
 # What git, GitHub, the database and the disk raise when they can't be reached or refuse.
 TROUBLE = (requests.RequestException, psycopg.Error, subprocess.SubprocessError, OSError)
@@ -58,7 +62,7 @@ class Deployer:
         self._state_file = root / ".self-deploy.json"
         # What must outlive this process:
         #   started  the deploy under way: its commit, the one before, the migrations before it, whether the
-        #            worker was up, the commit `make deploy` last finished for (made), what went wrong
+        #            worker and Dagster were up, the commit `make deploy` last finished for (made), what went wrong
         #            (fault), and how often it was cut off (cuts)
         #   failed   the commit that failed, which is not tried again
         #   broken   the commit it left in place knowing that it doesn't work
@@ -113,7 +117,7 @@ class Deployer:
     def _with_lock(self, work: Any, *args: Any) -> Any:
         """Run `work` with the pipeline's lock, or not at all (0) while a pipeline run has it.
 
-        Deploying restarts the worker, which would kill the run, and no run should start halfway through.
+        Deploying restarts the worker and Dagster, which would kill the run, and no run should start halfway through.
         """
         lock = PipelineLock()
         if not lock.acquire():
@@ -231,6 +235,7 @@ class Deployer:
             "previous": current,
             "migrations": self._migrations(),
             "worker": self._worker_wanted(),
+            "dagster": self._dagster_wanted(),
         }
         self._save(started=started)
         try:
@@ -265,11 +270,15 @@ class Deployer:
             self._remember(started=started)
         if not self._wait_until_healthy(commit):
             return "the site didn't come up"
-        if started["worker"]:
-            pid = self._worker_pid()
-            time.sleep(WORKER_SETTLES)
-            if pid in ("", "0") or self._worker_pid() != pid:
-                return "the worker didn't stay up"
+        services = [_worker()] if started["worker"] else []
+        if started.get("dagster"):
+            services += DAGSTER_ESSENTIAL
+        pids = {service: self._pid(service) for service in services}
+        if services:
+            time.sleep(SETTLES)
+        for service, pid in pids.items():
+            if pid in ("", "0") or self._pid(service) != pid:
+                return f"{service} didn't stay up"
         return None
 
     def _make(self, commit: str) -> bool:
@@ -363,16 +372,19 @@ class Deployer:
         return [row[0] for row in rows]
 
     def _systemctl(self, *args: str) -> str:
-        command = ["systemctl", *args, os.getenv("WORKER_SERVICE", "beara-worker")]
+        command = ["systemctl", *args]
         return subprocess.run(command, capture_output=True, text=True, check=False).stdout.strip()  # nosec B603
 
     def _worker_wanted(self) -> bool:
         """Whether the worker should be running: anything but stopped or never set up, as in the Makefile."""
-        return self._systemctl("is-active") not in ("", "inactive", "unknown")
+        return self._systemctl("is-active", _worker()) not in ("", "inactive", "unknown")
 
-    def _worker_pid(self) -> str:
-        """Changes with each restart, while systemd calls a worker that keeps crashing active each time."""
-        return self._systemctl("show", "--property=MainPID", "--value")
+    def _dagster_wanted(self) -> bool:
+        return self._systemctl("is-active", DAGSTER) not in ("", "inactive", "unknown")
+
+    def _pid(self, service: str) -> str:
+        """Changes with each restart, while systemd calls a service that keeps crashing active each time."""
+        return self._systemctl("show", "--property=MainPID", "--value", service)
 
     def _may_restart(self) -> bool:
         """Whether sudo lets us restart the services without a password, as `make deploy` will need to.
@@ -385,7 +397,9 @@ class Deployer:
             return False
         services = [os.getenv("SYSTEMCTL_SERVICE", "beara-web")]
         if self._worker_wanted():
-            services.append(os.getenv("WORKER_SERVICE", "beara-worker"))
+            services.append(_worker())
+        if self._dagster_wanted():
+            services.append(DAGSTER)
         return all(_passwordless(listing.stdout, systemctl, ["restart", service]) for service in services)
 
     def _wait_until_healthy(self, commit: str) -> bool:
@@ -502,6 +516,15 @@ def _passwordless(listing: str, program: str, args: list[str]) -> bool:
     return answer
 
 
+def _may_restart_dagster(listing: str) -> bool:
+    """For scripts/dagster.sh, which adds that rule."""
+    return _passwordless(listing, shutil.which("systemctl") or "systemctl", ["restart", DAGSTER])
+
+
+def _worker() -> str:
+    return os.getenv("WORKER_SERVICE", "beara-worker")
+
+
 def _short(commit: str) -> str:
     return commit[:7]
 
@@ -514,4 +537,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["may-restart-dagster"]:
+        sys.exit(not _may_restart_dagster(sys.stdin.read()))
     sys.exit(main())

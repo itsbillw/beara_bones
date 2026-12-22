@@ -4,10 +4,14 @@ rebuild_football_from_storage): take the lock, put each league-season through fo
 marts once if anything loaded, print a short report and send one alert if anything failed.
 
 The commands decide which league-seasons to run and where the pulls come from; everything else is here.
+
+With DAGSTER_HOME set, the same steps run as a Dagster job, which records them (orchestration.runs, ADR-0024).
 """
 
+import os
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from django.core.management.base import CommandError, OutputWrapper
@@ -18,12 +22,23 @@ from data.batch_report import BatchReport, quiet_pipeline_logs
 from data.pipeline_runner import alert_text, fail_interrupted_runs, run_with_pipeline_run
 from football import notify, stages
 from football.locking import PipelineLock
+from football.serving import PublishResult
 
 Pair = tuple[int, int]  # league id, season start year
 
 
 class NothingToRun(Exception):
     """There is no league-season to run: the caller says why, and whether that is a failure."""
+
+
+@dataclass(frozen=True)
+class Attempt:
+    """What came of one league-season."""
+
+    pair: Pair
+    outcome: str  # "loaded", "empty", "failed" or "skipped"; "identical" or "differ" when only checking
+    detail: str = ""  # the failures, if it failed
+    result: stages.StageResult | None = None
 
 
 @dataclass(kw_only=True)
@@ -47,6 +62,11 @@ class BatchRunner:
     # This run's results so far; run() starts them again.
     _report: BatchReport = field(default_factory=BatchReport, init=False)
     _failed: dict[Pair, str] = field(default_factory=dict, init=False)
+    _pairs: list[Pair] = field(default_factory=list, init=False)  # all of them, skipped ones too
+    _to_run: list[Pair] = field(default_factory=list, init=False)
+    _batch_id: uuid.UUID = field(default_factory=uuid.uuid4, init=False)
+    published: PublishResult | None = field(default=None, init=False)
+    _publish_failed: bool = field(default=False, init=False)
 
     def run(self, find_pairs: Callable[[], list[Pair]]) -> str:
         """
@@ -54,6 +74,23 @@ class BatchRunner:
         Raises NothingToRun if there are none, and CommandError if the lock is taken, if any league-season
         failed (after running the rest and publishing what passed) or if the publish failed.
         """
+        with self.opened(find_pairs):
+            if self.check_only or not os.environ.get("DAGSTER_HOME", "").strip():
+                return self.run_steps()
+            from orchestration.runs import run_in_dagster
+
+            return run_in_dagster(self)
+
+    def run_steps(self) -> str:
+        """The work, one step after another, once opened(). A Dagster run does the same three."""
+        for _attempt in self.load():
+            pass
+        self.publish()
+        return self.finish()
+
+    @contextmanager
+    def opened(self, find_pairs: Callable[[], list[Pair]]) -> Iterator[None]:
+        """Take the lock, find the league-seasons and hold on until the steps are done."""
         lock = PipelineLock()
         if not lock.acquire():
             raise CommandError("Another pipeline run is in progress; try again when it finishes.")
@@ -64,17 +101,24 @@ class BatchRunner:
             pairs = find_pairs()
             if not pairs:
                 raise NothingToRun
-            batch_id = uuid.uuid4()
+            self._pairs, self._batch_id = pairs, uuid.uuid4()
             self._report, self._failed = BatchReport(), {}
+            self.published, self._publish_failed = None, False
             # The status panel reads the batch size and id from the lock; 0 until the pulls are found.
-            lock.update_info(total_pairs=0, batch_id=str(batch_id))
-            to_run = self._without_the_skipped(pairs)
+            batch_id = str(self._batch_id)
+            lock.update_info(total_pairs=0, batch_id=batch_id)
+            self._to_run = self._without_the_skipped(pairs)
             lock.update_info(
-                seasons=sorted({season for _, season in to_run}), total_pairs=len(to_run), batch_id=str(batch_id)
+                seasons=sorted({season for _, season in self._to_run}),
+                total_pairs=len(self._to_run),
+                batch_id=batch_id,
             )
-            for pair in to_run:
-                self._attempt(pair, batch_id)
-            return self._finish(batch_id, total=len(pairs))
+            yield
+
+    def load(self) -> Iterator[Attempt]:
+        """The first step: every league-season, one at a time."""
+        for pair in self._to_run:
+            yield self._attempt(pair)
 
     def _without_the_skipped(self, pairs: list[Pair]) -> list[Pair]:
         """The pairs with a passed pull. An error from the object store ends the run: it is not a missing pull."""
@@ -84,39 +128,40 @@ class BatchRunner:
         self._report.skipped.extend(pair for pair in pairs if pair not in found)
         return found
 
-    def _attempt(self, pair: Pair, batch_id: uuid.UUID) -> None:
+    def _attempt(self, pair: Pair) -> Attempt:
         """One league-season, counted in the report. Any failure is noted and printed, never raised."""
         label = f"league={pair[0]} season={pair[1]}"
         if self._verbose:
             self.stdout.write(f"Processing {label} ...")
         try:
-            outcome, detail = self._check(pair) if self.check_only else self._load(pair, batch_id)
+            outcome, detail, result = self._check(pair) if self.check_only else self._load(pair)
         except Exception as exc:
             if isinstance(exc, FileNotFoundError) and self.has_pull is not None:
                 self._report.skipped.append(pair)  # the pull went after has_pull found it
-                return
+                return Attempt(pair, "skipped")
             self._failed[pair] = str(exc)
             self._report.failed.append(pair)
             self.stdout.write(self.style.ERROR(f"{self.name} failed for {label}:\n{exc}"))
-            return
+            return Attempt(pair, "failed", str(exc), exc.result if isinstance(exc, stages.GatesFailed) else None)
         self._report.count(*pair, outcome)
         if self._verbose or outcome == "differ":
             self.stdout.write(f"{label}: {detail}")
+        return Attempt(pair, outcome, detail, result)
 
-    def _check(self, pair: Pair) -> tuple[str, str]:
-        """(outcome, detail) of the gates and the diff against the site; raises GatesFailed."""
+    def _check(self, pair: Pair) -> tuple[str, str, stages.StageResult]:
+        """(outcome, detail, result) of the gates and the diff against the site; raises GatesFailed."""
         from data.fixture_diff import diff_against_db
 
         result = stages.run_league_season(*pair, source=self.stage_source, check_only=True)
         if result.failures:
             raise stages.GatesFailed(result)
         if result.empty:
-            return "empty", "empty (no data from the API)"
+            return "empty", "empty (no data from the API)", result
         diff = diff_against_db(result.rows_under_test, *pair)
-        return "identical" if diff.identical else "differ", f"ok {diff}"
+        return "identical" if diff.identical else "differ", f"ok {diff}", result
 
-    def _load(self, pair: Pair, batch_id: uuid.UUID) -> tuple[str, str]:
-        """(outcome, detail) of a real run, kept on a PipelineRun; raises whatever the stage raised."""
+    def _load(self, pair: Pair) -> tuple[str, str, stages.StageResult | None]:
+        """(outcome, detail, result) of a real run, kept on a PipelineRun; raises whatever the stage raised."""
         results: list[stages.StageResult] = []
 
         def execute(run_id: int) -> stages.StageResult:
@@ -129,34 +174,36 @@ class BatchRunner:
             season_year=pair[1],
             source=self.run_source or self.trigger,
             execute=execute,
-            batch_id=batch_id,
+            batch_id=self._batch_id,
         )
-        if results and getattr(results[0], "empty", False) is True:
-            return "empty", "empty (no data from the API)"
-        return "loaded", "loaded"
+        result = results[0] if results else None
+        if getattr(result, "empty", False) is True:
+            return "empty", "empty (no data from the API)", result
+        return "loaded", "loaded", result
 
-    def _finish(self, batch_id: uuid.UUID, *, total: int) -> str:
-        """Publish if anything loaded, print the report, alert; the summary line, or CommandError."""
+    def publish(self) -> None:
+        """The second step: publish the marts, if anything loaded. A failure is told by finish()."""
         if self.before_publish and not self.check_only:
             self.before_publish()
-        published = None
-        publish_failed = False
         if self._report.loaded:
-            published = publishing.publish_at_end(self.stdout, batch_id)
-            publish_failed = published is None or not published.published
+            self.published = publishing.publish_at_end(self.stdout, self._batch_id)
+            self._publish_failed = self.published is None or not self.published.published
+
+    def finish(self) -> str:
+        """The last step: print the report and alert; the summary line, or CommandError if anything failed."""
         for heading, lines in self._report.grouped():
             self._warn(heading)
             for line in lines:
                 self.stdout.write(line)
-        summary = self._report.summary(check_only=self.check_only) + publishing.published_suffix(published)
+        summary = self._report.summary(check_only=self.check_only) + publishing.published_suffix(self.published)
         if self.closing_note:
             summary += f"; {self.closing_note()}"
         self.stdout.write(summary)
         if self._failed:
             if not self.check_only:
-                notify.notify(alert_text(self.trigger, self._failed, total))
+                notify.notify(alert_text(self.trigger, self._failed, len(self._pairs)))
             raise CommandError(f"{len(self._failed)} league-season(s) failed")
-        if publish_failed:
+        if self._publish_failed:
             raise CommandError("Publish failed; the previous serving tables are still in place.")
         self.stdout.write(self.style.SUCCESS(f"{self.name} completed."))
         return summary

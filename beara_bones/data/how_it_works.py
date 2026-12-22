@@ -40,7 +40,7 @@ STEPS = (
     Step(
         "Pull",
         "API-Football",
-        "Every night at 23:45, Spanish time, a timer fetches each league's current season.",
+        "Every night at 23:45, Spanish time, each league's current season is fetched.",
         "0014-per-league-calendar-seasons.md",
         "pull",
     ),

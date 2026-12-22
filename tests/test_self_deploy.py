@@ -8,6 +8,7 @@ GitHub's answer, sudo, the web server and the migrations table are stand-ins.
 import json
 import os
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -50,6 +51,7 @@ class Pi:
         self.alerts: list[str] = []
         self.sudo = True
         self.worker = True
+        self.dagster = False
 
     def merge(self, *files: str, remove: tuple[str, ...] = ()) -> str:
         """A new commit on GitHub's main, with these files in it."""
@@ -95,7 +97,7 @@ def pi(tmp_path, monkeypatch):
     monkeypatch.setenv("PIPELINE_LOCK_FILE", str(tmp_path / "lock"))
     monkeypatch.setattr(self_deploy, "HEALTH_SECONDS", 0)
     monkeypatch.delenv("RELEASE_ID", raising=False)
-    monkeypatch.setattr(self_deploy, "WORKER_SETTLES", 0)
+    monkeypatch.setattr(self_deploy, "SETTLES", 0)
     monkeypatch.setattr(self_deploy, "notify", lambda text: pi.alerts.append(text) or True)
     monkeypatch.setattr(self_deploy, "push", lambda *args, **kwargs: None)
     monkeypatch.setattr(
@@ -103,7 +105,8 @@ def pi(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(self_deploy.Deployer, "_may_restart", lambda self: pi.sudo)
     monkeypatch.setattr(self_deploy.Deployer, "_worker_wanted", lambda self: pi.worker)
-    monkeypatch.setattr(self_deploy.Deployer, "_worker_pid", lambda self: "42")
+    monkeypatch.setattr(self_deploy.Deployer, "_dagster_wanted", lambda self: pi.dagster)
+    monkeypatch.setattr(self_deploy.Deployer, "_pid", lambda self, service: "42")
     monkeypatch.setattr(self_deploy.Deployer, "_healthy", lambda self, commit: pi.running == commit)
 
     def migrations(self):
@@ -364,10 +367,35 @@ def test_a_worker_that_does_not_stay_up_fails_the_deploy(pi, monkeypatch, pids):
     """systemd keeps restarting a worker that crashes, and calls it active each time: its pid tells."""
     pi.merge("feature")
     seen = iter([*pids, "50", "50"])  # the old version's worker stays up
-    monkeypatch.setattr(self_deploy.Deployer, "_worker_pid", lambda self: next(seen))
+    monkeypatch.setattr(self_deploy.Deployer, "_pid", lambda self, service: next(seen))
     assert pi.check() == 1
     assert (pi.running, len(pi.alerts)) == (pi.first, 1)
-    assert "worker" in pi.alerts[0]
+    assert "beara-worker didn't stay up" in pi.alerts[0]
+
+
+@pytest.mark.parametrize("service", ["beara-dagster-code", "beara-dagster-daemon"])
+def test_dagster_must_stay_up_too_or_there_is_no_nightly_refresh(pi, monkeypatch, service):
+    pi.merge("feature")
+    pi.dagster = True
+    monkeypatch.setattr(
+        self_deploy.Deployer,
+        "_pid",
+        lambda self, asked: "0" if asked == service and pi.running != pi.first else "42",
+    )
+    assert pi.check() == 1
+    assert (pi.running, len(pi.alerts)) == (pi.first, 1)
+    assert f"{service} didn't stay up" in pi.alerts[0]
+
+
+def test_a_deploy_that_began_before_dagster_was_known_can_be_finished(pi, monkeypatch):
+    """Its note was written by the version of this script before, which didn't mention Dagster."""
+    new = pi.merge("feature")
+    _cut_off(pi, monkeypatch, "_attempt")
+    state = pi.state()
+    del state["started"]["dagster"]
+    (pi.root / ".self-deploy.json").write_text(json.dumps(state))
+    assert pi.check() == 0
+    assert pi.running == new
 
 
 def test_a_server_without_a_worker_can_deploy(pi):
@@ -820,22 +848,24 @@ def test_it_waits_for_the_site_to_start(pi, monkeypatch):
 
 
 WEB, WORKER = "/usr/bin/systemctl restart beara-web", "/usr/bin/systemctl restart beara-worker"
+DAGSTER = "/usr/bin/systemctl restart beara-dagster.target"
 
 
 @pytest.mark.parametrize(
     ("rules", "allowed"),
     [
-        (["(ALL : ALL) ALL", f"(root) NOPASSWD: {WEB}, {WORKER}"], True),
+        (["(ALL : ALL) ALL", f"(root) NOPASSWD: {WEB}, {WORKER}", f"(root) NOPASSWD: {DAGSTER}"], True),
+        (["(ALL : ALL) ALL", f"(root) NOPASSWD: {WEB}, {WORKER}"], False),
         (["(ALL) NOPASSWD: ALL"], True),
         (["(ALL : ALL) ALL", f"(root) NOPASSWD: {WEB}"], False),
         (["(ALL : ALL) ALL", "(root) NOPASSWD: /usr/bin/apt-get update"], False),
-        ([f"(root) NOPASSWD: {WEB}, PASSWD: {WORKER}"], False),
-        ([f"(root) NOPASSWD: {WEB}, {WORKER}", "(ALL : ALL) ALL"], False),  # the last match counts
-        ([f"(www-data) NOPASSWD: {WEB}, {WORKER}"], False),
+        ([f"(root) NOPASSWD: {WEB}, {DAGSTER}, PASSWD: {WORKER}"], False),
+        ([f"(root) NOPASSWD: {WEB}, {WORKER}, {DAGSTER}", "(ALL : ALL) ALL"], False),  # the last match counts
+        ([f"(www-data) NOPASSWD: {WEB}, {WORKER}, {DAGSTER}"], False),
         ([], False),
     ],
 )
-def test_sudo_must_need_no_password_for_both_services(pi, monkeypatch, rules, allowed):
+def test_sudo_must_need_no_password_for_any_of_the_services(pi, monkeypatch, rules, allowed):
     """`sudo -l <command>` says yes to a command that needs a password, so the rules are read instead."""
     monkeypatch.undo()
     listing = "Matching Defaults entries for deploy on pi:\n    env_reset\n\nUser deploy may run the following:\n"
@@ -850,6 +880,18 @@ def test_sudo_must_need_no_password_for_both_services(pi, monkeypatch, rules, al
     monkeypatch.setattr(self_deploy.shutil, "which", lambda name: f"/usr/bin/{name}")
     assert self_deploy.Deployer(pi.root)._may_restart() is allowed
     assert ["sudo", "-n", "-l"] in calls
+
+
+@pytest.mark.parametrize(
+    ("rules", "code"),
+    [(f"    (ALL) ALL\n    (root) NOPASSWD: {DAGSTER}\n", 0), (f"    (root) NOPASSWD: {DAGSTER}\n    (ALL) ALL\n", 1)],
+)
+def test_the_switch_can_ask_whether_the_rule_for_dagster_works(tmp_path, rules, code):
+    (tmp_path / "systemctl").symlink_to("/bin/true")
+    rules = rules.replace("/usr/bin/systemctl", str(tmp_path / "systemctl"))
+    env = os.environ | {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+    command = [sys.executable, self_deploy.__file__, "may-restart-dagster"]
+    assert subprocess.run(command, input=rules, text=True, env=env).returncode == code
 
 
 def test_the_migrations_are_read_from_the_database(pi, monkeypatch, db):
@@ -884,7 +926,7 @@ def test_it_reads_the_settings_file_and_looks_once(tmp_path, monkeypatch):
     ("state", "wanted"),
     [("active", True), ("failed", True), ("activating", True), ("inactive", False), ("unknown", False)],
 )
-def test_a_crashed_worker_is_restarted_and_a_stopped_one_left(tmp_path, monkeypatch, state, wanted):
+def test_what_crashed_is_restarted_and_what_is_stopped_is_left(tmp_path, monkeypatch, state, wanted):
     """`make deploy` and the script must agree, or a deploy could fail on a sudo rule nobody checked."""
     for name, body in (("systemctl", f"echo {state}; test {state} = active"), ("sudo", 'echo "$@" >> "$CALLS"')):
         (tmp_path / name).write_text(f"#!/bin/sh\n{body}\n")
@@ -893,6 +935,8 @@ def test_a_crashed_worker_is_restarted_and_a_stopped_one_left(tmp_path, monkeypa
     monkeypatch.setenv("CALLS", str(tmp_path / "calls"))
     root = Path(self_deploy.__file__).resolve().parents[1]
     assert self_deploy.Deployer(root)._worker_wanted() is wanted
+    assert self_deploy.Deployer(root)._dagster_wanted() is wanted
     subprocess.run(["make", "restart-services"], cwd=root, check=True, capture_output=True)
     calls = (tmp_path / "calls").read_text().splitlines()
-    assert calls == ["systemctl restart beara-web"] + ["systemctl restart beara-worker"] * wanted
+    background = ["systemctl restart beara-worker", "systemctl restart beara-dagster.target"]
+    assert calls == ["systemctl restart beara-web"] + background * wanted

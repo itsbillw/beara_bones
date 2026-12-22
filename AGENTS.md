@@ -7,7 +7,7 @@ Conventions for anyone changing this repo, human or agent. The README explains w
 - `football/`: the pipeline (extract, raw store, gates, stage function, publish). It never imports Django. It is a package of its own in the uv workspace: what only loading data needs goes in its `pipeline` extra, which the web service doesn't install ([ADR-0020](docs/adr/0020-web-service-without-the-pipeline.md)).
 - `data_modelling/`: the dbt project. Every deterministic football fact is a model here ([ADR-0006](docs/adr/0006-football-logic-in-dbt-marts.md)).
 - `dbt_checks/`: structure checks for `data_modelling/`, in a dbt project of their own ([ADR-0018](docs/adr/0018-dbt-checks-in-their-own-project.md)).
-- `beara_bones/`: the Django site (`home`, `data`, `learning`); `data` reads the published marts.
+- `beara_bones/`: the Django site (`home`, `data`, `learning`); `data` reads the published marts. `orchestration` is Dagster's side of the nightly refresh ([ADR-0024](docs/adr/0024-dagster-runs-the-refresh.md)); the site never imports it.
 - `js_tests/`: unit tests of the site's JavaScript, which is ES modules with no build step ([ADR-0019](docs/adr/0019-javascript-modules-without-a-build.md)).
 - `tests/`: pytest for `football/` and the real Soda and dbt chain. Each Django app has its own `tests/`. pytest runs them all.
 

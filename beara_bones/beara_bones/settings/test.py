@@ -22,6 +22,9 @@ CACHES["crests"]["LOCATION"] = f"{_TMP.name}/cache/crests"  # noqa: F405
 # starts shares the lock, unless it loads these settings itself: then it gets a lock of its own.
 os.environ[LOCK_FILE_ENV] = f"{_TMP.name}/.refresh.lock"
 
+# Nor should a developer's own Dagster fill up with test runs.
+os.environ.pop("DAGSTER_HOME", None)
+
 # The real one is slow on purpose; tests sign in often.
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 

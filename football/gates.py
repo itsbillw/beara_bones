@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -165,6 +166,19 @@ def run_dbt(db_path: Path, pull_id: str | None, *, select: str | None = None) ->
     if not node_results:
         return [_dbt_failure("dbt error", "dbt build ran no nodes")]
     return []
+
+
+def last_build(db_path: Path, *, since: datetime) -> list[dict[str, Any]]:
+    """What the last dbt build did, one entry for each model and test, from the results dbt leaves beside the
+    warehouse. Empty if that build is older than `since`: a dbt that crashed leaves an earlier build's results."""
+    path = db_path.parent / "dbt" / "target" / "run_results.json"
+    if not path.exists():
+        return []
+    build = json.loads(path.read_text())
+    if datetime.fromisoformat(build["metadata"]["generated_at"]) < since:
+        return []
+    results: list[dict[str, Any]] = build["results"]
+    return results
 
 
 FRESHNESS_SELECT = "source:raw_api_football.pull_outcomes"

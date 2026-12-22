@@ -14,4 +14,4 @@ The admin button, the management commands, the background task and the rebuild f
 
 - A new gate or stage is added once and every path gets it.
 - Run metadata (`PipelineRun.rows`, `timings`, `failures`, `pull_id`) is the `StageResult`, persisted.
-- An orchestrator (Dagster, if ever) would wrap this function; it is the seam.
+- An orchestrator wraps this function; it is the seam. Dagster does since [ADR-0024](0024-dagster-runs-the-refresh.md).

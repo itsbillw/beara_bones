@@ -22,11 +22,12 @@ from data.models import League, Season
 from data.pipeline_service import enqueue_football_rebuild, enqueue_pipeline_refresh
 
 SITE_ONLY = os.environ.get("SITE_ONLY") == "1"  # set by make test-site
-PIPELINE_ONLY = ("dbt", "dlt", "duckdb", "httpx", "soda_core")
+PIPELINE_ONLY = ("dagster", "dbt", "dlt", "duckdb", "httpx", "soda_core")
 
 REPO = Path(settings.BASE_DIR).parent
 # Only management commands use these, and commands run from .venv.
 FOR_COMMANDS = {f"data.{name}" for name in ("batch_report", "batch_runner", "fixture_diff", "publishing")}
+FOR_DAGSTER = "orchestration"  # the whole package
 # The status page uses this module, but only the commands call the function that imports the stages.
 ALLOWED = {"data.pipeline_runner": "football.stages"}
 
@@ -47,7 +48,7 @@ def _imports(tree: ast.AST, *, inside_functions: bool) -> Iterator[str]:
 
 def _needs_the_pipeline(module: str, seen: frozenset[str] = frozenset()) -> bool:
     """Whether importing `module` would import a package that .venv-web lacks, through football/ too."""
-    if module.split(".")[0] in PIPELINE_ONLY or module in FOR_COMMANDS:
+    if module.split(".")[0] in (*PIPELINE_ONLY, FOR_DAGSTER) or module in FOR_COMMANDS:
         return True
     path = REPO / f"{module.replace('.', '/')}.py"
     if module in seen or not module.startswith("football.") or not path.exists():
@@ -64,7 +65,7 @@ class SiteImportTests(SimpleTestCase):
         for path in sorted(apps.rglob("*.py")):
             parts = path.relative_to(apps).with_suffix("").parts
             module = ".".join(parts)
-            if {"tests", "e2e", "commands"} & set(parts) or module in FOR_COMMANDS:
+            if {"tests", "e2e", "commands", FOR_DAGSTER} & set(parts) or module in FOR_COMMANDS:
                 continue
             checked += 1
             with self.subTest(module):

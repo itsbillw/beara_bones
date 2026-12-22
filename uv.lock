@@ -273,9 +273,6 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "bleach" },
-    { name = "dagster" },
-    { name = "dagster-dbt" },
-    { name = "dagster-webserver" },
     { name = "django" },
     { name = "django-axes" },
     { name = "django-htmx" },
@@ -315,6 +312,9 @@ dev = [
     { name = "types-requests" },
 ]
 pipeline = [
+    { name = "dagster" },
+    { name = "dagster-dbt" },
+    { name = "dagster-webserver" },
     { name = "football", extra = ["pipeline"] },
 ]
 test = [
@@ -327,9 +327,6 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "bleach", specifier = ">=6.2.0" },
-    { name = "dagster", specifier = ">=1.13.35" },
-    { name = "dagster-dbt", specifier = ">=0.29.35" },
-    { name = "dagster-webserver", specifier = ">=1.13.35" },
     { name = "django", specifier = ">=6.1" },
     { name = "django-axes", specifier = ">=9.1" },
     { name = "django-htmx", specifier = ">=1.27.0" },
@@ -368,7 +365,12 @@ dev = [
     { name = "types-pyyaml", specifier = ">=6.0.12.20261220" },
     { name = "types-requests", specifier = ">=2.32.0" },
 ]
-pipeline = [{ name = "football", extras = ["pipeline"], editable = "football" }]
+pipeline = [
+    { name = "dagster", specifier = ">=1.13.35" },
+    { name = "dagster-dbt", specifier = ">=0.29.35" },
+    { name = "dagster-webserver", specifier = ">=1.13.35" },
+    { name = "football", extras = ["pipeline"], editable = "football" },
+]
 test = [
     { name = "hypothesis", specifier = ">=6.177.1" },
     { name = "pytest", specifier = ">=8.0.0" },
