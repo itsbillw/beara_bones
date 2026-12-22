@@ -5,27 +5,18 @@ dlt (skipped if the warehouse already has it), dbt and Soda, and it becomes curr
 are published once at the end. A pair with no passed pull is skipped. With --check-only, run the
 gates, decide nothing and print the diff against the site.
 Prints only failures and (check-only) differences, then a summary; -v 2 prints every league-season.
-Shares run_football_pipeline's lock: only one pipeline run at a time.
+The run itself is data.batch_runner, shared with run_football_pipeline: only one runs at a time.
 """
 
-import uuid
 from typing import Any
 
-from django.core.management.base import BaseCommand, CommandError, CommandParser
+from django.core.management.base import BaseCommand, CommandParser
 
-from data import publishing
-from data.batch_report import BatchReport, quiet_pipeline_logs
-from data.pipeline_runner import alert_text, fail_interrupted_runs, run_with_pipeline_run
-from football import notify, stages
-from football.locking import PipelineLock
+from data.batch_runner import BatchRunner, NothingToRun
+from data.models import League, Season
+from football import stages
 
 TRIGGER = "mgmt_cmd_rebuild"
-
-
-def _kept(results: list[stages.StageResult], result: stages.StageResult) -> stages.StageResult:
-    """Append the stage's result for the caller, and return it for the PipelineRun."""
-    results.append(result)
-    return result
 
 
 def _has_passed_pull(league: int, season: int) -> bool:
@@ -45,93 +36,24 @@ class Command(BaseCommand):
             help="Run the Soda and dbt gates and report the diff against the site; decide nothing, record no runs.",
         )
 
-    def _attempt(self, lid: int, say: int, *, check_only: bool, batch_id: uuid.UUID) -> tuple[str, str]:
-        """(line, outcome) on success; outcome is "identical", "differ", "loaded" or "empty".
-        Raises on any failure (GatesFailed for gate failures, FileNotFoundError for no passed pull)."""
-        source = stages.Source.RAW
-        if check_only:
-            result = stages.run_league_season(lid, say, source=source, check_only=True)
-            if result.failures:
-                raise stages.GatesFailed(result)
-            if result.empty:
-                return f"league={lid} season={say}: empty (no data from the API)", "empty"
-            from data.fixture_diff import diff_against_db
-
-            diff = diff_against_db(result.rows_under_test, lid, say)
-            return f"league={lid} season={say}: ok {diff}", "identical" if diff.identical else "differ"
-        results: list[stages.StageResult] = []
-        run_with_pipeline_run(
-            league_id=lid,
-            season_year=say,
-            source=f"{TRIGGER}_{source.value}",
-            execute=lambda run_id: _kept(results, stages.run_or_raise(lid, say, source=source, run_id=str(run_id))),
-            batch_id=batch_id,
-        )
-        if results and getattr(results[0], "empty", False) is True:
-            return f"league={lid} season={say}: empty (no data from the API)", "empty"
-        return f"league={lid} season={say}: loaded from raw", "loaded"
+    def _pairs(self) -> list[tuple[int, int]]:
+        years = list(Season.objects.values_list("api_year", flat=True))
+        return [(league, year) for league in League.objects.values_list("id", flat=True) for year in years]
 
     def handle(self, *args: Any, **options: Any) -> None:
-        check_only = options.get("check_only", False)
-        verbose = options.get("verbosity", 1) >= 2
-        from data.models import League, Season
-
-        lock = PipelineLock()
-        if not lock.acquire():
-            raise CommandError("Another pipeline run is in progress; try again when it finishes.")
-
-        with lock, quiet_pipeline_logs(options.get("verbosity", 1)):
-            interrupted = fail_interrupted_runs()
-            if interrupted:
-                self.stdout.write(self.style.WARNING(f"Marked {interrupted} interrupted run(s) as failed."))
-            leagues = list(League.objects.all())
-            seasons = list(Season.objects.all())
-            if not leagues or not seasons:
-                self.stdout.write(
-                    self.style.WARNING("No League or Season in DB. Add them in Admin."),
-                )
-                return
-            total = len(leagues) * len(seasons)
-            batch_id = uuid.uuid4()
-            lock.update_info(batch_id=str(batch_id))  # the status panel groups the batch's runs by it
-            failed: dict[tuple[int, int], str] = {}
-            report = BatchReport()
-            loaded_any = False
-            for league in leagues:
-                for season in seasons:
-                    lid, say = league.id, season.api_year
-                    if not _has_passed_pull(lid, say):
-                        report.skipped.append((lid, say))
-                        continue
-                    try:
-                        line, outcome = self._attempt(lid, say, check_only=check_only, batch_id=batch_id)
-                    except FileNotFoundError:
-                        report.skipped.append((lid, say))
-                    except Exception as exc:
-                        failed[(lid, say)] = str(exc)
-                        report.failed.append((lid, say))
-                        self.stdout.write(
-                            self.style.ERROR(f"Rebuild from raw failed for league={lid} season={say}:\n{exc}")
-                        )
-                    else:
-                        report.count(lid, say, outcome)
-                        loaded_any = loaded_any or outcome == "loaded"
-                        if verbose or outcome == "differ":
-                            self.stdout.write(line)
-            published = None
-            publish_failed = False
-            if loaded_any and not check_only:
-                published = publishing.publish_at_end(self.stdout, batch_id)
-                publish_failed = published is None or not published.published
-            for heading, lines in report.grouped():
-                self.stdout.write(self.style.WARNING(heading))
-                for line in lines:
-                    self.stdout.write(line)
-            self.stdout.write(report.summary(check_only=check_only) + publishing.published_suffix(published))
-            if failed:
-                if not check_only:
-                    notify.notify(alert_text(TRIGGER, failed, total))
-                raise CommandError(f"{len(failed)} league-season(s) failed")
-            if publish_failed:
-                raise CommandError("Publish failed; the previous serving tables are still in place.")
-            self.stdout.write(self.style.SUCCESS("Rebuild completed."))
+        source = stages.Source.RAW
+        runner = BatchRunner(
+            stdout=self.stdout,
+            style=self.style,
+            name="Rebuild",
+            trigger=TRIGGER,
+            run_source=f"{TRIGGER}_{source.value}",
+            stage_source=source,
+            check_only=options.get("check_only", False),
+            verbosity=options.get("verbosity", 1),
+            has_pull=_has_passed_pull,
+        )
+        try:
+            runner.run(self._pairs)
+        except NothingToRun:
+            self.stdout.write(self.style.WARNING("No League or Season in DB. Add them in Admin."))

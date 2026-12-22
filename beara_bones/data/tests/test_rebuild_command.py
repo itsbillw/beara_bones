@@ -127,6 +127,22 @@ class RebuildFootballFromStorageCommandTests(TestCase):
 
     @patch("football.notify.notify")
     @patch("football.stages.run_or_raise")
+    def test_rebuild_says_what_failed_out_of_everything_it_was_asked_for(
+        self,
+        mock_stage: unittest.mock.Mock,
+        mock_notify: unittest.mock.Mock,
+    ) -> None:
+        League.objects.create(id=140, name="La Liga", order=1)
+        self.has_passed_pull.side_effect = lambda league, _season: league == 39  # so La Liga is skipped
+        mock_stage.side_effect = _gates_failed("dbt: not_null_x: 2 rows")
+        out = StringIO()
+        with self.assertRaisesMessage(CommandError, "1 league-season(s) failed"):
+            call_command("rebuild_football_from_storage", stdout=out)
+        self.assertIn("Rebuild failed for league=39 season=2025:", out.getvalue())
+        self.assertIn("(mgmt_cmd_rebuild): 1 of 2 league-seasons", mock_notify.call_args.args[0])
+
+    @patch("football.notify.notify")
+    @patch("football.stages.run_or_raise")
     def test_rebuild_skips_when_the_stage_finds_no_passed_pull(
         self,
         mock_stage: unittest.mock.Mock,
