@@ -324,10 +324,10 @@ def _body(items) -> bytes:
 
 
 class Chain:
-    """The real chain with only the network, the bucket and crest downloads faked."""
+    """The real chain with only the network, crest downloads and (unless given a client) the bucket faked."""
 
-    def __init__(self, monkeypatch, tmp_path):
-        self.client = FakeMinio()
+    def __init__(self, monkeypatch, tmp_path, client=None, bucket=BUCKET):
+        self.client = client or FakeMinio()
         self.db = tmp_path / "football.duckdb"
         self.crests = 0
         self.body = _body(_four())
@@ -335,7 +335,7 @@ class Chain:
         monkeypatch.setenv("RAPIDAPI_KEY", "k")
         monkeypatch.setenv("FOOTBALL_DUCKDB_PATH", str(self.db))
         monkeypatch.setattr(stages, "get_s3_client", lambda: self.client)
-        monkeypatch.setattr(stages, "football_bucket", lambda: BUCKET)
+        monkeypatch.setattr(stages, "football_bucket", lambda: bucket)
         http = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=self.body)))
         clock_now = partial(next, clock)
         monkeypatch.setattr(
