@@ -4,7 +4,7 @@
   "description": "Checks for the site's JavaScript. Nothing here is served: the browser runs the files in static/ as they are.",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.19"
   },
   "scripts": {
     "lint": "biome lint --error-on-warnings",
@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
+    "@lhci/cli": "^0.18.0",
     "typescript": "^7.1.2"
   }
 }

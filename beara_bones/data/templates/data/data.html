@@ -59,13 +59,13 @@
 
     <noscript><p class="fd-empty">The football page is interactive and needs JavaScript.</p></noscript>
 
-    <div class="fd-empty" id="fd-empty" hidden>
+    <div class="fd-empty" id="fd-empty"{% if season_data.matches %} hidden{% endif %}>
       <span class="fd-empty-icon" aria-hidden="true">{% icon "trophy" %}</span>
       <p><strong>No fixtures for this league and season yet.</strong></p>
       <p>Pick another season{% if user.is_staff %}, or run the pipeline from Admin{% endif %}.</p>
     </div>
 
-    <div class="fd-body" id="fd-body">
+    <div class="fd-body" id="fd-body"{% if not season_data.matches %} hidden{% endif %}>
       <div class="fd-tabs" role="tablist" aria-label="Football data views">
         <button type="button" class="fd-tab" role="tab" id="fd-tab-overview" data-view="overview" aria-controls="fd-panel-overview" aria-selected="{% if view == 'overview' %}true{% else %}false{% endif %}"{% if view != 'overview' %} tabindex="-1"{% endif %}>
           {% icon "grid-3x3-gap" %} Overview
@@ -76,7 +76,9 @@
       </div>
 
       <div class="fd-panel" role="tabpanel" id="fd-panel-overview" aria-labelledby="fd-tab-overview"{% if view != 'overview' %} hidden{% endif %}>
-        <ul class="fd-kpis" id="fd-kpis" aria-label="Season at a glance"></ul>
+        <ul class="fd-kpis" id="fd-kpis" aria-label="Season at a glance">
+          {% for _ in kpi_boxes %}<li class="fd-kpi fd-kpi--waiting" aria-hidden="true"><span class="fd-kpi-label">&nbsp;</span><span class="fd-kpi-value">&nbsp;</span><span class="fd-kpi-note">&nbsp;</span>{% if forloop.counter == 3 %}<span class="fd-split"></span>{% endif %}</li>{% endfor %}
+        </ul>
 
         <section class="fd-card fd-race" aria-labelledby="fd-race-title">
           <div class="fd-card-head">

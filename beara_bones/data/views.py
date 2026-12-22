@@ -5,6 +5,7 @@ Data app views: the football page, its JSON endpoints, crest images and the pipe
 import colorsys
 import logging
 import zlib
+from typing import Any
 
 from django.core.cache import caches
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
@@ -54,6 +55,14 @@ def _league_season(request: HttpRequest) -> tuple[int | None, int | None]:
     return league_id, season
 
 
+def _kpi_count(season_data: dict[str, Any]) -> int:
+    """How many key figures the page's script will draw (static/data/js/season/kpis.js)."""
+    matches = season_data["matches"]
+    leader = any(m["state"] == "played" and m["date"] for m in matches)
+    next_up = any(m["state"] == "live" or (m["state"] == "upcoming" and m["date"]) for m in matches)
+    return 3 + leader + next_up
+
+
 def how_it_works(request: HttpRequest) -> HttpResponse:
     """GET /data/how-it-works: the pipeline's steps, lineage, latest runs and publishes. Public (ADR-0016)."""
     latest = pipeline_figures.latest_runs()
@@ -79,6 +88,7 @@ def data_page(request: HttpRequest) -> HttpResponse:
     """Football page: season race, live table, team spotlight, results grid and records."""
     league_id, season = _league_season(request)
     leagues = list(League.objects.all())
+    season_data = season_payload(league_id, season)
     return TemplateResponse(
         request,
         "data/data.html",
@@ -92,7 +102,9 @@ def data_page(request: HttpRequest) -> HttpResponse:
             "season": season,
             "selected_team": _int_param(request, "team", None),
             "view": "team" if request.GET.get("view") == "team" else "overview",
-            "season_data": season_payload(league_id, season),
+            "season_data": season_data,
+            # The page keeps this many empty boxes until its script draws them, so that nothing jumps.
+            "kpi_boxes": range(_kpi_count(season_data)),
             "pipeline_status": get_pipeline_status() if request.user.is_staff else None,
         },
     )

@@ -10,10 +10,12 @@ scripts and Content Security Policy violations.
 Skipped unless E2E=1, so `make test` and the main CI job don't need a browser.
 """
 
+import itertools
 import json
 import math
 import os
 import tempfile
+import time
 import unittest
 from datetime import timedelta
 from pathlib import Path
@@ -22,7 +24,7 @@ from unittest import mock
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.test import override_settings, tag
-from playwright.sync_api import expect
+from playwright.sync_api import Route, expect
 
 E2E_ENABLED = os.environ.get("E2E", "").strip().lower() in {"1", "true", "yes"}
 
@@ -43,6 +45,12 @@ _NO_OBJECT_STORE = {
         "MINIO_SECRET_KEY",
     )
 }
+
+
+def _after_a_pause(route: Route) -> None:
+    """Let a request through 0.3 s late."""
+    time.sleep(0.3)
+    route.continue_()
 
 
 @tag("e2e")
@@ -217,6 +225,26 @@ class BrowserSmokeTests(BrowserTestCase):
     """The pages load cleanly and the interactive pieces work."""
 
     # --- Public pages -----------------------------------------------------------
+
+    def test_football_page_does_not_jump_while_it_loads(self) -> None:
+        """What the script draws must fit the space the page kept for it, on a phone and a desktop."""
+        self._seed_season()
+        # A part-played season, a finished one (which has one key figure fewer) and one with no games.
+        seasons = ((39, 2025), (GOLDEN_LEAGUE, GOLDEN_SEASON), (39, 1999))
+        for (league, season), (width, height) in itertools.product(seasons, ((390, 844), (1280, 900))):
+            with self.subTest(league=league, season=season, width=width):
+                page = self._new_page(self._new_context(viewport={"width": width, "height": height}))
+                self.addCleanup(page.context.close)
+                # Hold the script back until the page has been painted without it, as on a slow connection.
+                page.route("**/season/main*.js", _after_a_pause)
+                page.add_init_script(
+                    "window.shift = 0; new PerformanceObserver(list => {"
+                    " for (const entry of list.getEntries()) window.shift += entry.value;"
+                    "}).observe({type: 'layout-shift', buffered: true});"
+                )
+                page.goto(self.url(f"/data?league={league}&season={season}"), wait_until="networkidle")
+                page.wait_for_timeout(200)
+                self.assertLess(page.evaluate("window.shift"), 0.05)  # over 0.1 is poor, says Google
 
     def test_public_pages_load_without_errors(self) -> None:
         for path in ("/", "/about", "/data", "/data/how-it-works", "/learning/login/"):

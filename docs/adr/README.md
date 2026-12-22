@@ -27,6 +27,7 @@ Format: `NNNN-short-title.md` with **Status** (Accepted, Superseded by ADR-NNNN)
 | [0019](0019-javascript-modules-without-a-build.md) | JavaScript modules, checked by tools but never built                   |
 | [0020](0020-web-service-without-the-pipeline.md)   | The web service runs without the pipeline's packages                   |
 | [0021](0021-dependency-audit.md)                   | The dependency audit waits only for faults with no fix                 |
+| [0022](0022-speed-budgets.md)                      | Speed budgets count bytes strictly and seconds loosely                 |
 
 ## The R-rulings
 
