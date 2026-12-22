@@ -198,3 +198,9 @@ node_modules/
 
 # Lighthouse reports (make lighthouse)
 .lighthouseci/
+
+# Self-deploys: the log, what it remembers, and the file that pauses it
+deploys.log
+.self-deploy.json
+.self-deploy.tmp
+.deploy-hold

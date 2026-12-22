@@ -202,7 +202,9 @@ Settings come from environment variables, read from `.env` in the repo root. `.e
 | `BACKUP_REMOTE`                                           | rclone remote the nightly off-site backup copies dumps and buckets to                                                          |
 | `BACKUP_PUSH_URL`, `RESTORE_TEST_PUSH_URL`                | Uptime Kuma push monitors for the off-site backup and the twice-monthly restore test (unset = log only)                        |
 | `RESTORE_TEST_DB_NAME`                                    | Scratch database the restore test loads into (default `<DB_NAME>_restore_test`)                                                |
-| `RELEASE_ID`                                              | Deployed commit for the API ETags (unset = `git rev-parse HEAD`)                                                               |
+| `RELEASE_ID`                                              | Name of the running version (unset = `git rev-parse HEAD`). Leave unset if the server deploys itself                           |
+| `DEPLOY_HEALTH_URL`                                       | Where a self-deploy asks for the running version (default `http://127.0.0.1:8001/healthz`)                                     |
+| `DEPLOY_PUSH_URL`                                         | Uptime Kuma push monitor the self-deploy script reports to (unset = log only)                                                  |
 | `NETDATA_URL`                                             | Local Netdata agent for the About page's live vitals                                                                           |
 | `CSP_REPORT_ONLY`                                         | `true` to log CSP violations instead of blocking them                                                                          |
 
@@ -218,7 +220,7 @@ beara_bones/              Django project (manage.py lives here)
 football/                 The data pipeline (a plain Python package, not a Django app)
 data_modelling/           dbt-duckdb models of the fixtures data (Soda/dbt gates)
 dbt_checks/               dbt-project-evaluator checks of data_modelling/
-scripts/                  Icon sprite and site image generators
+scripts/                  Self-deploy, speed budgets, test store, and icon and image generators
 tests/                    The pipeline's tests; each Django app has its own `tests/`
 js_tests/                 Unit tests of the JavaScript (`node --test`)
 docs/                     Deployment guide, decision records (adr/), archived runbooks, README images
@@ -237,7 +239,7 @@ After pulling changes on the server:
 make deploy
 ```
 
-This installs dependencies, runs migrations, collects static files and restarts the services.
+This installs dependencies, runs migrations, collects static files and restarts the services. The server can also do it by itself, whenever a commit on `main` has passed its checks ([Self-deploying](docs/deployment.md#self-deploying)).
 
 ## Licence
 

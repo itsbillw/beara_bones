@@ -186,7 +186,7 @@ deploy:  ## After git pull: locked install, settings check, DB backup, migrate, 
 	$(PROD_MANAGE) migrate
 	$(PROD_MANAGE) collectstatic --noinput --clear
 	sudo systemctl restart $(SYSTEMCTL_SERVICE)
-	@if systemctl is-active --quiet $(WORKER_SERVICE); then sudo systemctl restart $(WORKER_SERVICE); fi
+	@if systemctl is-active --quiet $(WORKER_SERVICE) || systemctl is-failed --quiet $(WORKER_SERVICE); then sudo systemctl restart $(WORKER_SERVICE); fi
 
 .PHONY: web-env
 web-env:  ## Install .venv-web, the web service's environment: the site without dbt, Soda, dlt or DuckDB

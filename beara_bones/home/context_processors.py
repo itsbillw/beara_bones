@@ -1,5 +1,8 @@
 """Template context shared by every page."""
 
+import re
+
+from beara_bones.release import release_id
 from django.http import HttpRequest
 from django.templatetags.static import static
 
@@ -11,6 +14,12 @@ OG_IMAGE = "home/images/og-card.png"
 def self_hosted_services(request: HttpRequest) -> dict[str, tuple[Service, ...]]:
     """Expose the self-hosted services list to the navbar and landing page."""
     return {"self_hosted_services": SELF_HOSTED_SERVICES}
+
+
+def release(request: HttpRequest) -> dict[str, str]:
+    """The commit the site is running, for the footer; empty when it isn't running from one."""
+    version = release_id()
+    return {"release_commit": version if re.fullmatch(r"[0-9a-f]{7,40}", version) else ""}
 
 
 def site_meta(request: HttpRequest) -> dict[str, str]:

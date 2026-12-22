@@ -28,6 +28,7 @@ Format: `NNNN-short-title.md` with **Status** (Accepted, Superseded by ADR-NNNN)
 | [0020](0020-web-service-without-the-pipeline.md)   | The web service runs without the pipeline's packages                   |
 | [0021](0021-dependency-audit.md)                   | The dependency audit waits only for faults with no fix                 |
 | [0022](0022-speed-budgets.md)                      | Speed budgets count bytes strictly and seconds loosely                 |
+| [0023](0023-self-deploying.md)                     | The server deploys itself from green main                              |
 
 ## The R-rulings
 
