@@ -312,7 +312,103 @@ cd /srv/beara_bones && bash scripts/dagster.sh off
 
 This stops a refresh that Dagster is in the middle of. The timer then usually starts one at once, to make up for the nights it was off.
 
-The page is at `http://<the server's address>:3070`. It has no login, so it is view-only and answers only private addresses, such as your home network's. Don't put it behind NGINX.
+The page is at `http://<the server's address>:3070`. It has no login, so it is view-only and answers only private addresses, such as your home network's.
+
+**Opening the page from elsewhere.** With SSH, nothing needs setting up. Run this on your own computer, then open http://localhost:3070:
+
+```bash
+ssh -N -L 3070:127.0.0.1:3070 deploy@example.com
+```
+
+For an address of its own, put it behind NGINX with a password. Don't forward port 3070 on the router, or proxy to it without a password: the page has no login of its own.
+
+1. Add a DNS record for the subdomain, and get it a certificate: `sudo certbot certonly --nginx -d dagster.example.com`. To put it on a certificate you already have, name that with `--cert-name` and list **every** name on it with `-d`, the new one too: a name left out is dropped. The two `ssl_certificate` lines below then need that certificate's name instead of `dagster.example.com`.
+2. Make the login: `sudo htpasswd -c /etc/nginx/.htpasswd-dagster <name>` (in Debian's `apache2-utils`). `-c` starts a new file, so leave it out to add a second person. Use a long password, as nothing limits the guesses.
+3. Write `/etc/nginx/sites-available/dagster`:
+
+   ```nginx
+   # Upgrade header for Dagster's live updates (WebSocket)
+   map $http_upgrade $dagster_connection {
+       default upgrade;
+       ''      close;
+   }
+
+   # Who needs no password: home, and a browser that has logged in, which gets a cookie for 30 days.
+   # Some browsers don't send the password with live updates, but all of them send the cookie.
+   geo $dagster_home {
+       default         0;
+       192.168.1.0/24  1;   # the home network
+   }
+   map "$dagster_home:$cookie_dagster_login" $dagster_realm {
+       default        "Dagster";
+       "~^1:"         off;
+       "~^0:CHANGE_ME$" off;
+   }
+   map $dagster_realm $dagster_cookie {
+       default  "dagster_login=CHANGE_ME; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax";
+       off      "";
+   }
+
+   server {
+       listen 80;
+       server_name dagster.example.com;
+       return 301 https://$host$request_uri;
+   }
+
+   server {
+       listen 443 ssl http2;
+       server_name dagster.example.com;
+
+       ssl_certificate     /etc/letsencrypt/live/dagster.example.com/fullchain.pem;
+       ssl_certificate_key /etc/letsencrypt/live/dagster.example.com/privkey.pem;
+       include /etc/letsencrypt/options-ssl-nginx.conf;
+       ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+       server_tokens off;
+       add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+       add_header X-Content-Type-Options "nosniff" always;
+       add_header X-Frame-Options "SAMEORIGIN" always;
+       add_header Set-Cookie $dagster_cookie;   # not "always": a refused login must not get it
+
+       location / {
+           auth_basic           $dagster_realm;
+           auth_basic_user_file /etc/nginx/.htpasswd-dagster;
+
+           proxy_pass http://127.0.0.1:3070;
+           proxy_http_version 1.1;
+           proxy_set_header Host $host;
+           proxy_set_header Authorization "";
+           proxy_set_header Upgrade $http_upgrade;
+           proxy_set_header Connection $dagster_connection;
+
+           # Live updates: don't buffer, allow long-lived connections
+           proxy_buffering off;
+           proxy_read_timeout 300s;
+           proxy_send_timeout 300s;
+       }
+   }
+   ```
+
+4. Put in your own home network, or take that line out to ask for the password there too. If home is still asked, the router is sending its devices round by your public address: add a line for that too, and change it when your provider does. Then replace `CHANGE_ME` with a random secret, which must be letters and digits only, and keep the file to root, as anyone with the secret can see the page:
+
+   ```bash
+   sudo chmod 600 /etc/nginx/sites-available/dagster
+   sudo sed -i "s/CHANGE_ME/$(openssl rand -hex 32)/" /etc/nginx/sites-available/dagster
+   ```
+
+5. Check that the secret is in, then turn it on. The first command must print nothing:
+
+   ```bash
+   sudo grep CHANGE_ME /etc/nginx/sites-available/dagster
+   sudo ln -s /etc/nginx/sites-available/dagster /etc/nginx/sites-enabled/
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+
+   If the test fails, fix the file, or take it out with `sudo rm /etc/nginx/sites-enabled/dagster`. Don't leave it: the other sites carry on for now, but NGINX won't start again after a reboot.
+
+From outside, a private window must ask for the password once, and not again. If it never asks, the router makes visitors look as if they were at home: take the home network's line out. A new password doesn't log out a browser that has the cookie. To do that, put a new secret in both places and reload NGINX.
+
+**Looking after it:**
 
 ```bash
 systemctl list-units 'beara-dagster*'              # the target and its three services
