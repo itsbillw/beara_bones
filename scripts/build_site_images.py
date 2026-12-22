@@ -22,7 +22,7 @@ Re-run after changing the mascot image or the brand colours.
 import base64
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Page, sync_playwright
 
 REPO = Path(__file__).resolve().parent.parent
 STATIC = REPO / "beara_bones" / "home" / "static" / "home"
@@ -134,13 +134,13 @@ RESIZE_JS = """async ({src, width, type, quality}) => {
 }"""
 
 
-def resize(page, src: Path, width: int, out: Path, mime: str, quality: float) -> None:
+def resize(page: Page, src: Path, width: int, out: Path, mime: str, quality: float) -> None:
     url = page.evaluate(RESIZE_JS, {"src": data_uri(src), "width": width, "type": mime, "quality": quality})
     out.write_bytes(base64.b64decode(url.split(",", 1)[1]))
     print(f"Wrote {out.relative_to(REPO)} ({width}px wide, {out.stat().st_size // 1024} KB)")
 
 
-def render(page, html: str, size: tuple[int, int], out: Path, *, transparent: bool) -> None:
+def render(page: Page, html: str, size: tuple[int, int], out: Path, *, transparent: bool) -> None:
     page.set_viewport_size({"width": size[0], "height": size[1]})
     page.set_content(html, wait_until="load")
     out.parent.mkdir(parents=True, exist_ok=True)

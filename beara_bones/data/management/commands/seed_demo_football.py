@@ -22,7 +22,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from django.conf import settings
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.utils import timezone
 
 from data.models import League, Season
@@ -108,7 +108,7 @@ def _round_dates(year: int, played: int, last_played: date | None, rounds: int =
 class Command(BaseCommand):
     help = "Seed a fictional 20-team league (two seasons by default) for local development."
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--played", type=int, default=24, help="Rounds played this season (default 24 of 38)")
         parser.add_argument("--seed", type=int, default=7)
         parser.add_argument("--seasons", type=int, default=2, help="Seasons to seed, this one included (default 2)")
@@ -118,7 +118,7 @@ class Command(BaseCommand):
             help="Seed even with DEBUG off (the demo pulls stay in that warehouse for good)",
         )
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         if not (settings.DEBUG or options["force"]):
             raise CommandError(
                 "seed_demo_football is for local development: DEBUG is off, so this looks like production. "
@@ -130,7 +130,7 @@ class Command(BaseCommand):
         with lock:
             self._seed(options)
 
-    def _seed(self, options):
+    def _seed(self, options: dict[str, Any]) -> None:
         rng = random.Random(options["seed"])  # nosec B311 - demo data, not security
         this_season = current_season()
         played = max(0, min(38, options["played"]))

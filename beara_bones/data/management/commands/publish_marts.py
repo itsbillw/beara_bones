@@ -4,6 +4,7 @@ Prints one line and exits 1 when nothing was published. Takes the pipeline lock.
 """
 
 import uuid
+from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError
 
@@ -14,7 +15,7 @@ from football.locking import PipelineLock
 class Command(BaseCommand):
     help = "Rebuild the dbt marts and publish them into Postgres serving.*"
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         lock = PipelineLock()
         if not lock.acquire():
             raise CommandError("Another pipeline run is in progress; try again when it finishes.")

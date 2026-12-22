@@ -131,7 +131,9 @@ def latest_runs() -> list[dict[str, Any]]:
         .order_by("league_id", "season_year", "-started_at", "-id")
         .distinct("league_id", "season_year")
     )
-    leagues = {league.id: (index, league) for index, league in enumerate(League.objects.all())}
+    leagues: dict[int | None, tuple[int, League | None]] = {
+        league.id: (index, league) for index, league in enumerate(League.objects.all())
+    }
     current = {
         calendar: season.api_year
         for calendar in (seasons.SPLIT, seasons.CALENDAR)

@@ -18,6 +18,7 @@ Run from the repo root. Tests need Postgres running (`service postgresql start`)
 make test                 # Django tests
 make test-football        # pytest: pipeline, dbt, Soda
 make coverage             # both, with the coverage floor CI enforces
+make typecheck            # mypy, strict (also in pre-commit)
 make dbt-checks           # dbt project structure (ADR-0018)
 make test-e2e             # Playwright browser tests (slow; run when templates or JS change)
 uv run pre-commit run --all-files

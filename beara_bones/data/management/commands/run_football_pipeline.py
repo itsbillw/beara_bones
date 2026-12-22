@@ -20,11 +20,13 @@ summary or "down" with the reason. Only scheduled runs push, so a manual refresh
 
 import logging
 import uuid
+from typing import Any
 
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from data import publishing
 from data.batch_report import BatchReport, quiet_pipeline_logs
+from data.models import League, Season
 from data.pipeline_runner import alert_text, fail_interrupted_runs, run_with_pipeline_run
 from football import gates, heartbeat, notify, stages
 from football.locking import PipelineLock
@@ -35,7 +37,7 @@ logger = logging.getLogger(__name__)
 class Command(BaseCommand):
     help = "Pull → warehouse → dbt and Soda gates → publish, for every league in the current season"
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
             "--source",
             default="mgmt_cmd_run_football_pipeline",
@@ -79,11 +81,9 @@ class Command(BaseCommand):
             help="Refresh every season, finished ones included.",
         )
 
-    def _pairs(self, options) -> list[tuple[int, int]]:
+    def _pairs(self, options: dict[str, Any]) -> list[tuple[int, int]]:
         """(league id, season year) to refresh. By default each league's current season for its calendar
         (Season.objects.current(league.calendar)); --season and --all-seasons give every league those seasons."""
-        from data.models import Season
-
         leagues = self._leagues(options)
         if options.get("all_seasons") or options.get("seasons"):
             seasons = Season.objects.all()
@@ -92,11 +92,9 @@ class Command(BaseCommand):
             years = [season.api_year for season in seasons]
             return [(league.id, year) for league in leagues for year in years]
         current = {calendar: Season.objects.current(calendar) for calendar in {league.calendar for league in leagues}}
-        return [(league.id, current[league.calendar].api_year) for league in leagues if current[league.calendar]]
+        return [(league.id, season.api_year) for league in leagues if (season := current[league.calendar])]
 
-    def _leagues(self, options) -> list:
-        from data.models import League
-
+    def _leagues(self, options: dict[str, Any]) -> list[League]:
         ids = options.get("leagues")
         if not ids:
             return list(League.objects.all())
@@ -133,7 +131,7 @@ class Command(BaseCommand):
             notify.notify(f"Football pipeline: {freshness}")
         return freshness
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         if not options.get("scheduled"):
             self._run(options)
             return
@@ -146,7 +144,7 @@ class Command(BaseCommand):
             raise
         heartbeat.push("up", summary)
 
-    def _run(self, options) -> str:
+    def _run(self, options: dict[str, Any]) -> str:
         """The run itself; returns the summary line, or raises CommandError when anything failed."""
         scheduled = options.get("scheduled", False)
         trigger = options.get("source", "mgmt_cmd_run_football_pipeline")
@@ -197,7 +195,9 @@ class Command(BaseCommand):
                     else:
                         results: list[stages.StageResult] = []
 
-                        def execute(run_id: int, lid: int = lid, sy: int = sy, results=results) -> stages.StageResult:
+                        def execute(
+                            run_id: int, lid: int = lid, sy: int = sy, results: list[stages.StageResult] = results
+                        ) -> stages.StageResult:
                             result = stages.run_or_raise(lid, sy, source=stage_source, run_id=str(run_id))
                             results.append(result)
                             return result

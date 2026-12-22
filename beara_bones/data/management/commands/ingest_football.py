@@ -8,7 +8,9 @@ The pull is saved as a new raw pull with no outcome: nothing loads it, and reten
 removes it. It takes the pipeline lock, and fails if another run holds it.
 """
 
-from django.core.management.base import BaseCommand
+from typing import Any
+
+from django.core.management.base import BaseCommand, CommandParser
 
 from football.ingest import run_ingest
 from football.seasons import DEFAULT_LEAGUE, current_season
@@ -17,7 +19,7 @@ from football.seasons import DEFAULT_LEAGUE, current_season
 class Command(BaseCommand):
     help = "Fetch fixtures from API-Football and save them as a new raw pull (diagnostic; loads nothing)"
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
             "--league",
             type=int,
@@ -31,7 +33,7 @@ class Command(BaseCommand):
             help=f"Season start year (default: current season, {current_season()})",
         )
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         league = options["league"]
         season = options["season"]
         try:

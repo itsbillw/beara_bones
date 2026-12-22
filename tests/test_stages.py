@@ -436,6 +436,7 @@ def test_empty_check_only_writes_nothing(monkeypatch, tmp_path):
     chain.body = _body([])
     result = run_league_season(LEAGUE, SEASON, source=Source.API, check_only=True, run_id="r")
     assert result.empty and result.failures == []
+    assert result.pull_id
     assert _outcome(chain.client, result.pull_id) is None
 
 

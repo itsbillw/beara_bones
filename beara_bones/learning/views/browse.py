@@ -3,7 +3,8 @@
 import uuid
 
 from django.contrib.auth.decorators import login_required
-from django.http import JsonResponse
+from django.contrib.auth.models import User
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_http_methods
 
@@ -15,6 +16,7 @@ from ..models import (
 )
 from ..search_utils import search_documents
 from ._helpers import (
+    VaultRequest,
     _apply_filters,
     _get_directory_for_user,
     _sort_items,
@@ -23,7 +25,7 @@ from ._helpers import (
 )
 
 
-def _recent_documents(user, limit: int = 15) -> list[LearningDocument]:
+def _recent_documents(user: User, limit: int = 15) -> list[LearningDocument]:
     activities = (
         LearningActivity.objects.filter(user=user)
         .select_related("document", "document__directory")
@@ -32,7 +34,7 @@ def _recent_documents(user, limit: int = 15) -> list[LearningDocument]:
     return [a.document for a in activities]
 
 
-def _starred_documents(user) -> list[LearningDocument]:
+def _starred_documents(user: User) -> list[LearningDocument]:
     starred = (
         LearningStarred.objects.filter(user=user)
         .select_related("document", "document__directory")
@@ -43,7 +45,7 @@ def _starred_documents(user) -> list[LearningDocument]:
 
 @login_required
 @require_http_methods(["GET"])
-def vault(request):
+def vault(request: VaultRequest) -> HttpResponse:
     """Vault root: top-level directories, recent, and starred."""
     directories = list(
         LearningDirectory.objects.filter(
@@ -71,7 +73,7 @@ def vault(request):
 
 @login_required
 @require_http_methods(["GET"])
-def directory_detail(request, dir_id: uuid.UUID):
+def directory_detail(request: VaultRequest, dir_id: uuid.UUID) -> HttpResponse:
     """Browse a directory's subfolders and documents."""
     directory = _get_directory_for_user(request.user, dir_id)
     child_directories = list(
@@ -100,7 +102,7 @@ def directory_detail(request, dir_id: uuid.UUID):
 
 @login_required
 @require_http_methods(["GET"])
-def search(request):
+def search(request: VaultRequest) -> HttpResponse:
     """Search documents by title and filename."""
     query = (request.GET.get("q") or "").strip()
     results: list[LearningDocument] = []
@@ -116,7 +118,7 @@ def search(request):
 
 @login_required
 @require_http_methods(["GET"])
-def note_titles_api(request):
+def note_titles_api(request: VaultRequest) -> HttpResponse:
     """JSON list of markdown note titles for wikilink autocomplete."""
     titles = list(
         LearningDocument.objects.filter(

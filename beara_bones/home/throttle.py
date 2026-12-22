@@ -1,10 +1,12 @@
 """How django-axes identifies a sign-in attempt (settings: AXES_USERNAME_CALLABLE, AXES_CLIENT_IP_CALLABLE)."""
 
+from typing import Any
+
 from django.conf import settings
 from django.http import HttpRequest
 
 
-def username(request: HttpRequest, credentials: dict | None) -> str:
+def username(request: HttpRequest, credentials: dict[str, Any] | None) -> str:
     """The submitted username, lower-cased: sign-in ignores case, so the lockout must too."""
     value = (credentials or {}).get("username") or request.POST.get("username") or ""
     return str(value).strip().lower()

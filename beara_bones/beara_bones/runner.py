@@ -3,6 +3,7 @@
 import os
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from django.test.runner import DiscoverRunner
 
@@ -18,13 +19,13 @@ class TestRunner(DiscoverRunner):
     server): each refusing the other. Processes the tests start inherit the setting.
     """
 
-    def setup_test_environment(self, **kwargs) -> None:
+    def setup_test_environment(self, **kwargs: Any) -> None:
         self._lock_dir = tempfile.TemporaryDirectory(prefix="beara-bones-tests-")
         self._lock_env_before = os.environ.get(LOCK_FILE_ENV)
         os.environ[LOCK_FILE_ENV] = str(Path(self._lock_dir.name) / ".refresh.lock")
         super().setup_test_environment(**kwargs)
 
-    def teardown_test_environment(self, **kwargs) -> None:
+    def teardown_test_environment(self, **kwargs: Any) -> None:
         try:
             super().teardown_test_environment(**kwargs)
         finally:

@@ -2,6 +2,7 @@
 
 import re
 
+from django.contrib.auth.models import User
 from django.contrib.postgres.search import SearchQuery
 from django.db.models import QuerySet
 
@@ -22,7 +23,7 @@ def _term_query(term: str) -> str:
     return f"({clause})" if len(tokens) > 1 else clause
 
 
-def search_documents(user, query: str, limit: int = 50) -> QuerySet[LearningDocument]:
+def search_documents(user: User, query: str, limit: int = 50) -> QuerySet[LearningDocument]:
     """Search owned documents by title and filename; every word matches as a prefix."""
     terms = [_term_query(term) for term in query.split()]
     terms = [term for term in terms if term]

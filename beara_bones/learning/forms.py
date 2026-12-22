@@ -1,14 +1,16 @@
 """Forms for learning vault: invites, uploads, directory creation."""
 
+from typing import Any
+
 from django import forms
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.contrib.auth.models import User
+from django.core.files import File
+from django.core.files.uploadedfile import UploadedFile
 from django.utils.text import slugify
 
 from .models import LearningDirectory, LearningDocument, LearningTag
-
-User = get_user_model()
 
 ALLOWED_EXTENSIONS = {".pdf", ".md", ".markdown"}
 
@@ -88,7 +90,7 @@ class InviteSignupForm(UserCreationForm):
         model = User
         fields = ("username", "email", "password1", "password2")
 
-    def __init__(self, *args, **kwargs) -> None:
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         for field in ("username", "password1", "password2"):
             self.fields[field].widget.attrs.update({"class": "form-control"})
@@ -110,7 +112,9 @@ class CreateDirectoryForm(forms.ModelForm):
             ),
         }
 
-    def __init__(self, *args, owner=None, parent: LearningDirectory | None = None, **kwargs) -> None:
+    def __init__(
+        self, *args: Any, owner: User | None = None, parent: LearningDirectory | None = None, **kwargs: Any
+    ) -> None:
         super().__init__(*args, **kwargs)
         self.owner = owner
         self.parent = parent
@@ -142,7 +146,7 @@ class DocumentMetadataForm(forms.ModelForm):
             "difficulty": forms.Select(attrs={"class": "form-select"}),
         }
 
-    def save_tags(self, owner) -> None:
+    def save_tags(self, owner: User) -> None:
         assert self.instance.pk is not None
         raw = self.cleaned_data.get("tag_names", "")
         names = [n.strip() for n in raw.split(",") if n.strip()]
@@ -185,9 +189,9 @@ class CreateNoteForm(forms.Form):
     )
 
 
-def validate_upload_file(uploaded) -> None:
+def validate_upload_file(uploaded: File[bytes]) -> None:
     """Raise ValidationError if the uploaded file is not allowed."""
-    name = uploaded.name
+    name = uploaded.name or ""
     if ".." in name or name.startswith("/"):
         raise forms.ValidationError("Invalid filename.")
     ext = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
@@ -207,7 +211,7 @@ class UploadDocumentForm(forms.Form):
         ),
     )
 
-    def clean_file(self):
-        uploaded = self.cleaned_data["file"]
+    def clean_file(self) -> UploadedFile:
+        uploaded: UploadedFile = self.cleaned_data["file"]
         validate_upload_file(uploaded)
         return uploaded

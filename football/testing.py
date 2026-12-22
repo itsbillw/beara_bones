@@ -7,6 +7,7 @@ api_page) live in football.api_pages, for the demo seed; they are re-exported he
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import psycopg
 
@@ -30,7 +31,7 @@ PULLED_AT = datetime(2025, 8, 18, 6, 0, tzinfo=UTC)
 MARTS_SELECT = f"+{CURRENT_SELECT}"  # plus the staging models they read
 
 
-PagesByLeagueSeason = Mapping[tuple[int, int], dict | list[dict]]
+PagesByLeagueSeason = Mapping[tuple[int, int], dict[str, Any] | list[dict[str, Any]]]
 
 
 def build_marts(tmp_path: Path, pages_by_league_season: PagesByLeagueSeason) -> Path:

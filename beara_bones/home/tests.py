@@ -1031,7 +1031,7 @@ class _FakeRcloneMixin:
 
     def _install_fake_rclone(self) -> None:
         tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)  # type: ignore[attr-defined]
+        self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         bin_dir = self.tmp / "bin"
         bin_dir.mkdir()
@@ -1050,7 +1050,7 @@ class _FakeRcloneMixin:
             },
         )
         env.start()
-        self.addCleanup(env.stop)  # type: ignore[attr-defined]
+        self.addCleanup(env.stop)
 
     def _calls(self) -> list[dict[str, Any]]:
         if not self.record.exists():
@@ -1462,7 +1462,7 @@ class LoginThrottleTests(TestCase):
         self.user = get_user_model().objects.create_user("bill", "b@example.com", self.password)
         self.login_url = reverse("learning:login")
 
-    def _fail(self, username: str = "bill", times: int = 1, **headers: str) -> Any:
+    def _fail(self, username: str = "bill", times: int = 1, **headers: Any) -> Any:
         response = None
         for _ in range(times):
             response = self.client.post(
@@ -1472,7 +1472,7 @@ class LoginThrottleTests(TestCase):
             )
         return response
 
-    def _sign_in(self, username: str = "bill", url: str | None = None, **headers: str) -> Any:
+    def _sign_in(self, username: str = "bill", url: str | None = None, **headers: Any) -> Any:
         return self.client.post(url or self.login_url, {"username": username, "password": self.password}, **headers)
 
     def test_four_failures_still_allow_the_right_password(self) -> None:

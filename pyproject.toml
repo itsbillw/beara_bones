@@ -49,6 +49,10 @@ dev = [
     "mypy>=2.4.1",
     "types-requests>=2.32.0",
     "playwright>=1.50",
+    "django-stubs[compatible-mypy]>=6.1",
+    "types-bleach>=6.4.0.20260728",
+    "types-markdown>=3.11.4.20261217",
+    "types-pyyaml>=6.0.12.20261220",
 ]
 
 [tool.setuptools.packages.find]
@@ -86,10 +90,42 @@ show_missing = true
 skips = ["B101", "B404", "B603", "B607"]
 
 [tool.mypy]
+# Strict for the site, the pipeline and the scripts; relaxed for tests (below). `uv run mypy` (make
+# typecheck) checks them all from the project's own environment. dbt's Python models are not checked.
 python_version = "3.14"
-warn_return_any = true
-warn_unused_ignores = true
+files = ["football", "beara_bones", "tests", "scripts"]
+exclude = ["/migrations/", "^beara_bones/(cache|media|static)/"]
+strict = true
+warn_unreachable = true
+plugins = ["mypy_django_plugin.main"]
+# manage.py puts beara_bones/ on the path, so the apps are `data`, `home` and `learning`.
+mypy_path = "beara_bones"
+explicit_package_bases = true
+
+# Tests need no annotations. The error codes left out are mostly "this could be None" and names mypy
+# can't find, such as attributes set in setUpClass; a test that gets those wrong fails when it runs.
+[[tool.mypy.overrides]]
+module = ["tests.*", "*.tests", "data.test_how_it_works", "e2e.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
+disallow_any_generics = false
+disallow_subclassing_any = false
+warn_return_any = false
+disable_error_code = ["attr-defined", "union-attr", "index", "func-returns-value", "var-annotated"]
+
+# django-stubs makes these classes generic, but Django can't subscript them at run time.
+[[tool.mypy.overrides]]
+module = ["*.admin", "learning.forms", "home.site_files"]
+disallow_any_generics = false
+
+# No type information of their own.
+[[tool.mypy.overrides]]
+module = ["pypdfium2.*", "soda_core.*"]
 ignore_missing_imports = true
+
+[tool.django-stubs]
+django_settings_module = "beara_bones.settings.dev"
 
 [tool.ruff]
 line-length = 120

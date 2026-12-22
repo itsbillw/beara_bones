@@ -8,7 +8,7 @@ management commands or other entrypoints.
 
 import uuid
 from collections.abc import Callable, Iterable
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from django.utils import timezone
 
@@ -77,16 +77,13 @@ def run_with_pipeline_run(
     """
     from football.stages import CurrentBuildFailed, GatesFailed, StageResult
 
-    run = cast(
-        PipelineRun,
-        PipelineRun.objects.create(
-            league_id=league_id,
-            season_year=season_year,
-            source=source,
-            status=PipelineRun.Status.RUNNING,
-            started_at=timezone.now(),
-            batch_id=batch_id,
-        ),
+    run = PipelineRun.objects.create(
+        league_id=league_id,
+        season_year=season_year,
+        source=source,
+        status=PipelineRun.Status.RUNNING,
+        started_at=timezone.now(),
+        batch_id=batch_id,
     )
     try:
         result = execute(run.pk)
@@ -134,4 +131,4 @@ def latest_successful_run(
         qs = qs.filter(league_id=league_id)
     if season_year is not None:
         qs = qs.filter(season_year=season_year)
-    return cast("PipelineRun | None", qs.order_by("-started_at", "-id").first())
+    return qs.order_by("-started_at", "-id").first()

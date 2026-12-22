@@ -18,6 +18,7 @@ from ..forms import (
 from ..models import LearningDirectory
 from ..zip_utils import ZipImportError, build_directory_zip, extract_zip_to_directory
 from ._helpers import (
+    VaultRequest,
     _get_directory_for_user,
     _is_directory_descendant,
     _save_directory,
@@ -30,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 @login_required
 @require_http_methods(["POST"])
-def directory_rename(request, dir_id: uuid.UUID):
+def directory_rename(request: VaultRequest, dir_id: uuid.UUID) -> HttpResponse:
     """Rename a directory."""
     directory = _get_directory_for_user(request.user, dir_id)
     form = RenameDirectoryForm(request.POST)
@@ -54,7 +55,7 @@ def directory_rename(request, dir_id: uuid.UUID):
 
 @login_required
 @require_http_methods(["POST"])
-def directory_move(request, dir_id: uuid.UUID):
+def directory_move(request: VaultRequest, dir_id: uuid.UUID) -> HttpResponse:
     """Move a directory to a new parent."""
     directory = _get_directory_for_user(request.user, dir_id)
     form = MoveItemForm(request.POST)
@@ -84,7 +85,7 @@ def directory_move(request, dir_id: uuid.UUID):
 
 @login_required
 @require_http_methods(["POST"])
-def directory_import_zip(request, dir_id: uuid.UUID):
+def directory_import_zip(request: VaultRequest, dir_id: uuid.UUID) -> HttpResponse:
     """Import a zip archive into a directory."""
     directory = _get_directory_for_user(request.user, dir_id)
     is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
@@ -128,7 +129,7 @@ def directory_import_zip(request, dir_id: uuid.UUID):
 
 @login_required
 @require_http_methods(["GET"])
-def directory_export_zip(request, dir_id: uuid.UUID):
+def directory_export_zip(request: VaultRequest, dir_id: uuid.UUID) -> HttpResponse:
     """Export a directory as a zip download."""
     directory = _get_directory_for_user(request.user, dir_id)
     buffer = build_directory_zip(directory)

@@ -4,12 +4,15 @@ import hashlib
 import io
 import uuid
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
+from django.contrib.auth.models import User
+from django.core.files import File
 from django.db import IntegrityError, transaction
-from django.http import Http404
+from django.http import Http404, HttpRequest
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django_htmx.middleware import HtmxDetails
 
 from ..forms import (
     CreateDirectoryForm,
@@ -29,6 +32,13 @@ from ..thumbnail_utils import generate_pdf_thumbnail
 from ..tree_utils import active_directory_path, build_directory_tree
 
 
+class VaultRequest(HttpRequest):
+    """The request behind login_required and HtmxMiddleware. For annotations only."""
+
+    user: User
+    htmx: HtmxDetails
+
+
 def _uuid_or_404(value: uuid.UUID | str) -> uuid.UUID:
     """An id from the URL or a form field; a malformed one is not found, not a server error."""
     if isinstance(value, uuid.UUID):
@@ -39,11 +49,8 @@ def _uuid_or_404(value: uuid.UUID | str) -> uuid.UUID:
         raise Http404("No such folder or document.") from None
 
 
-def _get_directory_for_user(user, dir_id: uuid.UUID | str) -> LearningDirectory:
-    return cast(
-        LearningDirectory,
-        get_object_or_404(LearningDirectory, id=_uuid_or_404(dir_id), owner=user),
-    )
+def _get_directory_for_user(user: User, dir_id: uuid.UUID | str) -> LearningDirectory:
+    return get_object_or_404(LearningDirectory, id=_uuid_or_404(dir_id), owner=user)
 
 
 def _save_directory(directory: LearningDirectory, **kwargs: Any) -> bool:
@@ -56,28 +63,25 @@ def _save_directory(directory: LearningDirectory, **kwargs: Any) -> bool:
     return True
 
 
-def _get_document_for_user(user, doc_id: uuid.UUID) -> LearningDocument:
-    return cast(
-        LearningDocument,
-        get_object_or_404(LearningDocument, id=doc_id, owner=user),
-    )
+def _get_document_for_user(user: User, doc_id: uuid.UUID) -> LearningDocument:
+    return get_object_or_404(LearningDocument, id=doc_id, owner=user)
 
 
-def _all_user_documents(user) -> list[LearningDocument]:
+def _all_user_documents(user: User) -> list[LearningDocument]:
     return list(
         LearningDocument.objects.filter(owner=user).prefetch_related("tags"),
     )
 
 
-def _user_directories(user) -> list[LearningDirectory]:
+def _user_directories(user: User) -> list[LearningDirectory]:
     return list(LearningDirectory.objects.filter(owner=user).select_related("parent"))
 
 
 def _content_type_from_filename(filename: str) -> LearningDocument.ContentType:
     ext = Path(filename).suffix.lower()
     if ext == ".pdf":
-        return cast(LearningDocument.ContentType, LearningDocument.ContentType.PDF)
-    return cast(LearningDocument.ContentType, LearningDocument.ContentType.MARKDOWN)
+        return LearningDocument.ContentType.PDF
+    return LearningDocument.ContentType.MARKDOWN
 
 
 def _title_from_filename(filename: str) -> str:
@@ -89,7 +93,7 @@ def _compute_content_hash(data: bytes) -> str:
 
 
 def _record_activity(
-    user,
+    user: User,
     document: LearningDocument,
     last_page: int | None = None,
 ) -> None:
@@ -103,7 +107,7 @@ def _record_activity(
     )
 
 
-def _starred_ids(user) -> set[uuid.UUID]:
+def _starred_ids(user: User) -> set[uuid.UUID]:
     return set(
         LearningStarred.objects.filter(user=user).values_list("document_id", flat=True),
     )
@@ -111,10 +115,10 @@ def _starred_ids(user) -> set[uuid.UUID]:
 
 def _build_sibling_map(
     all_dirs: list[LearningDirectory],
-) -> dict[int | None, list[LearningDirectory]]:
+) -> dict[uuid.UUID | None, list[LearningDirectory]]:
     from collections import defaultdict
 
-    by_parent: dict[int | None, list[LearningDirectory]] = defaultdict(list)
+    by_parent: dict[uuid.UUID | None, list[LearningDirectory]] = defaultdict(list)
     for directory in all_dirs:
         by_parent[directory.parent_id].append(directory)
     for siblings in by_parent.values():
@@ -124,7 +128,7 @@ def _build_sibling_map(
 
 def _breadcrumb_siblings(
     breadcrumbs: list[LearningDirectory],
-    sibling_map: dict[int | None, list[LearningDirectory]],
+    sibling_map: dict[uuid.UUID | None, list[LearningDirectory]],
 ) -> list[dict[str, Any]]:
     """Sibling folders at each breadcrumb level for dropdown navigation."""
     levels: list[dict[str, Any]] = []
@@ -181,7 +185,7 @@ def _sort_items(
 
 
 def _vault_context(
-    request,
+    request: VaultRequest,
     current_directory: LearningDirectory | None = None,
     **extra: Any,
 ) -> dict[str, Any]:
@@ -216,7 +220,7 @@ def _vault_context(
 
 
 def _vault_context_with_breadcrumbs(
-    request,
+    request: VaultRequest,
     breadcrumbs: list[LearningDirectory],
     **extra: Any,
 ) -> dict[str, Any]:
@@ -237,12 +241,13 @@ def _maybe_generate_thumbnail(document: LearningDocument, data: bytes) -> None:
 
 
 def _save_uploaded_document(
-    user,
+    user: User,
     directory: LearningDirectory,
-    uploaded,
+    uploaded: File[bytes],
     *,
     warn_duplicates: bool = True,
 ) -> tuple[LearningDocument, str | None]:
+    name = uploaded.name or ""  # validate_upload_file has refused a file with no name
     data = uploaded.read()
     uploaded.seek(0)
     content_hash = _compute_content_hash(data)
@@ -258,23 +263,23 @@ def _save_uploaded_document(
             .first()
         )
         if duplicate:
-            duplicate_msg = f'"{uploaded.name}" looks like a duplicate of "{duplicate.title}".'
+            duplicate_msg = f'"{name}" looks like a duplicate of "{duplicate.title}".'
 
     doc_id = uuid.uuid4()
-    content_type = _content_type_from_filename(uploaded.name)
+    content_type = _content_type_from_filename(name)
     storage_key = save_file(
         user.id,
         str(directory.id),
         str(doc_id),
-        uploaded.name,
+        name,
         io.BytesIO(data),
     )
     document = LearningDocument.objects.create(
         id=doc_id,
         owner=user,
         directory=directory,
-        title=_title_from_filename(uploaded.name),
-        original_filename=Path(uploaded.name).name,
+        title=_title_from_filename(name),
+        original_filename=Path(name).name,
         content_type=content_type,
         storage_key=storage_key,
         size_bytes=len(data),

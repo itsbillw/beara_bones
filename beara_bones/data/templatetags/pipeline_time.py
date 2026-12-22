@@ -1,6 +1,7 @@
 """Readable times for the pipeline panel: "5m ago", with the full date on hover."""
 
 from datetime import datetime
+from typing import Any
 
 from django import template
 from django.utils import timezone
@@ -43,14 +44,14 @@ def when(value: str | datetime | None) -> SafeString | str:
     """An ISO timestamp as a <time> element reading '2d ago', titled with the local date and time."""
     moment = _parse(value)
     if moment is None:
-        return value or ""
+        return str(value or "")
     iso = moment.isoformat()
     full = timezone.localtime(moment).strftime("%a %-d %b %Y, %H:%M")
     return format_html('<time datetime="{}" title="{}">{}</time>', iso, full, relative_time(moment))
 
 
 @register.filter
-def duration(run: dict) -> str:
+def duration(run: dict[str, Any]) -> str:
     """How long a serialized run took: '0.3s', '42s', '3m 5s'. Empty while it runs."""
     start, end = _parse(run.get("started_at")), _parse(run.get("finished_at"))
     if start is None or end is None:

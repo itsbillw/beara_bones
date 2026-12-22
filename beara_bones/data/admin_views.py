@@ -4,7 +4,7 @@ Admin-only views to trigger football pipeline refresh and rebuild from the objec
 
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
-from django.http import HttpResponseRedirect
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import reverse
 
@@ -14,13 +14,13 @@ ALREADY_RUNNING = "Pipeline already in progress. Try again when it finishes."
 
 
 @staff_member_required
-def pipeline_control(request):
+def pipeline_control(request: HttpRequest) -> HttpResponse:
     """Show a simple page with Refresh and Rebuild buttons."""
     return render(request, "admin/data/pipeline_control.html")
 
 
 @staff_member_required
-def pipeline_refresh(request):
+def pipeline_refresh(request: HttpRequest) -> HttpResponse:
     """POST only: start run_football_pipeline in background."""
     if request.method != "POST":
         return HttpResponseRedirect(reverse("data:admin_pipeline"))
@@ -33,7 +33,7 @@ def pipeline_refresh(request):
 
 
 @staff_member_required
-def pipeline_rebuild(request):
+def pipeline_rebuild(request: HttpRequest) -> HttpResponse:
     """POST only: queue rebuild_football_from_storage (minutes long, so never in the request)."""
     if request.method != "POST":
         return HttpResponseRedirect(reverse("data:admin_pipeline"))

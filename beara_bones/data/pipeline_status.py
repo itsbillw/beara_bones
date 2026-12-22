@@ -35,7 +35,7 @@ def _timings_text(timings: dict[str, float]) -> str:
     return " · ".join(f"{step} {timings[step]:.1f}s" for step in steps)
 
 
-def _serialize_run(run: PipelineRun, *, live: bool) -> dict:
+def _serialize_run(run: PipelineRun, *, live: bool) -> dict[str, Any]:
     """``live`` is False when no run holds the lock: a RUNNING row then belongs to a dead process."""
     interrupted = run.status == PipelineRun.Status.RUNNING and not live
     return {
@@ -78,7 +78,7 @@ def _batch_size(info: dict[str, Any] | None) -> int | None:
         return None
 
 
-def get_pipeline_status() -> dict:
+def get_pipeline_status() -> dict[str, Any]:
     """
     Return a JSON-serializable snapshot of pipeline activity.
 

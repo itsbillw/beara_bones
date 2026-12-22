@@ -1,4 +1,6 @@
 from django.contrib import admin, messages
+from django.db.models import QuerySet
+from django.http import HttpRequest
 
 from football.seasons import CALENDAR, SPLIT, season_label
 
@@ -21,7 +23,7 @@ class SeasonAdmin(admin.ModelAdmin):
     ordering = ("-api_year",)
     actions = ("make_current", "make_current_calendar", "refresh_seasons")
 
-    def _make_current(self, request, queryset, flag: str, calendar: str) -> None:
+    def _make_current(self, request: HttpRequest, queryset: QuerySet[Season], flag: str, calendar: str) -> None:
         if queryset.count() != 1:
             self.message_user(request, "Select exactly one season to make current.", messages.ERROR)
             return
@@ -36,15 +38,15 @@ class SeasonAdmin(admin.ModelAdmin):
         )
 
     @admin.action(description="Make current for August–May leagues")
-    def make_current(self, request, queryset):
+    def make_current(self, request: HttpRequest, queryset: QuerySet[Season]) -> None:
         self._make_current(request, queryset, "is_current", League.Calendar.SPLIT)
 
     @admin.action(description="Make current for calendar-year leagues")
-    def make_current_calendar(self, request, queryset):
+    def make_current_calendar(self, request: HttpRequest, queryset: QuerySet[Season]) -> None:
         self._make_current(request, queryset, "is_current_calendar", League.Calendar.CALENDAR)
 
     @admin.action(description="Fetch data for the selected seasons (backfill)")
-    def refresh_seasons(self, request, queryset):
+    def refresh_seasons(self, request: HttpRequest, queryset: QuerySet[Season]) -> None:
         years = sorted(queryset.values_list("api_year", flat=True))
         result = enqueue_pipeline_refresh(source="admin_backfill", seasons=years)
         if result["status"] == "already_running":
@@ -99,18 +101,17 @@ class FixtureAdmin(admin.ModelAdmin):
     )
     readonly_fields = fields
 
-    def has_add_permission(self, request):
+    def has_add_permission(self, request: HttpRequest) -> bool:
         return False
 
-    def has_change_permission(self, request, obj=None):
+    def has_change_permission(self, request: HttpRequest, obj: Fixture | None = None) -> bool:
         return False
 
-    def has_delete_permission(self, request, obj=None):
+    def has_delete_permission(self, request: HttpRequest, obj: Fixture | None = None) -> bool:
         return False
 
-    def goals_display(self, obj):
+    @admin.display(description="Score")
+    def goals_display(self, obj: Fixture) -> str:
         if obj.goals_home is not None and obj.goals_away is not None:
             return f"{obj.goals_home}-{obj.goals_away}"
         return "-"
-
-    goals_display.short_description = "Score"  # type: ignore[attr-defined]

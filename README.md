@@ -76,18 +76,19 @@ make install-hooks
 
 Run `make help` for every target. The common ones:
 
-| Command              | What it does                                                    |
-| -------------------- | --------------------------------------------------------------- |
-| `make db-up`         | Start local Postgres 17 (Docker) and wait until it is healthy   |
-| `make db-down`       | Stop it; the data stays in the `pgdata` volume                  |
-| `make run-dev`       | Development server (needs `make db-up`, `DEBUG=True`)           |
-| `make serve-granian` | The production web server, Granian, with development settings   |
-| `make test`          | Django tests (home, data, learning; need `make db-up`)          |
-| `make test-football` | pytest for the pipeline, including the real Soda and dbt chain  |
-| `make test-e2e`      | Browser tests in headless Chromium                              |
-| `make coverage`      | All tests with a combined coverage report                       |
-| `make lint`          | pre-commit checks: ruff, mypy, bandit, prettier, detect-secrets |
-| `make check`         | Lint and all tests; run before pushing                          |
+| Command              | What it does                                                       |
+| -------------------- | ------------------------------------------------------------------ |
+| `make db-up`         | Start local Postgres 17 (Docker) and wait until it is healthy      |
+| `make db-down`       | Stop it; the data stays in the `pgdata` volume                     |
+| `make run-dev`       | Development server (needs `make db-up`, `DEBUG=True`)              |
+| `make serve-granian` | The production web server, Granian, with development settings      |
+| `make test`          | Django tests (home, data, learning; need `make db-up`)             |
+| `make test-football` | pytest for the pipeline, including the real Soda and dbt chain     |
+| `make test-e2e`      | Browser tests in headless Chromium                                 |
+| `make typecheck`     | mypy: strict for the site, pipeline and scripts, relaxed for tests |
+| `make coverage`      | All tests with a combined coverage report                          |
+| `make lint`          | pre-commit checks: ruff, mypy, bandit, prettier, detect-secrets    |
+| `make check`         | Lint and all tests; run before pushing                             |
 
 The browser tests need Chromium once, with `uv run playwright install chromium`. They load each page, then exercise:
 

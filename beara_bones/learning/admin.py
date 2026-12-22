@@ -1,6 +1,11 @@
 """Django admin for learning vault."""
 
+from typing import cast
+
 from django.contrib import admin
+from django.contrib.auth.models import User
+from django.forms import ModelForm
+from django.http import HttpRequest
 from django.urls import reverse
 from django.utils.html import format_html
 
@@ -37,9 +42,9 @@ class LearningInviteAdmin(admin.ModelAdmin):
         "signup_link",
     )
 
-    def save_model(self, request, obj, form, change) -> None:
+    def save_model(self, request: HttpRequest, obj: LearningInvite, form: ModelForm, change: bool) -> None:
         if not change and not obj.created_by_id:
-            obj.created_by = request.user
+            obj.created_by = cast(User, request.user)  # the admin lets nobody else in
         super().save_model(request, obj, form, change)
 
     @admin.display(boolean=True, description="Valid")

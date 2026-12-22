@@ -9,8 +9,9 @@ Shares run_football_pipeline's lock: only one pipeline run at a time.
 """
 
 import uuid
+from typing import Any
 
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from data import publishing
 from data.batch_report import BatchReport, quiet_pipeline_logs
@@ -37,7 +38,7 @@ def _has_passed_pull(league: int, season: int) -> bool:
 class Command(BaseCommand):
     help = "Rebuild the warehouse and the site from the latest passed raw pull of every League×Season"
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
             "--check-only",
             action="store_true",
@@ -70,7 +71,7 @@ class Command(BaseCommand):
             return f"league={lid} season={say}: empty (no data from the API)", "empty"
         return f"league={lid} season={say}: loaded from raw", "loaded"
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         check_only = options.get("check_only", False)
         verbose = options.get("verbosity", 1) >= 2
         from data.models import League, Season

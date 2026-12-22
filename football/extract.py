@@ -76,7 +76,7 @@ def _retry_after(response: httpx.Response) -> float | None:
 
 def _attempt(
     http: httpx.Client, headers: dict[str, str], page: int, params: dict[str, int]
-) -> tuple[httpx.Response, dict]:
+) -> tuple[httpx.Response, dict[str, Any]]:
     """One request; returns (response, parsed body) or raises _Retry / ExtractError."""
     try:
         # /fixtures rejects a `page` parameter ("The Page field do not exist."): send it only from page 2.
@@ -114,7 +114,7 @@ def _fetch_page(
     page: int,
     params: dict[str, int],
     sleep: Callable[[float], None],
-) -> tuple[httpx.Response, dict, int]:
+) -> tuple[httpx.Response, dict[str, Any], int]:
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             response, parsed = _attempt(http, headers, page, params)
