@@ -23,29 +23,20 @@ db-down:  ## Stop local Postgres (data stays in the pgdata volume)
 	docker compose down
 
 .PHONY: test
-test:  ## Run Django tests (home + data + learning apps)
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run python manage.py test
-
-.PHONY: test-football
-test-football:  ## Run pipeline tests incl. the real Soda and dbt chain (from repo root)
-	uv run pytest tests/ -v
+test:  ## Run all the tests but the browser ones, on every core (needs make db-up)
+	uv run pytest -q -n auto
 
 .PHONY: test-e2e
 test-e2e:  ## Run browser smoke tests (Playwright; once: uv run playwright install chromium)
-	cd beara_bones && E2E=1 DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run python manage.py test e2e
-
-.PHONY: test-all
-test-all: test test-football  ## Run Django and football tests
+	E2E=1 uv run pytest -q -n auto beara_bones/e2e
 
 .PHONY: coverage
-# Both runs start from the repo root, so both read [tool.coverage] in pyproject.toml (source,
-# omit, branch, fail_under); the report fails below the floor. CI runs this target.
-# The labels name the test modules, not the apps: from the repo root a bare `data` would be the
-# pipeline's data/ working directory, and Django would search that and skip the data app's tests.
-coverage:  ## Run all tests with combined coverage report (fails below the floor in pyproject.toml)
+# Each worker, and each command the tests start, writes its own data file; combine puts them together.
+# Settings are in [tool.coverage] in pyproject.toml. CI runs this target.
+coverage:  ## Run the tests with a coverage report (fails below the floor in pyproject.toml)
 	uv run coverage erase
-	DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run coverage run beara_bones/manage.py test home.tests data.tests data.test_how_it_works learning.tests
-	uv run coverage run -a -m pytest tests/ -q
+	uv run coverage run -m pytest -q -n auto
+	uv run coverage combine -q
 	uv run coverage report
 
 # --- Linting & pre-commit ---
@@ -58,7 +49,7 @@ lint:  ## Run all pre-commit checks (ruff, mypy, bandit, etc.)
 	uv run pre-commit run --all-files
 
 .PHONY: check
-check: lint test-all  ## Run lint + all tests (use before push)
+check: lint test  ## Run lint + all tests (use before push)
 
 # Football pipeline (run from repo root).
 # Choose league/season with e.g. `make pipeline LEAGUE=140 SEASON=2026` (season = start year).

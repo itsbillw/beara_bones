@@ -52,7 +52,7 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
-      # Runs the pre-commit stage only; test-all is a pre-push hook, and the tests run below.
+      # Runs the pre-commit stage only; make test is a pre-push hook, and the tests run below.
       - name: Lint
         run: uv run pre-commit run --all-files
 
@@ -67,7 +67,7 @@ jobs:
           sudo apt-get install -y postgresql-client-17
           echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
 
-      # Django tests, then the pipeline tests (the real dlt, Soda and dbt chain), under coverage;
+      # The site's tests and the pipeline's (the real dlt, Soda and dbt chain), under coverage;
       # fails below fail_under in pyproject.toml.
       - name: Tests with coverage
         env:
@@ -139,7 +139,5 @@ jobs:
 
       - name: Browser smoke tests
         env:
-          DJANGO_SETTINGS_MODULE: beara_bones.settings.dev
-          E2E: "1"
           TZ: UTC
-        run: uv run python beara_bones/manage.py test e2e
+        run: make test-e2e

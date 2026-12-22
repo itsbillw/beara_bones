@@ -8,21 +8,20 @@ Conventions for anyone changing this repo, human or agent. The README explains w
 - `data_modelling/`: the dbt project. Every deterministic football fact is a model here ([ADR-0006](docs/adr/0006-football-logic-in-dbt-marts.md)).
 - `dbt_checks/`: structure checks for `data_modelling/`, in a dbt project of their own ([ADR-0018](docs/adr/0018-dbt-checks-in-their-own-project.md)).
 - `beara_bones/`: the Django site (`home`, `data`, `learning`); `data` reads the published marts.
-- `tests/`: pytest for `football/` and the real Soda and dbt chain. Django tests live in each app's `tests.py`.
+- `tests/`: pytest for `football/` and the real Soda and dbt chain. Each Django app has its own `tests/`. pytest runs them all.
 
 ## Commands
 
 Run from the repo root. Tests need Postgres running (`service postgresql start`).
 
 ```bash
-make test                 # Django tests
-make test-football        # pytest: pipeline, dbt, Soda
-make coverage             # both, with the coverage floor CI enforces
+make test                 # everything but the browser tests, in parallel
+make coverage             # the same, with the coverage floor CI enforces
 make typecheck            # mypy, strict (also in pre-commit)
 make dbt-checks           # dbt project structure (ADR-0018)
 make test-e2e             # Playwright browser tests (slow; run when templates or JS change)
 uv run pre-commit run --all-files
-DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run python beara_bones/manage.py test data.tests.ClassName
+uv run pytest beara_bones/data/tests/test_admin.py   # some tests: a path, path::ClassName, or -k word
 DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run python beara_bones/manage.py makemigrations --check
 ```
 

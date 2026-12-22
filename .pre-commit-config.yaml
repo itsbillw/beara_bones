@@ -2,7 +2,7 @@ default_language_version:
   node: lts
 
 # `pre-commit install` (make install-hooks) sets up both hooks: the fast checks on each commit,
-# the full test suite (test-all, several minutes) only on push.
+# the full test suite (make test, a few minutes) only on push.
 default_install_hook_types: [pre-commit, pre-push]
 default_stages: [pre-commit]
 
@@ -48,7 +48,7 @@ repos:
     hooks:
       - id: prettier
         files: "\\.(json|yaml|yml|md|html|css|js|jsx|tsx?)$"
-        # Golden files are machine-written compact JSON (data/tests.py MartsParityTests).
+        # Golden files are machine-written compact JSON (data/tests/test_serving_payload.py).
         exclude: ^(beara_bones/learning/static/learning/vendor/|tests/fixtures/marts/golden/)
 
   - repo: https://github.com/pre-commit/pygrep-hooks
@@ -64,7 +64,7 @@ repos:
         args: [-c, pyproject.toml]
         additional_dependencies: ["bandit[toml]"]
         # Test fixtures use obviously fake credentials.
-        exclude: ^(tests/|beara_bones/.*/tests\.py$)
+        exclude: ^(tests/|beara_bones/[^/]+/tests/)
 
   - repo: local
     hooks:
@@ -75,9 +75,9 @@ repos:
         language: system
         types_or: [python, toml]
         pass_filenames: false
-      - id: test-all
-        name: test-all
-        entry: make test-all
+      - id: test
+        name: test
+        entry: make test
         language: system
         pass_filenames: false
         always_run: true

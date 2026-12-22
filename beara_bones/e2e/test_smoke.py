@@ -4,7 +4,7 @@ Runs real Chromium (Playwright) against Django's live test server. Every test al
 fails on any browser console error or uncaught page error, which catches broken
 scripts and Content Security Policy violations.
 
-    make test-e2e            # or: E2E=1 python manage.py test e2e
+    make test-e2e            # or: E2E=1 uv run pytest beara_bones/e2e
     uv run playwright install chromium   # once, to get the browser
 
 Skipped unless E2E=1, so `make test` and the main CI job don't need a browser.

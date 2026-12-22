@@ -7,7 +7,7 @@ Icons come from Bootstrap Icons (MIT). Run this after using a new icon:
 
 Names are collected from ``{% icon "name" %}`` in templates, ``UI.icon("name")`` /
 ``UI.setIcon(el, "name")`` in JS (including ``cond ? "a" : "b"`` arguments), and the
-icon field of ``SELF_HOSTED_SERVICES``. ``home/tests.py`` checks the sprite stays in step.
+icon field of ``SELF_HOSTED_SERVICES``. ``home/tests/test_pages.py`` checks the sprite stays in step.
 """
 
 import argparse

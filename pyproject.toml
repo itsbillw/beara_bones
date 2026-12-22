@@ -53,6 +53,9 @@ dev = [
     "types-bleach>=6.4.0.20260728",
     "types-markdown>=3.11.4.20261217",
     "types-pyyaml>=6.0.12.20261220",
+    "pytest-django>=4.14.0",
+    "pytest-xdist>=3.9.0",
+    "hypothesis>=6.177.1",
 ]
 
 [tool.setuptools.packages.find]
@@ -60,6 +63,16 @@ where = ["."]
 include = ["beara_bones*", "football*"]
 
 [tool.pytest.ini_options]
+testpaths = ["tests", "beara_bones"]
+# manage.py puts beara_bones/ on the path, so the apps are `data`, `home` and `learning`.
+pythonpath = [".", "beara_bones"]
+DJANGO_SETTINGS_MODULE = "beara_bones.settings.test"
+django_find_project = false
+# conftest.py says which tests stay together and in what order; the scheduler must keep that order.
+addopts = ["--dist=loadgroup", "--no-loadscope-reorder", "--strict-markers"]
+# One character per test, not one per subtest: there are thousands.
+verbosity_subtests = 0
+markers = ["e2e: browser tests, skipped unless E2E=1 (make test-e2e)"]
 filterwarnings = [
     # Soda 4 declares UNION_ALL "not fully supported"; noise at import time.
     "ignore:Not fully supported for all datasources yet:DeprecationWarning",
@@ -69,9 +82,12 @@ filterwarnings = [
 # Paths are relative to the repo root: run coverage from there (make coverage does).
 source = ["beara_bones", "football"]
 branch = true
+# pytest's workers and the commands the tests start are processes of their own.
+parallel = true
+patch = ["subprocess"]
 omit = [
     "*/migrations/*",
-    "*/tests.py",
+    "*/tests/*",
     "*/test_*.py",
     "*/e2e/*",
     "beara_bones/manage.py",
@@ -105,7 +121,7 @@ explicit_package_bases = true
 # Tests need no annotations. The error codes left out are mostly "this could be None" and names mypy
 # can't find, such as attributes set in setUpClass; a test that gets those wrong fails when it runs.
 [[tool.mypy.overrides]]
-module = ["tests.*", "*.tests", "data.test_how_it_works", "e2e.*"]
+module = ["tests.*", "*.tests.*", "e2e.*"]
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
 disallow_untyped_calls = false
