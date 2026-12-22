@@ -327,6 +327,17 @@
   animation: fd-rise 0.5s both;
 }
 
+/* Holds the space until the script draws the real one. */
+.fd-kpi--waiting {
+  visibility: hidden;
+}
+
+@media (scripting: none) {
+  .fd-kpis {
+    display: none;
+  }
+}
+
 .fd-kpi:nth-child(2) {
   animation-delay: 0.05s;
 }

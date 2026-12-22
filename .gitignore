@@ -195,3 +195,6 @@ counts-*.json
 
 # JavaScript tools (package.json)
 node_modules/
+
+# Lighthouse reports (make lighthouse)
+.lighthouseci/

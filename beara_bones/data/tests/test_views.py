@@ -45,6 +45,30 @@ class DataViewTests(TestCase):
         self.assertIn('id="fd-panel-overview" aria-labelledby="fd-tab-overview" hidden', html)
         self.assertNotIn('id="fd-panel-team" aria-labelledby="fd-tab-team" hidden', html)
 
+    def test_data_page_keeps_a_box_for_each_key_figure(self) -> None:
+        """The script fills them in, and the page must not jump: always three, a leader, and a live or next game."""
+
+        def match(state: str, date: str | None = "2025-08-16T14:00:00+00:00") -> dict[str, object]:
+            return {"state": state, "date": date}
+
+        for states, boxes in (
+            ([match("played"), match("upcoming")], 5),
+            ([match("played"), match("live")], 5),
+            ([match("played")], 4),
+            ([match("played"), match("upcoming", None)], 4),
+            ([match("upcoming")], 4),
+        ):
+            with self.subTest(states=states), patch("data.views.season_payload", return_value={"matches": states}):
+                response = self.client.get(reverse("data:data"))
+                self.assertContains(response, "fd-kpi--waiting", count=boxes)
+                self.assertContains(response, 'id="fd-body">')
+
+    def test_data_page_without_games_says_so_before_the_script_runs(self) -> None:
+        with patch("data.views.season_payload", return_value={"matches": []}):
+            response = self.client.get(reverse("data:data"))
+        self.assertContains(response, 'id="fd-body" hidden>')
+        self.assertContains(response, 'id="fd-empty">')
+
     def test_data_refresh_post_returns_403_when_not_staff(self) -> None:
         """POST to refresh when not staff returns 403."""
         response = self.client.post(reverse("data:data_refresh"))

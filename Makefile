@@ -43,8 +43,12 @@ audit:  ## Check the locked Python and JavaScript packages for known vulnerabili
 test-store:  ## Test against a real S3 store: a throwaway Garage (needs Docker and rclone)
 	scripts/with_garage.sh uv run pytest -q tests/test_real_store.py
 
+.PHONY: lighthouse
+lighthouse: node_modules/.package-lock.json  ## Check the pages against their speed budgets (needs Chrome and Postgres)
+	scripts/lighthouse.sh
+
 .PHONY: test-js
-test-js: node_modules/.package-lock.json  ## Lint, type-check and test the site's JavaScript (needs Node 20 or later)
+test-js: node_modules/.package-lock.json  ## Lint, type-check and test the site's JavaScript (needs Node 22.19 or later)
 	npm run --silent lint
 	npm run --silent typecheck
 	npm run --silent test
