@@ -375,7 +375,7 @@ class ScheduledRunTests(TestCase):
     def test_scheduled_unexpected_error_pushes_down_and_reraises(self) -> None:
         with (
             patch(
-                "data.management.commands.run_football_pipeline.fail_interrupted_runs",
+                "data.batch_runner.fail_interrupted_runs",
                 side_effect=RuntimeError("Postgres down"),
             ),
             self.assertRaisesMessage(RuntimeError, "Postgres down"),
@@ -518,7 +518,7 @@ class CommandSummaryOutputTests(TestCase):
 
     def test_rebuild_load_prints_a_summary(self) -> None:
         text = self._rebuild()
-        self.assertNotIn("loaded from raw", text)
+        self.assertNotIn(": loaded", text)
         self.assertIn("4 league-season(s): 3 loaded, 0 empty, 1 skipped (no passed pull), 0 failed", text)
 
     def test_rebuild_failures_are_always_printed(self) -> None:
