@@ -28,9 +28,8 @@ class DataViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id="fd-season-data"')
         self.assertContains(response, 'id="fd-race-chart"')
-        self.assertContains(response, "data/js/season.js")
+        self.assertContains(response, '<script type="module" src="/static/data/js/season/main.js">')
         html = response.content.decode()
-        self.assertLess(html.index("data/js/football_models.js"), html.index("data/js/season.js"))
         self.assertNotIn("season_facts.js", html)  # the facts come precomputed in the payload
         self.assertIn(f'data-tables-url="{reverse("data:season_tables_api")}"', html)
         self.assertNotContains(response, "plotly")

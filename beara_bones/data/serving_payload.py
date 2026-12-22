@@ -18,7 +18,7 @@ Payload layout
 ==============
 
 ``season_payload(league, season)`` has every key the season payload had before the marts (Project D), with
-the same values, as the golden files pin, plus the facts season.js used to compute. Repeated rows are
+the same values, as the golden files pin, plus the facts the page used to compute. Repeated rows are
 arrays, not objects, to keep the embedded payload small; a "team" is a team key (``teams[].id``), an "m"
 is an index into ``matches``.
 

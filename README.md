@@ -34,13 +34,13 @@ The source for [itsbillw.eu](https://itsbillw.eu): a personal site and Django pl
 
 ## Tech stack
 
-| Area        | Choices                                                                                       |
-| ----------- | --------------------------------------------------------------------------------------------- |
-| Web         | Django 6.1, Python 3.14, HTMX, Granian (WSGI) behind NGINX                                    |
-| Data        | Postgres 17 everywhere (Docker locally, apt on the server); Django Tasks for background jobs  |
-| Pipeline    | API-Football (via RapidAPI), DuckDB; S3 storage (Garage in production); dbt-duckdb, Soda Core |
-| Quality     | pytest (with Hypothesis), Playwright browser tests, ruff, mypy, bandit, pre-commit, GitHub CI |
-| Environment | uv for Python and dependencies                                                                |
+| Area        | Choices                                                                                                                                                               |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web         | Django 6.1, Python 3.14, HTMX, Granian (WSGI) behind NGINX                                                                                                            |
+| Data        | Postgres 17 everywhere (Docker locally, apt on the server); Django Tasks for background jobs                                                                          |
+| Pipeline    | API-Football (via RapidAPI), DuckDB; S3 storage (Garage in production); dbt-duckdb, Soda Core                                                                         |
+| Quality     | pytest (with Hypothesis), Playwright browser tests, ruff, mypy, bandit, pre-commit, GitHub CI; Biome, TypeScript (checking only) and `node --test` for the JavaScript |
+| Environment | uv for Python and dependencies                                                                                                                                        |
 
 ## Getting started
 
@@ -84,10 +84,11 @@ Run `make help` for every target. The common ones:
 | `make serve-granian` | The production web server, Granian, with development settings      |
 | `make test`          | All tests but the browser ones, in parallel (need `make db-up`)    |
 | `make test-e2e`      | Browser tests in headless Chromium                                 |
+| `make test-js`       | Lint, type-check and test the JavaScript (needs Node 20 or later)  |
 | `make typecheck`     | mypy: strict for the site, pipeline and scripts, relaxed for tests |
 | `make coverage`      | All tests with a combined coverage report                          |
 | `make lint`          | pre-commit checks: ruff, mypy, bandit, prettier, detect-secrets    |
-| `make check`         | Lint and all tests; run before pushing                             |
+| `make check`         | Lint, `make test` and `make test-js`; run before pushing           |
 
 pytest runs everything. To run some of the tests, name a file, a class or a word: `uv run pytest beara_bones/data/tests/test_admin.py`, or `uv run pytest -k standings`.
 
@@ -97,10 +98,13 @@ The browser tests need Chromium once, with `uv run playwright install chromium`.
 - the mobile navigation;
 - wikilink previews and HTMX saves.
 
+They also check the pages, except the admin, against the WCAG 2.2 A and AA rules in both themes, with axe-core. It can't measure contrast where elements overlap, so check the football page's colours by eye.
+
 Any console error fails a test, which catches broken scripts and Content Security Policy violations. They run in their own CI job.
 
 ### Frontend conventions
 
+- **JavaScript:** the football page's script is ES modules, served as written: there is no build step, and the server needs no Node ([ADR-0019](docs/adr/0019-javascript-modules-without-a-build.md)). `make test-js` checks it all; `js_tests/` holds its unit tests. Modules never import each other in a circle.
 - **Self-hosted assets:** every script, style and icon is served from the site; the only vendored library is pdf.js.
 - **Icons:** an SVG sprite of the Bootstrap Icons in use. Write `{% icon "name" %}` in templates or `UI.icon("name")` in JavaScript, then rebuild the sprite with `uv run python scripts/build_icon_sprite.py <bootstrap-icons>/icons`. A test fails if an icon is missing.
 - **CSP:** no inline event handlers or `eval`. An inline `<script>` needs `nonce="{{ csp_nonce }}"`.
@@ -203,12 +207,13 @@ beara_bones/              Django project (manage.py lives here)
   home/                   Landing and about pages, base template, shared CSS and JS
   data/                   Football page, season API, pipeline admin, demo data command
   learning/               Learning vault: models, storage, markdown and PDF views
-  e2e/                    Playwright browser tests
+  e2e/                    Playwright browser and accessibility tests
 football/                 The data pipeline (a plain Python package, not a Django app)
 data_modelling/           dbt-duckdb models of the fixtures data (Soda/dbt gates)
 dbt_checks/               dbt-project-evaluator checks of data_modelling/
 scripts/                  Icon sprite and site image generators
 tests/                    The pipeline's tests; each Django app has its own `tests/`
+js_tests/                 Unit tests of the JavaScript (`node --test`)
 docs/                     Deployment guide, decision records (adr/), archived runbooks, README images
 AGENTS.md                 Conventions for changing the repo: commands, rules, commit style
 ```

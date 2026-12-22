@@ -142,7 +142,7 @@ X_FRAME_OPTIONS = "DENY"
 # Django 5.1 removed STATICFILES_STORAGE; it must be configured via STORAGES.
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    "staticfiles": {"BACKEND": "beara_bones.storage.StaticFilesStorage"},
 }
 
 # One file-based cache, shared by every Granian worker and the task worker. It holds

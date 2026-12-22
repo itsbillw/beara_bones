@@ -15,7 +15,9 @@ export function initPdfViewer(options) {
   } = options;
 
   const container = document.getElementById(containerId);
-  const pageInput = document.getElementById("pdf-page-input");
+  const pageInput = /** @type {HTMLInputElement} */ (
+    document.getElementById("pdf-page-input")
+  );
   const pageCountEl = document.getElementById("pdf-page-count");
   if (!container) return;
 
@@ -33,8 +35,8 @@ export function initPdfViewer(options) {
     pdfDoc = await mod.getDocument({ url, wasmUrl }).promise;
     if (pageCountEl) pageCountEl.textContent = `/ ${pdfDoc.numPages}`;
     if (pageInput) {
-      pageInput.max = pdfDoc.numPages;
-      pageInput.value = Math.min(currentPage, pdfDoc.numPages);
+      pageInput.max = String(pdfDoc.numPages);
+      pageInput.value = String(Math.min(currentPage, pdfDoc.numPages));
     }
     await renderPage(currentPage);
   }
@@ -42,7 +44,7 @@ export function initPdfViewer(options) {
   async function renderPage(num) {
     if (!pdfDoc) return;
     currentPage = Math.max(1, Math.min(num, pdfDoc.numPages));
-    if (pageInput) pageInput.value = currentPage;
+    if (pageInput) pageInput.value = String(currentPage);
 
     const page = await pdfDoc.getPage(currentPage);
     let viewport;

@@ -9,7 +9,7 @@
  * This file adds small fallbacks for browsers without those features, plus a few
  * behaviours the platform doesn't provide.
  */
-(function () {
+(() => {
   "use strict";
 
   /* ---------- Icons (SVG sprite; see home/templatetags/icons.py) ---------- */
@@ -17,7 +17,7 @@
 
   /** Markup for a decorative icon, e.g. UI.icon("star-fill"). */
   function icon(name, className) {
-    const classes = `bi bi-${name}${className ? " " + className : ""}`;
+    const classes = `bi bi-${name}${className ? ` ${className}` : ""}`;
     return (
       `<svg class="${classes}" width="1em" height="1em" aria-hidden="true" focusable="false">` +
       `<use href="${spriteUrl}#${name}"></use></svg>`
@@ -43,9 +43,13 @@
 
   if (!supportsCommands) {
     document.addEventListener("click", (event) => {
-      const button = event.target.closest("button[commandfor][command]");
+      const button = /** @type {HTMLInputElement} */ (event.target).closest(
+        "button[commandfor][command]",
+      );
       if (!button) return;
-      const target = document.getElementById(button.getAttribute("commandfor"));
+      const target = /** @type {HTMLDialogElement} */ (
+        document.getElementById(button.getAttribute("commandfor"))
+      );
       if (!target) return;
       const command = button.getAttribute("command");
       if (command === "show-modal" && target.showModal) target.showModal();
@@ -58,7 +62,7 @@
 
   /* ---------- Menus (popover) ---------- */
   const supportsAnchoring =
-    window.CSS && CSS.supports && CSS.supports("position-area: bottom");
+    window.CSS && CSS.supports?.("position-area: bottom");
 
   function invokerFor(popover) {
     return document.querySelector(
@@ -100,9 +104,11 @@
 
   // Picking an item closes its menu (e.g. "Upload files" opens a file picker).
   document.addEventListener("click", (event) => {
-    const item = event.target.closest(".dropdown-item");
-    const menu = item && item.closest("[popover]");
-    if (menu && menu.matches(":popover-open")) menu.hidePopover();
+    const item = /** @type {HTMLInputElement} */ (event.target).closest(
+      ".dropdown-item",
+    );
+    const menu = item?.closest("[popover]");
+    if (menu?.matches(":popover-open")) menu.hidePopover();
   });
 
   /* ---------- Dialogs ---------- */
@@ -136,11 +142,12 @@
 
   // <form data-close-dialog-on-success hx-post=...> closes its dialog after a successful request.
   document.addEventListener("htmx:afterRequest", (event) => {
-    const form =
-      event.target.closest &&
-      event.target.closest("[data-close-dialog-on-success]");
-    if (!form || !event.detail.successful) return;
-    const dialog = form.closest("dialog");
+    const form = /** @type {HTMLInputElement} */ (event.target).closest?.(
+      "[data-close-dialog-on-success]",
+    );
+    if (!form || !(/** @type {CustomEvent} */ (event).detail.successful))
+      return;
+    const dialog = /** @type {HTMLDialogElement} */ (form.closest("dialog"));
     if (dialog) dialog.close();
   });
 
@@ -149,8 +156,9 @@
   document.addEventListener(
     "submit",
     (event) => {
-      const form =
-        event.target.closest && event.target.closest("form[data-confirm]");
+      const form = /** @type {HTMLInputElement} */ (event.target).closest?.(
+        "form[data-confirm]",
+      );
       if (form && !window.confirm(form.dataset.confirm)) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -189,7 +197,9 @@
   }
 
   document.addEventListener("click", (event) => {
-    const toggle = event.target.closest("[data-nav-toggle]");
+    const toggle = /** @type {HTMLInputElement} */ (event.target).closest(
+      "[data-nav-toggle]",
+    );
     if (toggle) {
       setNavOpen(toggle, toggle.getAttribute("aria-expanded") !== "true");
       return;
@@ -197,11 +207,13 @@
     const open = openNavToggle();
     if (!open) return;
     const nav = document.getElementById(open.getAttribute("aria-controls"));
-    const link = event.target.closest("a[href]");
+    const link = /** @type {HTMLInputElement} */ (event.target).closest(
+      "a[href]",
+    );
     // Close after following a link in the menu, or on a click outside it.
     if (
       (link && nav?.contains(link)) ||
-      !event.target.closest(".site-header")
+      !(/** @type {HTMLInputElement} */ (event.target).closest(".site-header"))
     ) {
       setNavOpen(open, false);
     }
@@ -225,7 +237,9 @@
 
   /* ---------- Cursor spotlight on .glow-card ---------- */
   document.addEventListener("pointermove", (event) => {
-    const card = event.target.closest && event.target.closest(".glow-card");
+    const card = /** @type {HTMLInputElement} */ (event.target).closest?.(
+      ".glow-card",
+    );
     if (!card) return;
     const rect = card.getBoundingClientRect();
     card.style.setProperty("--mx", `${event.clientX - rect.left}px`);
@@ -234,7 +248,9 @@
 
   /* ---------- Dismissable alerts ---------- */
   document.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-dismiss='alert']");
+    const button = /** @type {HTMLInputElement} */ (event.target).closest(
+      "[data-dismiss='alert']",
+    );
     if (button) button.closest(".alert")?.remove();
   });
 
@@ -271,13 +287,15 @@
     ["focusin", "focusout"],
   ]) {
     document.addEventListener(show, (event) => {
-      const link =
-        event.target.closest && event.target.closest(".wikilink[data-preview]");
+      const link = /** @type {HTMLInputElement} */ (event.target).closest?.(
+        ".wikilink[data-preview]",
+      );
       if (link) showPreview(link);
     });
     document.addEventListener(hide, (event) => {
-      const link =
-        event.target.closest && event.target.closest(".wikilink[data-preview]");
+      const link = /** @type {HTMLInputElement} */ (event.target).closest?.(
+        ".wikilink[data-preview]",
+      );
       if (link) hidePreview(link);
     });
   }

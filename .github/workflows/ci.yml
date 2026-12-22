@@ -100,6 +100,16 @@ jobs:
       - name: Build the dbt docs
         run: make dbt-docs
 
+  js:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # With the runner's own Node: these checks are all it is for, and the site itself needs none.
+      - name: Lint, type-check and test the JavaScript
+        run: make test-js
+
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20

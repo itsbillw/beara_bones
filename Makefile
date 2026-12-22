@@ -30,6 +30,16 @@ test:  ## Run all the tests but the browser ones, on every core (needs make db-u
 test-e2e:  ## Run browser smoke tests (Playwright; once: uv run playwright install chromium)
 	E2E=1 uv run pytest -q -n auto beara_bones/e2e
 
+.PHONY: test-js
+test-js: node_modules/.package-lock.json  ## Lint, type-check and test the site's JavaScript (needs Node 20 or later)
+	npm run --silent lint
+	npm run --silent typecheck
+	npm run --silent test
+
+node_modules/.package-lock.json: package-lock.json
+	npm ci --no-audit --no-fund
+	@touch $@
+
 .PHONY: coverage
 # Each worker, and each command the tests start, writes its own data file; combine puts them together.
 # Settings are in [tool.coverage] in pyproject.toml. CI runs this target.
@@ -49,7 +59,7 @@ lint:  ## Run all pre-commit checks (ruff, mypy, bandit, etc.)
 	uv run pre-commit run --all-files
 
 .PHONY: check
-check: lint test  ## Run lint + all tests (use before push)
+check: lint test test-js  ## Run lint + all tests (use before push)
 
 # Football pipeline (run from repo root).
 # Choose league/season with e.g. `make pipeline LEAGUE=140 SEASON=2026` (season = start year).

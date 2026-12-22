@@ -1,62 +1,57 @@
-(function () {
+(() => {
   "use strict";
 
-  var POLL_INTERVAL_MS = 2500;
+  const POLL_INTERVAL_MS = 2500;
   // A queued job can take a few seconds to start (the worker polls for work, a
   // subprocess has to boot Django). Keep polling this many times before giving up.
-  var START_GRACE_POLLS = 12;
-  var pollTimer = null;
-  var wasRunning = false;
-  var awaitingStart = 0;
-  var lastRunId = 0;
+  const START_GRACE_POLLS = 12;
+  let pollTimer = null;
+  let wasRunning = false;
+  let awaitingStart = 0;
+  let lastRunId = 0;
 
   function newestRunId(status) {
-    var runs = (status && status.recent_runs) || [];
+    const runs = status?.recent_runs || [];
     return runs.length ? runs[0].id : 0;
   }
 
   // A short run can start and finish between two polls; new runs show it happened.
   function outcomeSince(status, runId) {
-    var runs = (status.recent_runs || []).filter(function (r) {
-      return r.id > runId;
-    });
+    const runs = (status.recent_runs || []).filter((r) => r.id > runId);
     if (!runs.length) return null;
-    var failed = runs.some(function (r) {
-      return r.status === "FAILED";
-    });
-    var succeeded = runs.some(function (r) {
-      return r.status === "SUCCESS";
-    });
+    const failed = runs.some((r) => r.status === "FAILED");
+    const succeeded = runs.some((r) => r.status === "SUCCESS");
     if (failed && succeeded) return "partial";
     return failed ? "failed" : "success";
   }
 
   function getCsrfToken() {
-    var match = document.cookie.match(/csrftoken=([^;]+)/);
+    const match = document.cookie.match(/csrftoken=([^;]+)/);
     return match ? decodeURIComponent(match[1]) : "";
   }
 
   function formatRelativeTime(isoString) {
     if (!isoString) return "";
-    var date = new Date(isoString);
+    const date = new Date(isoString);
     if (Number.isNaN(date.getTime())) return isoString;
-    var seconds = Math.floor((Date.now() - date.getTime()) / 1000);
+    const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
     if (seconds < 60) return "just now";
-    var minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return minutes + "m ago";
-    var hours = Math.floor(minutes / 60);
-    if (hours < 24) return hours + "h ago";
-    var days = Math.floor(hours / 24);
-    if (days < 7) return days + "d ago";
-    var opts = { day: "numeric", month: "short" };
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days}d ago`;
+    /** @type {Intl.DateTimeFormatOptions} */
+    const opts = { day: "numeric", month: "short" };
     if (date.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
     return date.toLocaleDateString(undefined, opts);
   }
 
   function updateLastRefreshed(isoString) {
-    var el = document.getElementById("pipeline-last-refreshed");
+    const el = document.getElementById("pipeline-last-refreshed");
     if (!el || !isoString) return;
-    var time = el.querySelector("time");
+    let time = el.querySelector("time");
     if (!time) {
       el.insertAdjacentText("afterbegin", "Last refreshed ");
       time = document.createElement("time");
@@ -75,29 +70,28 @@
   }
 
   function renderChip(status) {
-    var chip = document.getElementById("pipeline-status-chip");
+    const chip = document.getElementById("pipeline-status-chip");
     if (!chip) return;
 
-    var html = "";
+    let html = "";
     if (status.queued) {
       html =
         '<span class="pipeline-chip pipeline-chip-running">' +
         '<span class="pipeline-chip-spinner" aria-hidden="true"></span>' +
         "Starting…</span>";
     } else if (status.running) {
-      var progress =
+      const progress =
         status.total_pairs > 0
           ? "Running " +
             (status.completed + status.failed) +
             "/" +
             status.total_pairs
           : "Running…";
-      var detail = "";
-      if (status.current && status.current.league_name) {
-        detail =
-          '<span class="pipeline-chip-detail">' + status.current.league_name;
+      let detail = "";
+      if (status.current?.league_name) {
+        detail = `<span class="pipeline-chip-detail">${status.current.league_name}`;
         if (status.current.season_label) {
-          detail += " " + status.current.season_label;
+          detail += ` ${status.current.season_label}`;
         }
         detail += "</span>";
       }
@@ -124,25 +118,26 @@
   }
 
   function refreshActivityPanel(url) {
-    var panel = document.getElementById("pipeline-activity-panel");
+    const panel = document.getElementById("pipeline-activity-panel");
     if (!panel || !url) return;
     fetch(url, { headers: { Accept: "text/html" } })
-      .then(function (r) {
+      .then((r) => {
         if (!r.ok) return null;
         return r.text();
       })
-      .then(function (html) {
+      .then((html) => {
         if (!html) return;
-        var toggle = document.getElementById("pipeline-activity-toggle");
-        var wasOpen = toggle && toggle.getAttribute("aria-expanded") === "true";
+        const toggle = document.getElementById("pipeline-activity-toggle");
+        const wasOpen =
+          toggle && toggle.getAttribute("aria-expanded") === "true";
         panel.outerHTML = html;
         bindActivityToggle();
         if (wasOpen) {
-          var fresh = document.getElementById("pipeline-activity-toggle");
+          const fresh = document.getElementById("pipeline-activity-toggle");
           if (fresh) fresh.click();
         }
       })
-      .catch(function () {});
+      .catch(() => {});
   }
 
   function refreshDashboardPanel() {
@@ -178,14 +173,12 @@
   }
 
   function pollStatus(btn) {
-    var statusUrl = btn.dataset.statusUrl;
+    const statusUrl = btn.dataset.statusUrl;
     if (!statusUrl) return;
     fetch(statusUrl, { headers: { Accept: "application/json" } })
-      .then(function (r) {
-        return r.json();
-      })
-      .then(function (status) {
-        var quickOutcome =
+      .then((r) => r.json())
+      .then((status) => {
+        const quickOutcome =
           !status.running && awaitingStart > 0
             ? outcomeSince(status, lastRunId)
             : null;
@@ -210,7 +203,7 @@
             return;
           }
           renderChip({ queued: true });
-          pollTimer = setTimeout(function () {
+          pollTimer = setTimeout(() => {
             pollStatus(btn);
           }, POLL_INTERVAL_MS);
           return;
@@ -220,15 +213,15 @@
         handleStatusTransition(status, btn);
         lastRunId = Math.max(lastRunId, newestRunId(status));
         if (status.running) {
-          pollTimer = setTimeout(function () {
+          pollTimer = setTimeout(() => {
             pollStatus(btn);
           }, POLL_INTERVAL_MS);
         } else {
           pollTimer = null;
         }
       })
-      .catch(function () {
-        pollTimer = setTimeout(function () {
+      .catch(() => {
+        pollTimer = setTimeout(() => {
           pollStatus(btn);
         }, POLL_INTERVAL_MS * 2);
       });
@@ -244,22 +237,20 @@
 
   function resetChipFromServer(btn) {
     fetch(btn.dataset.statusUrl, { headers: { Accept: "application/json" } })
-      .then(function (r) {
-        return r.json();
-      })
+      .then((r) => r.json())
       .then(renderChip)
-      .catch(function () {
+      .catch(() => {
         renderChip({ running: false });
       });
   }
 
   function bindActivityToggle() {
-    var toggle = document.getElementById("pipeline-activity-toggle");
-    var body = document.getElementById("pipeline-activity-body");
+    const toggle = document.getElementById("pipeline-activity-toggle");
+    const body = document.getElementById("pipeline-activity-body");
     if (!toggle || !body || toggle.dataset.bound === "1") return;
     toggle.dataset.bound = "1";
-    toggle.addEventListener("click", function () {
-      var expanded = toggle.getAttribute("aria-expanded") === "true";
+    toggle.addEventListener("click", () => {
+      const expanded = toggle.getAttribute("aria-expanded") === "true";
       toggle.setAttribute("aria-expanded", String(!expanded));
       body.hidden = expanded;
       toggle.classList.toggle("is-open", !expanded);
@@ -267,21 +258,23 @@
   }
 
   function initPipelineStatus() {
-    var btn = document.getElementById("refresh-btn");
+    const btn = /** @type {HTMLButtonElement} */ (
+      document.getElementById("refresh-btn")
+    );
     if (!btn) return;
 
     bindActivityToggle();
 
-    var lastRefreshed = document.querySelector("#pipeline-last-refreshed time");
-    if (lastRefreshed && lastRefreshed.getAttribute("datetime")) {
+    const lastRefreshed = document.querySelector(
+      "#pipeline-last-refreshed time",
+    );
+    if (lastRefreshed?.getAttribute("datetime")) {
       updateLastRefreshed(lastRefreshed.getAttribute("datetime"));
     }
 
     fetch(btn.dataset.statusUrl, { headers: { Accept: "application/json" } })
-      .then(function (r) {
-        return r.json();
-      })
-      .then(function (status) {
+      .then((r) => r.json())
+      .then((status) => {
         wasRunning = status.running;
         lastRunId = newestRunId(status);
         if (status.running) {
@@ -289,9 +282,9 @@
           startPolling(btn);
         }
       })
-      .catch(function () {});
+      .catch(() => {});
 
-    btn.addEventListener("click", function () {
+    btn.addEventListener("click", () => {
       btn.disabled = true;
 
       fetch(btn.dataset.url, {
@@ -301,7 +294,7 @@
           "Content-Type": "application/json",
         },
       })
-        .then(function (r) {
+        .then((r) => {
           if (r.status === 202) {
             if (window.Feedback) {
               Feedback.toast("Pipeline refresh started.", { variant: "info" });
@@ -321,12 +314,12 @@
           btn.disabled = false;
           resetChipFromServer(btn);
           if (window.Feedback) {
-            Feedback.toast("Could not start refresh (HTTP " + r.status + ").", {
+            Feedback.toast(`Could not start refresh (HTTP ${r.status}).`, {
               variant: "error",
             });
           }
         })
-        .catch(function () {
+        .catch(() => {
           btn.disabled = false;
           resetChipFromServer(btn);
           if (window.Feedback) {

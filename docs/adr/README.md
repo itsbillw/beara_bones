@@ -4,26 +4,27 @@ One short file per decision that shapes the code: the context, what was decided,
 
 Format: `NNNN-short-title.md` with **Status** (Accepted, Superseded by ADR-NNNN), **Context**, **Decision** and **Consequences**. Cite an ADR in code as `ADR-0008`.
 
-| ADR                                              | Decision                                                               |
-| ------------------------------------------------ | ---------------------------------------------------------------------- |
-| [0001](0001-record-architecture-decisions.md)    | Record decisions as ADRs                                               |
-| [0002](0002-one-stage-function.md)               | Every football load goes through one stage function                    |
-| [0003](0003-write-once-raw-layer.md)             | Raw API pulls are written once and never changed                       |
-| [0004](0004-fail-closed-gates.md)                | dlt, dbt and Soda are blocking gates that fail closed                  |
-| [0005](0005-postgres-everywhere.md)              | Postgres in every environment, at one major version                    |
-| [0006](0006-football-logic-in-dbt-marts.md)      | The football logic lives in dbt marts, once                            |
-| [0007](0007-atomic-publish.md)                   | Publish the marts with COPY and one swapping transaction               |
-| [0008](0008-one-serving-table-per-statement.md)  | Read one serving table per SQL statement                               |
-| [0009](0009-read-consistency-by-retry.md)        | Readers never block a publish: re-read when one lands                  |
-| [0010](0010-serving-schema-through-db-table.md)  | Address the serving schema through `db_table` quoting                  |
-| [0011](0011-team-name-first-seen.md)             | A team's name is the first one seen on the page                        |
-| [0012](0012-head-to-head-order.md)               | Head-to-head meetings: newest first, same kick-off unordered           |
-| [0013](0013-season-payload-layout-and-budget.md) | What the season payload embeds, and its size budget                    |
-| [0014](0014-per-league-calendar-seasons.md)      | Each league follows an August–May or a calendar-year season            |
-| [0015](0015-offsite-backups-copy-never-sync.md)  | Off-site backups copy, never sync, and are test-restored twice a month |
-| [0016](0016-public-run-history.md)               | The run history is public, its error text is not                       |
-| [0017](0017-dbt-docs-from-made-up-fixtures.md)   | The public dbt docs are built from made-up fixtures                    |
-| [0018](0018-dbt-checks-in-their-own-project.md)  | dbt-project-evaluator runs from its own dbt project                    |
+| ADR                                                | Decision                                                               |
+| -------------------------------------------------- | ---------------------------------------------------------------------- |
+| [0001](0001-record-architecture-decisions.md)      | Record decisions as ADRs                                               |
+| [0002](0002-one-stage-function.md)                 | Every football load goes through one stage function                    |
+| [0003](0003-write-once-raw-layer.md)               | Raw API pulls are written once and never changed                       |
+| [0004](0004-fail-closed-gates.md)                  | dlt, dbt and Soda are blocking gates that fail closed                  |
+| [0005](0005-postgres-everywhere.md)                | Postgres in every environment, at one major version                    |
+| [0006](0006-football-logic-in-dbt-marts.md)        | The football logic lives in dbt marts, once                            |
+| [0007](0007-atomic-publish.md)                     | Publish the marts with COPY and one swapping transaction               |
+| [0008](0008-one-serving-table-per-statement.md)    | Read one serving table per SQL statement                               |
+| [0009](0009-read-consistency-by-retry.md)          | Readers never block a publish: re-read when one lands                  |
+| [0010](0010-serving-schema-through-db-table.md)    | Address the serving schema through `db_table` quoting                  |
+| [0011](0011-team-name-first-seen.md)               | A team's name is the first one seen on the page                        |
+| [0012](0012-head-to-head-order.md)                 | Head-to-head meetings: newest first, same kick-off unordered           |
+| [0013](0013-season-payload-layout-and-budget.md)   | What the season payload embeds, and its size budget                    |
+| [0014](0014-per-league-calendar-seasons.md)        | Each league follows an August–May or a calendar-year season            |
+| [0015](0015-offsite-backups-copy-never-sync.md)    | Off-site backups copy, never sync, and are test-restored twice a month |
+| [0016](0016-public-run-history.md)                 | The run history is public, its error text is not                       |
+| [0017](0017-dbt-docs-from-made-up-fixtures.md)     | The public dbt docs are built from made-up fixtures                    |
+| [0018](0018-dbt-checks-in-their-own-project.md)    | dbt-project-evaluator runs from its own dbt project                    |
+| [0019](0019-javascript-modules-without-a-build.md) | JavaScript modules, checked by tools but never built                   |
 
 ## The R-rulings
 
