@@ -50,7 +50,11 @@ class SeasonAdmin(admin.ModelAdmin):
         years = sorted(queryset.values_list("api_year", flat=True))
         result = enqueue_pipeline_refresh(source="admin_backfill", seasons=years)
         if result["status"] == "already_running":
-            self.message_user(request, "Pipeline already in progress. Try again when it finishes.", messages.WARNING)
+            self.message_user(
+                request,
+                "Pipeline already in progress or waiting to start. Try again when it finishes.",
+                messages.WARNING,
+            )
             return
         labels = ", ".join(str(s) for s in queryset.order_by("api_year"))
         self.message_user(request, f"Pipeline refresh started for {labels}.")

@@ -1,10 +1,17 @@
 """Tests of the data app: pipeline service."""
 
+import threading
 import unittest
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.core.management import CommandError, call_command
+from django.db import connection
 from django.test import TestCase, TransactionTestCase, override_settings
+from django.utils import timezone
+from django_tasks_db.models import DBTaskResult
+
+from data.pipeline_service import enqueue_football_rebuild, enqueue_pipeline_refresh
 
 from .helpers import _leave_lock_file_behind, _pipeline_running
 
@@ -200,6 +207,80 @@ class PipelineServiceTests(TestCase):
                     with self.assertRaises(CommandError):
                         task.call()
                 stdout.flush.assert_called_once_with()
+
+
+@override_settings(TASK_WORKER=True)
+class OnePendingRunTests(TestCase):
+    """A second click, before the first run has taken the lock, must not queue a second run."""
+
+    def _tasks(self) -> list[str]:
+        return [task.task_path.rpartition(".")[2] for task in DBTaskResult.objects.order_by("enqueued_at")]
+
+    def test_a_second_click_queues_nothing(self) -> None:
+        for second in (enqueue_pipeline_refresh, enqueue_football_rebuild):
+            with self.subTest(second=second.__name__):
+                DBTaskResult.objects.all().delete()
+                self.assertEqual(enqueue_pipeline_refresh()["status"], "started")
+                self.assertEqual(second()["status"], "already_running")
+                self.assertEqual(self._tasks(), ["run_football_pipeline_task"])
+
+    def test_a_refresh_is_not_queued_behind_a_waiting_rebuild(self) -> None:
+        enqueue_football_rebuild()
+        self.assertEqual(enqueue_pipeline_refresh(seasons=[2024])["status"], "already_running")
+        self.assertEqual(self._tasks(), ["rebuild_football_task"])
+
+    def test_a_run_that_is_just_starting_counts(self) -> None:
+        enqueue_pipeline_refresh()
+        DBTaskResult.objects.get().claim("worker")
+        self.assertEqual(enqueue_pipeline_refresh()["status"], "already_running")
+
+    def test_a_run_cut_off_earlier_does_not_block_the_next(self) -> None:
+        """A worker killed in the middle of a run leaves its task marked as running for good."""
+        enqueue_pipeline_refresh()
+        DBTaskResult.objects.get().claim("worker")
+        DBTaskResult.objects.update(started_at=timezone.now() - timedelta(minutes=5))
+        self.assertEqual(enqueue_pipeline_refresh()["status"], "started")
+
+    def test_a_finished_run_does_not_block_the_next(self) -> None:
+        for outcome in ("SUCCESSFUL", "FAILED"):
+            with self.subTest(outcome=outcome):
+                DBTaskResult.objects.all().delete()
+                enqueue_pipeline_refresh()
+                DBTaskResult.objects.update(status=outcome, started_at=timezone.now(), finished_at=timezone.now())
+                self.assertEqual(enqueue_pipeline_refresh()["status"], "started")
+
+
+@override_settings(TASK_WORKER=True)
+class ClicksAtOnceTests(TransactionTestCase):
+    """Two clicks handled at the same moment, on two connections: needs committed rows."""
+
+    def test_two_clicks_at_once_queue_one_run(self) -> None:
+        both_checking = threading.Barrier(2)
+        statuses: list[str] = []
+
+        def is_locked() -> bool:
+            # Hold the first click here until the second arrives. If the second is kept out, stop waiting.
+            try:
+                both_checking.wait(timeout=1)
+            except threading.BrokenBarrierError:
+                pass
+            return False
+
+        def click() -> None:
+            try:
+                statuses.append(enqueue_pipeline_refresh()["status"])
+            finally:
+                connection.close()
+
+        with patch("data.pipeline_service.is_locked", is_locked):
+            threads = [threading.Thread(target=click) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=20)
+
+        self.assertEqual(sorted(statuses), ["already_running", "started"])
+        self.assertEqual(DBTaskResult.objects.count(), 1)
 
 
 class PipelineWorkerTests(TransactionTestCase):
