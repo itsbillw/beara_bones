@@ -22,6 +22,7 @@ make test-site            # the site without the pipeline's packages, as the web
 make typecheck            # mypy, strict (also in pre-commit)
 make dbt-checks           # dbt project structure (ADR-0018)
 make test-js              # Biome, TypeScript and node --test over the JavaScript (ADR-0019)
+make test-store           # against a real S3 store, Garage (needs Docker and rclone; run when storage code changes)
 make test-e2e             # Playwright browser tests (slow; run when templates or JS change)
 uv run pre-commit run --all-files
 uv run pytest beara_bones/data/tests/test_admin.py   # some tests: a path, path::ClassName, or -k word

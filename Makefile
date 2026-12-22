@@ -39,6 +39,10 @@ audit:  ## Check the locked Python and JavaScript packages for known vulnerabili
 	uv audit --preview-features audit-command --locked $(addprefix --ignore-until-fixed ,$(AUDIT_WAITING))
 	npm audit --package-lock-only
 
+.PHONY: test-store
+test-store:  ## Test against a real S3 store: a throwaway Garage (needs Docker and rclone)
+	scripts/with_garage.sh uv run pytest -q tests/test_real_store.py
+
 .PHONY: test-js
 test-js: node_modules/.package-lock.json  ## Lint, type-check and test the site's JavaScript (needs Node 20 or later)
 	npm run --silent lint
