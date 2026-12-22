@@ -30,6 +30,9 @@ dependencies = [
     "granian>=2.8.10",
     "pillow>=13.0.0",
     "django-axes>=9.1",
+    "dagster>=1.13.35",
+    "dagster-webserver>=1.13.35",
+    "dagster-dbt>=0.29.35",
 ]
 
 [dependency-groups]
