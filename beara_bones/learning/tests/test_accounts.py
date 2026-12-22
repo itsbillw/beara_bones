@@ -1,13 +1,16 @@
 """Tests of the learning vault: accounts."""
 
+import threading
 from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.db import connection
+from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from learning.forms import InviteSignupForm
 from learning.models import (
     LearningDirectory,
     LearningDocument,
@@ -140,3 +143,43 @@ class LearningIsolationTests(TestCase):
         response = self.client.get(reverse("learning:search"), {"q": "Alice"})
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "Alice Note")
+
+
+class InviteRaceTests(TransactionTestCase):
+    """Two people signing up at once, on two connections: needs committed rows."""
+
+    def test_two_signups_at_once_make_one_account(self) -> None:
+        invite = LearningInvite.objects.create(email="new@example.com")
+        url = reverse("learning:join", kwargs={"token": invite.token})
+        both_checking = threading.Barrier(2)
+        real_is_valid = InviteSignupForm.is_valid
+        statuses: dict[str, int] = {}
+
+        def is_valid(form: InviteSignupForm) -> bool:
+            # Hold the first signup here until the second arrives. If the second is kept out, stop waiting.
+            try:
+                both_checking.wait(timeout=1)
+            except threading.BrokenBarrierError:
+                pass
+            return real_is_valid(form)
+
+        def sign_up(username: str) -> None:
+            password = "a-long-Pass-phrase-93"  # pragma: allowlist secret
+            data = {"username": username, "email": invite.email, "password1": password, "password2": password}
+            try:
+                statuses[username] = Client().post(url, data).status_code
+            finally:
+                connection.close()
+
+        with patch.object(InviteSignupForm, "is_valid", is_valid):
+            threads = [threading.Thread(target=sign_up, args=(name,)) for name in ("first", "second")]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=20)
+
+        self.assertEqual(sorted(statuses.values()), [302, 400])
+        (user,) = User.objects.all()
+        self.assertEqual(statuses[user.get_username()], 302)
+        invite.refresh_from_db()
+        self.assertEqual(invite.used_by, user)

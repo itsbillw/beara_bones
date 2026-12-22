@@ -8,11 +8,13 @@ from typing import IO, TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
+from django.db import transaction
 from django.db.models.functions import Lower
 from django.utils.text import slugify
 
 from .forms import ALLOWED_EXTENSIONS, validate_upload_file
-from .models import LearningDirectory
+from .models import LearningDirectory, LearningDocument
+from .storage import undo_files
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
@@ -37,11 +39,32 @@ def extract_zip_to_directory(
     user: User,
     parent: LearningDirectory,
     zip_file: IO[bytes],
-    save_document_fn: Callable[[User, LearningDirectory, ContentFile[bytes]], object],
+    save_document_fn: Callable[[User, LearningDirectory, ContentFile[bytes]], LearningDocument],
 ) -> tuple[int, int]:
-    """Extract allowed files from zip into directory tree. Returns (dirs, docs) counts."""
+    """Extract allowed files from zip into directory tree. Returns (dirs, docs) counts.
+
+    All or nothing: if any file fails, the folders and documents already added are taken out again.
+    """
+    saved: list[LearningDocument] = []
+    try:
+        with transaction.atomic():
+            dirs_created = _extract(user, parent, zip_file, save_document_fn, saved)
+    except Exception:
+        # The database has undone its rows; the stored files need removing.
+        undo_files(key for document in saved for key in (document.storage_key, document.thumbnail_key))
+        raise
+    return dirs_created, len(saved)
+
+
+def _extract(
+    user: User,
+    parent: LearningDirectory,
+    zip_file: IO[bytes],
+    save_document_fn: Callable[[User, LearningDirectory, ContentFile[bytes]], LearningDocument],
+    saved: list[LearningDocument],
+) -> int:
+    """Add the zip's folders and files, listing each document in ``saved``. Returns the number of new folders."""
     dirs_created = 0
-    docs_created = 0
     dir_cache: dict[str, LearningDirectory] = {"": parent}
     total_uncompressed = 0
     file_members = 0
@@ -103,10 +126,9 @@ def extract_zip_to_directory(
             except ValidationError as exc:
                 raise ZipImportError(str(exc)) from exc
             buffer.seek(0)
-            save_document_fn(user, current, buffer)
-            docs_created += 1
+            saved.append(save_document_fn(user, current, buffer))
 
-    return dirs_created, docs_created
+    return dirs_created
 
 
 def build_directory_zip(directory: LearningDirectory) -> io.BytesIO:

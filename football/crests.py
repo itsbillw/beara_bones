@@ -13,6 +13,8 @@ from typing import Any
 
 import requests
 from minio import Minio
+from urllib3.exceptions import LocationParseError
+from urllib3.util import parse_url
 
 from football.object_store import (
     ensure_bucket,
@@ -63,6 +65,20 @@ def get_sized_crest(client: Minio, bucket: str, team_id: int, px: int) -> bytes:
     return sized
 
 
+def _is_api_football_url(url: str) -> bool:
+    """True for an https address on api-sports.io, where API-Football keeps its images.
+
+    The address comes from outside, so nothing else is fetched: it could point at a service on the
+    home network. Read with urllib3, as requests does, so both see the same host.
+    """
+    try:
+        parts = parse_url(url)
+    except LocationParseError:
+        return False
+    host = (parts.host or "").lower()
+    return parts.scheme == "https" and parts.port in (None, 443) and f".{host}".endswith(".api-sports.io")
+
+
 def _ensure_crest(
     client: Minio,
     bucket: str,
@@ -74,12 +90,18 @@ def _ensure_crest(
     if object_exists(client, bucket, key):
         logger.debug("Crest already exists: %s/%s", bucket, key)
         return
-    if not logo_url or not str(logo_url).strip().startswith("http"):
-        logger.debug("Skipping invalid logo URL for team %s", team_id)
+    logo_url = str(logo_url or "").strip()
+    if not logo_url:
+        logger.debug("No logo URL for team %s", team_id)
+        return
+    if not _is_api_football_url(logo_url):
+        logger.warning("Skipping the crest of team %s: %r is not an API-Football address", team_id, logo_url)
         return
     try:
-        resp = requests.get(logo_url, timeout=10)
-        resp.raise_for_status()
+        # A redirect could lead anywhere, so it isn't followed.
+        resp = requests.get(logo_url, timeout=10, allow_redirects=False)
+        if resp.status_code != 200:
+            raise ValueError(f"HTTP {resp.status_code} from {logo_url}")
         data = resp.content
         if not data:
             return

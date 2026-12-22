@@ -1,22 +1,37 @@
 """Tests of the learning vault: views."""
 
 import io
+import tempfile
 import uuid
 import zipfile
+from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from learning import storage
 from learning.models import (
     LearningDirectory,
     LearningDocument,
     LearningInvite,
 )
+from learning.views._helpers import _save_uploaded_document
 
 User = get_user_model()
+
+_real_save = LearningDocument.save
+
+
+def _fail_when_saving_the_preview(document: LearningDocument, *args: Any, **kwargs: Any) -> None:
+    if kwargs.get("update_fields") == ["thumbnail_key"]:
+        raise OSError("connection lost")
+    _real_save(document, *args, **kwargs)
 
 
 class LearningViewExtendedTests(TestCase):
@@ -362,6 +377,103 @@ class VaultBadInputTests(TestCase):
             )
         self.assertContains(response, "Could not import zip file.")
         self.assertIn("OSError: No space left on device", "\n".join(logs.output))
+
+    def _import(self, upload: SimpleUploadedFile) -> Any:
+        return self.client.post(
+            reverse("learning:directory_import_zip", kwargs={"dir_id": self.docs.id}), {"file": upload}, follow=True
+        )
+
+    def _stored(self, media: str) -> list[str]:
+        return sorted(path.name for path in Path(media).rglob("*") if path.is_file())
+
+    def test_a_zip_import_that_fails_halfway_leaves_nothing_behind(self) -> None:
+        kept = self._folder("Kept", parent=self.docs)
+        real_save = storage.save_file
+
+        def fail_on_third(*args: Any) -> str:
+            if args[3] == "three.md":
+                raise OSError("No space left on device")
+            return real_save(*args)
+
+        with (
+            tempfile.TemporaryDirectory() as media,
+            override_settings(MEDIA_ROOT=media),
+            patch("learning.storage._object_store_available", return_value=False),
+        ):
+            self._import(self._zip("Kept/before.md"))
+            before = self._stored(media)
+            self.assertEqual(len(before), 1)
+            with (
+                patch("learning.views._helpers.save_file", side_effect=fail_on_third),
+                self.assertLogs("learning.views.directories", level="ERROR"),
+            ):
+                response = self._import(self._zip("New/one.md", "Kept/two.md", "New/three.md", "four.md"))
+            self.assertContains(response, "Could not import zip file.")
+            self.assertEqual(self._stored(media), before)
+
+        self.assertEqual(self._names(self.docs), ["Kept"])
+        self.assertEqual([d.original_filename for d in LearningDocument.objects.all()], ["before.md"])
+        self.assertEqual(LearningDocument.objects.get().directory, kept)
+
+    def test_a_refused_file_in_a_zip_leaves_nothing_behind(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as media,
+            override_settings(MEDIA_ROOT=media),
+            patch("learning.storage._object_store_available", return_value=False),
+            patch("learning.zip_utils.validate_upload_file", side_effect=[None, ValidationError("Too big.")]),
+        ):
+            self.assertContains(self._import(self._zip("New/one.md", "New/two.md")), "Too big.")
+            self.assertEqual(self._stored(media), [])
+        self.assertEqual(self._names(self.docs), [])
+        self.assertFalse(LearningDocument.objects.exists())
+
+    def test_a_file_cut_off_while_it_is_written_is_removed(self) -> None:
+        def cut_off(path: Path, data: bytes) -> int:
+            with path.open("wb") as file:
+                file.write(data[:3])
+            raise OSError("No space left on device")
+
+        with (
+            tempfile.TemporaryDirectory() as media,
+            override_settings(MEDIA_ROOT=media),
+            patch("learning.storage._object_store_available", return_value=False),
+            patch.object(Path, "write_bytes", cut_off),
+        ):
+            with self.assertRaisesMessage(OSError, "No space left on device"):
+                _save_uploaded_document(self.user, self.docs, ContentFile(b"# Note", name="note.md"))
+            self.assertEqual(self._stored(media), [])
+
+    def test_undoing_an_import_gives_up_when_the_store_is_down(self) -> None:
+        """Each try against a store that is down takes seconds, and an import can hold 500 files."""
+        client = MagicMock()
+        client.put_object.side_effect = [None, None, None, OSError("connection refused")]
+        client.remove_object.side_effect = OSError("connection refused")
+        with (
+            patch("learning.storage._object_store_available", return_value=True),
+            patch("football.object_store.get_s3_client", return_value=client),
+            self.assertLogs("learning", level="ERROR") as logs,
+        ):
+            response = self._import(self._zip("one.md", "two.md", "three.md", "four.md"))
+        self.assertContains(response, "Could not import zip file.")
+        # One try for the file that failed, and one for the three before it.
+        self.assertEqual(client.remove_object.call_count, 2)
+        log = "\n".join(logs.output)
+        for name in ("one.md", "two.md", "three.md", "four.md"):
+            self.assertIn(f"_{name}", log)
+        self.assertFalse(LearningDocument.objects.exists())
+
+    def test_an_upload_whose_preview_cannot_be_stored_leaves_nothing_behind(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as media,
+            override_settings(MEDIA_ROOT=media),
+            patch("learning.storage._object_store_available", return_value=False),
+            patch("learning.views._helpers.generate_pdf_thumbnail", return_value=b"png"),
+            patch.object(LearningDocument, "save", autospec=True, side_effect=_fail_when_saving_the_preview),
+        ):
+            with self.assertRaisesMessage(OSError, "connection lost"):
+                _save_uploaded_document(self.user, self.docs, ContentFile(b"%PDF-1.4", name="paper.pdf"))
+            self.assertEqual(self._stored(media), [])
+        self.assertFalse(LearningDocument.objects.exists())
 
 
 class LearningThemeTests(TestCase):

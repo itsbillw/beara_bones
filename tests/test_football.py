@@ -21,6 +21,8 @@ from football.crests import (
 )
 from football.object_store import ensure_bucket, get_s3_client
 
+CREST_URL = "https://media.api-sports.io/football/teams/42.png"
+
 
 def _png(width: int, height: int) -> bytes:
     """A transparent PNG with an opaque red square in the middle."""
@@ -115,12 +117,9 @@ class TestCrests:
 
         mock_client = MagicMock()
         mock_client.stat_object.side_effect = Exception("missing")
-        mock_resp = MagicMock()
-        mock_resp.content = b"fake-png"
-        mock_resp.raise_for_status = MagicMock()
-        mock_get.return_value = mock_resp
-        _ensure_crest(mock_client, "bucket", 10, "https://example.com/logo.png")
-        mock_get.assert_called_once_with("https://example.com/logo.png", timeout=10)
+        mock_get.return_value = MagicMock(status_code=200, content=b"fake-png")
+        _ensure_crest(mock_client, "bucket", 10, CREST_URL)
+        mock_get.assert_called_once_with(CREST_URL, timeout=10, allow_redirects=False)
         mock_client.put_object.assert_called_once()
 
     def test_ensure_crest_skips_invalid_url(self) -> None:
@@ -139,8 +138,55 @@ class TestCrests:
         mock_client = MagicMock()
         mock_client.stat_object.side_effect = Exception("missing")
         mock_get.side_effect = Exception("timeout")
-        _ensure_crest(mock_client, "bucket", 10, "https://example.com/logo.png")
+        _ensure_crest(mock_client, "bucket", 10, CREST_URL)
+        mock_get.assert_called_once()
         mock_client.put_object.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("url", "fetched"),
+        [
+            (CREST_URL, True),
+            ("https://media-4.api-sports.io/football/teams/42.png", True),
+            ("https://MEDIA.API-SPORTS.IO/football/teams/42.png", True),
+            ("http://media.api-sports.io/football/teams/42.png", False),
+            ("https://example.com/42.png", False),
+            ("https://api-sports.io.example.com/42.png", False),
+            ("https://evil-api-sports.io/42.png", False),
+            ("https://media.api-sports.io@example.com/42.png", False),
+            ("https://example.com/https://media.api-sports.io/42.png", False),
+            ("https://example.com#@media.api-sports.io/42.png", False),
+            ("https://example.com\\@media.api-sports.io/42.png", False),
+            ("https://media.api-sports.io:8443/42.png", False),
+            ("https://127.0.0.1:3900/football", False),
+            ("https://[::1/42.png", False),
+            ("file:///etc/passwd", False),
+        ],
+    )
+    @patch("football.crests.requests.get")
+    def test_ensure_crest_only_downloads_from_api_football(self, mock_get: MagicMock, url: str, fetched: bool) -> None:
+        from football.crests import _ensure_crest
+
+        mock_client = MagicMock()
+        mock_client.stat_object.side_effect = Exception("missing")
+        mock_get.return_value = MagicMock(status_code=200, content=b"fake-png")
+        _ensure_crest(mock_client, "bucket", 42, url)
+        assert mock_get.called is fetched
+        assert mock_client.put_object.called is fetched
+
+    @patch("football.crests.requests.get")
+    def test_ensure_crest_does_not_follow_a_redirect(
+        self, mock_get: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A redirect could lead anywhere, and its body isn't a crest."""
+        from football.crests import _ensure_crest
+
+        mock_client = MagicMock()
+        mock_client.stat_object.side_effect = Exception("missing")
+        mock_get.return_value = MagicMock(status_code=302, content=b"<html>Moved</html>")
+        _ensure_crest(mock_client, "bucket", 42, CREST_URL)
+        mock_client.put_object.assert_not_called()
+        assert "team 42" in caplog.text
+        assert "302" in caplog.text
 
 
 class TestIngest:

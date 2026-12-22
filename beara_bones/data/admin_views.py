@@ -10,7 +10,7 @@ from django.urls import reverse
 
 from data.pipeline_service import enqueue_football_rebuild, enqueue_pipeline_refresh
 
-ALREADY_RUNNING = "Pipeline already in progress. Try again when it finishes."
+ALREADY_RUNNING = "Pipeline already in progress or waiting to start. Try again when it finishes."
 
 
 @staff_member_required

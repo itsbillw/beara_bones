@@ -1,6 +1,7 @@
 """Storage abstraction for learning documents: S3 object store (Garage) in production, local media in dev."""
 
 import logging
+from collections.abc import Iterable
 from io import BytesIO
 from pathlib import Path
 from typing import BinaryIO
@@ -95,6 +96,32 @@ def open_file(storage_key: str) -> bytes:
     if not path.is_file():
         raise FileNotFoundError(storage_key)
     return path.read_bytes()
+
+
+def undo_files(storage_keys: Iterable[str]) -> None:
+    """Remove the files of an upload that failed. Never raises: the failure itself is what gets reported.
+
+    Stops at the first file that can't be removed. With the store down each try takes seconds, and an
+    import can hold hundreds of files. The log names the ones left behind.
+    """
+    left = [key for key in storage_keys if key]
+    while left:
+        try:
+            _remove(left[0])
+        except Exception:
+            logger.exception("Could not undo an upload; files left without a document: %s", ", ".join(left))
+            return
+        left.pop(0)
+
+
+def _remove(storage_key: str) -> None:
+    """Remove a file; one that isn't there is no error."""
+    if _object_store_available():
+        from football.object_store import get_s3_client
+
+        get_s3_client().remove_object(learning_bucket(), storage_key)
+    else:
+        _local_path(storage_key).unlink(missing_ok=True)
 
 
 def delete_file(storage_key: str) -> None:
