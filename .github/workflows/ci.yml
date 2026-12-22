@@ -75,6 +75,10 @@ jobs:
           SODA_CORE_TELEMETRY_ENABLED: "false"
         run: make coverage
 
+      # As the web service runs it (.venv-web): without dbt, Soda, dlt or DuckDB.
+      - name: Test the site without the pipeline's packages
+        run: make test-site
+
   dbt:
     runs-on: ubuntu-latest
     timeout-minutes: 10

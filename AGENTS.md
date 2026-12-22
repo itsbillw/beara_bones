@@ -4,7 +4,7 @@ Conventions for anyone changing this repo, human or agent. The README explains w
 
 ## Layout
 
-- `football/`: the pipeline (extract, raw store, gates, stage function, publish). It never imports Django.
+- `football/`: the pipeline (extract, raw store, gates, stage function, publish). It never imports Django. It is a package of its own in the uv workspace: what only loading data needs goes in its `pipeline` extra, which the web service doesn't install ([ADR-0020](docs/adr/0020-web-service-without-the-pipeline.md)).
 - `data_modelling/`: the dbt project. Every deterministic football fact is a model here ([ADR-0006](docs/adr/0006-football-logic-in-dbt-marts.md)).
 - `dbt_checks/`: structure checks for `data_modelling/`, in a dbt project of their own ([ADR-0018](docs/adr/0018-dbt-checks-in-their-own-project.md)).
 - `beara_bones/`: the Django site (`home`, `data`, `learning`); `data` reads the published marts.
@@ -18,6 +18,7 @@ Run from the repo root. Tests need Postgres running (`service postgresql start`)
 ```bash
 make test                 # everything but the browser tests, in parallel
 make coverage             # the same, with the coverage floor CI enforces
+make test-site            # the site without the pipeline's packages, as the web service runs it (ADR-0020)
 make typecheck            # mypy, strict (also in pre-commit)
 make dbt-checks           # dbt project structure (ADR-0018)
 make test-js              # Biome, TypeScript and node --test over the JavaScript (ADR-0019)
@@ -27,7 +28,7 @@ uv run pytest beara_bones/data/tests/test_admin.py   # some tests: a path, path:
 DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run python beara_bones/manage.py makemigrations --check
 ```
 
-Use `uv` for everything (`uv add`, `uv run`); the lockfile is enforced in CI.
+Use `uv` for everything (`uv add`, `uv run`), from the repo root; a package only the pipeline needs goes in with `uv add --package football --optional pipeline <name>`; the lockfile is enforced in CI.
 
 ## Rules
 

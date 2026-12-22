@@ -15,7 +15,7 @@ dependencies = [
     "django-htmx>=1.27.0",
     "django-storages>=1.14.0",
     "django>=6.1",
-    "duckdb>=1.0.0",
+    "football",
     "bleach>=6.2.0",
     "markdown>=3.7",
     "python-frontmatter>=1.1.0",
@@ -23,28 +23,29 @@ dependencies = [
     "minio>=7.2.0",
     "psycopg[binary]>=3.3",
     "python-dotenv>=1.0.1",
-    # DuckDB needs pytz to return TIMESTAMPTZ values (fixture dates) as datetimes.
-    "pytz>=2024.1",
     "requests>=2.32.0",
     "tzdata>=2024.1",
     "whitenoise>=6.8.2",
     "django-tasks-db>=0.13.0",
     "granian>=2.8.10",
     "pillow>=13.0.0",
-    "dbt-duckdb>=1.9.0",
-    "soda-core>=4.0.7",
-    "soda-duckdb>=4.0.7",
-    "httpx>=0.29.0",
-    "dlt[duckdb]>=1.33.0",
     "django-axes>=9.1",
 ]
 
 [dependency-groups]
+# What loading football data needs on top of the site: dbt, Soda, dlt, DuckDB (ADR-0020).
+pipeline = ["football[pipeline]"]
+test = [
+    "hypothesis>=6.177.1",
+    "pytest>=8.0.0",
+    "pytest-django>=4.14.0",
+    "pytest-xdist>=3.9.0",
+]
 dev = [
+    { include-group = "test" },
     "bandit>=1.9.4",
     "coverage[toml]>=7.0.0",
     "pre-commit>=4.0.0",
-    "pytest>=8.0.0",
     "ruff>=0.17.7",
     "mypy>=2.4.1",
     "types-requests>=2.32.0",
@@ -53,15 +54,23 @@ dev = [
     "types-bleach>=6.4.0.20260728",
     "types-markdown>=3.11.4.20261217",
     "types-pyyaml>=6.0.12.20261220",
-    "pytest-django>=4.14.0",
-    "pytest-xdist>=3.9.0",
-    "hypothesis>=6.177.1",
     "axe-playwright-python>=0.1.10",
 ]
 
+[tool.uv]
+# A plain `uv sync` or `uv run` installs everything, and --no-dev leaves out only the tools. The
+# web service's own environment, .venv-web, has neither group (make web-env).
+default-groups = ["dev", "pipeline"]
+
+[tool.uv.workspace]
+members = ["football"]
+
+[tool.uv.sources]
+football = { workspace = true }
+
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["beara_bones*", "football*"]
+include = ["beara_bones*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "beara_bones"]

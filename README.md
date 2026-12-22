@@ -84,6 +84,7 @@ Run `make help` for every target. The common ones:
 | `make serve-granian` | The production web server, Granian, with development settings      |
 | `make test`          | All tests but the browser ones, in parallel (need `make db-up`)    |
 | `make test-e2e`      | Browser tests in headless Chromium                                 |
+| `make test-site`     | The site's tests without dbt, Soda, dlt or DuckDB installed        |
 | `make test-js`       | Lint, type-check and test the JavaScript (needs Node 20 or later)  |
 | `make typecheck`     | mypy: strict for the site, pipeline and scripts, relaxed for tests |
 | `make coverage`      | All tests with a combined coverage report                          |

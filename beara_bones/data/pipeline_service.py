@@ -3,6 +3,7 @@
 import logging
 import subprocess  # nosec B404
 import sys
+from importlib.util import find_spec
 from pathlib import Path
 
 from django.conf import settings
@@ -10,6 +11,13 @@ from django.conf import settings
 from football.locking import is_locked
 
 logger = logging.getLogger(__name__)
+
+
+def _pipeline_python() -> str:
+    """The Python that has the pipeline's packages: this one, or .venv's when this is .venv-web (ADR-0020)."""
+    if find_spec("dbt"):
+        return sys.executable
+    return str(Path(settings.BASE_DIR).parent / ".venv" / "bin" / "python")
 
 
 def _subprocess_refresh(source: str, seasons: list[int] | None) -> dict[str, str]:
@@ -20,7 +28,7 @@ def _subprocess_refresh(source: str, seasons: list[int] | None) -> dict[str, str
     season_args = [arg for year in seasons or [] for arg in ("--season", str(year))]
     subprocess.Popen(  # nosec B603
         [
-            sys.executable,
+            _pipeline_python(),
             "beara_bones/manage.py",
             "run_football_pipeline",
             "--source",
@@ -65,7 +73,7 @@ def _subprocess_rebuild() -> dict[str, str]:
         return {"status": "already_running", "message": "Pipeline already in progress"}
     repo_root = Path(settings.BASE_DIR).parent
     subprocess.Popen(  # nosec B603
-        [sys.executable, "beara_bones/manage.py", "rebuild_football_from_storage"],
+        [_pipeline_python(), "beara_bones/manage.py", "rebuild_football_from_storage"],
         cwd=str(repo_root),
         start_new_session=True,
     )
