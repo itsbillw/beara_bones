@@ -17,10 +17,6 @@ Settings (environment variables):
     S3_FOOTBALL_BUCKET  raw API pulls, crests (default ``football``)
     S3_LEARNING_BUCKET  learning vault uploads and thumbnails (default ``learning``)
 
-The old ``MINIO_*`` names (MINIO_ENDPOINT, MINIO_ACCESS_KEY, MINIO_SECRET_KEY,
-MINIO_REGION, MINIO_SECURE, MINIO_BUCKET, MINIO_LEARNING_BUCKET) still work as
-deprecated fallbacks; the ``S3_*`` name wins when both are set.
-
 The client is the ``minio`` Python SDK, which speaks plain S3 to any server and
 uses path-style addressing for non-AWS endpoints, as Garage expects.
 """
@@ -36,18 +32,6 @@ from minio import Minio
 
 logger = logging.getLogger(__name__)
 
-# New name -> deprecated fallback.
-_LEGACY_NAMES: dict[str, str] = {
-    "S3_ENDPOINT": "MINIO_ENDPOINT",
-    "S3_ACCESS_KEY": "MINIO_ACCESS_KEY",
-    "S3_SECRET_KEY": "MINIO_SECRET_KEY",  # nosec B105  # pragma: allowlist secret
-    "S3_REGION": "MINIO_REGION",
-    "S3_SECURE": "MINIO_SECURE",
-    "S3_FOOTBALL_BUCKET": "MINIO_BUCKET",
-    "S3_LEARNING_BUCKET": "MINIO_LEARNING_BUCKET",
-}
-_warned_legacy: set[str] = set()
-
 _TRUTHY = ("true", "1", "yes", "on")
 
 
@@ -56,19 +40,8 @@ class ObjectStoreNotConfigured(RuntimeError):
 
 
 def _env(name: str) -> str | None:
-    """Read an S3_* setting, falling back to its deprecated MINIO_* name. Empty counts as unset."""
-    value = os.environ.get(name)
-    if value:
-        return value
-    legacy = _LEGACY_NAMES.get(name)
-    if legacy:
-        legacy_value = os.environ.get(legacy)
-        if legacy_value:
-            if legacy not in _warned_legacy:
-                _warned_legacy.add(legacy)
-                logger.warning("%s is deprecated; rename it to %s", legacy, name)
-            return legacy_value
-    return None
+    """Read a setting. Empty counts as unset."""
+    return os.environ.get(name) or None
 
 
 def is_configured() -> bool:

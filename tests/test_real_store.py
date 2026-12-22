@@ -32,8 +32,6 @@ needs_store = pytest.mark.skipif(not ENDPOINT, reason="needs a real store: make 
 @pytest.fixture
 def real_store(monkeypatch: pytest.MonkeyPatch) -> Any:
     """A client for the real store, made from the settings as production's is, with new, empty buckets."""
-    for name in object_store._LEGACY_NAMES.values():
-        monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv("S3_SECURE", raising=False)
     monkeypatch.setenv("S3_ENDPOINT", ENDPOINT)
     monkeypatch.setenv("S3_ACCESS_KEY", os.environ["TEST_STORE_ACCESS_KEY"])

@@ -400,19 +400,12 @@ _S3_ENV_NAMES = (
     "S3_SECURE",
     "S3_FOOTBALL_BUCKET",
     "S3_LEARNING_BUCKET",
-    "MINIO_ENDPOINT",
-    "MINIO_ACCESS_KEY",
-    "MINIO_SECRET_KEY",
-    "MINIO_REGION",
-    "MINIO_SECURE",
-    "MINIO_BUCKET",
-    "MINIO_LEARNING_BUCKET",
 )
 
 
 @pytest.fixture
 def s3_env(monkeypatch: pytest.MonkeyPatch):
-    """Start every object-store test from an empty S3/MinIO environment."""
+    """Start every object-store test from an empty S3 environment."""
     for name in _S3_ENV_NAMES:
         monkeypatch.delenv(name, raising=False)
 
@@ -446,42 +439,44 @@ class TestObjectStore:
             region="garage",
         )
 
-    def test_legacy_minio_names_still_work(self, s3_env, caplog: pytest.LogCaptureFixture) -> None:
-        import football.object_store as store
+    def test_the_endpoint_and_keys_are_enough(self, s3_env) -> None:
+        from football.object_store import connection_settings, is_configured
+
+        s3_env(S3_ENDPOINT="s3.example.com", S3_ACCESS_KEY="key", S3_SECRET_KEY="secret")  # pragma: allowlist secret
+        assert is_configured()
+        assert connection_settings() == {
+            "endpoint": "s3.example.com",
+            "secure": True,
+            "access_key": "key",
+            "secret_key": "secret",  # pragma: allowlist secret
+            "region": None,
+        }
+
+    def test_the_old_minio_names_are_not_read(self, s3_env) -> None:
+        from football.object_store import football_bucket, is_configured
 
         s3_env(
             MINIO_ENDPOINT="minio.example.com",
             MINIO_ACCESS_KEY="key",
             MINIO_SECRET_KEY="secret",  # pragma: allowlist secret
-            MINIO_BUCKET="old-football",
-            MINIO_LEARNING_BUCKET="old-learning",
+            MINIO_BUCKET="old",
         )
-        store._warned_legacy.clear()
-        with patch("football.object_store.Minio") as mock_minio, caplog.at_level("WARNING"):
-            store.get_s3_client()
-        assert store.is_configured()
-        assert store.football_bucket() == "old-football"
-        assert store.learning_bucket() == "old-learning"
-        mock_minio.assert_called_once_with(
-            "minio.example.com",
-            access_key="key",
-            secret_key="secret",  # pragma: allowlist secret
-            secure=True,
-            region=None,
-        )
-        assert "MINIO_ENDPOINT is deprecated" in caplog.text
+        assert not is_configured()
+        assert football_bucket() == "football"
 
-    def test_s3_names_win_over_legacy(self, s3_env) -> None:
-        from football.object_store import football_bucket
+    def test_the_buckets_can_be_renamed(self, s3_env) -> None:
+        from football.object_store import football_bucket, learning_bucket
 
-        s3_env(S3_FOOTBALL_BUCKET="new", MINIO_BUCKET="old")
-        assert football_bucket() == "new"
+        s3_env(S3_FOOTBALL_BUCKET="pulls", S3_LEARNING_BUCKET="vault")
+        assert (football_bucket(), learning_bucket()) == ("pulls", "vault")
 
     def test_bucket_defaults(self, s3_env) -> None:
         from football.object_store import football_bucket, learning_bucket
 
         assert football_bucket() == "football"
         assert learning_bucket() == "learning"
+        s3_env(S3_FOOTBALL_BUCKET="", S3_LEARNING_BUCKET="")  # as in .env.example: the same as unset
+        assert (football_bucket(), learning_bucket()) == ("football", "learning")
 
     @pytest.mark.parametrize(
         ("endpoint", "secure_env", "expected_host", "expected_secure"),
