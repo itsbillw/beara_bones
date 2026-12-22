@@ -43,7 +43,7 @@ import "./grid.js";
 import "./controls.js";
 import { init } from "./start.js";
 
-var initial = document.getElementById("fd-season-data");
+const initial = document.getElementById("fd-season-data");
 
 init(
   initial

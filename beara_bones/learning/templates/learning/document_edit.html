@@ -27,7 +27,7 @@
 
       <form method="post" class="learning-edit-form">
         {% csrf_token %}
-        <textarea name="content" id="note-editor" class="learning-editor" rows="24">{{ content }}</textarea>
+        <textarea name="content" id="note-editor" class="learning-editor" rows="24" aria-label="Note">{{ content }}</textarea>
         <div class="learning-edit-footer">
           <p class="learning-edit-hint">Use <code>[[Note Title]]</code> for wikilinks. Type <code>[[</code> for suggestions.</p>
           <button type="submit" class="btn btn-light">Save</button>

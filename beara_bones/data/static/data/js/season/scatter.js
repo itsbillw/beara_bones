@@ -5,53 +5,37 @@ import { hideTip, showTip } from "./tooltip.js";
 import { selectTeam } from "./team.js";
 
 export function renderScatter() {
-  var model = state.model;
-  var box = clear(document.getElementById("fd-scatter"));
-  var rows = currentTable().filter(function (r) {
-    return r.p > 0;
-  });
+  const model = state.model;
+  const box = clear(document.getElementById("fd-scatter"));
+  const rows = currentTable().filter((r) => r.p > 0);
   if (!rows.length) {
     box.appendChild(
       el("p", { class: "fd-muted", text: "Waiting for the first results." }),
     );
     return;
   }
-  var width = 520,
+  const width = 520,
     height = 400,
     pad = { l: 44, r: 18, t: 18, b: 40 };
-  var innerW = width - pad.l - pad.r,
+  const innerW = width - pad.l - pad.r,
     innerH = height - pad.t - pad.b;
-  var gfs = rows.map(function (r) {
-    return r.gf / r.p;
-  });
-  var gas = rows.map(function (r) {
-    return r.ga / r.p;
-  });
-  var xMax = Math.ceil(Math.max.apply(null, gfs) * 2 + 0.5) / 2;
-  var yMax = Math.ceil(Math.max.apply(null, gas) * 2 + 0.5) / 2;
-  var x = function (v) {
-    return pad.l + (v / xMax) * innerW;
-  };
-  var y = function (v) {
-    return pad.t + (v / yMax) * innerH;
-  }; // low conceded at the top
-  var avgGf =
-    gfs.reduce(function (a, b) {
-      return a + b;
-    }, 0) / gfs.length;
-  var avgGa =
-    gas.reduce(function (a, b) {
-      return a + b;
-    }, 0) / gas.length;
+  const gfs = rows.map((r) => r.gf / r.p);
+  const gas = rows.map((r) => r.ga / r.p);
+  const xMax = Math.ceil(Math.max.apply(null, gfs) * 2 + 0.5) / 2;
+  const yMax = Math.ceil(Math.max.apply(null, gas) * 2 + 0.5) / 2;
+  const x = (v) => pad.l + (v / xMax) * innerW;
+  const y = (v) => pad.t + (v / yMax) * innerH; // low conceded at the top
+  const avgGf = gfs.reduce((a, b) => a + b, 0) / gfs.length;
+  const avgGa = gas.reduce((a, b) => a + b, 0) / gas.length;
 
-  var s = svg("svg", {
+  const s = svg("svg", {
     class: "fd-scatter-svg",
-    viewBox: "0 0 " + width + " " + height,
-    role: "img",
+    viewBox: `0 0 ${width} ${height}`,
+    role: "group", // not "img", which would hide the teams' buttons inside it
     "aria-label":
       "Goals scored per game against goals conceded per game for every team",
   });
-  [
+  /** @type {[number, number, number, number, string][]} */ ([
     [pad.l, pad.t, x(avgGf) - pad.l, y(avgGa) - pad.t, "Tight"],
     [x(avgGf), pad.t, pad.l + innerW - x(avgGf), y(avgGa) - pad.t, "Dominant"],
     [
@@ -68,18 +52,18 @@ export function renderScatter() {
       pad.t + innerH - y(avgGa),
       "Entertainers",
     ],
-  ].forEach(function (q, i) {
+  ]).forEach((q, i) => {
     s.appendChild(
       svg("rect", {
-        class: "fd-quad fd-quad--" + i,
+        class: `fd-quad fd-quad--${i}`,
         x: q[0],
         y: q[1],
         width: Math.max(q[2], 0),
         height: Math.max(q[3], 0),
       }),
     );
-    var tx = i % 2 ? q[0] + q[2] - 8 : q[0] + 8;
-    var ty = i < 2 ? q[1] + 16 : q[1] + q[3] - 8;
+    const tx = i % 2 ? q[0] + q[2] - 8 : q[0] + 8;
+    const ty = i < 2 ? q[1] + 16 : q[1] + q[3] - 8;
     s.appendChild(
       svg("text", {
         class: "fd-quad-label",
@@ -108,7 +92,7 @@ export function renderScatter() {
       y2: y(avgGa),
     }),
   );
-  for (var v = 0; v <= xMax; v += 0.5) {
+  for (let v = 0; v <= xMax; v += 0.5) {
     s.appendChild(
       svg("text", {
         class: "fd-axis-label",
@@ -119,7 +103,7 @@ export function renderScatter() {
       }),
     );
   }
-  for (v = 0; v <= yMax; v += 0.5) {
+  for (let v = 0; v <= yMax; v += 0.5) {
     s.appendChild(
       svg("text", {
         class: "fd-axis-label",
@@ -145,18 +129,18 @@ export function renderScatter() {
       x: 12,
       y: pad.t + innerH / 2,
       "text-anchor": "middle",
-      transform: "rotate(-90 12 " + (pad.t + innerH / 2) + ")",
+      transform: `rotate(-90 12 ${pad.t + innerH / 2})`,
       text: "← Conceded per game",
     }),
   );
 
-  rows.forEach(function (r) {
-    var team = model.teams.get(r.id);
-    var cx = x(r.gf / r.p),
+  rows.forEach((r) => {
+    const team = model.teams.get(r.id);
+    const cx = x(r.gf / r.p),
       cy = y(r.ga / r.p);
-    var g = svg("g", {
+    const g = svg("g", {
       class: "fd-dot",
-      transform: "translate(" + cx + "," + cy + ")",
+      transform: `translate(${cx},${cy})`,
       tabindex: 0,
       "data-pick-team": r.id,
       role: "button",
@@ -179,7 +163,7 @@ export function renderScatter() {
           y: -9,
         }),
       );
-    g.addEventListener("pointerenter", function (event) {
+    g.addEventListener("pointerenter", (event) => {
       showTip(
         [
           el(
@@ -205,7 +189,7 @@ export function renderScatter() {
       );
     });
     g.addEventListener("pointerleave", hideTip);
-    g.addEventListener("keydown", function (event) {
+    g.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         selectTeam(r.id, true);

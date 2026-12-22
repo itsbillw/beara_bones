@@ -22,26 +22,23 @@ import { setFocus } from "./race.js";
  * the payload carries) and says so; the next table that needs them asks again.
  */
 export function loadTables() {
-  var model = state.model;
+  const model = state.model;
   if (model.tables || model.tablesLoading) return;
-  var data = state.data;
+  const data = state.data;
   model.tablesLoading = true;
-  var url =
+  const url =
     root.dataset.tablesUrl +
     "?league=" +
     encodeURIComponent(data.league.id) +
     "&season=" +
     encodeURIComponent(data.season.year);
   fetch(url, { headers: { Accept: "application/json" } })
-    .then(function (r) {
-      return r.ok ? r.json() : Promise.reject(r.status);
-    })
-    .then(function (tables) {
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((tables) => {
       // Every view at every matchweek, or none.
-      var complete = ["overall", "home", "away", "form", "ht"].every(
-        function (view) {
-          return tables[view] && tables[view].length === model.snapshots.length;
-        },
+      const complete = ["overall", "home", "away", "form", "ht"].every(
+        (view) =>
+          tables[view] && tables[view].length === model.snapshots.length,
       );
       if (!complete) return Promise.reject("incomplete");
       model.tablesLoading = false;
@@ -49,14 +46,14 @@ export function loadTables() {
       model.tables = tables;
       if (model.tablesWanted) renderTable(false);
     })
-    .catch(function () {
+    .catch(() => {
       model.tablesLoading = false;
       if (state.model !== model || !model.tablesWanted) return;
       emit("tables:failed");
     });
 }
 
-var rowNodes = new Map();
+let rowNodes = new Map();
 
 /* Forget the last season's rows, so its teams don't slide into the next one's places. */
 export function clearTable() {
@@ -65,9 +62,9 @@ export function clearTable() {
 }
 
 export function renderTable(animate) {
-  var model = state.model;
-  var tbody = document.querySelector("#fd-table tbody");
-  var rows = standings(state.k, state.tableView);
+  const model = state.model;
+  const tbody = document.querySelector("#fd-table tbody");
+  const rows = standings(state.k, state.tableView);
   if (!rows) {
     // An earlier matchweek or another view, before the tables have landed: they draw it.
     model.tablesWanted = true;
@@ -75,48 +72,41 @@ export function renderTable(animate) {
     return;
   }
   model.tablesWanted = false;
-  var prevPos = new Map();
+  const prevPos = new Map();
   if (state.k > 1 && state.tableView === "overall")
-    model.ids.forEach(function (id) {
+    model.ids.forEach((id) => {
       prevPos.set(id, model.series[id].pos[state.k - 1]);
     });
-  var showNext = state.k === lastIndex() && state.tableView === "overall";
-  var nextGame = nextFixtures();
-  var maxPts = Math.max.apply(
-    null,
-    rows
-      .map(function (r) {
-        return r.pts;
-      })
-      .concat([1]),
-  );
+  const showNext = state.k === lastIndex() && state.tableView === "overall";
+  const nextGame = nextFixtures();
+  const maxPts = Math.max.apply(null, rows.map((r) => r.pts).concat([1]));
 
-  var before = new Map();
+  const before = new Map();
   if (animate && !REDUCED_MOTION) {
-    rowNodes.forEach(function (tr, id) {
+    rowNodes.forEach((tr, id) => {
       before.set(id, tr.getBoundingClientRect().top);
     });
   }
 
-  rows.forEach(function (r) {
-    var team = model.teams.get(r.id);
-    var tr = rowNodes.get(r.id);
+  rows.forEach((r) => {
+    const team = model.teams.get(r.id);
+    let tr = rowNodes.get(r.id);
     if (!tr) {
       tr = el("tr", { "data-team": r.id });
-      tr.addEventListener("pointerenter", function () {
+      tr.addEventListener("pointerenter", () => {
         setFocus(r.id);
       });
-      tr.addEventListener("pointerleave", function () {
+      tr.addEventListener("pointerleave", () => {
         setFocus(null);
       });
       rowNodes.set(r.id, tr);
     }
-    var oldPts = tr.dataset.pts;
+    const oldPts = tr.dataset.pts;
     clear(tr);
-    var zone = state.tableView === "overall" ? zoneFor(r.pos) : null;
-    tr.className = zone ? "fd-zone--" + zone.kind : "";
+    const zone = state.tableView === "overall" ? zoneFor(r.pos) : null;
+    tr.className = zone ? `fd-zone--${zone.kind}` : "";
     if (state.picked && state.team === r.id) tr.classList.add("is-selected");
-    var moved = prevPos.has(r.id) ? prevPos.get(r.id) - r.pos : 0;
+    const moved = prevPos.has(r.id) ? prevPos.get(r.id) - r.pos : 0;
     tr.appendChild(
       el(
         "td",
@@ -148,12 +138,12 @@ export function renderTable(animate) {
         text: signed(r.gd),
       }),
     );
-    var ptsCell = el(
+    const ptsCell = el(
       "td",
       { class: "fd-col-pts" },
       el("span", {
         class: "fd-pts-bar",
-        style: { width: (r.pts / maxPts) * 100 + "%" },
+        style: { width: `${(r.pts / maxPts) * 100}%` },
         "aria-hidden": "true",
       }),
       el("strong", { text: r.pts }),
@@ -165,10 +155,10 @@ export function renderTable(animate) {
     tr.appendChild(
       el("td", { class: "fd-col-form" }, formPills(r.form.slice(-5), r.id)),
     );
-    var nextCell = el("td", { class: "fd-col-next" });
-    var ng = showNext ? nextGame.get(r.id) : null;
+    const nextCell = el("td", { class: "fd-col-next" });
+    const ng = showNext ? nextGame.get(r.id) : null;
     if (ng) {
-      var opp = opponentOf(ng, r.id);
+      const opp = opponentOf(ng, r.id);
       nextCell.appendChild(
         el(
           "span",
@@ -177,7 +167,7 @@ export function renderTable(animate) {
             title:
               (ng.home === r.id ? "vs " : "at ") +
               opp.name +
-              (ng.when ? " · " + longDateFmt.format(ng.when) : ""),
+              (ng.when ? ` · ${longDateFmt.format(ng.when)}` : ""),
           },
           crest(opp, 20),
           el("small", { text: ng.home === r.id ? "H" : "A" }),
@@ -189,14 +179,14 @@ export function renderTable(animate) {
   });
 
   if (before.size) {
-    rowNodes.forEach(function (tr, id) {
-      var old = before.get(id);
+    rowNodes.forEach((tr, id) => {
+      const old = before.get(id);
       if (old === undefined) return;
-      var delta = old - tr.getBoundingClientRect().top;
+      const delta = old - tr.getBoundingClientRect().top;
       if (Math.abs(delta) < 1) return;
       tr.animate(
         [
-          { transform: "translateY(" + delta + "px)" },
+          { transform: `translateY(${delta}px)` },
           { transform: "translateY(0)" },
         ],
         { duration: 360, easing: "cubic-bezier(.2,.8,.2,1)" },
@@ -204,8 +194,8 @@ export function renderTable(animate) {
     });
   }
 
-  var sub = document.getElementById("fd-table-sub");
-  var view = {
+  const sub = document.getElementById("fd-table-sub");
+  const view = {
     overall: "",
     home: "Home games only",
     away: "Away games only",
@@ -215,8 +205,8 @@ export function renderTable(animate) {
   sub.textContent =
     (state.k === lastIndex()
       ? "As it stands"
-      : "After " + model.snapshots[state.k].label.toLowerCase()) +
-    (view ? " · " + view : "") +
+      : `After ${model.snapshots[state.k].label.toLowerCase()}`) +
+    (view ? ` · ${view}` : "") +
     (state.k !== lastIndex()
       ? " · drag the slider above to travel in time"
       : "");
@@ -224,8 +214,8 @@ export function renderTable(animate) {
 
 // Phones show the three-letter code; the full name stays for screen readers (season.css).
 export function tableTeamButton(team) {
-  var button = teamButton(team);
-  button.lastChild.classList.add("fd-team-full");
+  const button = teamButton(team);
+  button.lastElementChild.classList.add("fd-team-full");
   button.appendChild(
     el("span", {
       class: "fd-team-short",
@@ -240,9 +230,9 @@ function formPills(entries, teamId) {
   return el(
     "span",
     { class: "fd-form" },
-    entries.map(function (f, i) {
-      var res = resultOf(f.match, teamId);
-      var opp = opponentOf(f.match, teamId);
+    entries.map((f, i) => {
+      const res = resultOf(f.match, teamId);
+      const opp = opponentOf(f.match, teamId);
       return el("span", {
         class:
           "fd-pill fd-pill--" +
@@ -263,8 +253,8 @@ function formPills(entries, teamId) {
 }
 
 function nextFixtures() {
-  var next = new Map();
-  state.model.upcoming.forEach(function (m) {
+  const next = new Map();
+  state.model.upcoming.forEach((m) => {
     if (!next.has(m.home)) next.set(m.home, m);
     if (!next.has(m.away)) next.set(m.away, m);
   });
@@ -272,10 +262,10 @@ function nextFixtures() {
 }
 
 export function renderZones() {
-  var list = clear(document.getElementById("fd-zones"));
-  state.model.zones.forEach(function (z) {
+  const list = clear(document.getElementById("fd-zones"));
+  state.model.zones.forEach((z) => {
     list.appendChild(
-      el("li", { class: "fd-zone fd-zone-key--" + z.kind, text: z.label }),
+      el("li", { class: `fd-zone fd-zone-key--${z.kind}`, text: z.label }),
     );
   });
 }

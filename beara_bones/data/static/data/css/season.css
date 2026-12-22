@@ -23,12 +23,17 @@
   padding-bottom: 3rem;
 }
 
+/* Win and loss as text: the bars' green and red are too faint to read on these backgrounds. */
 [data-theme="dark"] .fd {
+  --fd-win-text: #22c55e;
+  --fd-loss-text: #f87171;
   --fd-card: color-mix(in srgb, var(--color-surface) 80%, transparent);
   --fd-glow-opacity: 0.22;
 }
 
 [data-theme="light"] .fd {
+  --fd-win-text: #166534;
+  --fd-loss-text: #b91c1c;
   --fd-card: color-mix(in srgb, var(--color-surface) 88%, transparent);
   --fd-glow-opacity: 0.35;
 }
@@ -545,14 +550,15 @@
   color: #fff;
 }
 
+/* Darker than the bars, so that white letters can be read on them. */
 .fd-pill--w {
-  background: var(--fd-win);
+  background: #15803d;
 }
 .fd-pill--d {
-  background: var(--fd-draw);
+  background: #64748b;
 }
 .fd-pill--l {
-  background: var(--fd-loss);
+  background: #dc2626;
 }
 
 .fd-pill.is-latest {
@@ -925,10 +931,10 @@ tr.fd-zone--rel .fd-col-pos {
 }
 
 .fd-move.is-up {
-  color: var(--fd-win);
+  color: var(--fd-win-text);
 }
 .fd-move.is-down {
-  color: var(--fd-loss);
+  color: var(--fd-loss-text);
 }
 .fd-move.is-same {
   color: var(--color-text-muted);
@@ -936,10 +942,10 @@ tr.fd-zone--rel .fd-col-pos {
 }
 
 .fd-pos-gd {
-  color: var(--fd-win);
+  color: var(--fd-win-text);
 }
 .fd-neg-gd {
-  color: var(--fd-loss);
+  color: var(--fd-loss-text);
 }
 
 .fd-col-pts {
@@ -970,7 +976,7 @@ tr.fd-zone--rel .fd-col-pos {
 
 @keyframes fd-bump {
   40% {
-    color: var(--fd-win);
+    color: var(--fd-win-text);
     transform: scale(1.35);
     display: inline-block;
   }
@@ -1150,8 +1156,11 @@ tr.fd-zone--rel .fd-col-pos {
 .fd-team-pos {
   padding: 0.1rem 0.6rem;
   border-radius: 999px;
-  background: var(--team-color);
-  color: #fff;
+  border: 2px solid var(--team-color);
+  background: color-mix(in srgb, var(--team-color) 18%, transparent);
+  color: var(
+    --color-text
+  ); /* white can't be read on the paler teams' colours */
   font-weight: 800;
 }
 
@@ -1165,14 +1174,14 @@ tr.fd-zone--rel .fd-col-pos {
 
 .fd-streak--w {
   background: color-mix(in srgb, var(--fd-win) 18%, transparent);
-  color: var(--fd-win);
+  color: var(--fd-win-text);
 }
 .fd-streak--d {
   background: color-mix(in srgb, var(--fd-draw) 22%, transparent);
 }
 .fd-streak--l {
   background: color-mix(in srgb, var(--fd-loss) 18%, transparent);
-  color: var(--fd-loss);
+  color: var(--fd-loss-text);
 }
 
 .fd-team-tiles {
@@ -1331,10 +1340,10 @@ tr.fd-zone--rel .fd-col-pos {
 }
 
 .fd-form-tile--w .fd-form-letter {
-  color: var(--fd-win);
+  color: var(--fd-win-text);
 }
 .fd-form-tile--l .fd-form-letter {
-  color: var(--fd-loss);
+  color: var(--fd-loss-text);
 }
 
 .fd-form-score {
@@ -1975,11 +1984,11 @@ tr.fd-zone--rel .fd-col-pos {
 }
 
 .fd-proj-diff.is-over {
-  color: var(--fd-win-text, #15803d);
+  color: var(--fd-win-text);
 }
 
 .fd-proj-diff.is-under {
-  color: var(--fd-loss-text, #b91c1c);
+  color: var(--fd-loss-text);
 }
 
 [data-theme="dark"] .fd-proj-diff.is-over {

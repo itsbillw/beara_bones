@@ -26,15 +26,13 @@ import { renderTeamElo } from "./elo.js";
 import { renderTeamProjection } from "./projection.js";
 
 export function renderTeamPicker() {
-  var select = clear(document.getElementById("fd-team-select"));
+  const select = clear(document.getElementById("fd-team-select"));
   Array.from(state.model.teams.values())
-    .sort(function (a, b) {
-      return a.name.localeCompare(b.name);
-    })
-    .forEach(function (t) {
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .forEach((t) => {
       select.appendChild(el("option", { value: t.id, text: t.name }));
     });
-  if (state.team !== null) select.value = state.team;
+  if (state.team !== null) select.value = String(state.team);
 }
 
 export function selectTeam(id, scroll) {
@@ -42,19 +40,21 @@ export function selectTeam(id, scroll) {
   state.team = id;
   state.picked = true;
   state.h2hOpponent = null;
-  document.getElementById("fd-team-select").value = id;
-  var url = new URL(window.location.href);
+  /** @type {HTMLSelectElement} */ (
+    document.getElementById("fd-team-select")
+  ).value = String(id);
+  const url = new URL(window.location.href);
   url.searchParams.set("team", id);
   history.replaceState(null, "", url);
   renderTeam();
   updateTeamTab();
   applyRaceHighlight();
-  document.querySelectorAll("#fd-table tbody tr").forEach(function (tr) {
+  document.querySelectorAll("#fd-table tbody tr").forEach((tr) => {
     tr.classList.toggle("is-selected", Number(tr.dataset.team) === id);
   });
   if (scroll) {
     // A team picked anywhere in the Overview opens it on the Team tab.
-    var switching = currentView() !== "team";
+    const switching = currentView() !== "team";
     if (switching) setView("team", true);
     document.querySelector(".fd-tabs").scrollIntoView({
       behavior: REDUCED_MOTION || switching ? "auto" : "smooth",
@@ -64,8 +64,8 @@ export function selectTeam(id, scroll) {
 }
 
 export function updateTeamTab() {
-  var team = state.model && state.model.teams.get(state.team);
-  var show = team && (state.picked || state.teamSeen);
+  const team = state.model?.teams.get(state.team);
+  const show = team && (state.picked || state.teamSeen);
   document.getElementById("fd-tab-team-name").textContent = show
     ? team.name
     : "";
@@ -73,46 +73,49 @@ export function updateTeamTab() {
 
 document
   .getElementById("fd-team-select")
-  .addEventListener("change", function (event) {
-    selectTeam(Number(event.target.value), false);
+  .addEventListener("change", (event) => {
+    selectTeam(
+      Number(/** @type {HTMLSelectElement} */ (event.target).value),
+      false,
+    );
   });
 
-root.addEventListener("click", function (event) {
-  var link = event.target.closest(".fd-team-link, [data-pick-team]");
+root.addEventListener("click", (event) => {
+  const link = /** @type {HTMLInputElement} */ (event.target).closest(
+    ".fd-team-link, [data-pick-team]",
+  );
   if (!link || !root.contains(link)) return;
   selectTeam(Number(link.dataset.team || link.dataset.pickTeam), true);
 });
 
 function difficulty(opponentId) {
   // 5 = hardest. Based on the opponent's current league position.
-  var model = state.model;
-  var pos =
+  const model = state.model;
+  const pos =
     model.series[opponentId].pos[lastIndex()] ||
     Math.ceil(model.ids.length / 2);
-  var n = model.ids.length || 20;
+  const n = model.ids.length || 20;
   return 5 - Math.min(4, Math.floor(((pos - 1) / n) * 5));
 }
 
 export function renderTeam() {
-  var body = clear(document.getElementById("fd-team-body"));
-  var model = state.model;
+  const body = clear(document.getElementById("fd-team-body"));
+  const model = state.model;
   if (state.team === null || !model.teams.has(state.team)) {
     body.appendChild(
       el("p", { class: "fd-muted", text: "Pick a team to see its season." }),
     );
     return;
   }
-  var id = state.team;
-  var team = model.teams.get(id);
-  var stats = teamSeason(id);
-  var table = currentTable();
-  var row = table.find(function (r) {
-    return r.id === id;
-  });
-  var pace = Math.round(stats.ppg * model.gamesPerTeam);
+  const id = state.team;
+  const team = model.teams.get(id);
+  const stats = teamSeason(id);
+  const table = currentTable();
+  const row = table.find((r) => r.id === id);
+  const pace = Math.round(stats.ppg * model.gamesPerTeam);
   root.style.setProperty("--team-color", team.color);
 
-  var hero = el(
+  const hero = el(
     "div",
     { class: "fd-team-hero" },
     el("div", { class: "fd-team-crest" }, crest(team, 84)),
@@ -142,7 +145,7 @@ export function renderTeam() {
       ),
       stats.streak
         ? el("span", {
-            class: "fd-streak fd-streak--" + stats.streak.tone,
+            class: `fd-streak fd-streak--${stats.streak.tone}`,
             text: stats.streak.text,
           })
         : null,
@@ -150,29 +153,29 @@ export function renderTeam() {
   );
   body.appendChild(hero);
 
-  var tiles = el(
+  const tiles = el(
     "ul",
     { class: "fd-team-tiles" },
     statTile(
       "Points per game",
       fmt(stats.ppg),
-      row.p ? "On pace for " + pace + " pts" : "",
+      row.p ? `On pace for ${pace} pts` : "",
     ),
     statTile(
       "Home",
       fmt(stats.homePpg),
-      stats.homeGames + " games · ppg",
+      `${stats.homeGames} games · ppg`,
       splitBar(stats.homePpg),
     ),
     statTile(
       "Away",
       fmt(stats.awayPpg),
-      stats.awayGames + " games · ppg",
+      `${stats.awayGames} games · ppg`,
       splitBar(stats.awayPpg),
     ),
     statTile(
       "Goals",
-      row.gf + " : " + row.ga,
+      `${row.gf} : ${row.ga}`,
       row.p
         ? fmt(row.gf / row.p) +
             " scored, " +
@@ -183,7 +186,7 @@ export function renderTeam() {
     statTile(
       "Clean sheets",
       String(stats.cleanSheets),
-      stats.failedToScore + " games without scoring",
+      `${stats.failedToScore} games without scoring`,
     ),
   );
   body.appendChild(tiles);
@@ -208,8 +211,8 @@ export function renderTeam() {
   );
   renderTeamProjection();
 
-  var cols = el("div", { class: "fd-team-cols" });
-  var left = el("div", { class: "fd-team-col fd-team-col--fill" });
+  const cols = el("div", { class: "fd-team-cols" });
+  const left = el("div", { class: "fd-team-col fd-team-col--fill" });
   left.appendChild(el("h4", { class: "fd-subhead", text: "League position" }));
   left.appendChild(positionSparkline(id));
   left.appendChild(el("h4", { class: "fd-subhead", text: "Last ten" }));
@@ -218,7 +221,7 @@ export function renderTeam() {
   left.appendChild(resultsList(stats.results.slice().reverse(), id));
   cols.appendChild(left);
 
-  var right = el("div", { class: "fd-team-col" });
+  const right = el("div", { class: "fd-team-col" });
   right.appendChild(el("h4", { class: "fd-subhead", text: "Coming up" }));
   right.appendChild(fixtureList(stats.upcoming.slice(0, 6), id));
   right.appendChild(el("h4", { class: "fd-subhead", text: "Head to head" }));
@@ -255,38 +258,34 @@ function splitBar(ppg) {
   return el(
     "span",
     { class: "fd-meter", "aria-hidden": "true" },
-    el("span", { style: { width: Math.min(ppg / 3, 1) * 100 + "%" } }),
+    el("span", { style: { width: `${Math.min(ppg / 3, 1) * 100}%` } }),
   );
 }
 
 function positionSparkline(id) {
-  var model = state.model;
-  var pos = model.series[id].pos.slice(1);
-  var n = model.ids.length;
-  var width = 560,
+  const model = state.model;
+  const pos = model.series[id].pos.slice(1);
+  const n = model.ids.length;
+  const width = 560,
     height = 150,
     pad = { l: 26, r: 12, t: 10, b: 18 };
-  var innerW = width - pad.l - pad.r,
+  const innerW = width - pad.l - pad.r,
     innerH = height - pad.t - pad.b;
-  var maxK = Math.max(model.rounds, pos.length, 2);
-  var x = function (k) {
-    return pad.l + ((k - 1) / (maxK - 1)) * innerW;
-  };
-  var y = function (p) {
-    return pad.t + ((p - 1) / Math.max(n - 1, 1)) * innerH;
-  };
-  var s = svg("svg", {
+  const maxK = Math.max(model.rounds, pos.length, 2);
+  const x = (k) => pad.l + ((k - 1) / (maxK - 1)) * innerW;
+  const y = (p) => pad.t + ((p - 1) / Math.max(n - 1, 1)) * innerH;
+  const s = svg("svg", {
     class: "fd-spark",
-    viewBox: "0 0 " + width + " " + height,
+    viewBox: `0 0 ${width} ${height}`,
     role: "img",
-    "aria-label": model.teams.get(id).name + " league position by matchweek",
+    "aria-label": `${model.teams.get(id).name} league position by matchweek`,
   });
-  var band = innerH / Math.max(n - 1, 1);
-  model.zones.forEach(function (z) {
+  const band = innerH / Math.max(n - 1, 1);
+  model.zones.forEach((z) => {
     if (z.from > n) return; // a zone past the bottom of a small table
     s.appendChild(
       svg("rect", {
-        class: "fd-band fd-band--" + z.kind,
+        class: `fd-band fd-band--${z.kind}`,
         x: pad.l,
         width: innerW,
         y: Math.max(y(z.from) - band / 2, pad.t),
@@ -296,7 +295,7 @@ function positionSparkline(id) {
       }),
     );
   });
-  [1, Math.ceil(n / 2), n].forEach(function (p) {
+  [1, Math.ceil(n / 2), n].forEach((p) => {
     s.appendChild(
       svg("text", {
         class: "fd-axis-label",
@@ -308,10 +307,8 @@ function positionSparkline(id) {
     );
   });
   if (!pos.length) return s;
-  var pts = pos.map(function (p, i) {
-    return [x(i + 1), y(p)];
-  });
-  var area =
+  const pts = pos.map((p, i) => [x(i + 1), y(p)]);
+  const area =
     pathFor(pts, true) +
     "L" +
     pts[pts.length - 1][0] +
@@ -324,8 +321,8 @@ function positionSparkline(id) {
     "Z";
   s.appendChild(svg("path", { class: "fd-spark-area", d: area }));
   s.appendChild(svg("path", { class: "fd-spark-line", d: pathFor(pts, true) }));
-  pts.forEach(function (p, i) {
-    var dot = svg(
+  pts.forEach((p, i) => {
+    const dot = svg(
       "circle",
       {
         class: "fd-spark-dot",
@@ -334,12 +331,12 @@ function positionSparkline(id) {
         r: i === pts.length - 1 ? 4.5 : 2.5,
       },
       svg("title", {
-        text: model.snapshots[i + 1].label + ": " + ordinal(pos[i]),
+        text: `${model.snapshots[i + 1].label}: ${ordinal(pos[i])}`,
       }),
     );
     s.appendChild(dot);
   });
-  var best = Math.min.apply(null, pos),
+  const best = Math.min.apply(null, pos),
     worst = Math.max.apply(null, pos);
   s.appendChild(
     svg("text", {
@@ -347,7 +344,7 @@ function positionSparkline(id) {
       x: width - pad.r,
       y: height - 2,
       "text-anchor": "end",
-      text: "High " + ordinal(best) + " · Low " + ordinal(worst),
+      text: `High ${ordinal(best)} · Low ${ordinal(worst)}`,
     }),
   );
   return s;
@@ -359,12 +356,12 @@ function formTiles(results, id) {
   return el(
     "ol",
     { class: "fd-form-tiles" },
-    results.map(function (r) {
-      var opp = opponentOf(r.match, id);
+    results.map((r) => {
+      const opp = opponentOf(r.match, id);
       return el(
         "li",
         {
-          class: "fd-form-tile fd-form-tile--" + r.r.toLowerCase(),
+          class: `fd-form-tile fd-form-tile--${r.r.toLowerCase()}`,
           title:
             (r.home ? "vs " : "at ") +
             opp.name +
@@ -373,7 +370,7 @@ function formTiles(results, id) {
         },
         el("span", { class: "fd-form-letter", text: r.r }),
         crest(opp, 22),
-        el("span", { class: "fd-form-score", text: r.gf + "–" + r.ga }),
+        el("span", { class: "fd-form-score", text: `${r.gf}–${r.ga}` }),
         el("span", { class: "fd-form-ha", text: r.home ? "H" : "A" }),
       );
     }),
@@ -386,22 +383,21 @@ function resultsList(results, id) {
   return el(
     "ul",
     { class: "fd-list fd-list--scroll fd-list--fill" },
-    results.map(function (r) {
-      var opp = opponentOf(r.match, id);
+    results.map((r) => {
+      const opp = opponentOf(r.match, id);
       return el(
         "li",
         {
-          class:
-            "fd-list-row fd-list-row--h2h fd-list-row--" + r.r.toLowerCase(),
+          class: `fd-list-row fd-list-row--h2h fd-list-row--${r.r.toLowerCase()}`,
           "data-row-h2h": opp.id,
-          title: "Head to head with " + opp.name,
+          title: `Head to head with ${opp.name}`,
         },
         el("span", {
           class: "fd-list-date",
           text: dateFmt.format(r.match.when),
         }),
         el("span", {
-          class: "fd-pill fd-pill--" + r.r.toLowerCase(),
+          class: `fd-pill fd-pill--${r.r.toLowerCase()}`,
           text: r.r,
         }),
         el("span", { class: "fd-list-ha", text: r.home ? "H" : "A" }),
@@ -411,12 +407,12 @@ function resultsList(results, id) {
             type: "button",
             class: "fd-team-link fd-list-team",
             "data-team": opp.id,
-            title: "View " + opp.name,
+            title: `View ${opp.name}`,
           },
           crest(opp, 20),
           el("span", { text: opp.name }),
         ),
-        el("strong", { class: "fd-list-score", text: r.gf + "–" + r.ga }),
+        el("strong", { class: "fd-list-score", text: `${r.gf}–${r.ga}` }),
         h2hChip(opp),
       );
     }),
@@ -432,15 +428,15 @@ function fixtureList(fixtures, id) {
   return el(
     "ul",
     { class: "fd-list" },
-    fixtures.map(function (m) {
-      var opp = opponentOf(m, id);
-      var diff = difficulty(opp.id);
+    fixtures.map((m) => {
+      const opp = opponentOf(m, id);
+      const diff = difficulty(opp.id);
       return el(
         "li",
         {
           class: "fd-list-row fd-list-row--h2h",
           "data-row-h2h": opp.id,
-          title: "Head to head with " + opp.name,
+          title: `Head to head with ${opp.name}`,
         },
         el(
           "span",
@@ -448,8 +444,7 @@ function fixtureList(fixtures, id) {
           el("strong", { text: m.when ? relativeDays(m.when) : "TBC" }),
           m.when
             ? el("small", {
-                text:
-                  longDateFmt.format(m.when) + " · " + timeFmt.format(m.when),
+                text: `${longDateFmt.format(m.when)} · ${timeFmt.format(m.when)}`,
               })
             : null,
         ),
@@ -460,14 +455,14 @@ function fixtureList(fixtures, id) {
             type: "button",
             class: "fd-team-link fd-list-team",
             "data-team": opp.id,
-            title: "View " + opp.name,
+            title: `View ${opp.name}`,
           },
           crest(opp, 20),
           el("span", { text: opp.name }),
         ),
         el("span", {
-          class: "fd-fdr fd-fdr--" + diff,
-          title: "Difficulty " + diff + " of 5 (opponent's league position)",
+          class: `fd-fdr fd-fdr--${diff}`,
+          title: `Difficulty ${diff} of 5 (opponent's league position)`,
           text: diff,
         }),
         h2hChip(opp),
@@ -482,7 +477,7 @@ function h2hChip(opp) {
     class: "fd-mini-btn",
     "data-h2h": opp.id,
     "aria-pressed": String(opp.id === state.h2hOpponent),
-    "aria-label": "Head to head with " + opp.name,
+    "aria-label": `H2H: head to head with ${opp.name}`,
     text: "H2H",
   });
 }
@@ -490,15 +485,18 @@ function h2hChip(opp) {
 // A row in the results or fixtures lists opens head to head with that
 // opponent; the team name inside it (a .fd-team-link) opens the spotlight
 // instead. The row is a mouse shortcut: its H2H chip is the keyboard route.
-root.addEventListener("click", function (event) {
-  if (event.target.closest(".fd-team-link")) return;
-  var btn = event.target.closest("[data-h2h], [data-row-h2h]");
+root.addEventListener("click", (event) => {
+  const target = /** @type {Element} */ (event.target);
+  if (target.closest(".fd-team-link")) return;
+  const btn = target.closest("[data-h2h], [data-row-h2h]");
   if (!btn || !root.contains(btn)) return;
   if (btn.matches("[data-row-h2h]") && hasSelection()) return;
   state.h2hOpponent = Number(btn.dataset.h2h || btn.dataset.rowH2h);
-  var select = document.getElementById("fd-h2h-select");
+  const select = /** @type {HTMLSelectElement} */ (
+    document.getElementById("fd-h2h-select")
+  );
   if (select) {
-    select.value = state.h2hOpponent;
+    select.value = String(state.h2hOpponent);
     loadH2h();
     select.closest(".fd-h2h").scrollIntoView({
       behavior: REDUCED_MOTION ? "auto" : "smooth",
@@ -508,37 +506,30 @@ root.addEventListener("click", function (event) {
 });
 
 function h2hPanel(id, stats) {
-  var model = state.model;
+  const model = state.model;
   if (state.h2hOpponent === null) {
-    var next = stats.upcoming[0];
+    const next = stats.upcoming[0];
     state.h2hOpponent = next
       ? next.home === id
         ? next.away
         : next.home
-      : model.ids.find(function (x) {
-          return x !== id;
-        });
+      : model.ids.find((x) => x !== id);
   }
-  var select = el("select", {
-    id: "fd-h2h-select",
-    "aria-label": "Opponent",
-  });
+  const select = /** @type {HTMLSelectElement} */ (
+    el("select", { id: "fd-h2h-select", "aria-label": "Opponent" })
+  );
   Array.from(model.teams.values())
-    .filter(function (t) {
-      return t.id !== id;
-    })
-    .sort(function (a, b) {
-      return a.name.localeCompare(b.name);
-    })
-    .forEach(function (t) {
+    .filter((t) => t.id !== id)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .forEach((t) => {
       select.appendChild(el("option", { value: t.id, text: t.name }));
     });
-  select.value = state.h2hOpponent;
-  select.addEventListener("change", function () {
+  select.value = String(state.h2hOpponent);
+  select.addEventListener("change", () => {
     state.h2hOpponent = Number(select.value);
     loadH2h();
   });
-  var wrap = el(
+  const wrap = el(
     "div",
     { class: "fd-h2h" },
     el(
@@ -557,45 +548,43 @@ function h2hPanel(id, stats) {
   return wrap;
 }
 
-var h2hRequest = 0;
+let h2hRequest = 0;
 
 function hasSelection() {
-  var sel = window.getSelection && window.getSelection();
+  const sel = window.getSelection?.();
   return Boolean(sel && !sel.isCollapsed && sel.toString().trim());
 }
 
 function markH2hRows() {
-  root.querySelectorAll("[data-row-h2h]").forEach(function (row) {
-    var on = Number(row.dataset.rowH2h) === state.h2hOpponent;
+  root.querySelectorAll("[data-row-h2h]").forEach((row) => {
+    const on = Number(row.dataset.rowH2h) === state.h2hOpponent;
     row.classList.toggle("is-h2h", on);
-    var chip = row.querySelector("[data-h2h]");
+    const chip = row.querySelector("[data-h2h]");
     if (chip) chip.setAttribute("aria-pressed", String(on));
   });
 }
 
 function loadH2h() {
-  var body = document.getElementById("fd-h2h-body");
+  const body = document.getElementById("fd-h2h-body");
   if (!body || state.team === null || state.h2hOpponent === null) return;
   markH2hRows();
-  var a = state.team,
+  const a = state.team,
     b = state.h2hOpponent;
-  var ticket = ++h2hRequest;
+  const ticket = ++h2hRequest;
   body.classList.add("is-loading");
-  var url =
+  const url =
     state.data.h2h_url +
     "?a=" +
     encodeURIComponent(a) +
     "&b=" +
     encodeURIComponent(b);
   fetch(url, { headers: { Accept: "application/json" } })
-    .then(function (r) {
-      return r.ok ? r.json() : Promise.reject(r.status);
-    })
-    .then(function (data) {
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((data) => {
       if (ticket !== h2hRequest) return;
       renderH2h(body, data);
     })
-    .catch(function () {
+    .catch(() => {
       if (ticket !== h2hRequest) return;
       clear(body).appendChild(
         el("p", {
@@ -604,15 +593,15 @@ function loadH2h() {
         }),
       );
     })
-    .finally(function () {
+    .finally(() => {
       body.classList.remove("is-loading");
     });
 }
 
 function renderH2h(body, data) {
   clear(body);
-  var model = state.model;
-  var ta = model.teams.get(data.team_a),
+  const model = state.model;
+  const ta = model.teams.get(data.team_a),
     tb = model.teams.get(data.team_b);
   if (!data.played) {
     body.appendChild(
@@ -623,7 +612,7 @@ function renderH2h(body, data) {
     );
     return;
   }
-  var bar = el(
+  const bar = el(
     "div",
     { class: "fd-h2h-bar", "aria-hidden": "true" },
     el("span", {
@@ -679,11 +668,11 @@ function renderH2h(body, data) {
     el(
       "ul",
       { class: "fd-list" },
-      data.meetings.slice(0, 8).map(function (m) {
-        var tone = m.winner === "draw" ? "d" : m.winner === "a" ? "w" : "l";
+      data.meetings.slice(0, 8).map((m) => {
+        const tone = m.winner === "draw" ? "d" : m.winner === "a" ? "w" : "l";
         return el(
           "li",
-          { class: "fd-list-row fd-list-row--" + tone },
+          { class: `fd-list-row fd-list-row--${tone}` },
           el("span", {
             class: "fd-list-date",
             text: m.date ? yearDateFmt.format(new Date(m.date)) : m.season,
@@ -692,7 +681,7 @@ function renderH2h(body, data) {
             "span",
             { class: "fd-h2h-fixture" },
             el("span", { text: m.home }),
-            el("strong", { class: "fd-list-score", text: m.hg + "–" + m.ag }),
+            el("strong", { class: "fd-list-score", text: `${m.hg}–${m.ag}` }),
             el("span", { text: m.away }),
           ),
         );

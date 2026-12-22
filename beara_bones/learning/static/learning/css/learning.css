@@ -639,7 +639,9 @@ main:has(> .learning-layout) {
 .learning-search-meta {
   display: block;
   font-size: 0.82rem;
-  color: var(--color-muted);
+  color: var(
+    --color-text
+  ); /* muted is too faint on the item's shaded background */
 }
 
 .learning-shortcuts dt {
@@ -647,7 +649,6 @@ main:has(> .learning-layout) {
   clear: left;
   width: 5rem;
   font-family: monospace;
-  color: var(--color-accent);
 }
 
 .learning-shortcuts dd {

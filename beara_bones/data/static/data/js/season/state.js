@@ -1,5 +1,5 @@
 /* What the page shows now, shared by every module. */
-export var state = {
+export const state = {
   data: null,
   model: null,
   k: 0, // snapshot shown (integer)

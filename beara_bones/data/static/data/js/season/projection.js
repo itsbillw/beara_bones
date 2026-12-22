@@ -5,12 +5,12 @@ import { tableTeamButton } from "./table.js";
 import { eloForSeason } from "./elo.js";
 import * as Models from "./goals_model.js";
 
-var SIM_RUNS = 5000;
+const SIM_RUNS = 5000;
 
 export function scheduleProjection(eloReady) {
-  var model = state.model;
-  var sub = document.getElementById("fd-proj-sub");
-  var box = clear(document.getElementById("fd-proj"));
+  const model = state.model;
+  const sub = document.getElementById("fd-proj-sub");
+  const box = clear(document.getElementById("fd-proj"));
   if (model.played.length < model.ids.length / 2) {
     sub.textContent = "";
     box.appendChild(
@@ -24,13 +24,11 @@ export function scheduleProjection(eloReady) {
   sub.textContent = "Simulating the rest of the season…";
   // Once the Elo history is in (teams start from their pre-season rating), and after
   // first paint: the simulation takes a moment and nothing else waits on it.
-  var forModel = model;
+  const forModel = model;
   Promise.resolve(eloReady)
-    .catch(function () {
-      return null;
-    })
-    .then(function (elo) {
-      setTimeout(function () {
+    .catch(() => null)
+    .then((elo) => {
+      setTimeout(() => {
         if (state.model !== forModel) return;
         state.projection = computeProjection(forModel, preseasonElo(elo));
         renderProjection();
@@ -42,31 +40,31 @@ export function scheduleProjection(eloReady) {
 /* Each team's Elo rating going into the shown season, or null without the history. */
 function preseasonElo(elo) {
   if (!elo || elo.league !== state.data.league.id) return null;
-  var year = state.data.season.year;
-  var out = {};
-  state.model.ids.forEach(function (id) {
-    var team = elo.data.teams[String(id)];
-    var season = team && eloForSeason(team.series, year);
+  const year = state.data.season.year;
+  const out = {};
+  state.model.ids.forEach((id) => {
+    const team = elo.data.teams[String(id)];
+    const season = team && eloForSeason(team.series, year);
     if (season) out[id] = season.start;
   });
   return out;
 }
 
 function computeProjection(model, elo) {
-  var fit = Models.fitStrengths(model.played, model.ids, elo);
+  const fit = Models.fitStrengths(model.played, model.ids, elo);
   // xPts rates this season's performances alone, so it leaves the Elo prior out.
-  var xpts = Models.expectedPoints(
+  const xpts = Models.expectedPoints(
     Models.fitStrengths(model.played, model.ids),
     model.played,
     model.ids,
   );
-  var current = currentTable();
-  var table = {};
-  current.forEach(function (r) {
+  const current = currentTable();
+  const table = {};
+  current.forEach((r) => {
     table[r.id] = r;
   });
-  var remaining = model.upcoming.concat(model.live);
-  var sim = remaining.length
+  const remaining = model.upcoming.concat(model.live);
+  const sim = remaining.length
     ? Models.simulate(
         fit,
         table,
@@ -87,8 +85,8 @@ function computeProjection(model, elo) {
 
 /* Odds columns: the title, then each table zone. */
 function oddsColumns() {
-  var cols = [{ label: "Title", from: 1, to: 1, kind: "title" }];
-  state.model.zones.forEach(function (z) {
+  const cols = [{ label: "Title", from: 1, to: 1, kind: "title" }];
+  state.model.zones.forEach((z) => {
     if (z.from === 1 && z.to === 1) return;
     cols.push({ label: z.label, from: z.from, to: z.to, kind: z.kind });
   });
@@ -96,8 +94,8 @@ function oddsColumns() {
 }
 
 function zoneOdds(sim, col) {
-  var p = 0;
-  for (var pos = col.from; pos <= col.to; pos++) p += sim.posProb[pos - 1] || 0;
+  let p = 0;
+  for (let pos = col.from; pos <= col.to; pos++) p += sim.posProb[pos - 1] || 0;
   return p;
 }
 
@@ -105,15 +103,15 @@ function oddsText(p) {
   if (p <= 0) return "–";
   if (p < 0.005) return "<1%";
   if (p > 0.995) return ">99%";
-  return Math.round(p * 100) + "%";
+  return `${Math.round(p * 100)}%`;
 }
 
 function renderProjection() {
-  var proj = state.projection;
-  var model = state.model;
-  var box = clear(document.getElementById("fd-proj"));
-  var sub = document.getElementById("fd-proj-sub");
-  var ids = model.ids.slice();
+  const proj = state.projection;
+  const model = state.model;
+  const box = clear(document.getElementById("fd-proj"));
+  const sub = document.getElementById("fd-proj-sub");
+  const ids = model.ids.slice();
   if (proj.sim) {
     sub.textContent =
       SIM_RUNS.toLocaleString() +
@@ -122,22 +120,19 @@ function renderProjection() {
       " games left, from a goals model of each team's attack and defence" +
       (proj.fit.eloPrior ? ", starting from pre-season Elo" : "") +
       ". Each run also varies team strength by how sure the model is of it. Bars show the middle 80% of final points.";
-    ids.sort(function (a, b) {
-      return (
+    ids.sort(
+      (a, b) =>
         proj.sim[b].meanPts - proj.sim[a].meanPts ||
-        proj.table[b].pts - proj.table[a].pts
-      );
-    });
+        proj.table[b].pts - proj.table[a].pts,
+    );
   } else {
     sub.textContent =
       "Season complete. Expected points show what each team's goals for and against were worth, against the points it got.";
-    ids.sort(function (a, b) {
-      return proj.table[a].pos - proj.table[b].pos;
-    });
+    ids.sort((a, b) => proj.table[a].pos - proj.table[b].pos);
   }
-  var cols = proj.sim ? oddsColumns() : [];
-  var axis = projectionAxis(proj, ids);
-  var head = el(
+  const cols = proj.sim ? oddsColumns() : [];
+  const axis = projectionAxis(proj, ids);
+  const head = el(
     "tr",
     null,
     el(
@@ -170,22 +165,22 @@ function renderProjection() {
             class: "fd-proj-range-col",
             text: "Final points",
           }),
-          cols.map(function (c) {
-            return el("th", {
+          cols.map((c) =>
+            el("th", {
               scope: "col",
               class: "fd-proj-odds-col",
               text: c.label,
-            });
-          }),
+            }),
+          ),
         ]
       : null,
   );
-  var body = el("tbody");
-  ids.forEach(function (id, i) {
-    var team = model.teams.get(id);
-    var row = proj.table[id];
-    var diff = row.pts - proj.xpts[id];
-    var tr = el(
+  const body = el("tbody");
+  ids.forEach((id, i) => {
+    const team = model.teams.get(id);
+    const row = proj.table[id];
+    const diff = row.pts - proj.xpts[id];
+    const tr = el(
       "tr",
       { "data-team": id },
       el(
@@ -205,21 +200,21 @@ function renderProjection() {
             (diff >= 1.5 ? " is-over" : diff <= -1.5 ? " is-under" : ""),
           title:
             diff >= 0
-              ? fmt(diff, 1) + " points more than the goals suggest"
-              : fmt(-diff, 1) + " points fewer than the goals suggest",
+              ? `${fmt(diff, 1)} points more than the goals suggest`
+              : `${fmt(-diff, 1)} points fewer than the goals suggest`,
           text: (diff >= 0 ? "+" : "−") + fmt(Math.abs(diff), 1),
         }),
       ),
     );
     if (proj.sim) {
-      var s = proj.sim[id];
+      const s = proj.sim[id];
       tr.appendChild(
         el("td", { class: "fd-proj-range-col" }, rangeBar(s, row.pts, axis)),
       );
-      cols.forEach(function (c) {
-        var p = zoneOdds(s, c);
-        var bad = c.kind === "rel" || c.kind === "playoff";
-        var cell = el("td", {
+      cols.forEach((c) => {
+        const p = zoneOdds(s, c);
+        const bad = c.kind === "rel" || c.kind === "playoff";
+        const cell = el("td", {
           class:
             "fd-proj-odds" +
             (bad ? " is-bad" : "") +
@@ -254,9 +249,9 @@ function renderProjection() {
 }
 
 function projectionAxis(proj, ids) {
-  var lo = Infinity,
+  let lo = Infinity,
     hi = -Infinity;
-  ids.forEach(function (id) {
+  ids.forEach((id) => {
     if (proj.sim) {
       lo = Math.min(lo, proj.sim[id].lowPts);
       hi = Math.max(hi, proj.sim[id].highPts);
@@ -268,11 +263,9 @@ function projectionAxis(proj, ids) {
 }
 
 function rangeBar(s, now, axis) {
-  var span = Math.max(axis.hi - axis.lo, 1);
-  var at = function (v) {
-    return ((v - axis.lo) / span) * 100 + "%";
-  };
-  var mean = Math.round(s.meanPts);
+  const span = Math.max(axis.hi - axis.lo, 1);
+  const at = (v) => `${((v - axis.lo) / span) * 100}%`;
+  const mean = Math.round(s.meanPts);
   return el(
     "div",
     {
@@ -293,7 +286,7 @@ function rangeBar(s, now, axis) {
       class: "fd-range-band",
       style: {
         left: at(s.lowPts),
-        width: ((s.highPts - s.lowPts) / span) * 100 + "%",
+        width: `${((s.highPts - s.lowPts) / span) * 100}%`,
       },
     }),
     el("span", { class: "fd-range-mean", style: { left: at(s.meanPts) } }),
@@ -303,11 +296,11 @@ function rangeBar(s, now, axis) {
 
 /* Team tab: projected points and the chance of each final position. */
 export function renderTeamProjection() {
-  var box = document.getElementById("fd-team-proj");
+  const box = document.getElementById("fd-team-proj");
   if (!box) return;
   clear(box);
-  var proj = state.projection;
-  var id = state.team;
+  const proj = state.projection;
+  const id = state.team;
   if (!proj) {
     box.appendChild(
       el("p", {
@@ -320,17 +313,17 @@ export function renderTeamProjection() {
     );
     return;
   }
-  var row = proj.table[id];
-  var diff = row.pts - proj.xpts[id];
-  var lines = [];
+  const row = proj.table[id];
+  const diff = row.pts - proj.xpts[id];
+  const lines = [];
   if (proj.sim) {
-    var s = proj.sim[id];
-    var likely = s.posProb.indexOf(Math.max.apply(null, s.posProb)) + 1;
+    const s = proj.sim[id];
+    const likely = s.posProb.indexOf(Math.max.apply(null, s.posProb)) + 1;
     lines.push(
       el(
         "p",
         { class: "fd-proj-team-line" },
-        el("strong", { text: Math.round(s.meanPts) + " pts" }),
+        el("strong", { text: `${Math.round(s.meanPts)} pts` }),
         el("span", {
           text:
             " projected (" +
@@ -365,26 +358,26 @@ export function renderTeamProjection() {
 }
 
 function positionOdds(posProb) {
-  var n = posProb.length;
-  var width = 560,
+  const n = posProb.length;
+  const width = 560,
     height = 120,
     pad = { l: 4, r: 4, t: 14, b: 18 };
-  var innerW = width - pad.l - pad.r,
+  const innerW = width - pad.l - pad.r,
     innerH = height - pad.t - pad.b;
-  var slot = innerW / n,
+  const slot = innerW / n,
     barW = Math.max(slot - 3, 2);
-  var top = Math.max.apply(null, posProb.concat([0.01]));
-  var s = svg("svg", {
+  const top = Math.max.apply(null, posProb.concat([0.01]));
+  const s = svg("svg", {
     class: "fd-odds-chart",
-    viewBox: "0 0 " + width + " " + height,
+    viewBox: `0 0 ${width} ${height}`,
     role: "img",
     "aria-label": "Chance of each final position",
   });
-  state.model.zones.forEach(function (z) {
+  state.model.zones.forEach((z) => {
     if (z.from > n) return;
     s.appendChild(
       svg("rect", {
-        class: "fd-band fd-band--" + z.kind,
+        class: `fd-band fd-band--${z.kind}`,
         x: pad.l + (z.from - 1) * slot,
         width: (Math.min(z.to, n) - z.from + 1) * slot,
         y: pad.t,
@@ -392,9 +385,9 @@ function positionOdds(posProb) {
       }),
     );
   });
-  posProb.forEach(function (p, i) {
-    var h = (p / top) * innerH;
-    var x = pad.l + i * slot + (slot - barW) / 2;
+  posProb.forEach((p, i) => {
+    const h = (p / top) * innerH;
+    const x = pad.l + i * slot + (slot - barW) / 2;
     if (p > 0)
       s.appendChild(
         svg(
@@ -407,7 +400,7 @@ function positionOdds(posProb) {
             height: Math.max(h, 1.5),
             rx: Math.min(4, barW / 2),
           },
-          svg("title", { text: ordinal(i + 1) + ": " + oddsText(p) }),
+          svg("title", { text: `${ordinal(i + 1)}: ${oddsText(p)}` }),
         ),
       );
     if (p >= top * 0.25 && p >= 0.05)
@@ -417,7 +410,7 @@ function positionOdds(posProb) {
           x: x + barW / 2,
           y: pad.t + innerH - h - 3,
           "text-anchor": "middle",
-          text: Math.round(p * 100) + "%",
+          text: `${Math.round(p * 100)}%`,
         }),
       );
     if (i === 0 || i === n - 1 || (i + 1) % 5 === 0)

@@ -5,7 +5,7 @@ import { lastIndex } from "./model.js";
 import { drawRace } from "./race.js";
 import { renderTable } from "./table.js";
 
-var MS_PER_ROUND = REDUCED_MOTION ? 700 : 420;
+const MS_PER_ROUND = REDUCED_MOTION ? 700 : 420;
 
 /* Back to the overall table at the last matchweek, the one the payload carries. */
 function tablesFallback() {
@@ -24,47 +24,51 @@ function tablesFallback() {
     );
 }
 
-var scrub = document.getElementById("fd-scrub");
+const scrub = /** @type {HTMLInputElement} */ (
+  document.getElementById("fd-scrub")
+);
 
-var playBtn = document.getElementById("fd-play");
+const playBtn = /** @type {HTMLButtonElement} */ (
+  document.getElementById("fd-play")
+);
 
-var mwOut = document.getElementById("fd-mw");
+const mwOut = document.getElementById("fd-mw");
 
-var anim = null;
+let anim = null;
 
 export function setupPlayer() {
-  var last = lastIndex();
-  scrub.min = state.raceMode === "position" ? 1 : 0;
-  scrub.max = last;
-  scrub.value = state.k;
+  const last = lastIndex();
+  scrub.min = state.raceMode === "position" ? "1" : "0";
+  scrub.max = String(last);
+  scrub.value = String(state.k);
   scrub.disabled = last < 1;
   playBtn.disabled = last < 1;
   updateMw();
 }
 
 function updateMw() {
-  var snap = state.model.snapshots[state.k];
-  var compact = window.innerWidth < 640;
+  const snap = state.model.snapshots[state.k];
+  const compact = window.innerWidth < 640;
   mwOut.textContent =
     state.k === 0
       ? "Kick-off"
       : compact
         ? snap.short || snap.label
         : snap.label + (state.k === lastIndex() ? " · latest" : "");
+  const first = Number(scrub.min);
+  const last = Number(scrub.max);
   scrub.style.setProperty(
     "--fill",
-    (scrub.max > scrub.min
-      ? ((state.k - scrub.min) / (scrub.max - scrub.min)) * 100
-      : 100) + "%",
+    `${last > first ? ((state.k - first) / (last - first)) * 100 : 100}%`,
   );
 }
 
 function goTo(k, animate) {
-  var last = lastIndex();
+  const last = lastIndex();
   k = Math.max(Number(scrub.min), Math.min(k, last));
   if (k !== state.k) {
     state.k = k;
-    scrub.value = k;
+    scrub.value = String(k);
     updateMw();
     renderTable(true);
   }
@@ -79,11 +83,11 @@ function goTo(k, animate) {
 
 function tweenTo(target, duration) {
   cancelAnimationFrame(anim);
-  var from = state.t;
-  var started = performance.now();
+  const from = state.t;
+  const started = performance.now();
   function frame(now) {
-    var f = Math.min((now - started) / duration, 1);
-    var eased = 1 - Math.pow(1 - f, 3);
+    const f = Math.min((now - started) / duration, 1);
+    const eased = 1 - (1 - f) ** 3;
     state.t = from + (target - from) * eased;
     drawRace(state.t);
     if (f < 1) anim = requestAnimationFrame(frame);
@@ -92,30 +96,30 @@ function tweenTo(target, duration) {
 }
 
 function play() {
-  var last = lastIndex();
+  const last = lastIndex();
   if (last < 1) return;
   if (state.k >= last) {
     state.k = Number(scrub.min);
     state.t = state.k;
-    scrub.value = state.k;
+    scrub.value = String(state.k);
     renderTable(false);
   }
   state.playing = true;
   root.classList.add("is-playing");
   playBtn.setAttribute("aria-label", "Pause");
-  var lastTick = performance.now();
+  let lastTick = performance.now();
   cancelAnimationFrame(anim);
   function frame(now) {
     if (!state.playing) return;
-    var dt = now - lastTick;
+    const dt = now - lastTick;
     lastTick = now;
     state.t = REDUCED_MOTION
       ? state.t + dt / MS_PER_ROUND
       : Math.min(state.t + dt / MS_PER_ROUND, last);
-    var whole = Math.min(Math.floor(state.t), last);
+    const whole = Math.min(Math.floor(state.t), last);
     if (whole !== state.k) {
       state.k = whole;
-      scrub.value = whole;
+      scrub.value = String(whole);
       updateMw();
       renderTable(true);
     }
@@ -137,12 +141,12 @@ export function pause() {
   cancelAnimationFrame(anim);
 }
 
-playBtn.addEventListener("click", function () {
+playBtn.addEventListener("click", () => {
   if (state.playing) pause();
   else play();
 });
 
-scrub.addEventListener("input", function () {
+scrub.addEventListener("input", () => {
   pause();
   goTo(Number(scrub.value), true);
 });

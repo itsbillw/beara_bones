@@ -3,17 +3,15 @@ import { clear, crest, dateFmt, el, longDateFmt } from "./dom.js";
 import { currentTable } from "./model.js";
 
 export function renderGrid() {
-  var model = state.model;
-  var grid = clear(document.getElementById("fd-grid"));
-  var order = currentTable().map(function (r) {
-    return r.id;
-  });
-  var lookup = new Map();
-  model.matches.forEach(function (m) {
-    lookup.set(m.home + ":" + m.away, m);
+  const model = state.model;
+  const grid = clear(document.getElementById("fd-grid"));
+  const order = currentTable().map((r) => r.id);
+  const lookup = new Map();
+  model.matches.forEach((m) => {
+    lookup.set(`${m.home}:${m.away}`, m);
   });
 
-  var head = el(
+  const head = el(
     "tr",
     null,
     el(
@@ -22,8 +20,8 @@ export function renderGrid() {
       el("span", { class: "visually-hidden", text: "Home team" }),
     ),
   );
-  order.forEach(function (id, col) {
-    var t = model.teams.get(id);
+  order.forEach((id, col) => {
+    const t = model.teams.get(id);
     head.appendChild(
       el(
         "th",
@@ -35,10 +33,10 @@ export function renderGrid() {
   });
   grid.appendChild(el("thead", null, head));
 
-  var tbody = el("tbody");
-  order.forEach(function (homeId) {
-    var ht = model.teams.get(homeId);
-    var tr = el(
+  const tbody = el("tbody");
+  order.forEach((homeId) => {
+    const ht = model.teams.get(homeId);
+    const tr = el(
       "tr",
       null,
       el(
@@ -57,7 +55,7 @@ export function renderGrid() {
         ),
       ),
     );
-    order.forEach(function (awayId, col) {
+    order.forEach((awayId, col) => {
       if (homeId === awayId) {
         tr.appendChild(
           el("td", {
@@ -68,12 +66,12 @@ export function renderGrid() {
         );
         return;
       }
-      var m = lookup.get(homeId + ":" + awayId);
-      var at = model.teams.get(awayId);
+      const m = lookup.get(`${homeId}:${awayId}`);
+      const at = model.teams.get(awayId);
       if (!m) {
         tr.appendChild(el("td", { "data-col": col }));
       } else if (m.state === "played" || m.state === "live") {
-        var tone = m.hg > m.ag ? "w" : m.hg === m.ag ? "d" : "l";
+        const tone = m.hg > m.ag ? "w" : m.hg === m.ag ? "d" : "l";
         tr.appendChild(
           el("td", {
             class:
@@ -89,8 +87,8 @@ export function renderGrid() {
               m.ag +
               " " +
               at.name +
-              (m.when ? " · " + dateFmt.format(m.when) : ""),
-            text: m.hg + "–" + m.ag,
+              (m.when ? ` · ${dateFmt.format(m.when)}` : ""),
+            text: `${m.hg}–${m.ag}`,
           }),
         );
       } else {
@@ -102,7 +100,7 @@ export function renderGrid() {
               ht.name +
               " v " +
               at.name +
-              (m.when ? " · " + longDateFmt.format(m.when) : ""),
+              (m.when ? ` · ${longDateFmt.format(m.when)}` : ""),
             text: m.when ? dateFmt.format(m.when) : "TBC",
           }),
         );
@@ -113,25 +111,25 @@ export function renderGrid() {
   grid.appendChild(tbody);
 }
 
-var gridEl = document.getElementById("fd-grid");
+const gridEl = document.getElementById("fd-grid");
 
-gridEl.addEventListener("pointerover", function (event) {
-  var cell = event.target.closest("td, th");
-  gridEl.querySelectorAll(".is-cross").forEach(function (c) {
+gridEl.addEventListener("pointerover", (event) => {
+  const cell = /** @type {HTMLInputElement} */ (event.target).closest("td, th");
+  gridEl.querySelectorAll(".is-cross").forEach((c) => {
     c.classList.remove("is-cross");
   });
   if (!cell || cell.dataset.col === undefined) return;
-  var col = cell.dataset.col;
-  gridEl.querySelectorAll('[data-col="' + col + '"]').forEach(function (c) {
+  const col = cell.dataset.col;
+  gridEl.querySelectorAll(`[data-col="${col}"]`).forEach((c) => {
     c.classList.add("is-cross");
   });
-  cell.parentNode.querySelectorAll("td, th").forEach(function (c) {
+  cell.parentNode.querySelectorAll("td, th").forEach((c) => {
     c.classList.add("is-cross");
   });
 });
 
-gridEl.addEventListener("pointerleave", function () {
-  gridEl.querySelectorAll(".is-cross").forEach(function (c) {
+gridEl.addEventListener("pointerleave", () => {
+  gridEl.querySelectorAll(".is-cross").forEach((c) => {
     c.classList.remove("is-cross");
   });
 });

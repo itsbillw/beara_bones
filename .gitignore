@@ -191,3 +191,6 @@ counts-*.json
 # Per-host copies of .env (for example .env.mariadb during the cutover)
 .env.*
 !.env.example
+
+# JavaScript tools (package.json)
+node_modules/

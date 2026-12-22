@@ -7,6 +7,16 @@
  * Pure functions over plain match objects ({home, away, hg, ag}); `make test-js` tests them.
  */
 
+/**
+ * @typedef {number} Id  A team's id.
+ * @typedef {Record<Id, number>} PerTeam
+ * @typedef {{home: Id, away: Id}} Fixture
+ * @typedef {Fixture & {hg: number, ag: number}} Result
+ * @typedef {{att: PerTeam, def: PerTeam, attSd?: PerTeam, defSd?: PerTeam,
+ *   homeAvg: number, awayAvg: number, eloPrior?: boolean}} Fit
+ * @typedef {{posProb: number[], meanPts: number, lowPts: number, highPts: number}} Outlook
+ */
+
 // ---------------------------------------------------------------- goals model
 
 /*
@@ -24,32 +34,30 @@
  * the prior's spread, narrowed by every goal scored (for attack) or conceded (for
  * defence). The simulation draws each run's ratings from that spread.
  */
-var PRIOR_GAMES = 4;
-var ELO_PRIOR_GAMES = 8;
+const PRIOR_GAMES = 4;
+const ELO_PRIOR_GAMES = 8;
 // Spread of true team strength (log scale) around the prior's guess: wide around the
 // league average, narrower around an Elo-based guess.
-var PRIOR_SPREAD = 0.25;
-var ELO_PRIOR_SPREAD = 0.18;
+const PRIOR_SPREAD = 0.25;
+const ELO_PRIOR_SPREAD = 0.18;
 // Log-goals edge per 100 Elo points, set so the goals model gives the same expected
 // result as the Elo formula (within 1% from 50 to 300 points apart).
-var ELO_GOALS = 0.45;
+const ELO_GOALS = 0.45;
 
 /* Prior attack/defence multipliers from Elo ratings, or null if they say nothing. */
+/** @param {PerTeam | null | undefined} elo @param {Id[]} ids */
 function eloPrior(elo, ids) {
   if (!elo) return null;
-  var known = ids.filter(function (id) {
-    return typeof elo[id] === "number";
-  });
+  const known = ids.filter((id) => typeof elo[id] === "number");
   if (known.length < ids.length / 2) return null;
-  var mean =
-    known.reduce(function (s, id) {
-      return s + elo[id];
-    }, 0) / known.length;
-  var att = {},
-    def = {},
-    spread = 0;
-  ids.forEach(function (id) {
-    var r = typeof elo[id] === "number" ? (elo[id] - mean) / 100 : 0;
+  const mean = known.reduce((s, id) => s + elo[id], 0) / known.length;
+  /** @type {PerTeam} */
+  const att = {};
+  /** @type {PerTeam} */
+  const def = {};
+  let spread = 0;
+  ids.forEach((id) => {
+    const r = typeof elo[id] === "number" ? (elo[id] - mean) / 100 : 0;
     spread = Math.max(spread, Math.abs(r));
     att[id] = Math.exp(ELO_GOALS * r);
     def[id] = Math.exp(-ELO_GOALS * r);
@@ -58,37 +66,45 @@ function eloPrior(elo, ids) {
   return spread > 0 ? { att: att, def: def } : null;
 }
 
+/** @param {Result[]} played @param {Id[]} ids @param {PerTeam | null} [elo] @returns {Fit} */
 export function fitStrengths(played, ids, elo) {
-  var prior = eloPrior(elo, ids);
-  var priorGamesN = prior ? ELO_PRIOR_GAMES : PRIOR_GAMES;
-  var spread = prior ? ELO_PRIOR_SPREAD : PRIOR_SPREAD;
-  var games = played.length;
-  var homeGoals = 0,
+  const prior = eloPrior(elo, ids);
+  const priorGamesN = prior ? ELO_PRIOR_GAMES : PRIOR_GAMES;
+  const spread = prior ? ELO_PRIOR_SPREAD : PRIOR_SPREAD;
+  const games = played.length;
+  let homeGoals = 0,
     awayGoals = 0;
-  played.forEach(function (m) {
+  played.forEach((m) => {
     homeGoals += m.hg;
     awayGoals += m.ag;
   });
   // Fall back to typical league numbers before enough games are in.
-  var homeAvg = games >= 10 ? homeGoals / games : 1.5;
-  var awayAvg = games >= 10 ? awayGoals / games : 1.2;
-  var att = {},
-    def = {};
-  ids.forEach(function (id) {
+  const homeAvg = games >= 10 ? homeGoals / games : 1.5;
+  const awayAvg = games >= 10 ? awayGoals / games : 1.2;
+  /** @type {PerTeam} */
+  const att = {};
+  /** @type {PerTeam} */
+  const def = {};
+  ids.forEach((id) => {
     att[id] = prior ? prior.att[id] : 1;
     def[id] = prior ? prior.def[id] : 1;
   });
-  var scored, conceded;
-  for (var iter = 0; iter < 12; iter++) {
+  /** @type {PerTeam} */
+  let scored = {};
+  /** @type {PerTeam} */
+  let conceded = {};
+  for (let iter = 0; iter < 12; iter++) {
     scored = {};
     conceded = {};
-    var expScored = {},
-      expConceded = {};
-    ids.forEach(function (id) {
+    /** @type {PerTeam} */
+    const expScored = {};
+    /** @type {PerTeam} */
+    const expConceded = {};
+    ids.forEach((id) => {
       scored[id] = conceded[id] = 0;
       expScored[id] = expConceded[id] = 0;
     });
-    played.forEach(function (m) {
+    played.forEach((m) => {
       scored[m.home] += m.hg;
       conceded[m.home] += m.ag;
       scored[m.away] += m.ag;
@@ -99,9 +115,9 @@ export function fitStrengths(played, ids, elo) {
       expScored[m.away] += awayAvg * def[m.home];
       expConceded[m.away] += homeAvg * att[m.home];
     });
-    var priorGoals = ((homeAvg + awayAvg) / 2) * priorGamesN;
-    ids.forEach(function (id) {
-      var pa = prior ? prior.att[id] : 1,
+    const priorGoals = ((homeAvg + awayAvg) / 2) * priorGamesN;
+    ids.forEach((id) => {
+      const pa = prior ? prior.att[id] : 1,
         pd = prior ? prior.def[id] : 1;
       att[id] = (scored[id] + priorGoals * pa) / (expScored[id] + priorGoals);
       def[id] =
@@ -111,10 +127,12 @@ export function fitStrengths(played, ids, elo) {
     normalise(def, ids);
   }
   // Uncertainty left in each rating: the prior's spread, narrowed by the goals seen.
-  var attSd = {},
-    defSd = {},
-    priorInfo = 1 / (spread * spread);
-  ids.forEach(function (id) {
+  /** @type {PerTeam} */
+  const attSd = {};
+  /** @type {PerTeam} */
+  const defSd = {};
+  const priorInfo = 1 / (spread * spread);
+  ids.forEach((id) => {
     attSd[id] = 1 / Math.sqrt(priorInfo + scored[id]);
     defSd[id] = 1 / Math.sqrt(priorInfo + conceded[id]);
   });
@@ -129,16 +147,15 @@ export function fitStrengths(played, ids, elo) {
   };
 }
 
+/** @param {PerTeam} ratings @param {Id[]} ids */
 function normalise(ratings, ids) {
-  var mean =
-    ids.reduce(function (s, id) {
-      return s + ratings[id];
-    }, 0) / ids.length;
-  ids.forEach(function (id) {
+  const mean = ids.reduce((s, id) => s + ratings[id], 0) / ids.length;
+  ids.forEach((id) => {
     ratings[id] /= mean;
   });
 }
 
+/** @param {Fit} fit @param {Id} home @param {Id} away */
 function expectedGoals(fit, home, away) {
   return {
     home: fit.homeAvg * fit.att[home] * fit.def[away],
@@ -146,31 +163,33 @@ function expectedGoals(fit, home, away) {
   };
 }
 
-var MAX_GOALS = 10;
+const MAX_GOALS = 10;
 
+/** @param {number} lambda */
 function poissonPmf(lambda) {
-  var p = [Math.exp(-lambda)];
-  for (var k = 1; k <= MAX_GOALS; k++) p.push((p[k - 1] * lambda) / k);
+  const p = [Math.exp(-lambda)];
+  for (let k = 1; k <= MAX_GOALS; k++) p.push((p[k - 1] * lambda) / k);
   return p;
 }
 
 /* Home win / draw / away win probabilities for a fixture. */
+/** @param {Fit} fit @param {Id} home @param {Id} away */
 export function matchProbs(fit, home, away) {
-  var xg = expectedGoals(fit, home, away);
-  var ph = poissonPmf(xg.home),
+  const xg = expectedGoals(fit, home, away);
+  const ph = poissonPmf(xg.home),
     pa = poissonPmf(xg.away);
-  var win = 0,
+  let win = 0,
     draw = 0,
     loss = 0;
-  for (var i = 0; i <= MAX_GOALS; i++) {
-    for (var j = 0; j <= MAX_GOALS; j++) {
-      var p = ph[i] * pa[j];
+  for (let i = 0; i <= MAX_GOALS; i++) {
+    for (let j = 0; j <= MAX_GOALS; j++) {
+      const p = ph[i] * pa[j];
       if (i > j) win += p;
       else if (i === j) draw += p;
       else loss += p;
     }
   }
-  var total = win + draw + loss;
+  const total = win + draw + loss;
   return {
     home: win / total,
     draw: draw / total,
@@ -184,13 +203,15 @@ export function matchProbs(fit, home, away) {
  * attack and defence would average in that fixture. Above actual points = results have
  * run below performance (and the other way round).
  */
+/** @param {Fit} fit @param {Result[]} played @param {Id[]} ids */
 export function expectedPoints(fit, played, ids) {
-  var xpts = {};
-  ids.forEach(function (id) {
+  /** @type {PerTeam} */
+  const xpts = {};
+  ids.forEach((id) => {
     xpts[id] = 0;
   });
-  played.forEach(function (m) {
-    var p = matchProbs(fit, m.home, m.away);
+  played.forEach((m) => {
+    const p = matchProbs(fit, m.home, m.away);
     xpts[m.home] += 3 * p.home + p.draw;
     xpts[m.away] += 3 * p.away + p.draw;
   });
@@ -200,11 +221,12 @@ export function expectedPoints(fit, played, ids) {
 // ---------------------------------------------------------------- simulation
 
 /* Small seeded generator (mulberry32), so a page shows the same odds on every load. */
+/** @param {number} seed */
 function rng(seed) {
-  var a = seed >>> 0;
-  return function () {
+  let a = seed >>> 0;
+  return () => {
     a = (a + 0x6d2b79f5) >>> 0;
-    var t = a;
+    let t = a;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -212,24 +234,27 @@ function rng(seed) {
 }
 
 /* Standard normal draws (Box-Muller), two per pair of uniforms. */
+/** @param {() => number} random @returns {() => number} */
 function gaussian(random) {
-  var spare = null;
-  return function () {
+  /** @type {number | null} */
+  let spare = null;
+  return () => {
     if (spare !== null) {
-      var z = spare;
+      const z = spare;
       spare = null;
       return z;
     }
-    var u = 1 - random(),
+    const u = 1 - random(),
       v = random();
-    var r = Math.sqrt(-2 * Math.log(u));
+    const r = Math.sqrt(-2 * Math.log(u));
     spare = r * Math.sin(2 * Math.PI * v);
     return r * Math.cos(2 * Math.PI * v);
   };
 }
 
+/** @param {() => number} random @param {number} expL */
 function samplePoisson(random, expL) {
-  var k = 0,
+  let k = 0,
     p = random();
   while (p > expL) {
     p *= random();
@@ -243,70 +268,80 @@ function samplePoisson(random, expL) {
  * the chance of each final position (posProb[0] = first), mean final points, and the
  * 10th/90th percentile of final points.
  */
+/**
+ * @param {Fit} fit
+ * @param {Record<Id, {pts: number, gd: number, gf: number}>} table
+ * @param {Fixture[]} remaining
+ * @param {Id[]} ids
+ * @param {number} runs
+ * @param {number} [seed]
+ * @returns {Record<Id, Outlook>}
+ */
 export function simulate(fit, table, remaining, ids, runs, seed) {
-  var random = rng(seed || 1);
-  var n = ids.length;
-  var index = {};
-  ids.forEach(function (id, i) {
+  const random = rng(seed || 1);
+  const n = ids.length;
+  /** @type {Record<Id, number>} */
+  const index = {};
+  ids.forEach((id, i) => {
     index[id] = i;
   });
-  var fixtures = remaining.map(function (m) {
-    var xg = expectedGoals(fit, m.home, m.away);
+  const fixtures = remaining.map((m) => {
+    const xg = expectedGoals(fit, m.home, m.away);
     return { h: index[m.home], a: index[m.away], xh: xg.home, xa: xg.away };
   });
   // Each run plays the season with its own draw of every team's true strength, from
   // the uncertainty the fit reports: a team's luck in one game is not independent of
   // the next if its rating was wrong all along.
-  var attSd = new Float64Array(n),
+  const attSd = new Float64Array(n),
     defSd = new Float64Array(n),
     attMul = new Float64Array(n),
     defMul = new Float64Array(n);
-  ids.forEach(function (id, i) {
+  ids.forEach((id, i) => {
     attSd[i] = fit.attSd ? fit.attSd[id] : 0;
     defSd[i] = fit.defSd ? fit.defSd[id] : 0;
   });
-  var normal = gaussian(random);
-  var basePts = new Float64Array(n),
+  const normal = gaussian(random);
+  const basePts = new Float64Array(n),
     baseGd = new Float64Array(n),
     baseGf = new Float64Array(n);
-  ids.forEach(function (id, i) {
-    var row = table[id] || { pts: 0, gd: 0, gf: 0 };
+  ids.forEach((id, i) => {
+    const row = table[id] || { pts: 0, gd: 0, gf: 0 };
     basePts[i] = row.pts;
     baseGd[i] = row.gd;
     baseGf[i] = row.gf;
   });
-  var maxPts = 0;
-  for (var b = 0; b < n; b++) maxPts = Math.max(maxPts, basePts[b]);
-  var ptsSize = maxPts + fixtures.length * 3 + 1;
-  var posCount = [],
-    ptsHist = [];
-  for (var i = 0; i < n; i++) {
+  let maxPts = 0;
+  for (let b = 0; b < n; b++) maxPts = Math.max(maxPts, basePts[b]);
+  const ptsSize = maxPts + fixtures.length * 3 + 1;
+  /** @type {Float64Array[]} */
+  const posCount = [];
+  /** @type {Float64Array[]} */
+  const ptsHist = [];
+  for (let i = 0; i < n; i++) {
     posCount.push(new Float64Array(n));
     ptsHist.push(new Float64Array(ptsSize));
   }
-  var pts = new Float64Array(n),
+  const pts = new Float64Array(n),
     gd = new Float64Array(n),
     gf = new Float64Array(n),
     jitter = new Float64Array(n);
-  var order = [];
-  for (i = 0; i < n; i++) order.push(i);
-  var cmp = function (x, y) {
-    return (
-      pts[y] - pts[x] || gd[y] - gd[x] || gf[y] - gf[x] || jitter[y] - jitter[x]
-    );
-  };
-  for (var run = 0; run < runs; run++) {
+  const order = [];
+  for (let i = 0; i < n; i++) order.push(i);
+  /** @type {(x: number, y: number) => number} */
+  const cmp = (x, y) =>
+    pts[y] - pts[x] || gd[y] - gd[x] || gf[y] - gf[x] || jitter[y] - jitter[x];
+  for (let run = 0; run < runs; run++) {
     pts.set(basePts);
     gd.set(baseGd);
     gf.set(baseGf);
     // Lognormal draws with mean 1, so the average run keeps the fitted ratings.
-    for (i = 0; i < n; i++) {
+    for (let i = 0; i < n; i++) {
       attMul[i] = Math.exp(attSd[i] * normal() - (attSd[i] * attSd[i]) / 2);
       defMul[i] = Math.exp(defSd[i] * normal() - (defSd[i] * defSd[i]) / 2);
     }
-    for (var f = 0; f < fixtures.length; f++) {
-      var fx = fixtures[f];
-      var hg = samplePoisson(
+    for (let f = 0; f < fixtures.length; f++) {
+      const fx = fixtures[f];
+      const hg = samplePoisson(
           random,
           Math.exp(-fx.xh * attMul[fx.h] * defMul[fx.a]),
         ),
@@ -325,20 +360,19 @@ export function simulate(fit, table, remaining, ids, runs, seed) {
         pts[fx.a] += 1;
       }
     }
-    for (i = 0; i < n; i++) jitter[i] = random();
+    for (let i = 0; i < n; i++) jitter[i] = random();
     order.sort(cmp);
-    for (var pos = 0; pos < n; pos++) posCount[order[pos]][pos]++;
-    for (i = 0; i < n; i++) ptsHist[i][pts[i]]++;
+    for (let pos = 0; pos < n; pos++) posCount[order[pos]][pos]++;
+    for (let i = 0; i < n; i++) ptsHist[i][pts[i]]++;
   }
-  var out = {};
-  ids.forEach(function (id, idx) {
-    var hist = ptsHist[idx];
-    var mean = 0;
-    for (var p = 0; p < ptsSize; p++) mean += p * hist[p];
+  /** @type {Record<Id, Outlook>} */
+  const out = {};
+  ids.forEach((id, idx) => {
+    const hist = ptsHist[idx];
+    let mean = 0;
+    for (let p = 0; p < ptsSize; p++) mean += p * hist[p];
     out[id] = {
-      posProb: Array.from(posCount[idx], function (c) {
-        return c / runs;
-      }),
+      posProb: Array.from(posCount[idx], (c) => c / runs),
       meanPts: mean / runs,
       lowPts: percentile(hist, runs, 0.1),
       highPts: percentile(hist, runs, 0.9),
@@ -347,10 +381,11 @@ export function simulate(fit, table, remaining, ids, runs, seed) {
   return out;
 }
 
+/** @param {Float64Array} hist @param {number} total @param {number} q */
 function percentile(hist, total, q) {
-  var target = total * q,
+  let target = total * q,
     seen = 0;
-  for (var p = 0; p < hist.length; p++) {
+  for (let p = 0; p < hist.length; p++) {
     seen += hist[p];
     if (seen >= target) return p;
   }

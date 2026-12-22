@@ -165,7 +165,8 @@ class SiteChromeTests(TestCase):
         user = get_user_model().objects.create_user("reader", password="test-pass-123")  # nosec B106
         self.client.force_login(user)
         response = self.client.get(reverse("home:index"))
-        self.assertContains(response, 'aria-label="Account menu for reader"')
+        # The button is named by its text, so its spoken name includes what it shows.
+        self.assertContains(response, '<span class="visually-hidden">account menu</span>', html=True)
         self.assertContains(response, f'action="{reverse("learning:logout")}"')
         self.assertNotContains(response, reverse("admin:index"))  # staff only
 

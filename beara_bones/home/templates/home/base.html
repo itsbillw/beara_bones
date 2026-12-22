@@ -149,10 +149,10 @@
               class="header-pill account-chip"
               popovertarget="account-menu"
               aria-expanded="false"
-              aria-label="Account menu for {{ user.get_username }}"
             >
               <span class="account-avatar" aria-hidden="true">{{ user.get_username|make_list|first }}</span>
-              <span class="account-name" aria-hidden="true">{{ user.get_username }}</span>
+              <span class="account-name">{{ user.get_username }}</span>
+              <span class="visually-hidden">account menu</span>
             </button>
             <div class="dropdown-menu dropdown-menu-end account-menu" id="account-menu" popover>
               <div class="account-menu-head">

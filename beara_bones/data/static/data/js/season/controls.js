@@ -6,8 +6,8 @@ import { renderTable } from "./table.js";
 import { pause, setupPlayer } from "./player.js";
 import { init } from "./start.js";
 
-document.querySelectorAll("[data-race-mode]").forEach(function (btn) {
-  btn.addEventListener("click", function () {
+document.querySelectorAll("[data-race-mode]").forEach((btn) => {
+  btn.addEventListener("click", () => {
     state.raceMode = btn.dataset.raceMode;
     pressed("[data-race-mode]", btn);
     document.getElementById("fd-race-title").nextElementSibling.textContent =
@@ -23,32 +23,45 @@ document.querySelectorAll("[data-race-mode]").forEach(function (btn) {
   });
 });
 
-document.querySelectorAll("[data-race-group]").forEach(function (btn) {
-  btn.addEventListener("click", function () {
+document.querySelectorAll("[data-race-group]").forEach((btn) => {
+  btn.addEventListener("click", () => {
     state.raceGroup = btn.dataset.raceGroup;
     pressed("[data-race-group]", btn);
     applyRaceHighlight();
   });
 });
 
-document.querySelectorAll("[data-table-view]").forEach(function (btn) {
-  btn.addEventListener("click", function () {
+document.querySelectorAll("[data-table-view]").forEach((btn) => {
+  btn.addEventListener("click", () => {
     state.tableView = btn.dataset.tableView;
     pressed("[data-table-view]", btn);
     renderTable(true);
   });
 });
 
-var picker = document.getElementById("fd-picker");
+const picker = /** @type {HTMLFormElement} */ (
+  document.getElementById("fd-picker")
+);
+
+/* The picker's league and season, as the season API's parameters. */
+function pickedParams() {
+  const params = new URLSearchParams();
+  new FormData(picker).forEach((value, key) => {
+    params.append(key, String(value));
+  });
+  return params;
+}
 
 // Season labels follow the league's calendar: "2025/26" (August–May) or "2025" (calendar year).
 function relabelSeasons() {
-  var league = document.getElementById("fd-league");
-  var chosen = league.options[league.selectedIndex];
-  var calendar = chosen ? chosen.dataset.calendar : "split";
+  const league = /** @type {HTMLSelectElement} */ (
+    document.getElementById("fd-league")
+  );
+  const chosen = league.options[league.selectedIndex];
+  const calendar = chosen ? chosen.dataset.calendar : "split";
   document
     .querySelectorAll("#fd-season option[data-split]")
-    .forEach(function (option) {
+    .forEach((option) => {
       option.textContent =
         calendar === "calendar"
           ? option.dataset.calendar
@@ -56,47 +69,44 @@ function relabelSeasons() {
     });
 }
 
-picker.addEventListener("change", function (event) {
-  if (event.target && event.target.id === "fd-league") relabelSeasons();
-  var params = new URLSearchParams(new FormData(picker));
+picker.addEventListener("change", (event) => {
+  if (
+    event.target &&
+    /** @type {HTMLInputElement} */ (event.target).id === "fd-league"
+  )
+    relabelSeasons();
+  const params = pickedParams();
   loadSeason(params);
 });
 
 function loadSeason(params) {
   pause();
   root.classList.add("is-loading");
-  fetch(root.dataset.seasonUrl + "?" + params.toString(), {
+  fetch(`${root.dataset.seasonUrl}?${params.toString()}`, {
     headers: { Accept: "application/json" },
   })
-    .then(function (r) {
-      return r.ok ? r.json() : Promise.reject(r.status);
-    })
-    .then(function (data) {
-      var url = new URL(window.location.href);
-      params.forEach(function (value, key) {
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((data) => {
+      const url = new URL(window.location.href);
+      params.forEach((value, key) => {
         url.searchParams.set(key, value);
       });
-      if (
-        state.team !== null &&
-        !data.teams.some(function (t) {
-          return t.id === state.team;
-        })
-      )
+      if (state.team !== null && !data.teams.some((t) => t.id === state.team))
         url.searchParams.delete("team");
       history.replaceState(null, "", url);
       init(data);
     })
-    .catch(function () {
+    .catch(() => {
       if (window.Feedback)
         window.Feedback.toast("Couldn't load that season.", {
           variant: "warning",
         });
     })
-    .finally(function () {
+    .finally(() => {
       root.classList.remove("is-loading");
     });
 }
 
-document.addEventListener("football:refresh", function () {
-  loadSeason(new URLSearchParams(new FormData(picker)));
+document.addEventListener("football:refresh", () => {
+  loadSeason(pickedParams());
 });

@@ -1,4 +1,4 @@
-(function () {
+(() => {
   const layout = document.getElementById("learning-layout");
   const sidebar = document.getElementById("learning-sidebar");
   const toggle = document.getElementById("learning-sidebar-toggle");
@@ -90,7 +90,9 @@
     });
   }
 
-  const filterSelect = document.getElementById("learning-filter-select");
+  const filterSelect = /** @type {HTMLSelectElement} */ (
+    document.getElementById("learning-filter-select")
+  );
   if (filterSelect) {
     filterSelect.addEventListener("change", () => {
       window.location.href = filterSelect.value;
@@ -155,8 +157,12 @@
     });
   }
 
-  const uploadInput = document.getElementById("upload-input");
-  const uploadForm = document.getElementById("upload-form");
+  const uploadInput = /** @type {HTMLInputElement} */ (
+    document.getElementById("upload-input")
+  );
+  const uploadForm = /** @type {HTMLFormElement} */ (
+    document.getElementById("upload-form")
+  );
   const triggerUpload = document.getElementById("trigger-upload");
   const dropZone = document.getElementById("learning-content");
   const dropOverlay = document.getElementById("learning-drop-overlay");
@@ -167,11 +173,19 @@
     "learning-upload-tray-toggle",
   );
   const uploadTrayClose = document.getElementById("learning-upload-tray-close");
-  const importZipForm = document.getElementById("import-zip-form");
-  const importZipModal = document.getElementById("importZipModal");
+  const importZipForm = /** @type {HTMLFormElement} */ (
+    document.getElementById("import-zip-form")
+  );
+  const importZipModal = /** @type {HTMLDialogElement} */ (
+    document.getElementById("importZipModal")
+  );
 
   function getCsrfToken() {
-    return document.querySelector("[name=csrfmiddlewaretoken]")?.value || "";
+    return (
+      /** @type {HTMLInputElement} */ (
+        document.querySelector("[name=csrfmiddlewaretoken]")
+      )?.value || ""
+    );
   }
 
   function isZipFile(file) {
@@ -285,9 +299,8 @@
       const status = item.row.querySelector(".learning-upload-item-status");
       const retry = item.row.querySelector(".learning-upload-item-retry");
       name.textContent = item.label;
-      item.row.className =
-        "learning-upload-item learning-upload-item-" + item.state;
-      if (bar) bar.style.width = String(item.progress || 0) + "%";
+      item.row.className = `learning-upload-item learning-upload-item-${item.state}`;
+      if (bar) bar.style.width = `${String(item.progress || 0)}%`;
       retry.hidden = item.state !== "error";
       retry.onclick = () => {
         item.state = "queued";
@@ -301,7 +314,7 @@
         status.textContent = "Queued";
       } else if (item.state === "uploading") {
         icon.innerHTML = UI.icon("cloud-upload");
-        status.textContent = item.progress ? item.progress + "%" : "Uploading…";
+        status.textContent = item.progress ? `${item.progress}%` : "Uploading…";
       } else if (item.state === "processing") {
         icon.innerHTML = '<span class="learning-upload-spinner"></span>';
         status.textContent = "Processing…";
@@ -434,7 +447,7 @@
             item.state = resultStatus;
             item.progress = 100;
             this.renderItem(item);
-            resolve();
+            resolve(undefined);
             return;
           }
           let message = "Upload failed";
@@ -449,7 +462,7 @@
           item.progress = 0;
           this.renderItem(item);
           if (window.Feedback) Feedback.toast(message, { variant: "error" });
-          resolve();
+          resolve(undefined);
         };
         xhr.onerror = () => {
           item.state = "error";
@@ -460,7 +473,7 @@
               variant: "error",
             });
           }
-          resolve();
+          resolve(undefined);
         };
         xhr.send(formData);
       });
@@ -471,7 +484,7 @@
         item.state = "error";
         item.errorMessage = "No folder open";
         this.renderItem(item);
-        return Promise.resolve();
+        return Promise.resolve(undefined);
       }
       item.state = "uploading";
       item.progress = 10;
@@ -542,7 +555,9 @@
   if (importZipForm) {
     importZipForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      const input = document.getElementById("import-zip-input");
+      const input = /** @type {HTMLInputElement} */ (
+        document.getElementById("import-zip-input")
+      );
       const errorEl = document.getElementById("import-zip-error");
       if (!input?.files?.length) return;
       if (errorEl) errorEl.hidden = true;
@@ -610,7 +625,9 @@
       e.preventDefault();
       e.stopPropagation();
       const url = btn.dataset.starUrl;
-      const csrf = document.querySelector("[name=csrfmiddlewaretoken]")?.value;
+      const csrf = /** @type {HTMLInputElement} */ (
+        document.querySelector("[name=csrfmiddlewaretoken]")
+      )?.value;
       fetch(url, {
         method: "POST",
         headers: {
@@ -638,8 +655,9 @@
   const searchInput = document.getElementById("learning-search-input");
   let gPending = false;
   document.addEventListener("keydown", (e) => {
-    if (e.target.matches("input, textarea, select")) {
-      if (e.key === "Escape") e.target.blur();
+    const field = /** @type {HTMLElement} */ (e.target);
+    if (field.matches("input, textarea, select")) {
+      if (e.key === "Escape") field.blur();
       return;
     }
     if (e.key === "/" && searchInput) {
@@ -647,7 +665,9 @@
       searchInput.focus();
     }
     if (e.key === "?") {
-      document.getElementById("shortcutsModal")?.showModal();
+      /** @type {HTMLDialogElement} */ (
+        document.getElementById("shortcutsModal")
+      )?.showModal();
     }
     if (e.key === "g") {
       gPending = true;
@@ -659,10 +679,14 @@
     if (gPending) {
       gPending = false;
       if (e.key === "l") {
-        viewButtons.forEach((b) => b.dataset.view === "list" && b.click());
+        viewButtons.forEach((b) => {
+          if (b.dataset.view === "list") b.click();
+        });
       }
       if (e.key === "g") {
-        viewButtons.forEach((b) => b.dataset.view === "grid" && b.click());
+        viewButtons.forEach((b) => {
+          if (b.dataset.view === "grid") b.click();
+        });
       }
     }
   });

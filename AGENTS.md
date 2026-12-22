@@ -8,6 +8,7 @@ Conventions for anyone changing this repo, human or agent. The README explains w
 - `data_modelling/`: the dbt project. Every deterministic football fact is a model here ([ADR-0006](docs/adr/0006-football-logic-in-dbt-marts.md)).
 - `dbt_checks/`: structure checks for `data_modelling/`, in a dbt project of their own ([ADR-0018](docs/adr/0018-dbt-checks-in-their-own-project.md)).
 - `beara_bones/`: the Django site (`home`, `data`, `learning`); `data` reads the published marts.
+- `js_tests/`: unit tests of the site's JavaScript, which is ES modules with no build step ([ADR-0019](docs/adr/0019-javascript-modules-without-a-build.md)).
 - `tests/`: pytest for `football/` and the real Soda and dbt chain. Each Django app has its own `tests/`. pytest runs them all.
 
 ## Commands
@@ -19,6 +20,7 @@ make test                 # everything but the browser tests, in parallel
 make coverage             # the same, with the coverage floor CI enforces
 make typecheck            # mypy, strict (also in pre-commit)
 make dbt-checks           # dbt project structure (ADR-0018)
+make test-js              # Biome, TypeScript and node --test over the JavaScript (ADR-0019)
 make test-e2e             # Playwright browser tests (slow; run when templates or JS change)
 uv run pre-commit run --all-files
 uv run pytest beara_bones/data/tests/test_admin.py   # some tests: a path, path::ClassName, or -k word

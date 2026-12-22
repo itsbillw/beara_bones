@@ -14,7 +14,7 @@
   </button>
   <span class="pipeline-last-refreshed" id="pipeline-last-refreshed">
     {% if pipeline_status.last_success_at %}Last refreshed {{ pipeline_status.last_success_at|when }}{% endif %}
-    {% if current_season %}<span class="pipeline-scope">· {{ current_season }} only</span>{% endif %}
+    {% if current_season %}· {{ current_season }} only{% endif %}
   </span>
   <div id="pipeline-status-chip" class="pipeline-status-chip" aria-live="polite">
     {% include "data/_pipeline_status_chip.html" with status=pipeline_status %}

@@ -16,7 +16,7 @@ import { renderGrid } from "./grid.js";
 
 export function init(data) {
   state.data = data;
-  var hasData = data.matches && data.matches.length > 0;
+  const hasData = data.matches && data.matches.length > 0;
   document.getElementById("fd-empty").hidden = hasData;
   document.getElementById("fd-body").hidden = !hasData;
   document.getElementById("fd-league-name").textContent =
@@ -27,7 +27,7 @@ export function init(data) {
 
   state.model = buildModel(data);
   state.projection = null;
-  var htButton = document.querySelector('[data-table-view="ht"]');
+  const htButton = document.querySelector('[data-table-view="ht"]');
   htButton.hidden = !state.model.hasHt;
   if (!state.model.hasHt && state.tableView === "ht") {
     state.tableView = "overall";
@@ -39,7 +39,7 @@ export function init(data) {
   clearTable();
   state.k = lastIndex();
   state.t = state.k;
-  var wanted = Number(
+  const wanted = Number(
     root.dataset.team || new URL(window.location.href).searchParams.get("team"),
   );
   if (!state.picked || !state.model.teams.has(state.team)) {
