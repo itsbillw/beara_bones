@@ -4,7 +4,7 @@ _Draft design, 23 December 2026. Not approved. Lane: high care, because it chang
 
 ## Intent
 
-The Pi releases what is merged to `main` by itself ([ADR-0023](../../adr/0023-self-deploying.md)). Before each release it checks that the site is answering as the version it already has. If the site is down, it releases nothing until someone signs in to the Pi. So a fix for the very thing that took the site down is refused. The owner is often away from the Pi, with only a phone.
+The Pi releases what is merged to `main` by itself ([ADR-0023](../../adr/0023-self-deploying.md)). Before each release it checks that the site is answering as the version it already has. If the site is down, it releases nothing until someone signs in to the Pi. So a fix for the very thing that took the site down is refused.
 
 ## Today
 
@@ -36,7 +36,7 @@ Each is an acceptance criterion.
 ## Approaches
 
 - **A. Release the fix if the site isn't answering, but not if it answers as another version (proposed).** It closes the gap, and still protects someone halfway through a manual update.
-- **B. A, and the Pi restarts a stuck site by itself.** It helps while the owner is away, but it can hide the real cause, and it is more to get right in the riskiest script. The design for [the file store](2026-12-23-file-store-outage-design.md) removes the one cause of a stuck site that we know of.
+- **B. A, and the Pi restarts a stuck site by itself.** It needs nobody to sign in, but it can hide the real cause, and it is more to get right in the riskiest script. The design for [the file store](2026-12-23-file-store-outage-design.md) removes the one cause of a stuck site that we know of.
 - **C. Keep the rule, and add a manual override set over SSH.** Simple, but it still needs the owner.
 
 ## Design
@@ -52,11 +52,11 @@ If the health-check address were ever wrong, each new release would go out, look
 
 ## Undoing it
 
-Revert the pull request, and the Pi releases the old script again. If the new script is itself broken, the Pi can't do that. The way back is then by hand over SSH: `git pull`, then `make deploy`. That works from a phone.
+Revert the pull request, and the Pi releases the old script again. If the new script is itself broken, the Pi can't do that. The way back is then by hand over SSH: `git pull`, then `make deploy`.
 
 ## Still to decide
 
-**When to release it:** now, with SSH from a phone as the only way in, or once the owner is home.
+**When to release it:** straight away, or at a time when someone can reach the Pi in person.
 
 ## Left to the builder
 
