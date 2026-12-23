@@ -1,7 +1,7 @@
 # Project B: the site database moves to Postgres
 
 Date: 19 December 2026. Status: draft for approval.
-Context: project B of the pipeline modernisation plan (`docs/reviews/2026-12-18-repo-review.md`, section 9). Project A (the gated pipeline, PR #54) is merged and deployed.
+Context: project B of the pipeline modernisation plan (the repo review of 2026-12-18, section 9; now only in git history). Project A (the gated pipeline, PR #54) is merged and deployed.
 
 ## Intent
 
@@ -37,7 +37,7 @@ Why:
 - Live data lost or silently changed in the move: users, learning documents, tags, directories, invites, activity or pipeline history.
 - A Postgres schema that differs from what the project's own migrations produce (which is why pgloader was rejected).
 - Local setup that silently falls back to another engine.
-- Postgres reachable from outside the Pi. MariaDB listens on `*:3306` today; Postgres must listen on localhost only.
+- Postgres reachable from outside the Pi. It must listen on localhost only.
 
 ## Constraints
 

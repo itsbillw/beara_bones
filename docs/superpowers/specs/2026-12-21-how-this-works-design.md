@@ -1,6 +1,6 @@
 # "How this works" page: design
 
-**Status:** Approved in conversation (Tier 2, item 1 of `docs/reviews/2026-12-21-repo-review.md` §7). The user approved the scope; the details below are my calls.
+**Status:** Approved in conversation (Tier 2, item 1 of the repo review of 2026-12-21 §7, now only in git history). The user approved the scope; the details below are my calls.
 
 ## Why
 
