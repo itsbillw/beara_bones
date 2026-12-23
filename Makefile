@@ -161,7 +161,7 @@ publish-marts:  ## Rebuild the dbt marts and publish them into Postgres serving.
 
 
 # --- Production server (Granian, WSGI) ---
-# The same options the beara-web systemd unit uses (see README). The site is all sync Django,
+# The same options the beara-web systemd unit uses (docs/deployment.md). The site is all sync Django,
 # so Granian runs it through WSGI directly: no ASGI layer, no gunicorn/uvicorn.
 GRANIAN_ARGS ?= --interface wsgi --workers 2 --blocking-threads 4 --respawn-failed-workers
 .PHONY: serve-granian

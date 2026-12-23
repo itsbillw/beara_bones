@@ -1,0 +1,93 @@
+# Working on the code
+
+How to run, test and change beara_bones once it's [on your machine](../README.md#try-it-on-your-machine). The rules a change has to follow are in [AGENTS.md](../AGENTS.md).
+
+## Before your first change
+
+Install the git hooks. They check your code on every commit and run the full tests on every push:
+
+```bash
+make install-hooks
+```
+
+`make check` runs the same checks and tests by hand.
+
+## Commands
+
+`make help` lists nearly everything. The common ones:
+
+| Command              | What it does                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------- |
+| `make db-up`         | Start Postgres 17 in Docker and wait until it is ready                                         |
+| `make db-down`       | Stop it; the data stays                                                                        |
+| `make run-dev`       | Start the site for development                                                                 |
+| `make serve-granian` | Start it on the web server production uses, with development settings                          |
+| `make check`         | Lint, `make test` and `make test-js`; run before pushing                                       |
+| `make test`          | All tests but the browser ones, in parallel                                                    |
+| `make test-js`       | Lint, type-check and test the JavaScript (needs Node 22.19 or later)                           |
+| `make test-e2e`      | Browser tests                                                                                  |
+| `make test-site`     | The site's tests without the pipeline's packages, as the server runs it                        |
+| `make test-store`    | Test against a real S3 store, Garage (needs Docker and rclone)                                 |
+| `make coverage`      | All tests, with a coverage report                                                              |
+| `make lint`          | Formatting, types and security checks, through pre-commit                                      |
+| `make typecheck`     | Types only: strict for the site, pipeline and scripts, relaxed for tests                       |
+| `make lighthouse`    | Check the pages against their speed budgets (needs Chrome and Node)                            |
+| `make audit`         | Check the locked packages for known vulnerabilities ([ADR-0021](adr/0021-dependency-audit.md)) |
+
+All the tests need Postgres running. To run only some, name a file, a class or a word:
+
+```bash
+uv run pytest beara_bones/data/tests/test_admin.py
+uv run pytest -k standings
+```
+
+The tests share one database name, so two runs at once on the same machine break each other.
+
+## Browser tests
+
+They need Chromium once: `uv run playwright install chromium`. They load each page, then try the theme toggle, menus, dialogs, mobile navigation, note previews and saving. Any error in the browser's console fails the test.
+
+They also check every page but the admin against the WCAG 2.2 A and AA accessibility rules, in both themes. The tool can't measure contrast where elements overlap, so check the football page's colours by eye.
+
+## Speed budgets
+
+`make lighthouse` serves the site as production does, with the demo league in a database of its own, and loads `/`, `/data` and `/about` as a mid-range phone would. It fails when a page outgrows its budget in `lighthouserc.cjs` ([ADR-0022](adr/0022-speed-budgets.md)). Reports are left in `.lighthouseci/`. If it can't find Chrome, set `CHROME_PATH`.
+
+## Front-end conventions
+
+- **JavaScript:** ES modules, served as written. There is no build step, and the server needs no Node ([ADR-0019](adr/0019-javascript-modules-without-a-build.md)). Modules never import each other in a circle.
+- **Self-hosted files:** every script, style and icon comes from the site itself. The only outside library kept in the repo is pdf.js.
+- **Icons:** write `{% icon "name" %}` in templates or `UI.icon("name")` in JavaScript, using Bootstrap Icons names. Then rebuild the sprite with `uv run python scripts/build_icon_sprite.py <bootstrap-icons>/icons`. A test fails if an icon is missing.
+- **Content Security Policy:** no inline event handlers or `eval`. An inline `<script>` needs `nonce="{{ csp_nonce }}"`.
+- **Themes:** light and dark are set on `<html data-theme>` before the page first paints. Use the CSS variables, and styles and charts follow the theme by themselves.
+
+## The README's moving picture
+
+`docs/images/season-race.svg` is drawn from the site's own race chart. After changing the chart, load the demo league, start the site and run `uv run python scripts/build_readme_race.py`.
+
+## Settings
+
+Settings come from environment variables, read from `.env` in the repo root. `.env.example` explains each one. The main ones:
+
+| Variable                                                  | Purpose                                                                                                                        |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `DJANGO_SETTINGS_MODULE`                                  | `beara_bones.settings.dev` or `beara_bones.settings.prod`                                                                      |
+| `DJANGO_SECRET_KEY`                                       | Required everywhere                                                                                                            |
+| `ALLOWED_HOSTS`                                           | Comma-separated host names (production)                                                                                        |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | Postgres connection; defaults `beara`, `beara`, `beara`, `127.0.0.1`, `5432` (production must set the name, user and password) |
+| `RAPIDAPI_KEY`                                            | API-Football access for the pipeline                                                                                           |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                  | Telegram alerts for failed pipeline runs, backups, deploys and pages of the live site (unset = log only)                       |
+| `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`           | S3 object store; leave the endpoint empty to use local files                                                                   |
+| `S3_REGION`, `S3_SECURE`                                  | Signing region and HTTPS for the object store                                                                                  |
+| `TASK_WORKER`                                             | `true` once a `db_worker` process runs background jobs                                                                         |
+| `DAGSTER_HOME`                                            | Where Dagster keeps its history; set = every refresh is recorded there (`scripts/dagster.sh` sets it)                          |
+| `UPTIME_KUMA_URL`, `UPTIME_KUMA_STATUS_SLUG`              | Status page for the landing page's service dots                                                                                |
+| `UPTIME_KUMA_PUSH_URL`                                    | Uptime Kuma push monitor the nightly refresh reports to (unset = log only)                                                     |
+| `BACKUP_REMOTE`                                           | rclone remote the nightly off-site backup copies dumps and buckets to                                                          |
+| `BACKUP_PUSH_URL`, `RESTORE_TEST_PUSH_URL`                | Uptime Kuma push monitors for the off-site backup and the twice-monthly restore test (unset = log only)                        |
+| `RESTORE_TEST_DB_NAME`                                    | Scratch database the restore test loads into (default `<DB_NAME>_restore_test`)                                                |
+| `RELEASE_ID`                                              | Name of the running version (unset = `git rev-parse HEAD`). Leave unset if the server deploys itself                           |
+| `DEPLOY_HEALTH_URL`                                       | Where a self-deploy asks for the running version (default `http://127.0.0.1:8001/healthz`)                                     |
+| `DEPLOY_PUSH_URL`                                         | Uptime Kuma push monitor the self-deploy script reports to (unset = log only)                                                  |
+| `NETDATA_URL`                                             | Local Netdata agent for the About page's live vitals                                                                           |
+| `CSP_REPORT_ONLY`                                         | `true` to log CSP violations instead of blocking them                                                                          |
