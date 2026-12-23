@@ -73,6 +73,20 @@ The review tried B in a small model: two processes of four slots, a stuck store 
 - **Badges.** The server keeps real ones for good. That is safe, because the pipeline never replaces a badge it already has. The site's limit of 2,000 stored badges fits about 1,000 teams. Someone who changes a badge in the store by hand must also clear the site's copies; the guide will say how. Visitors' browsers still keep them for a day. Initials shown because of trouble aren't kept on the server, and browsers keep them for a minute.
 - **Telling.** The message goes out when the store still doesn't answer at the next try, a minute or more later, so one slow moment doesn't send one. The site only notices when someone asks for something from the store.
 
+## Changes from the plan review
+
+The [plan review](../../releases/file-store-outage/plan-review.md) of 23 December found better ways to do three things. They keep to the goals above:
+
+- A badge gives up its turn when the store has let nobody through for half a second, or when badges have been queuing for 4 seconds on end. So a busy but healthy store loses no badges, and no queue of badges holds a page for over 5 seconds.
+- The two processes share their notes, so each outage sends one message and one all-clear, not two of each. If the trouble began on another day, the message gives the date too.
+- Clearing up after a failed upload doesn't wait for the pause to end.
+
+Three questions are waiting for the owner:
+
+1. **Saving fails while reading works,** as with a full disk. The outage message would never come. Keep the general "a page of the site failed" message for a file that can't be saved? It narrows goal 9. Recommended: yes.
+2. **A store that answers, but slowly:** more than about 0.1 seconds for each answer, again and again. Pages stay quick, but some badges show initials at first and fill in over later visits. Showing every badge would make pages wait over 5 seconds. Recommended: accept it. By day, the Pi usually answered in 0.006 to 0.025 seconds, and 0.08 was the slowest.
+3. **A deleted note's text can stay among the site's saved copies on the server.** That happens today, and members can't see it. Fix it here, or in part 2, before anyone is invited? Recommended: part 2.
+
 ## What this rests on
 
 - **A healthy store on the Pi answers well within 3 seconds,** even during the nightly refresh. By day it does: [a read-only timing script](../../releases/file-store-outage/store_timing.py) made 2,000 reads on the Pi on 23 December, and the slowest took 0.08 seconds. The night is still to be checked. Answers near 3 seconds would reopen this design.
