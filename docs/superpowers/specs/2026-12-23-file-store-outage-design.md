@@ -1,6 +1,6 @@
 # When the file store doesn't answer
 
-_Design, 23 December 2026, revised after the [product trio's review](../../releases/file-store-outage/trio-review.md). Waiting for the owner's approval. Lane: standard._
+_Design, 23 December 2026, revised after the [product trio's review](../../releases/file-store-outage/trio-review.md). Approved by the owner on 23 December 2026. Lane: standard._
 
 ## Intent
 
@@ -75,7 +75,7 @@ The review tried B in a small model: two processes of four slots, a stuck store 
 
 ## What this rests on
 
-- **A healthy store on the Pi answers well within 3 seconds,** even during the nightly refresh. Not checked yet: the owner will run [a read-only timing script](../../releases/file-store-outage/store_timing.py). Answers near 3 seconds would reopen this design.
+- **A healthy store on the Pi answers well within 3 seconds,** even during the nightly refresh. By day it does: [a read-only timing script](../../releases/file-store-outage/store_timing.py) made 2,000 reads on the Pi on 23 December, and the slowest took 0.08 seconds. The night is still to be checked. Answers near 3 seconds would reopen this design.
 - **The 04:00 backup leaves the store running,** or the site is down then anyway. Otherwise a message could go out each night. The same script shows this if left running overnight.
 
 ## Undoing it

@@ -1,6 +1,6 @@
 # When the site is down and the Pi won't release
 
-_Design, 23 December 2026, revised after the [product trio's review](../../releases/file-store-outage/trio-review.md). Waiting for the owner's approval. Lane: standard. It was high care while it changed how releases work; now it changes one message and the guide._
+_Design, 23 December 2026, revised after the [product trio's review](../../releases/file-store-outage/trio-review.md). Approved by the owner on 23 December 2026. Lane: standard. It was high care while it changed how releases work; now it changes one message and the guide._
 
 ## Intent
 
