@@ -40,11 +40,11 @@ Testing lifted all three blocks and raised five smaller points. All five led to 
 
 - **Refusing file names over 255 bytes or with unprintable characters** (security, 3). A real Garage took a 1,100-byte name and names with control characters, so the pause that this was to prevent doesn't happen. Long names in Chinese or Japanese, which the store takes, would be refused. The other half was kept: if the store calls one request bad, that starts no pause.
 - **A test in the suite with 0.2 or 0.3 seconds for each answer** (testing, 4; hosting, 1). On a busy machine it would fail at random, and the Pi doesn't release a version with a failed check. The rehearsal has 0.15 and 0.3 seconds instead.
-- **Clearing a deleted note's saved copies here** (security, 6). It is an older fault outside this design. It is put to the owner as a question, with the advice to do it before anyone is invited.
+- **Clearing a deleted note's saved copies here** (security, 6). It is an older fault outside this design. The owner decided to fix it in part 2, before anyone is invited.
 
-## Left for the owner
+## The owner's decisions
 
-The three questions are in the design, under "Changes from the plan review". Security also asks for someone qualified in data protection to look at deleted files that stay in backups. That is already on the project map's list of risks.
+The owner approved the plan on 23 December 2026 and agreed to all three recommendations. They are in the design, under "Changes from the plan review". Security also asks for someone qualified in data protection to look at deleted files that stay in backups. That is already on the project map's list of risks.
 
 ## The reports, word for word
 

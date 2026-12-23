@@ -40,7 +40,7 @@ Each is an acceptance criterion.
 6. If the store doesn't answer, a vault document isn't deleted. It stays in the list, and the page says "Not deleted. The vault can't reach its files right now. Try again in a few minutes."
 7. A 25 MB upload still works when the store is slow but alive: with a pause of 10 seconds for each piece.
 8. A vault page that can't reach its file gives up quickly. It shows the general error page, as now. If only some notes could be read, that half-read set isn't kept for an hour, as it is now.
-9. Trouble that lasts more than a minute sends the owner a Telegram message, and another says when the store answers again. Each of the site's two processes may send its own, so there can be two of each. The general "a page of the site failed" message isn't sent for store trouble.
+9. Trouble that lasts more than a minute sends the owner a Telegram message, and another says when the store answers again. Each of the site's two processes may send its own, so there can be two of each. The general "a page of the site failed" message isn't sent for store trouble, except when a file can't be saved.
 10. With a healthy store, nothing changes: every badge shows, and no message is sent.
 
 The messages:
@@ -81,11 +81,11 @@ The [plan review](../../releases/file-store-outage/plan-review.md) of 23 Decembe
 - The two processes share their notes, so each outage sends one message and one all-clear, not two of each. If the trouble began on another day, the message gives the date too.
 - Clearing up after a failed upload doesn't wait for the pause to end.
 
-Three questions are waiting for the owner:
+The owner answered three questions on 23 December 2026:
 
-1. **Saving fails while reading works,** as with a full disk. The outage message would never come. Keep the general "a page of the site failed" message for a file that can't be saved? It narrows goal 9. Recommended: yes.
-2. **A store that answers, but slowly:** more than about 0.1 seconds for each answer, again and again. Pages stay quick, but some badges show initials at first and fill in over later visits. Showing every badge would make pages wait over 5 seconds. Recommended: accept it. By day, the Pi usually answered in 0.006 to 0.025 seconds, and 0.08 was the slowest.
-3. **A deleted note's text can stay among the site's saved copies on the server.** That happens today, and members can't see it. Fix it here, or in part 2, before anyone is invited? Recommended: part 2.
+1. **Saving fails while reading works,** as with a full disk. The outage message would never come, so a file that can't be saved still sends the general "a page of the site failed" message. This narrows goal 9.
+2. **A store that answers, but slowly:** more than about 0.1 seconds for each answer, again and again. Pages stay quick, and some badges show initials at first and fill in over later visits. Showing every badge would make pages wait over 5 seconds. By day, the Pi usually answered in 0.006 to 0.025 seconds, and 0.08 was the slowest.
+3. **A deleted note's text can stay among the site's saved copies on the server.** That happens today, and members can't see it. It is fixed in part 2, before anyone is invited.
 
 ## What this rests on
 
@@ -110,3 +110,4 @@ Not approved, and to be designed before anyone is invited to the vault. The revi
 - A failed upload or import is headed as failed, and stays on screen until dismissed.
 - New note and export say what didn't happen. An incomplete export is never handed over.
 - Hidden pieces of failed uploads are cleared up.
+- From the plan review: deleting a note also removes its text from the site's saved copies on the server.

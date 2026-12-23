@@ -10,6 +10,8 @@
 
 **Spec:** [docs/superpowers/specs/2026-12-23-file-store-outage-design.md](../specs/2026-12-23-file-store-outage-design.md), approved by the owner on 23 December 2026.
 
+**Approved** by the owner on 23 December 2026, after `/plan-review`. Building waits for the overnight timing (see the end).
+
 **Lane:** standard. **Slice folder:** `docs/releases/file-store-outage/`, where `plan-review.md` says what the review changed.
 
 ## Global Constraints
@@ -324,7 +326,7 @@ Expected: PASS.
 - So each outage gets one message and one all-clear for the whole site, however long it lasts. There is no hour's quiet.
 - If the notes can't be used, log it and go by this process's own memory. A fault here never reaches the page.
 - All of this happens outside the gate's lock.
-- `_report` sends nothing for a `StoreTrouble`, unless its `sending` is true: if reading works and saving fails, as with a full disk, the outage message would never come. **This narrows goal 9 and needs the owner's yes.**
+- `_report` sends nothing for a `StoreTrouble`, unless its `sending` is true: if reading works and saving fails, as with a full disk, the outage message would never come. The owner agreed to this on 23 December 2026.
 
 - [ ] **Step 1: Write the failing tests** in `class StoreMessageTests(SimpleTestCase)` with `ERROR_ALERTS=True` and `home.error_alerts.notify` patched. `setUp` clears the default cache. Call `error_alerts.wait()` before reading what was sent. `reset()` stands in for another process, or for a restart. A helper moves both clocks together, `home.file_store._now` and `time.time`.
 
@@ -473,7 +475,7 @@ Expected: PASS.
 - [ ] **Step 3: Write the documents.**
   - ADR-0026: the limits, the cap, the pause and why badges are kept for good; the three approaches; what it costs. When answers take longer than about 0.1 seconds each, again and again, pages stay quick and badges fill in over several visits. A store that fails and recovers over and over sends two messages each time. Two faults with no question between them count as one, so the time in the message can be old. If a big upload fails partway, hidden pieces can stay in the store, and whole files too if the store is still down when the site clears up.
   - `docs/deployment.md`: under "Web server", keep `AT_ONCE` at about half of `--blocking-threads`. Under "Alerts", the two messages and what to do. Under "Operations", replacing a badge by hand means clearing `beara_bones/cache/crests` too; line 803 no longer says "a day each" for badges.
-  - `docs/PROJECT_MAP.md`, risk 9: what is fixed, and that the vault's messages are still to come. Risk 3: "Document deleted" is now true, but a deleted note's text can stay among the site's saved copies on the server (if the owner leaves that for part 2).
+  - `docs/PROJECT_MAP.md`, risk 9: what is fixed, and that the vault's messages are still to come. Risk 3: "Document deleted" is now true, but a deleted note's text can stay among the site's saved copies on the server until part 2.
   - `deployment-plan.md`: no setting, migration or step on the Pi. It names no person, address, exact time or document.
     - **Live checks:** `/healthz`; the badges of a league that nobody opened that day, because pages can be up to a day old; then save, open and delete a small test document in the vault.
     - **Roll back if** a football page takes over 5 seconds twice running, the test document fails twice, or "isn't answering" arrives while the store is running.
@@ -490,5 +492,5 @@ Expected: all PASS, with coverage at or above the floor.
 
 ## Before the build starts
 
-- The owner approves this plan and answers the three questions under "Changes from the plan review" in the design. The plan is written for the recommended answers.
+- Done: the owner approved this plan on 23 December 2026, and agreed to the three recommendations that it is written for.
 - The overnight timing from the Pi is in. By day, 2,000 reads took 0.08 seconds at most. If any answer comes near 3 seconds at night, or the store stops for the 04:00 backup while the site is up, go back to the design first.
