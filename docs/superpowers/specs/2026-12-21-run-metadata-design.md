@@ -1,6 +1,6 @@
 # Run metadata
 
-_Design, 21 December 2026. Tier 1, item 2 of `docs/reviews/2026-12-21-repo-review.md` (§5.1 "Run metadata is still thin", §7). Approved by the owner in conversation._
+_Design, 21 December 2026. Tier 1, item 2 of the repo review of 2026-12-21, now only in git history (§5.1 "Run metadata is still thin", §7). Approved by the owner in conversation._
 
 ## Intent
 

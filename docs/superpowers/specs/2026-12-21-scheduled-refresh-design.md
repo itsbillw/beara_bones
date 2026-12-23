@@ -1,6 +1,6 @@
 # Scheduled refresh, heartbeat and freshness
 
-_Design, 21 December 2026. Tier 1, item 1 of `docs/reviews/2026-12-21-repo-review.md` (§5.1, §7); the first half of Project E._
+_Design, 21 December 2026. Tier 1, item 1 of the repo review of 2026-12-21, now only in git history (§5.1, §7); the first half of Project E._
 
 ## Intent
 

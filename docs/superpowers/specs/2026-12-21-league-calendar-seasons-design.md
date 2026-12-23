@@ -1,6 +1,6 @@
 # Current season by league calendar
 
-_Design, 21 December 2026. Tier 1, item 3 of `docs/reviews/2026-12-21-repo-review.md` (§5.1 "One global current season"). Approved by the owner in conversation; the two-flag shape is the owner's idea._
+_Design, 21 December 2026. Tier 1, item 3 of the repo review of 2026-12-21, now only in git history (§5.1 "One global current season"). Approved by the owner in conversation; the two-flag shape is the owner's idea._
 
 ## Intent
 
