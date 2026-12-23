@@ -185,7 +185,7 @@ TASKS = {
         "QUEUES": ["default"],
     },
 }
-# Set TASK_WORKER=true once a db_worker is running (see README). Without one, a
+# Set TASK_WORKER=true once a db_worker is running (docs/deployment.md). Without one, a
 # queued task would never run, so pipeline refreshes start a subprocess instead.
 TASK_WORKER = os.getenv("TASK_WORKER", "").strip().lower() in {"1", "true", "yes"}
 

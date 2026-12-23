@@ -1,6 +1,6 @@
 # Working on beara_bones
 
-Conventions for anyone changing this repo, human or agent. The README explains what the project is; `docs/deployment.md` how it runs; `docs/adr/` why it is built the way it is.
+Conventions for anyone changing this repo, human or agent. The README explains what the project is; `docs/pipeline.md` how the football data gets in; `docs/development.md` how to work on it; `docs/deployment.md` how it runs; `docs/adr/` why it is built the way it is.
 
 ## Layout
 
@@ -42,7 +42,7 @@ Use `uv` for everything (`uv add`, `uv run`), from the repo root; a package only
 - **New columns on live tables get a `db_default`**, so the old code still running during `make deploy` can insert rows.
 - **Never log or commit secrets**: the RapidAPI key, the Telegram token, the Kuma push URLs (their last segment is a token), the S3 keys. Pass passwords to subprocesses through a passfile or the child's environment, never its command line.
 - **Cite decisions as ADRs.** A choice that would surprise a reader gets a new file in `docs/adr/`; code cites `ADR-NNNN`.
-- **Docs change with the code.** A new setting goes in `.env.example` and the README's settings table; an operational change in `docs/deployment.md`.
+- **Docs change with the code.** A new setting goes in `.env.example` and the settings table in `docs/development.md`; an operational change in `docs/deployment.md`.
 
 ## Writing
 
