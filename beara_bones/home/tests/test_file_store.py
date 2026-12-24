@@ -6,19 +6,23 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, contextmanager
+from datetime import UTC, datetime
 from io import BytesIO
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock, patch
 from xml.etree.ElementTree import ParseError
 
 import certifi
-from django.test import SimpleTestCase
+from django.core.cache import cache
+from django.core.cache.backends.filebased import FileBasedCache
+from django.test import SimpleTestCase, override_settings
 from minio import Minio
 from minio.error import S3Error, ServerError
 from urllib3.exceptions import MaxRetryError, ReadTimeoutError
 
 from football.object_store import ObjectStoreNotConfigured, StoreTrouble
-from home import file_store
+from home import error_alerts, file_store
 from home.file_store import badge_store, vault_store
 from home.tests.fake_store import fake_store, s3_error, store_switched_off
 
@@ -494,3 +498,220 @@ class GateTests(SimpleTestCase):
                 ):
                     raise error
                 self.assertIn(logged, logs.output[0])
+
+
+OUTAGE = (
+    "The file store isn't answering (14:05, Spain time). Football pages work, but some badges may show initials. "
+    "Vault files can't be opened or saved. I'll tell you when the site next gets an answer from it."
+)
+BACK = "The file store is answering again."
+
+
+def broken_cache(*methods: str) -> AbstractContextManager[object]:
+    """Has these methods of the cache raise, in every thread."""
+
+    def broken(*args: object, **kwargs: object) -> None:
+        raise OSError("No space left on device")
+
+    replaced: dict[str, Any] = dict.fromkeys(methods, broken)
+    return patch.multiple(FileBasedCache, **replaced)
+
+
+@override_settings(ERROR_ALERTS=True)
+class StoreMessageTests(SimpleTestCase):
+    """What the owner is told. ``file_store.reset()`` stands in for another process, or for a restart."""
+
+    def setUp(self) -> None:
+        cache.clear()
+        self.now = datetime(2026, 12, 23, 13, 5, tzinfo=UTC).timestamp()
+        for clock in ("home.file_store._now", "time.time"):
+            self.enterContext(patch(clock, side_effect=lambda: self.now))
+        self.notify = self.enterContext(patch("home.error_alerts.notify", return_value=True))
+        self.enterContext(patch("football.object_store.get_s3_client"))
+        self.addCleanup(error_alerts.wait)
+
+    def fails(self, *, after: float = 0, error: Exception | None = None) -> None:
+        self.now += after
+        with self.assertRaises(StoreTrouble), badge_store():
+            raise error or no_answer()
+        error_alerts.wait()
+
+    def answers(self, *, after: float = 0) -> None:
+        self.now += after
+        ask()
+        error_alerts.wait()
+
+    def texts(self) -> list[str]:
+        error_alerts.wait()
+        return [call.args[0] for call in self.notify.call_args_list]
+
+    def test_a_healthy_store_sends_nothing(self):
+        for _ in range(3):
+            self.answers(after=3600)
+        self.assertEqual(self.texts(), [])
+
+    def test_a_short_wobble_sends_nothing(self):
+        self.fails()
+        self.answers(after=61)
+        self.fails(after=61)  # a new trouble, which has only begun
+        self.assertEqual(self.texts(), [])
+
+    def test_trouble_that_lasts_is_told_once_with_the_time_it_began(self):
+        self.fails()
+        self.assertEqual(self.texts(), [])
+        for _ in range(3 * 60):
+            self.fails(after=61)
+        self.assertEqual(self.texts(), [OUTAGE])
+
+    def test_trouble_that_began_on_another_day_is_told_with_its_date(self):
+        for began, told, expected in (
+            (datetime(2026, 12, 22, 13, 5, tzinfo=UTC), datetime(2026, 12, 23, 9, tzinfo=UTC), "22 December, 14:05"),
+            # Past midnight in Spain, but not yet in UTC.
+            (datetime(2026, 7, 1, 21, 59, tzinfo=UTC), datetime(2026, 7, 1, 22, 1, tzinfo=UTC), "1 July, 23:59"),
+        ):
+            with self.subTest(expected=expected):
+                cache.clear()
+                file_store.reset()
+                self.now = began.timestamp()
+                self.fails()
+                self.now = told.timestamp()
+                self.fails()
+                self.assertEqual(self.texts()[-1:], [OUTAGE.replace("14:05", expected)])
+
+    def test_two_processes_that_fail_once_each_are_enough(self):
+        self.fails()
+        file_store.reset()
+        self.fails(after=61)
+        self.assertEqual(self.texts(), [OUTAGE])
+
+    def test_two_processes_do_not_send_it_together(self):
+        self.fails()
+        taken = threading.Event()
+        self.addCleanup(taken.set)
+        self.notify.side_effect = lambda text: taken.wait(5)
+        self.now += 61
+        with self.assertRaises(StoreTrouble):
+            fail()  # its message is still on the way
+        file_store.reset()
+        self.now += 5
+        with self.assertRaises(StoreTrouble):
+            fail()
+        taken.set()
+        self.assertEqual(self.texts(), [OUTAGE])
+
+    def test_the_owner_hears_when_it_is_back(self):
+        self.fails()
+        self.fails(after=61)
+        for _ in range(3):
+            self.answers(after=61)
+        self.assertEqual(self.texts(), [OUTAGE, BACK])
+
+    def test_the_all_clear_comes_after_a_restart_too(self):
+        self.fails()
+        self.fails(after=61)
+        file_store.reset()
+        self.fails(after=61)
+        file_store.reset()
+        for _ in range(3):
+            self.answers()
+        self.assertEqual(self.texts(), [OUTAGE, BACK])
+
+    def test_only_one_process_sends_the_all_clear(self):
+        self.fails()
+        self.fails(after=61)
+        this_process = file_store._gate
+        file_store.reset()
+        self.answers(after=61)
+        with patch("home.file_store._gate", this_process):
+            self.answers()
+        self.assertEqual(self.texts(), [OUTAGE, BACK])
+
+    def test_no_such_file_is_an_all_clear_too(self):
+        self.fails()
+        self.fails(after=61)
+        self.now += 61
+        with self.assertRaises(S3Error), badge_store():
+            raise s3_error("NoSuchKey", 404)
+        self.assertEqual(self.texts(), [OUTAGE, BACK])
+
+    def test_an_answer_to_another_process_ends_the_trouble(self):
+        self.fails()
+        file_store.reset()
+        self.answers()
+        self.fails(after=61)
+        self.assertEqual(self.texts(), [])
+
+    def test_what_says_nothing_about_the_store_is_no_answer(self):
+        with held_request() as end:
+            self.fails()
+            end()  # a question from before the trouble
+        file_store.reset()
+        self.fails(error=s3_error("InvalidRequest", 400))
+        with self.assertRaises(KeyError), badge_store():
+            raise KeyError("a mistake of our own")
+        self.fails(after=61)
+        self.assertEqual(self.texts(), [OUTAGE])
+
+    def test_a_second_outage_is_told_too(self):
+        first = self.now
+        for minutes in (0, 5):
+            self.now = first + minutes * 60
+            self.fails()
+            self.fails(after=61)
+            self.answers(after=61)
+        self.assertEqual(self.texts(), [OUTAGE, BACK, OUTAGE.replace("14:05", "14:10"), BACK])
+
+    def test_a_message_telegram_did_not_take_is_tried_again(self):
+        self.notify.side_effect = [False, True, False, True]
+        for _ in range(4):
+            self.fails(after=61)
+        self.assertEqual(len(self.texts()), 2)
+        self.assertEqual(len(set(self.texts())), 1)
+        for _ in range(3):
+            self.answers(after=61)
+        self.assertEqual(self.texts()[2:], [BACK, BACK])
+
+    def test_notes_that_cannot_be_used_do_not_reach_the_page(self):
+        reason = ReadTimeoutError(MagicMock(), "/", "too slow")
+        error = MaxRetryError(MagicMock(), "/learning/users/7/private-name.pdf", reason)
+        with (
+            broken_cache("get", "set", "add", "delete", "has_key", "touch"),
+            self.assertLogs("home.file_store", "WARNING") as logs,
+        ):
+            self.fails(error=error)
+            for _ in range(3):
+                self.fails(after=61, error=error)
+            self.assertEqual(self.texts(), [OUTAGE])
+            for _ in range(3):
+                self.answers(after=61)
+            self.assertEqual(self.texts(), [OUTAGE, BACK])
+        log = "\n".join(logs.output)
+        self.assertIn("OSError", log)
+        self.assertNotIn("private-name", log)
+
+    def test_a_full_disk_loses_and_repeats_no_message(self):
+        """Then nothing can be written down, but looking up and deleting still work."""
+        self.notify.side_effect = [True, False, True]
+        with broken_cache("set"):
+            for _ in range(4):
+                self.fails(after=61)
+            for _ in range(3):
+                self.answers(after=61)
+        self.assertEqual(self.texts()[1:], [BACK, BACK])  # Telegram didn't take the first
+
+    def test_a_slow_note_keeps_nobody_from_the_store(self):
+        noting, may_end = threading.Event(), threading.Event()
+
+        def slow_once(*args: object, **kwargs: object) -> bool:
+            if not noting.is_set():
+                noting.set()
+                may_end.wait(5)
+            return False
+
+        with patch.object(FileBasedCache, "delete", slow_once), ThreadPoolExecutor(1) as pool:
+            slow = pool.submit(ask)
+            self.assertTrue(noting.wait(5))
+            with held_request(), vault_store():
+                self.assertFalse(slow.done())  # both places were free, and so was the lock
+            may_end.set()
+            slow.result()

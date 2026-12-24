@@ -8,6 +8,9 @@ until the store has answered it.
 Use ``badge_store`` or ``vault_store`` around everything that is asked of the store, and nothing else: slow
 work would keep others from their turn, and any file or network error inside counts as the store's. Each
 process of the web server remembers trouble for itself.
+
+The owner gets a message when trouble lasts, and one when it is over. For that the processes share notes,
+so that each is sent once.
 """
 
 import logging
@@ -15,20 +18,24 @@ import math
 import os
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from typing import NamedTuple
 from xml.etree.ElementTree import ParseError  # nosec B405 - only the error's name; nothing is parsed here
+from zoneinfo import ZoneInfo
 
 import certifi
 import urllib3
+from django.core.cache import cache
 from minio import Minio
 from minio.error import MinioException, S3Error, ServerError
 from urllib3.exceptions import HTTPError, MaxRetryError
 
 from football import object_store
 from football.object_store import StoreTrouble, is_missing
+from home import error_alerts
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +50,16 @@ BUSY_SECONDS = 5  # after one gave up, how long other badges don't wait at all
 VAULT_WAIT = 3.0  # how long a vault page waits for a place, in all
 
 PAUSE_SECONDS = 60
+LASTING_SECONDS = 60  # the owner is told of trouble that is at least this old
+
+# The notes that the processes share, in the cache. They outlive a restart.
+_SINCE = "file-store-since"  # when the trouble began, by the calendar
+_TOLD = "file-store-told"  # the owner was told of it, and not yet that it is over
+_TELLING = "file-store-telling"  # a process is telling the owner now
+
+_SPAIN = ZoneInfo("Europe/Madrid")
+# Python's own names of the months are in the machine's language.
+_MONTHS = "January February March April May June July August September October November December".split()
 
 # What the store and the network raise. "No such file" is one of them, but it is an answer.
 _NO_ANSWER = (HTTPError, MinioException, OSError, ParseError)
@@ -79,6 +96,8 @@ class _Gate:
         self.queue_seen = -math.inf  # when a badge was last waiting
         self.busy_until = -math.inf  # until then, badges don't wait
         self.trouble: _Trouble | None = None
+        # This process's own notes, for when the shared ones can't be used. The lock doesn't guard them.
+        self.own_notes: dict[str, float] = {}
 
     def enter(self, *, badge: bool, clearing_up: bool) -> _Place:
         """Take a place, or raise StoreTrouble if the store isn't to be asked."""
@@ -97,17 +116,22 @@ class _Gate:
             self.free -= 1
             return _Place(self.trouble, turn)
 
-    def leave(self, place: _Place, answered: bool | None) -> None:
-        """Give the place back. ``answered`` is None if the request says nothing about the store."""
+    def leave(self, place: _Place, answered: bool | None) -> bool | None:
+        """Give the place back. ``answered`` is None if the request says nothing about the store.
+
+        Returns the same, but None for old news too.
+        """
         with self.changed:
             self.free += 1
             self.freed_at = time.monotonic()
             self._give_back(place.turn)
             # A request from before the trouble is old news. It neither ends the pause nor makes it longer.
-            old_news = self.trouble is not None and self.trouble is not place.trouble
-            if answered is not None and not old_news:
+            if self.trouble is not None and self.trouble is not place.trouble:
+                answered = None
+            if answered is not None:
                 self._note(answered)
             self.changed.notify_all()
+            return answered
 
     def _note(self, answered: bool) -> None:
         if answered:
@@ -196,6 +220,64 @@ def _kind(error: Exception) -> str:
     return kind
 
 
+def _ask_cache[T](question: Callable[[], T], otherwise: T) -> T:
+    """The answer of the cache, which has the shared notes, or ``otherwise`` if it can't be used."""
+    try:
+        return question()
+    except Exception as error:
+        # No traceback: it would show the store's error as well, and that can name the file.
+        logger.warning("Could not use the notes on the file store: %s", _kind(error))
+        return otherwise
+
+
+def _note_told(gate: _Gate) -> None:
+    try:
+        cache.set(_TOLD, True, timeout=None)
+    except Exception as error:
+        logger.warning("Could not note what the owner was told: %s", _kind(error))
+        gate.own_notes[_TOLD] = True
+
+
+def _forget(gate: _Gate, key: str) -> bool:
+    """Delete a note. True if it was there: only one of the requests that ask at once gets that answer."""
+    own = gate.own_notes.pop(key, None) is not None
+    return _ask_cache(lambda: cache.delete(key), False) or own
+
+
+def _after_trouble(gate: _Gate) -> None:
+    """Tell the owner if the trouble has lasted, unless they know."""
+    now = time.time()
+    own_since = gate.own_notes.setdefault(_SINCE, now)
+    since = _ask_cache(lambda: cache.get_or_set(_SINCE, now, timeout=None) or now, own_since)
+    if now - since < LASTING_SECONDS:
+        return
+    if _TOLD in gate.own_notes or _ask_cache(lambda: cache.get(_TOLD), None):
+        return
+    # Adding a note to a cache of files takes two steps. So two processes that fail in the same instant may
+    # both send the message. That is rare, and does no harm.
+    if _ask_cache(lambda: cache.add(_TELLING, True, LASTING_SECONDS), True):
+        error_alerts.tell(_outage_text(since, now), lambda taken: _note_told(gate) if taken else None)
+
+
+def _after_answer(gate: _Gate) -> None:
+    """Tell the owner that the trouble is over, if they were told of it."""
+    told = _forget(gate, _TOLD)
+    _forget(gate, _SINCE)
+    if told:
+        error_alerts.tell("The file store is answering again.", lambda taken: None if taken else _note_told(gate))
+
+
+def _outage_text(since: float, now: float) -> str:
+    began, today = datetime.fromtimestamp(since, _SPAIN), datetime.fromtimestamp(now, _SPAIN)
+    when = f"{began:%H:%M}"
+    if began.date() != today.date():
+        when = f"{began.day} {_MONTHS[began.month - 1]}, {when}"
+    return (
+        f"The file store isn't answering ({when}, Spain time). Football pages work, but some badges may show "
+        "initials. Vault files can't be opened or saved. I'll tell you when the site next gets an answer from it."
+    )
+
+
 @contextmanager
 def _ask(*, badge: bool = False, sending: bool = False, clearing_up: bool = False) -> Iterator[Minio]:
     gate = _gate
@@ -213,7 +295,12 @@ def _ask(*, badge: bool = False, sending: bool = False, clearing_up: bool = Fals
         logger.warning("The file store gave no usable answer: %s", _kind(error))
         raise StoreTrouble(f"The file store gave no usable answer: {_kind(error)}", sending=sending) from error
     finally:
-        gate.leave(place, answered)
+        # The owner is told once the place is free, as the notes and the message can take a while.
+        answered = gate.leave(place, answered)
+        if answered:
+            _after_answer(gate)
+        elif answered is False:
+            _after_trouble(gate)
 
 
 @contextmanager
