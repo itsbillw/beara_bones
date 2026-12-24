@@ -121,7 +121,16 @@ Do this as soon as a line above says so. Don't try to fix it first. If the footb
 
 1. Sign in to the Pi, go to the project folder and type `touch .deploy-hold`. It prints nothing. This keeps the Pi from releasing by itself while you work. If you can't sign in, the Pi may be off or have lost its connection. Nothing here works until it is back, so check its power and network when you can, and show Claude what the sign-in says.
 2. Type `systemctl is-active beara-self-deploy`. If it says `inactive` or `failed`, go on. If it says `activating`, a release is under way: wait a minute and type it again. After 45 minutes at most, the Pi stops it.
-3. Type `git reset --keep afde050 && make deploy`. It takes some minutes. If the last lines say "error" or "fatal", leave `.deploy-hold` where it is, copy them and show Claude. This can cut off the nightly football update, which starts at 23:45. The tables then stay as they are until the next one.
+3. Type these three lines, one after the other:
+
+   ```bash
+   git reset --keep afde050
+   nohup sh -c 'make deploy && echo FINISHED || echo FAILED' > ~/deploy.log 2>&1 &
+   tail -f ~/deploy.log
+   ```
+
+   It takes some minutes, and goes on by itself if your connection drops: sign in again and type the third line. If the first line says "error" or "fatal", stop there, leave `.deploy-hold` where it is, and show Claude. When the last line on the screen is `FINISHED`, press Ctrl and C together and go on. If it is `FAILED`, leave `.deploy-hold` where it is, copy the last lines and show Claude. This can cut off the nightly football update, which starts at 23:45. The tables then stay as they are until the next one.
+
 4. Open the football page after a minute. The bottom says "Version `afde050`", and the site is back. If not, leave `.deploy-hold` where it is and show Claude.
 5. If you haven't merged the revert on GitHub yet, do steps 1 to 3 of "Undo on GitHub" now. **Don't go on before it is merged: the Pi would bring the release back.** If you get stuck here, leave `.deploy-hold` where it is and show Claude. The site is safe meanwhile.
 6. Type `rm .deploy-hold`. Don't forget it: no later release goes live without this step, and nothing reminds you. Within the hour, the bottom of the page changes to the code of the revert, which is the same old version.
