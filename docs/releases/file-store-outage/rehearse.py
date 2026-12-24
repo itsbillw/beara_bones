@@ -713,8 +713,8 @@ def _outage(site: Site, name: str) -> Row:
         row.note = f"slowest page in the {WATCH:.0f} s after: {slowest:.2f} s"
     row.messages = site.messages()
     row.ok = (
-        _under(LIMIT, row.first, *later)
-        and _under(USUAL, row.again)
+        _under(LIMIT, row.first)
+        and _under(USUAL, row.again, *later)
         and row.messages == {"outage": 1, "back": 0, "other": 0}
     )
     return row
