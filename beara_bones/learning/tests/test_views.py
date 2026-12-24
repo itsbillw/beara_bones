@@ -10,12 +10,13 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
-from home import file_store
+from home import error_alerts, file_store
 from home.tests.fake_store import fake_store, s3_error
 from urllib3.exceptions import MaxRetryError
 
@@ -623,6 +624,24 @@ class VaultStoreTroubleTests(TestCase):
             began = time.monotonic()
             self.assertEqual(self.client.get(address).status_code, 500)
             self.assertLess(time.monotonic() - began, 5)
+
+    @override_settings(ERROR_ALERTS=True)
+    def test_the_owner_is_told_when_the_store_calls_the_question_for_a_note_bad(self) -> None:
+        """As with a wrong S3_REGION. The gate starts no pause then, and has no message of its own for it."""
+        self.client.raise_request_exception = False
+        self.mock_store().get_object.side_effect = s3_error("AuthorizationHeaderMalformed", 400)
+        address = reverse("learning:document", kwargs={"doc_id": self.document("md").id})
+        cache.clear()
+        error_alerts._recent.clear()
+        with patch("home.error_alerts.notify", return_value=True) as notify:
+            for _ in range(4):
+                self.assertEqual(self.client.get(address).status_code, 500)
+                self.now += 61
+            error_alerts.wait()
+        notify.assert_called_once()
+        text = notify.call_args.args[0]
+        self.assertIn("a page of the site failed\nStoreTrouble in ", text)
+        self.assertNotIn("Secret paper", text)
 
 
 class LearningThemeTests(TestCase):

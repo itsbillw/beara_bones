@@ -381,10 +381,14 @@ def _ask(*, badge: bool = False, sending: bool = False, clearing_up: bool = Fals
         if is_missing(error):
             answered = True
             raise
-        if not (isinstance(error, S3Error) and error.response.status in _BAD_REQUEST):
+        bad_request = isinstance(error, S3Error) and error.response.status in _BAD_REQUEST
+        if not bad_request:
             answered = False
         logger.warning("The file store gave no usable answer: %s", _kind(error))
-        raise StoreTrouble(f"The file store gave no usable answer: {_kind(error)}", sending=sending) from error
+        # A bad request is no trouble to the gate, so it tells nobody. Nor does it if only saving fails, as with
+        # a full disk: each answer to a reader ends the trouble before it has lasted.
+        untold = bad_request or sending
+        raise StoreTrouble(f"The file store gave no usable answer: {_kind(error)}", untold=untold) from error
     finally:
         # The owner is told once the place is free, as the notes and the message can take a while.
         answered = gate.leave(place, answered)

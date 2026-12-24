@@ -18,6 +18,8 @@ from django.urls import path
 
 from football.object_store import StoreTrouble
 from home import error_alerts
+from home.file_store import vault_store
+from home.tests.fake_store import s3_error
 
 
 def broken(request: HttpRequest, token: str) -> HttpResponse:
@@ -59,7 +61,12 @@ def store_down(request: HttpRequest) -> HttpResponse:
 
 
 def file_not_saved(request: HttpRequest) -> HttpResponse:
-    raise StoreTrouble("no usable answer", sending=True)
+    raise StoreTrouble("no usable answer", untold=True)
+
+
+def question_called_bad(request: HttpRequest) -> HttpResponse:
+    with vault_store():
+        raise s3_error("AuthorizationHeaderMalformed", 400)
 
 
 def broken_after_store_trouble(request: HttpRequest) -> HttpResponse:
@@ -76,6 +83,7 @@ urlpatterns = [
     path("database-too-slow/", database_too_slow),
     path("store-down/", store_down),
     path("file-not-saved/", file_not_saved),
+    path("question-called-bad/", question_called_bad),
     path("broken-after-store-trouble/", broken_after_store_trouble),
 ]
 
@@ -240,6 +248,14 @@ class ErrorAlertTests(SimpleTestCase):
             self.assertEqual(self.client.get("/file-not-saved/").status_code, 500)
         (text,) = self._texts()
         self.assertIn("StoreTrouble in ", text)
+
+    @patch("football.object_store.get_s3_client")
+    def test_a_question_that_the_store_calls_bad_is_sent_as_a_failed_page(self, _client: MagicMock) -> None:
+        """The gate notes no trouble for one, however often it happens, so nobody else would tell the owner."""
+        for _ in range(4):
+            self.assertEqual(self.client.get("/question-called-bad/").status_code, 500)
+        (text,) = self._texts()
+        self.assertIn("a page of the site failed\nStoreTrouble in ", text)
 
     def test_a_mistake_made_while_handling_store_trouble_is_sent(self) -> None:
         self.client.get("/broken-after-store-trouble/")

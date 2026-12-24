@@ -617,7 +617,7 @@ class GateTests(SimpleTestCase):
                 settings = get_client.call_args.kwargs["http_client"].connection_pool_kw
                 self.assertEqual(settings["ca_certs"], expected)
 
-    def test_trouble_says_whether_a_file_was_being_sent(self):
+    def test_trouble_says_whether_the_page_should_tell_of_it(self):
         self.fake_client()
 
         def trouble(error: Exception, *, sending: bool) -> StoreTrouble:
@@ -625,11 +625,20 @@ class GateTests(SimpleTestCase):
                 raise error
             return caught.exception
 
-        self.assertTrue(trouble(s3_error("EntityTooLarge", 413), sending=True).sending)
-        self.assertTrue(trouble(no_answer(), sending=True).sending)
-        self.assertFalse(trouble(AssertionError("let in"), sending=True).sending)  # refused: nothing was sent
+        self.assertTrue(trouble(s3_error("EntityTooLarge", 413), sending=True).untold)
+        self.assertTrue(trouble(no_answer(), sending=True).untold)
+        self.assertFalse(trouble(AssertionError("let in"), sending=True).untold)  # refused: nothing was sent
         file_store.reset()
-        self.assertFalse(trouble(no_answer(), sending=False).sending)
+        self.assertFalse(trouble(no_answer(), sending=False).untold)
+
+    def test_a_question_that_the_store_calls_bad_is_left_for_the_page_to_tell_of(self):
+        self.fake_client()
+        for status in (400, 413, 414):
+            for door in (badge_store, vault_store):
+                with self.subTest(status=status, door=door.__name__):
+                    with self.assertRaises(StoreTrouble) as caught, door():
+                        raise s3_error("InvalidRequest", status)
+                    self.assertTrue(caught.exception.untold)
 
     def test_the_log_does_not_name_the_file(self):
         with (

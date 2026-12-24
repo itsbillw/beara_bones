@@ -123,9 +123,8 @@ def _note(key: str, sent: bool) -> None:
 def _report(error: BaseException, request: HttpRequest | None) -> None:
     if _database_unreachable(error):
         return
-    # home/file_store.py tells the owner of a store in trouble, but only if reading fails too. When just
-    # saving does, as with a full disk, this message is the only one.
-    if isinstance(error, StoreTrouble) and not error.sending:
+    # home/file_store.py tells the owner of a store in trouble. Where it may not, this message is the only one.
+    if isinstance(error, StoreTrouble) and not error.untold:
         return
     fault = f"{type(error).__name__} in {_place(error)}"
     version = release_id()

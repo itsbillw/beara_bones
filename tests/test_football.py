@@ -514,9 +514,9 @@ class TestObjectStore:
     def test_only_no_such_file_means_missing(self, error: Exception, missing: bool) -> None:
         assert is_missing(error) is missing
 
-    def test_store_trouble_says_whether_a_file_was_being_sent(self) -> None:
-        assert StoreTrouble("no answer").sending is False
-        assert StoreTrouble("no answer", sending=True).sending is True
+    def test_store_trouble_says_whether_the_page_should_tell_of_it(self) -> None:
+        assert StoreTrouble("no answer").untold is False
+        assert StoreTrouble("no answer", untold=True).untold is True
         assert str(StoreTrouble("no answer")) == "no answer"
 
     def test_the_caller_can_bring_its_own_time_limits(self, s3_env) -> None:

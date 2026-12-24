@@ -44,11 +44,14 @@ class ObjectStoreNotConfigured(RuntimeError):
 
 
 class StoreTrouble(RuntimeError):
-    """The store gave no usable answer. ``sending`` is true if a file was being sent."""
+    """The store gave no usable answer.
 
-    def __init__(self, message: str, *, sending: bool = False) -> None:
+    ``untold`` is true if nothing else may tell the owner of it, so a page that fails on it should.
+    """
+
+    def __init__(self, message: str, *, untold: bool = False) -> None:
         super().__init__(message)
-        self.sending = sending
+        self.untold = untold
 
 
 def is_missing(error: BaseException) -> bool:
