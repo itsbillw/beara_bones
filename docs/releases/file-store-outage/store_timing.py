@@ -7,13 +7,15 @@
 WHAT IT DOES: reads team badges from the file store, the way the website does, and times each answer.
 WHAT IT DOESN'T DO: it changes nothing, writes no files, and doesn't touch the vault. It talks only to
 the file store that the site uses.
-SAFE TO PASTE: it prints times and counts. It never prints a password, key, address or name.
+SAFE TO PASTE: it prints times and counts. It never prints a password, key or address. The one name it
+can print is that of the site's own user on this computer, in the command to try again.
 
 It starts itself again with the project's own Python, which has the packages it needs.
 """
 
 import itertools
 import os
+import shlex
 import subprocess  # nosec B404
 import sys
 import time
@@ -31,6 +33,7 @@ NIGHT_PAUSE = 20  # seconds between looks at night
 MOST_LINES = 150  # lines about single slow answers
 # By name: written out in the `except`, the formatter gives it Python 3.14's form, which the Pi's own Python can't read.
 NO_SERVICE = (OSError, subprocess.SubprocessError)
+NO_OWNER = (KeyError, OSError)
 
 
 def say(text=""):
@@ -61,14 +64,27 @@ def find_project():
     stop("I can't find the site's folder. Tell Claude: project folder NOT found.")
 
 
+def as_the_sites_user(root):
+    """What to try next. Not plain sudo, which would run the project's code with full control of the server."""
+    advice = "Try again as the site's own user"
+    try:
+        owner = "" if root.stat().st_uid == 0 else root.owner()
+    except NO_OWNER:
+        owner = ""
+    if not owner:
+        return f"{advice}, the one that the project's folder belongs to."
+    started_as = os.environ.get("STORE_TIMING_STARTED") or sys.argv[0]
+    return f"{advice}: " + shlex.join(["sudo", "-u", owner, "python3", started_as, *sys.argv[1:]])
+
+
 def use_the_projects_python(root):
     """Start again with the project's Python, unless this is it. -B: leave no compiled files behind."""
     python = root / ".venv" / "bin" / "python"
     if os.environ.get("STORE_TIMING_STARTED"):
         return
     if not os.access(python, os.X_OK):
-        stop("I can't use the project's Python as this user. Try again with sudo in front.")
-    os.environ["STORE_TIMING_STARTED"] = "1"
+        stop(f"I can't use the project's Python as this user. {as_the_sites_user(root)}")
+    os.environ["STORE_TIMING_STARTED"] = sys.argv[0]  # as it was typed, for as_the_sites_user
     os.execv(python, [str(python), "-B", os.path.abspath(__file__), *sys.argv[1:]])  # nosec B606
 
 
@@ -87,7 +103,7 @@ def connect(root):
     sys.path.insert(0, str(root))
     settings = root / ".env"
     if not os.access(settings, os.R_OK):
-        stop("I may not read the site's settings as this user. Try again with sudo in front.")
+        stop(f"I may not read the site's settings as this user. {as_the_sites_user(root)}")
     load_dotenv(settings)
     from football import object_store
 
