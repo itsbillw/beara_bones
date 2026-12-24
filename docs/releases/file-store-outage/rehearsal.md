@@ -57,7 +57,7 @@ An earlier rehearsal found two faults. Both are fixed, and this one was done afr
 | Off                                                       | 0.03 s  | 0 of 20     | 0.03 s        | 0 of 20     | 1 outage | slowest page in the 75 s after: 0.04 s                                                                             | yes             |
 | Going back: the old code with the new code's saved badges | 0.13 s  | 20 of 20    | 0.03 s        | 20 of 20    | none     | 0 questions to the store; the same pictures                                                                        | yes             |
 
-Since that commit, one small thing changed in the site's code: a vault page that fails because the store calls its question bad now sends the general message. It wasn't rehearsed again.
+The code changed again after that commit, above all at the release check. So all of it was rehearsed once more on `48e6ead`, the version that the release check tested. Every line was a "yes" again, with the same badges and messages. The slowest page took 0.44 s with the store stuck, 0.02 s with it off and 1.69 s with 0.15 s for each answer.
 
 "Outage" is the message that the store isn't answering, "back" the one that it is answering again. "Other" would be the general "a page of the site failed"; none was sent.
 
