@@ -12,6 +12,8 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
+from football.object_store import StoreTrouble
+
 from ..forms import (
     DocumentMetadataForm,
     MoveItemForm,
@@ -300,11 +302,18 @@ def document_delete(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
     """Delete a document and its storage."""
     document = _get_document_for_user(request.user, doc_id)
     directory_id = document.directory_id
-    if document.thumbnail_key:
-        delete_file(document.thumbnail_key)
-    delete_file(document.storage_key)
-    document.delete()
-    messages.success(request, "Document deleted.")
+    try:
+        if document.thumbnail_key:
+            delete_file(document.thumbnail_key)
+            # Saved at once: if the file then can't be removed, the document has no picture, not a broken one.
+            # update() rather than save(), which fails if the same delete has just removed the row.
+            LearningDocument.objects.filter(pk=document.pk).update(thumbnail_key="")
+        delete_file(document.storage_key)
+    except StoreTrouble:
+        messages.error(request, "Not deleted. The vault can't reach its files right now. Try again in a few minutes.")
+    else:
+        document.delete()
+        messages.success(request, "Document deleted.")
     return redirect("learning:directory", dir_id=directory_id)
 
 

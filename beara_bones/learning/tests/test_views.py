@@ -2,6 +2,7 @@
 
 import io
 import tempfile
+import time
 import uuid
 import zipfile
 from pathlib import Path
@@ -14,7 +15,11 @@ from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from home import file_store
+from home.tests.fake_store import fake_store, s3_error
+from urllib3.exceptions import MaxRetryError
 
+from football.object_store import StoreTrouble
 from learning import storage
 from learning.models import (
     LearningDirectory,
@@ -478,6 +483,146 @@ class VaultBadInputTests(TestCase):
                 _save_uploaded_document(self.user, self.docs, ContentFile(b"%PDF-1.4", name="paper.pdf"))
             self.assertEqual(self._stored(media), [])
         self.assertFalse(LearningDocument.objects.exists())
+
+
+NOT_DELETED = "Not deleted. The vault can't reach its files right now. Try again in a few minutes."
+
+
+def _no_answer() -> MaxRetryError:
+    return MaxRetryError(MagicMock(), "/")
+
+
+class VaultStoreTroubleTests(TestCase):
+    """The vault when the file store is stuck, or fails to answer."""
+
+    def setUp(self) -> None:
+        self.user = User.objects.create_user("storeuser", "store@example.com", "pass")
+        self.client.force_login(self.user)
+        self.folder = LearningDirectory.objects.create(owner=self.user, name="Docs", slug="docs")
+        self.now = 1000.0
+        self.enterContext(patch("home.file_store._now", side_effect=lambda: self.now))
+
+    def mock_store(self) -> MagicMock:
+        self.enterContext(patch("learning.storage._object_store_available", return_value=True))
+        mock: MagicMock = self.enterContext(patch("football.object_store.get_s3_client"))
+        client: MagicMock = mock.return_value
+        return client
+
+    def document(self, kind: str = "pdf", **fields: Any) -> LearningDocument:
+        values: dict[str, Any] = {
+            "owner": self.user,
+            "directory": self.folder,
+            "title": "Secret paper",
+            "original_filename": f"paper.{kind}",
+            "content_type": kind,
+            "storage_key": f"users/1/dir/paper.{kind}",
+            "size_bytes": 1,
+        }
+        return LearningDocument.objects.create(**(values | fields))
+
+    def delete(self, document: LearningDocument) -> Any:
+        return self.client.post(reverse("learning:document_delete", kwargs={"doc_id": document.id}), follow=True)
+
+    def assert_refused(self, response: Any, document: LearningDocument) -> None:
+        self.assertEqual([(m.level_tag, m.message) for m in response.context["messages"]], [("error", NOT_DELETED)])
+        self.assertNotContains(response, "Document deleted.")
+        self.assertRedirects(response, reverse("learning:directory", kwargs={"dir_id": self.folder.id}))
+        self.assertContains(response, document.title)
+        self.assertTrue(LearningDocument.objects.filter(id=document.id).exists())
+
+    def test_a_document_is_not_deleted_when_the_store_does_not_answer(self) -> None:
+        client = self.mock_store()
+        for error in (_no_answer(), s3_error("NoSuchBucket", 404)):
+            with self.subTest(error=type(error).__name__):
+                self.now += 61
+                document = self.document()
+                client.remove_object.side_effect = error
+                self.assert_refused(self.delete(document), document)
+
+                self.now += 61
+                client.remove_object.side_effect = None
+                self.assertContains(self.delete(document), "Document deleted.")
+                self.assertFalse(LearningDocument.objects.filter(id=document.id).exists())
+
+    def test_a_document_whose_file_is_already_gone_is_deleted(self) -> None:
+        self.mock_store().remove_object.side_effect = s3_error("NoSuchKey", 404)
+        document = self.document()
+        self.assertContains(self.delete(document), "Document deleted.")
+        self.assertFalse(LearningDocument.objects.filter(id=document.id).exists())
+
+    def test_a_refused_delete_leaves_no_broken_picture(self) -> None:
+        client = self.mock_store()
+        client.remove_object.side_effect = [None, _no_answer()]
+        document = self.document(thumbnail_key="thumbnails/paper.png")
+        response = self.delete(document)
+        self.assert_refused(response, document)
+        document.refresh_from_db()
+        self.assertEqual(document.thumbnail_key, "")
+        address = reverse("learning:document_thumbnail", kwargs={"doc_id": document.id})
+        self.assertNotContains(response, address)
+
+        self.now += 61
+        with (
+            patch("football.object_store.get_bytes_object", return_value=b"%PDF-1.4"),
+            patch("learning.views._helpers.generate_pdf_thumbnail", return_value=b"png"),
+        ):
+            self.assertEqual(self.client.get(address).status_code, 200)
+
+    def test_a_document_is_kept_when_its_picture_cannot_be_removed(self) -> None:
+        self.mock_store().remove_object.side_effect = _no_answer()
+        document = self.document(thumbnail_key="thumbnails/paper.png")
+        self.assert_refused(self.delete(document), document)
+        document.refresh_from_db()
+        self.assertEqual(document.thumbnail_key, "thumbnails/paper.png")
+
+    def test_the_same_delete_twice_at_once_is_no_error(self) -> None:
+        document = self.document(thumbnail_key="thumbnails/paper.png")
+
+        def the_other_request_finishes_first(*args: Any) -> None:
+            LearningDocument.objects.filter(id=document.id).delete()
+
+        self.mock_store().remove_object.side_effect = the_other_request_finishes_first
+        self.assertContains(self.delete(document), "Document deleted.")
+
+    def test_another_member_cannot_delete_the_document(self) -> None:
+        client = self.mock_store()
+        document = self.document()
+        self.client.force_login(User.objects.create_user("other", "other@example.com", "pass"))
+        self.assertEqual(self.delete(document).status_code, 404)
+        client.remove_object.assert_not_called()
+        self.assertTrue(LearningDocument.objects.filter(id=document.id).exists())
+
+    def test_an_upload_that_fails_at_the_preview_leaves_no_file(self) -> None:
+        client = self.mock_store()
+        client.put_object.side_effect = [None, _no_answer()]
+        paused: list[bool] = []
+
+        def note_whether_others_are_refused(*args: Any) -> None:
+            try:
+                with file_store.vault_store():
+                    paused.append(False)
+            except StoreTrouble:
+                paused.append(True)
+
+        client.remove_object.side_effect = note_whether_others_are_refused
+        with (
+            patch("learning.views._helpers.generate_pdf_thumbnail", return_value=b"png"),
+            self.assertRaises(StoreTrouble),
+        ):
+            _save_uploaded_document(self.user, self.folder, ContentFile(b"%PDF-1.4", name="paper.pdf"))
+        saved_key = client.put_object.call_args_list[0].args[1]
+        self.assertIn(saved_key, [call.args[1] for call in client.remove_object.call_args_list])
+        self.assertFalse(LearningDocument.objects.exists())
+        self.assertEqual(paused[:1], [True])  # the first removal was made in the pause
+
+    def test_a_note_that_cannot_be_reached_fails_quickly(self) -> None:
+        self.client.raise_request_exception = False
+        document = self.document("md")
+        address = reverse("learning:document", kwargs={"doc_id": document.id})
+        with fake_store(None):
+            began = time.monotonic()
+            self.assertEqual(self.client.get(address).status_code, 500)
+            self.assertLess(time.monotonic() - began, 5)
 
 
 class LearningThemeTests(TestCase):

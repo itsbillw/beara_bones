@@ -7,6 +7,10 @@ from pathlib import Path
 from typing import BinaryIO
 
 from django.conf import settings
+from home.file_store import vault_store
+from minio.error import S3Error
+
+from football.object_store import StoreTrouble
 
 logger = logging.getLogger(__name__)
 
@@ -43,12 +47,14 @@ def _local_path(storage_key: str) -> Path:
 
 def _put_bytes(storage_key: str, data: bytes) -> None:
     if _object_store_available():
-        from football.object_store import ensure_bucket, get_s3_client
+        from football.object_store import ensure_bucket
 
-        client = get_s3_client()
         bucket = learning_bucket()
-        ensure_bucket(client, bucket)
-        client.put_object(bucket, storage_key, BytesIO(data), len(data))
+        # Two visits: a stuck store is then found in seconds, not after the long limit for sending.
+        with vault_store() as client:
+            ensure_bucket(client, bucket)
+        with vault_store(sending=True) as client:
+            client.put_object(bucket, storage_key, BytesIO(data), len(data))
         logger.debug("Saved learning file to object store: %s/%s", bucket, storage_key)
     else:
         path = _local_path(storage_key)
@@ -88,9 +94,10 @@ def save_thumbnail(document_uuid: str, png_bytes: bytes) -> str:
 def open_file(storage_key: str) -> bytes:
     """Load file bytes from the object store or local media."""
     if _object_store_available():
-        from football.object_store import get_bytes_object, get_s3_client
+        from football.object_store import get_bytes_object
 
-        return get_bytes_object(get_s3_client(), learning_bucket(), storage_key)
+        with vault_store() as client:
+            return get_bytes_object(client, learning_bucket(), storage_key)
 
     path = _local_path(storage_key)
     if not path.is_file():
@@ -107,36 +114,32 @@ def undo_files(storage_keys: Iterable[str]) -> None:
     left = [key for key in storage_keys if key]
     while left:
         try:
-            _remove(left[0])
+            # The failed upload has often just paused the gate, and these files must not stay behind.
+            delete_file(left[0], clearing_up=True)
         except Exception:
             logger.exception("Could not undo an upload; files left without a document: %s", ", ".join(left))
             return
         left.pop(0)
 
 
-def _remove(storage_key: str) -> None:
-    """Remove a file; one that isn't there is no error."""
-    if _object_store_available():
-        from football.object_store import get_s3_client
+def delete_file(storage_key: str, *, clearing_up: bool = False) -> None:
+    """Remove a file from the object store or local media; one that isn't there is no error.
 
-        get_s3_client().remove_object(learning_bucket(), storage_key)
-    else:
-        _local_path(storage_key).unlink(missing_ok=True)
-
-
-def delete_file(storage_key: str) -> None:
-    """Remove file from the object store or local media."""
-    if _object_store_available():
-        from football.object_store import get_s3_client
-
-        client = get_s3_client()
-        bucket = learning_bucket()
-        try:
-            client.remove_object(bucket, storage_key)
-        except Exception:
-            logger.exception("Failed to delete object %s/%s", bucket, storage_key)
+    Raises StoreTrouble if the store can't say that the file is gone. ``clearing_up`` is for ``vault_store``.
+    """
+    if not _object_store_available():
+        path = _local_path(storage_key)
+        if path.is_file():
+            path.unlink()
         return
 
-    path = _local_path(storage_key)
-    if path.is_file():
-        path.unlink()
+    try:
+        with vault_store(clearing_up=clearing_up) as client:
+            client.remove_object(learning_bucket(), storage_key)
+    except S3Error as error:
+        # Only "no such file" or "no such bucket" comes out of the gate as it is.
+        if error.code == "NoSuchKey":
+            return
+        # The whole storage area is missing, which says nothing about the file. The gate logs nothing for this.
+        logger.warning("Could not delete a file: the file store answered %s", error.code)
+        raise StoreTrouble(f"The file store gave no usable answer: {error.code}") from error

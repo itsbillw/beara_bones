@@ -264,6 +264,7 @@ def get_user_markdown_raw_contents(
 
     raw_contents: dict[str, str] = {}
     for doc in markdown_docs:
+        # StoreTrouble goes up, so that a half-read set is never kept. S3Error here means a missing file.
         try:
             raw_contents[str(doc.id)] = open_file(doc.storage_key).decode("utf-8")
         except FileNotFoundError, UnicodeDecodeError, S3Error:

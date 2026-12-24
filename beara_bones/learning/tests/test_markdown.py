@@ -6,7 +6,9 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
+from home.tests.fake_store import s3_error
 
+from football.object_store import StoreTrouble
 from learning.models import (
     LearningDirectory,
     LearningDocument,
@@ -202,6 +204,38 @@ class LearningMarkdownUtilsTests(TestCase):
         )
         raw = get_user_markdown_raw_contents(self.user.id, [doc])
         self.assertEqual(raw, {})
+
+    def test_a_half_read_set_of_notes_is_not_kept(self) -> None:
+        from learning.markdown_utils import get_user_markdown_raw_contents
+
+        cache.clear()
+        folder = LearningDirectory.objects.create(owner=self.user, name="Docs", slug="docs")
+        notes = [
+            LearningDocument.objects.create(
+                owner=self.user,
+                directory=folder,
+                title=name,
+                original_filename=f"{name}.md",
+                content_type=LearningDocument.ContentType.MARKDOWN,
+                storage_key=name,
+                size_bytes=1,
+            )
+            for name in ("one", "two", "three")
+        ]
+        now = 1000.0
+        with (
+            patch("home.file_store._now", side_effect=lambda: now),
+            patch("learning.storage._object_store_available", return_value=True),
+            patch("football.object_store.get_s3_client"),
+            patch("football.object_store.get_bytes_object") as read,
+        ):
+            read.side_effect = [b"text", s3_error("InternalError"), b"text"]
+            with self.assertRaises(StoreTrouble):
+                get_user_markdown_raw_contents(self.user.id, notes)
+            now += 61
+            read.side_effect = None
+            read.return_value = b"text"
+            self.assertEqual(len(get_user_markdown_raw_contents(self.user.id, notes)), 3)
 
 
 class LearningTemplateTagTests(TestCase):
