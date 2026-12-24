@@ -281,6 +281,9 @@ class BusyPageTests(SimpleTestCase):
         self.assertEqual(set(types), {"image/webp"})
 
         caches["crests"].clear()
+        # The gate counts badges less than BADGE_WAIT apart as one queue, and QUEUE_SECONDS would then cover
+        # both halves. On a busy machine that runs out, so the second half starts with a new gate.
+        file_store.reset()
         holding, done = threading.Event(), threading.Event()
 
         def upload() -> None:
