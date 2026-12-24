@@ -7,7 +7,7 @@
 
 ## In plain English
 
-**What changes.** Today, if the file store (the program that holds the team badges and the vault's files) gets stuck, the whole site can stop. After this release, football pages keep opening. Badges that nobody has seen yet show the team's initials until the store is back. You get a Telegram message when the trouble has lasted a minute, and another when it is over. Each can come twice. If the vault can't reach a file, it no longer says "Document deleted" about it. The evidence is in [rehearsal.md](rehearsal.md).
+**What changes.** Today, if the file store (the program that holds the team badges and the vault's files) gets stuck, the whole site can stop. After this release, football pages keep opening. Badges that nobody has seen yet show the team's initials until the store is back. You get a Telegram message when the trouble has lasted a minute, and another when it is over. If the vault can't reach a file, it no longer says "Document deleted" about it. The evidence is in [rehearsal.md](rehearsal.md).
 
 **What it doesn't do yet.** A vault page that can't reach its file still shows the general error page. Clear messages there are the next part.
 
@@ -55,11 +55,11 @@ Make a small PDF for checks 3 to 5 first, with nothing private in it.
 
 How long: 24 hours, so that it covers a night with its football update and its backup. Where to look: Telegram, and the football page two or three times.
 
-| Number                                                       | Normal                 | Roll back if                                                                                           |
-| ------------------------------------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------ |
-| Seconds until a football page has opened                     | As in step 1: \_\_\_\_ | Over 5, twice running                                                                                  |
-| Tries that the test document needs, to save, open and delete | 1 each                 | Any of the three fails twice                                                                           |
-| Messages that say "The file store isn't answering"           | 0                      | One arrives while the store is running (two at the same moment count as one). The steps below tell you |
+| Number                                                       | Normal                 | Roll back if                                                     |
+| ------------------------------------------------------------ | ---------------------- | ---------------------------------------------------------------- |
+| Seconds until a football page has opened                     | As in step 1: \_\_\_\_ | Over 5, twice running                                            |
+| Tries that the test document needs, to save, open and delete | 1 each                 | Any of the three fails twice                                     |
+| Messages that say "The file store isn't answering"           | 0                      | One arrives while the store is running. The steps below tell you |
 
 **If "The file store isn't answering" arrives,** find out who is right, the site or the store:
 
@@ -94,11 +94,11 @@ The Pi then refuses to release anything, the revert too. So somebody has to sign
 
 **Data**
 
-1. Nothing to do: this release doesn't change the database. The badges it saved stay, and the old version reads them as its own.
+1. Nothing to do: this release doesn't change the database. The badges it saved stay, and the old version reads them as its own. Its notes about an outage stay too, and the old version doesn't look at them.
 
 **How you know the rollback worked:** the bottom of the football page shows the code of the revert, the page opens in under 5 seconds, and `/healthz` says "ok".
 
-**What is lost by rolling back:** nothing that members saved. The old weak spot comes back: a stuck file store can stop the whole site, nobody is told, and the vault can say "Document deleted" about a file that is still there. If the outage message had been sent, no all-clear follows.
+**What is lost by rolling back:** nothing that members saved. The old weak spot comes back: a stuck file store can stop the whole site, nobody is told, and the vault can say "Document deleted" about a file that is still there. If the outage message had been sent, no all-clear follows, unless this release goes live again later.
 
 ## Afterwards
 
