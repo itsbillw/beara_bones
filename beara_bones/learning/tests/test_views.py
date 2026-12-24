@@ -14,7 +14,7 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from home import error_alerts, file_store
 from home.tests.fake_store import fake_store, s3_error
@@ -690,6 +690,85 @@ class VaultStoreTroubleTests(TestCase):
         text = notify.call_args.args[0]
         self.assertIn("a page of the site failed\nStoreTrouble in ", text)
         self.assertNotIn("Secret paper", text)
+
+
+class PictureOfADeletedPdfTests(TestCase):
+    """The picture of a PDF's first page is made when a browser asks for it, which can be during a delete."""
+
+    def setUp(self) -> None:
+        self.user = User.objects.create_user("pictureuser", "picture@example.com", "pass")
+        self.client.force_login(self.user)
+        self.other_tab = Client()
+        self.other_tab.force_login(self.user)
+        self.folder = LearningDirectory.objects.create(owner=self.user, name="Docs", slug="docs")
+        self.make_picture = self.enterContext(patch("learning.views._helpers.generate_pdf_thumbnail"))
+        self.make_picture.return_value = b"png"
+
+    def store_locally(self) -> Path:
+        media = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(override_settings(MEDIA_ROOT=media))
+        self.enterContext(patch("learning.storage._object_store_available", return_value=False))
+        return Path(media)
+
+    def upload(self, name: str = "paper.pdf") -> LearningDocument:
+        return _save_uploaded_document(self.user, self.folder, ContentFile(b"%PDF-1.4", name=name))[0]
+
+    def ask_for_picture(self, client: Client, document_id: uuid.UUID) -> int:
+        return client.get(reverse("learning:document_thumbnail", kwargs={"doc_id": document_id})).status_code
+
+    def assert_deletes(self, client: Client, document_id: uuid.UUID) -> None:
+        response = client.post(reverse("learning:document_delete", kwargs={"doc_id": document_id}), follow=True)
+        self.assertEqual([m.message for m in response.context["messages"]], ["Document deleted."])
+        self.assertFalse(LearningDocument.objects.filter(id=document_id).exists())
+
+    def test_a_picture_asked_for_between_the_steps_of_a_delete_goes_too(self) -> None:
+        media = self.store_locally()
+        document = self.upload()
+        answers: list[int] = []
+
+        def ask_before_the_document_goes(key: str) -> None:
+            if key == document.storage_key:
+                answers.append(self.ask_for_picture(self.other_tab, document.id))
+            storage.delete_file(key)
+
+        with patch("learning.views.documents.delete_file", side_effect=ask_before_the_document_goes):
+            self.assert_deletes(self.client, document.id)
+        self.assertEqual(answers, [200])  # so a new picture was made and stored
+        self.assertEqual([path.name for path in media.rglob("*") if path.is_file()], [])
+
+    def test_a_picture_that_is_ready_after_its_document_has_gone_is_removed(self) -> None:
+        media = self.store_locally()
+        self.make_picture.return_value = None
+        document = self.upload()
+
+        def delete_in_the_meantime(data: bytes) -> bytes:
+            self.assert_deletes(self.other_tab, document.id)
+            return b"png"
+
+        self.make_picture.side_effect = delete_in_the_meantime
+        self.assertEqual(self.ask_for_picture(self.client, document.id), 404)
+        self.assertEqual([path.name for path in media.rglob("*") if path.is_file()], [])
+
+    def test_trouble_with_a_late_picture_does_not_change_the_answer(self) -> None:
+        self.enterContext(patch("learning.storage._object_store_available", return_value=True))
+        client = self.enterContext(patch("football.object_store.get_s3_client")).return_value
+        for error, kind in ((_no_answer(), "StoreTrouble"), (ValueError("private"), "ValueError")):
+            with self.subTest(kind=kind):
+                file_store.reset()
+                document = self.upload()
+                client.remove_object.side_effect = [None, None, error]
+                with self.assertLogs("learning", "WARNING") as logs:
+                    self.assert_deletes(self.client, document.id)
+                self.assertIn(kind, logs.output[0])
+                for private in (str(document.id), "paper", "private"):
+                    self.assertNotIn(private, "\n".join(logs.output))
+
+    def test_only_a_pdf_has_a_picture_to_remove(self) -> None:
+        self.enterContext(patch("learning.storage._object_store_available", return_value=True))
+        client = self.enterContext(patch("football.object_store.get_s3_client")).return_value
+        note = self.upload("note.md")
+        self.assert_deletes(self.client, note.id)
+        self.assertEqual([call.args[1] for call in client.remove_object.call_args_list], [note.storage_key])
 
 
 class LearningThemeTests(TestCase):

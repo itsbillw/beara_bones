@@ -46,6 +46,7 @@ from ._helpers import (
     _get_document_for_user,
     _maybe_generate_thumbnail,
     _record_activity,
+    _remove_late_picture,
     _starred_ids,
     _vault_context_with_breadcrumbs,
 )
@@ -313,6 +314,10 @@ def document_delete(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
         messages.error(request, "Not deleted. The vault can't reach its files right now. Try again in a few minutes.")
     else:
         document.delete()
+        if document.content_type == LearningDocument.ContentType.PDF:
+            # A browser may have asked for the picture since it was removed, and a new one was then made. Once the
+            # document has gone, no more are kept.
+            _remove_late_picture(doc_id)
         messages.success(request, "Document deleted.")
     return redirect("learning:directory", dir_id=directory_id)
 
