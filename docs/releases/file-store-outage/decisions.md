@@ -121,6 +121,16 @@ Small points from the reviews that weren't fixed at once. What became of them:
 - A picture can still stay behind if one is made during a delete and the store gets into trouble just before the last step. The log then names the document.
 - A folder name of more than 255 characters in a zip fails the import with the general message. A new note with a title of about 255 letters gives the error page.
 
+## After the approval
+
+GitHub's code scan reported that the address of the delete page could lead to a file outside the vault's folder. It was a false alarm, new with a fix of the release check: see [evidence.md](evidence.md).
+
+**The owner decided** on 24 December 2026 to add a guard rather than dismiss the finding. Where a site keeps the vault's files without a file store, the code refuses any path outside their folder. The live site has a file store and doesn't use that code.
+
+**Seen, and left as it is:**
+
+- An administrator can type a file's key by hand in the admin, and so attach the wrong file to a document. Members can't. Older than this change; the security-reviewer suggests making the two fields read-only later.
+
 ## Set aside by the final review
 
 The final reviewer saw these and judged them outside the design. Ruling 21 leaves them there.

@@ -6,32 +6,33 @@ _Release check of 24 December 2026. [Design](../../superpowers/specs/2026-12-23-
 
 ## Tests
 
-**Version tested:** commit `48e6ead`. Every commit after it changes only documents in this folder.
+**Version tested:** commit `7f299ed`, which adds the guard described under "After the approval". Every commit after it changes only documents in this folder.
 
-| Command                                                                  | What it covers                                                | Result                                                                                                                                                     |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `make coverage`                                                          | The full suite, with the coverage floor of 90%                | 1,203 passed, 47 skipped, 93% covered                                                                                                                      |
-| `make test-e2e`                                                          | The site in a real browser                                    | 29 passed, 1 skipped                                                                                                                                       |
-| `make test-store`                                                        | Against a real file store (Garage)                            | 24 passed                                                                                                                                                  |
-| `make test-site`                                                         | The site with only the packages that the live site installs   | 388 passed, 2 skipped                                                                                                                                      |
-| `make test-js`                                                           | The JavaScript                                                | 16 passed                                                                                                                                                  |
-| `make lighthouse`                                                        | Speed budgets                                                 | passed                                                                                                                                                     |
-| `make typecheck`, `pre-commit run --all-files`, `makemigrations --check` | Types, style, secrets, and that no database change is missing | passed                                                                                                                                                     |
-| `make dbt-checks`                                                        | The structure of the data models                              | **not run here:** it needs a website that is blocked in this environment. This change touches no data model, and GitHub runs the check on the pull request |
+| Command                                                                  | What it covers                                                | Result                                                                                                             |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `make coverage`                                                          | The full suite, with the coverage floor of 90%                | 1,204 passed, 47 skipped, 93% covered                                                                              |
+| `make test-e2e`                                                          | The site in a real browser                                    | 29 passed, 1 skipped                                                                                               |
+| `make test-store`                                                        | Against a real file store (Garage)                            | 24 passed                                                                                                          |
+| `make test-site`                                                         | The site with only the packages that the live site installs   | 389 passed, 2 skipped                                                                                              |
+| `make test-js`                                                           | The JavaScript                                                | 16 passed                                                                                                          |
+| `make lighthouse`                                                        | Speed budgets                                                 | passed                                                                                                             |
+| `make typecheck`, `pre-commit run --all-files`, `makemigrations --check` | Types, style, secrets, and that no database change is missing | passed                                                                                                             |
+| `make dbt-checks`                                                        | The structure of the data models                              | not run here, as it needs a website that is blocked in this environment. **Passed on GitHub**, on the pull request |
 
 The full suite ended with:
 
 ```text
-1203 passed, 47 skipped, 48 warnings in 235.42s (0:03:55)
+1204 passed, 47 skipped, 48 warnings in 341.09s (0:05:41)
 ```
 
 - **The skipped tests** are the browser tests and those against a real file store, which run by commands of their own (above), and one that only `make test-site` runs.
 - **The browser** was a slightly older Chromium than the one the project names. GitHub uses the right one.
-- **An earlier run failed** at the start of the release check, because the test database wasn't running. Two more failed because the suite was split wrongly between two databases. None was a fault in the code.
+- **`make lighthouse` needed a second try.** At the first, the browser failed to record the eighth of nine page loads ("NO_NAVSTART"), and the check stopped there. The second measured all nine, and all kept to their budgets. It passed on GitHub too.
+- **Earlier runs failed** at the start of the release check, because the test database wasn't running. Two more failed because the suite was split wrongly between two databases. None of these was a fault in the code.
 
-## The rehearsal, once more on this version
+## The rehearsal, once more
 
-The whole site was run again without its file store, as in [rehearsal.md](rehearsal.md), on commit `48e6ead`. All 12 conditions came out as they should:
+The whole site was run again without its file store, as in [rehearsal.md](rehearsal.md), on commit `48e6ead`. It wasn't repeated after the guard, which changes nothing on a site with a file store. All 12 conditions came out as they should:
 
 | The file store is                    | A football page took | Before this change                   | You would have been told        |
 | ------------------------------------ | -------------------- | ------------------------------------ | ------------------------------- |
@@ -44,7 +45,7 @@ Two minutes after the store came back, all 20 badges were there. The old code ca
 
 ## The ten goals
 
-"Stuck" means that the file store takes the call and never answers. The proof is from the qa-engineer's own runs of the whole site, on commit `1c61b56`; the code hasn't changed since.
+"Stuck" means that the file store takes the call and never answers. The proof is from the qa-engineer's own runs of the whole site, on commit `1c61b56`. Since then, only the guard was added to the code.
 
 **Before you check anything with the store stopped:** that changes the live site. The vault stops for its members meanwhile. Do it only if you choose to, at a quiet time by day, and start the store again afterwards.
 
@@ -78,9 +79,17 @@ The first reports found faults that the build had missed. Each fix has a test, a
 | User experience | The guide and the plan promised a plain icon, and left out what members see after a short hiccup | Corrected, with the way out for each case                                                 |
 | Release         | With the site down, undoing the release waited for GitHub                                        | The old version comes back on the Pi first                                                |
 
+## After the approval: the code scan
+
+The owner approved this evidence on 24 December, and the pull request was opened. GitHub's code scan then reported two findings of high severity, on neighbouring lines. They came with a fix of the release check: the site might remove a file outside the vault's folder if somebody changed the address of the delete page.
+
+**It was a false alarm.** The address only accepts a document's random id, and only its owner can delete it. Twelve changed addresses were tried on the real page. All got "page not found", and no file was touched. The live site doesn't use those lines at all, as it has a file store.
+
+**The owner chose to add a guard all the same.** The code now refuses any path outside the vault's folder (`test_a_key_that_points_outside_the_folder_is_refused`, which failed before). GitHub's scan finds nothing new since. The security-reviewer looked at the guard and passed it.
+
 ## Before the merge
 
-- [ ] All checks on the pull request are green. None has run on GitHub for this version yet.
+- [ ] All checks on the pull request are green. They were on `7f299ed`; look once more before the merge.
 - [ ] The two new lines under "Before" in the [deployment plan](deployment-plan.md) are ticked: you can sign in to the Pi, and a Telegram test arrives.
 - [x] The corrected deployment plan is committed.
 - [x] [stakeholder-summary.md](stakeholder-summary.md) is written. The ux-expert has read it, and its changes are in.
@@ -104,10 +113,10 @@ The first reports found faults that the build had missed. Each fix has a test, a
 - What the nightly off-site copy does with a damaged file, and putting a single file back from it.
 - A real hour passing. The clocks were moved instead.
 - Browsers other than Chromium, and a real screen reader.
+- Known faults in packages, on this version. That check runs daily on `main`, and on a pull request only if a package changes. None does here. It last passed on 23 December, with the same packages.
 
-**By others, later**
+**What was promised**
 
-- `make dbt-checks`, the code scan and the check for known faults in packages. GitHub runs them on the pull request.
 - Whether this is what stakeholders were promised. There is no `docs/STAKEHOLDERS.md` and no project brief, so the reviewers had only the design and the project map.
 
 ## Needs a human
@@ -219,12 +228,12 @@ The two corrections that it asked for are made on this page.
 
 ## The verdicts
 
-| Reviewer          | Verdict                                                                                                           | On        |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------- | --------- |
-| qa-engineer       | **PASS WITH CONDITIONS:** add the stakeholder summary, and run the full suites on the final commit. Both are done | `1c61b56` |
-| security-reviewer | **PASS**                                                                                                          | `dd239b0` |
-| platform-engineer | **PASS WITH CONDITIONS:** the four under "Before the merge"                                                       | `5508633` |
-| ux-expert         | **PASS**                                                                                                          | `6d2cade` |
+| Reviewer          | Verdict                                                                                                           | On                                     |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| qa-engineer       | **PASS WITH CONDITIONS:** add the stakeholder summary, and run the full suites on the final commit. Both are done | `1c61b56`                              |
+| security-reviewer | **PASS**                                                                                                          | `dd239b0`, and `7f299ed` for the guard |
+| platform-engineer | **PASS WITH CONDITIONS:** the four under "Before the merge"                                                       | `5508633`                              |
+| ux-expert         | **PASS**                                                                                                          | `6d2cade`                              |
 
 The platform-engineer didn't look again after the fixes. They add no database change, no setting, no package and no script that the release uses.
 
@@ -607,6 +616,59 @@ Nothing that needs to hold the release. One point for part 2:
 - The full suites on the final version.
 - The live server, real Telegram, and two real web processes at once.
 - Known faults in packages: the fault database is blocked here. This change adds no package.
+
+</details>
+
+<details>
+<summary>Security (security-reviewer), on the guard, 7f299ed</summary>
+
+**VERDICT: PASS**
+
+I checked commit 7f299ed on `claude/gifted-goldberg-t2rf1y`. I read the code and ran the storage functions on scratch files outside the repository. I did not run the project's tests or CodeQL.
+
+**1. Was it a false alarm? Yes.**
+
+- The delete page's address only accepts a UUID (a fixed-format id of hex digits and hyphens). Django turns it into a UUID object, and the document's owner is checked before anything is removed. An id like that can't form a path.
+- I followed every other place where the site reads, writes or deletes a vault file. The key is always read from the document's own database row or built by the site.
+- The only part of a key a member influences is the file name, from an upload, a zip or a new note's title. It is cut to its last part, and a random id is put in front of it. Names that climb out of a folder, or contain hidden characters, are also refused.
+- I found no way for a member to point a key, on disk or in the object store, at something that isn't theirs.
+
+**2. Does the guard do what it says? Yes.**
+
+| Case                                                        | Result                                                                                                                |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Key that climbs out of the folder                           | Refused                                                                                                               |
+| Sibling folder whose name begins the same                   | Refused                                                                                                               |
+| Absolute key outside the folder                             | Refused                                                                                                               |
+| The folder itself, or an empty key                          | Refused                                                                                                               |
+| Reading, writing and deleting                               | All three go through the guard. I ran reading and deleting with outside keys; writing I confirmed by reading the code |
+| `MEDIA_ROOT` relative, empty, `/`, or with a trailing slash | Works; same file as before for every kind of key the site builds                                                      |
+| Keys already stored                                         | The format hasn't changed since the vault was added, so they still work                                               |
+
+- With the previous version of the file, the same outside keys were opened and the outside file was deleted. With this one, both are refused and the file stays.
+- **Symbolic links** (shortcuts to another place on the disk) are not resolved. That is acceptable here: the site never creates them, so someone would need access to the machine. A `learning` folder that is itself a link still works.
+- **One small change:** an empty key used to count as "no such file" and is now refused. No caller passes one.
+
+**3. Does it change a site with an object store? No.** Saving, opening, overwriting and deleting never reached the guard when a store was set up (run with a stand-in store).
+
+**FINDINGS**
+
+1. **Low, already there before this commit, doesn't block: administrators can type a file's key by hand.**
+   - Where: `/home/user/beara_bones/beara_bones/learning/admin.py`, `LearningDocumentAdmin`. The storage and thumbnail keys are ordinary editable fields.
+   - What could happen: a mistake there could attach the wrong file to a document. Members can't reach this page, and accounts made from an invite get no admin rights.
+   - How sure: confirmed by reading the code, not tried in a browser.
+   - Fix: make both fields read-only, in a later change.
+
+**NEEDS A HUMAN**
+
+- Nothing new from this commit.
+
+**NOT CHECKED**
+
+- Whether CodeQL now stops reporting the two lines. The lead runs that scan.
+- The full test suite, which is running separately.
+- The live site's settings. That it uses an object store is taken from the commit message. If it had none, it would use the local folder and the guard would apply.
+- The rest of the branch, which my earlier review covered.
 
 </details>
 
