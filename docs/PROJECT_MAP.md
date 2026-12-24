@@ -113,14 +113,14 @@ How it is set up: [deployment.md](deployment.md#self-deploying). Why: [ADR-0023]
 
 First, find out whether the release changed the database: look at its pull request on GitHub under "Files changed". If it added a file in a folder called `migrations`, it did.
 
-**A. The release failed and Telegram says "The site is back on …".** The site has already been put back. On GitHub, open the bad pull request, click **Revert**, and merge the new pull request when its checks pass. If the message says "It needs you", get technical help: there are no written steps for that case.
+**A. The release failed and Telegram says "The site is back on …".** The site has already been put back. On GitHub, open the bad pull request, click **Revert**, and merge the new pull request when its checks pass. If the message says "It needs you", follow "Undo on the Pi" in that release's deployment plan. If it has no such part, get technical help.
 
 **B. The release went live but something is wrong, and the database didn't change.** Click **Revert** on the pull request and merge when green. Allow 15 to 35 minutes plus the Pi's own time, daytime only. This was tried with a stand-in for the Pi, and it works.
 
 It can be done sooner by someone who can sign in to the Pi, in the project folder:
 
 1. `touch .deploy-hold` pauses automatic releases. **Without this, the Pi puts the bad version back within 15 minutes.**
-2. `systemctl is-active beara-self-deploy` should say `inactive`. If not, wait and try again.
+2. `systemctl is-active beara-self-deploy` should say `inactive` or `failed`. `failed` only means that the Pi's last look found something wrong, such as a site that is down. If it says `activating`, a release is under way: wait and try again.
 3. `tail deploys.log` shows a line like "Deployed BAD (was GOOD)". Note the GOOD code.
 4. `git reset --keep GOOD`, with the real code in place of GOOD.
 5. `make deploy`. The page footer should then show the GOOD code.
@@ -167,7 +167,7 @@ It can be done sooner by someone who can sign in to the Pi, in the project folde
 
 2. **A bad release reaches everyone, and undoing it could make things worse.** There is no staging copy, no written guide for "it went live but it's wrong", and no practised way back from a release that removes data. _For users:_ broken pages for hours, or losing whatever they added that day.
 
-3. **"Deleted" doesn't always mean deleted, and members aren't told what is kept.** Deleting a document in the admin leaves its file behind (tried). If the file store is down, a member sees "Document deleted" while the file stays (tried). Backup copies are kept too. There is no privacy notice, and members can't close their own account. _For users:_ private notes can outlive their wish to remove them. This may also be a legal duty under data-protection law (GDPR), so ask someone qualified.
+3. **"Deleted" doesn't always mean deleted, and members aren't told what is kept.** Deleting a document in the admin leaves its file behind (tried). If the file store is down, the vault now says "Not deleted" and keeps the document in the list, so "Document deleted" is true (tried). But the text of a deleted note can stay among the site's saved copies on the server, where members can't see it; that is to be fixed before anyone is invited to the vault. Backup copies are kept too. There is no privacy notice, and members can't close their own account. _For users:_ private notes can outlive their wish to remove them. This may also be a legal duty under data-protection law (GDPR), so ask someone qualified.
 
 4. **Control of the owner's GitHub account is control of the server.** Anything merged runs on the Pi within minutes with no second approval, and the documented setup gives the website, the releases and the backups the same user account on the Pi. _For users:_ one stolen login could expose private notes or take the site over.
 
@@ -182,7 +182,7 @@ It can be done sooner by someone who can sign in to the Pi, in the project folde
    - A cut-short answer is accepted. When we fed in 12 matches, they replaced a season of 380 (tried).
    - One league's bad data can stop the update for every league, and no command rejects the bad download (tried). This one is unlikely, and the owner does get an alert.
 
-9. **A slow file store could freeze the whole site.** The site waits up to five minutes for the file store, more than once, and the documented setup answers only eight requests at a time. A few stuck requests could block everyone, football visitors included. With the store switched off, one club crest took 18 seconds to give up; the full freeze is our reasoning, not something we tried. _For users:_ pages that never load.
+9. **A file store in trouble stops the vault, without a clear message.** It no longer stops the football pages, which was the bigger half of this risk. In a [rehearsal](releases/file-store-outage/rehearsal.md) with a stuck store, a football page used to take over two minutes; now it takes half a second, some badges show the team's initials, and the owner gets a Telegram message ([ADR-0026](adr/0026-the-site-gives-up-on-the-file-store.md)). It hasn't been tried on the Pi. Still to come are the vault's own messages: a page that needs a file gives up within seconds, but a note then shows the general error page, and a PDF an empty box. _For users:_ members can't tell whether their file is lost or only out of reach for now.
 
 10. **The tool that makes notes safe to display is no longer maintained.** Its makers (the package is called `bleach`) stopped on 5 June 2026, so new flaws won't be fixed. It removed every hostile sample we tried. The daily package check looks for known faults, so it won't warn about this. _For users:_ nothing today; over time, a growing chance that a hostile note could act as the person reading it.
 

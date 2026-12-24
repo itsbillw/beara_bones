@@ -1,7 +1,8 @@
-"""A Telegram message when a page of the live site fails (ADR-0025). settings/prod.py turns it on.
+"""Telegram messages to the owner, above all when a page of the live site fails (ADR-0025).
 
-The message says where to look, not what went wrong: an address or an error's text can hold a
-person's details or an invite's token, and Telegram is somebody else's server.
+Only settings/prod.py turns them on. A message about a page says where to look, not what went wrong: an
+address or an error's text can hold a person's details or an invite's token, and Telegram is somebody
+else's server.
 """
 
 import logging
@@ -9,6 +10,7 @@ import sys
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -20,6 +22,7 @@ from django.core.cache import cache
 from django.http import HttpRequest
 
 from football.notify import notify
+from football.object_store import StoreTrouble
 
 logger = logging.getLogger(__name__)
 
@@ -81,8 +84,33 @@ def _is_new(key: str) -> bool:
     return not sent_by_another
 
 
-def _send(text: str, key: str) -> None:
-    if not notify(text):
+def tell(text: str, then: Callable[[bool], None]) -> None:
+    """Send ``text``, and then call ``then`` with whether Telegram took it. Never raises.
+
+    Both happen in a thread of their own, so that a slow Telegram doesn't keep the visitor waiting.
+    Outside production nothing is sent, and ``then`` isn't called.
+    """
+    if not settings.ERROR_ALERTS:
+        return
+
+    def finish(taken: bool) -> None:
+        try:
+            then(taken)
+        except Exception:
+            logger.exception("Could not finish after an alert")
+
+    thread = threading.Thread(target=lambda: finish(notify(text)), name="error-alert")
+    try:
+        thread.start()
+    except RuntimeError as error:  # the machine has no room for another thread
+        logger.error("Could not send an alert: %s", error)
+        finish(False)
+        return
+    _sending[:] = [t for t in _sending if t.is_alive()] + [thread]
+
+
+def _note(key: str, sent: bool) -> None:
+    if not sent:
         with _recent_lock:
             _recent.pop(key, None)  # not sent: let the next failure try again
         return
@@ -94,6 +122,9 @@ def _send(text: str, key: str) -> None:
 
 def _report(error: BaseException, request: HttpRequest | None) -> None:
     if _database_unreachable(error):
+        return
+    # home/file_store.py tells the owner of a store in trouble. Where it may not, this message is the only one.
+    if isinstance(error, StoreTrouble) and not error.untold:
         return
     fault = f"{type(error).__name__} in {_place(error)}"
     version = release_id()
@@ -112,10 +143,7 @@ def _report(error: BaseException, request: HttpRequest | None) -> None:
     )
     # Django logs most errors itself, but not one from a broken "not found" page.
     logger.error("Sending an alert about this error", exc_info=error)
-    # On its own, so that a slow Telegram doesn't keep the visitor waiting.
-    thread = threading.Thread(target=_send, args=(text, key), name="error-alert")
-    _sending[:] = [t for t in _sending if t.is_alive()] + [thread]
-    thread.start()
+    tell(text, lambda sent: _note(key, sent))
 
 
 def page_failed(request: HttpRequest | None = None, **kwargs: Any) -> None:
@@ -134,6 +162,7 @@ def page_failed(request: HttpRequest | None = None, **kwargs: Any) -> None:
 
 
 def wait() -> None:
-    """Wait for the messages being sent."""
-    for thread in list(_sending):
-        thread.join()
+    """Wait for the messages being sent, and for any that follow from them."""
+    while running := [t for t in _sending if t.is_alive()]:
+        for thread in running:
+            thread.join()

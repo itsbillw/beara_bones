@@ -21,6 +21,7 @@ from football.object_store import (
     football_bucket,
     get_bytes_object,
     get_s3_client,
+    is_missing,
     object_exists,
     put_bytes_object,
 )
@@ -51,10 +52,16 @@ def resize_crest(data: bytes, px: int) -> bytes:
 def get_sized_crest(client: Minio, bucket: str, team_id: int, px: int) -> bytes:
     """The stored WebP copy of a team's crest, made from the original on first use.
 
-    Raises if the original crest isn't in the store (or can't be read as an image).
+    Raises if the original crest isn't in the store (or can't be read as an image), and passes on
+    any other error from the store: trouble is not the same as a copy that was never made.
     """
     key = SIZED_CREST_KEY_TEMPLATE.format(team_id=team_id, px=px)
-    if object_exists(client, bucket, key):
+    try:
+        client.stat_object(bucket, key)
+    except Exception as e:
+        if not is_missing(e):
+            raise
+    else:
         return get_bytes_object(client, bucket, key)
     original = get_bytes_object(client, bucket, CREST_KEY_TEMPLATE.format(team_id=team_id))
     sized = resize_crest(original, px)

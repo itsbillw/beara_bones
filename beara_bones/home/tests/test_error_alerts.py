@@ -6,7 +6,7 @@ import sys
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import psycopg
 from django.conf import settings
@@ -16,7 +16,10 @@ from django.http import HttpRequest, HttpResponse
 from django.test import Client, SimpleTestCase, override_settings
 from django.urls import path
 
+from football.object_store import StoreTrouble
 from home import error_alerts
+from home.file_store import vault_store
+from home.tests.fake_store import s3_error
 
 
 def broken(request: HttpRequest, token: str) -> HttpResponse:
@@ -53,6 +56,23 @@ def database_too_slow(request: HttpRequest) -> HttpResponse:
     raise _database_error(psycopg.errors.LockNotAvailable("lock timeout"))
 
 
+def store_down(request: HttpRequest) -> HttpResponse:
+    raise StoreTrouble("no usable answer")
+
+
+def file_not_saved(request: HttpRequest) -> HttpResponse:
+    raise StoreTrouble("no usable answer", untold=True)
+
+
+def question_called_bad(request: HttpRequest) -> HttpResponse:
+    with vault_store():
+        raise s3_error("AuthorizationHeaderMalformed", 400)
+
+
+def broken_after_store_trouble(request: HttpRequest) -> HttpResponse:
+    raise KeyError("a mistake of our own") from StoreTrouble("no usable answer")
+
+
 urlpatterns = [
     path("broken/<str:token>/", broken),
     path("broken-elsewhere/", broken_elsewhere),
@@ -61,6 +81,10 @@ urlpatterns = [
     path("database-down/", database_down),
     path("database-stopping/", database_stopping),
     path("database-too-slow/", database_too_slow),
+    path("store-down/", store_down),
+    path("file-not-saved/", file_not_saved),
+    path("question-called-bad/", question_called_bad),
+    path("broken-after-store-trouble/", broken_after_store_trouble),
 ]
 
 
@@ -213,6 +237,55 @@ class ErrorAlertTests(SimpleTestCase):
         self.client.get("/database-too-slow/")
         self.assertEqual(len(self._texts()), 1)
 
+    def test_store_trouble_is_not_sent_as_a_failed_page(self) -> None:
+        """The gate to the file store tells the owner itself, once for each outage (home/file_store.py)."""
+        self.assertEqual(self.client.get("/store-down/").status_code, 500)
+        self.assertEqual(self._texts(), [])
+
+    def test_a_file_that_cannot_be_saved_is_sent_as_a_failed_page(self) -> None:
+        """If reading still works, as with a full disk, the gate has no lasting trouble to tell of."""
+        for _ in range(2):
+            self.assertEqual(self.client.get("/file-not-saved/").status_code, 500)
+        (text,) = self._texts()
+        self.assertIn("StoreTrouble in ", text)
+
+    @patch("football.object_store.get_s3_client")
+    def test_a_question_that_the_store_calls_bad_is_sent_as_a_failed_page(self, _client: MagicMock) -> None:
+        """The gate notes no trouble for one, however often it happens, so nobody else would tell the owner."""
+        for _ in range(4):
+            self.assertEqual(self.client.get("/question-called-bad/").status_code, 500)
+        (text,) = self._texts()
+        self.assertIn("a page of the site failed\nStoreTrouble in ", text)
+
+    def test_a_mistake_made_while_handling_store_trouble_is_sent(self) -> None:
+        self.client.get("/broken-after-store-trouble/")
+        self.assertEqual(len(self._texts()), 1)
+
+    def test_what_follows_a_message_learns_whether_telegram_took_it(self) -> None:
+        for taken in (True, False):
+            with self.subTest(taken=taken):
+                self.notify.return_value = taken
+                heard: list[bool] = []
+                error_alerts.tell("some text", heard.append)
+                self.assertEqual(self._texts()[-1], "some text")
+                self.assertEqual(heard, [taken])
+
+    def test_a_fault_in_what_follows_a_message_is_logged(self) -> None:
+        with self.assertLogs("home.error_alerts", level="ERROR") as logs:
+            error_alerts.tell("some text", MagicMock(side_effect=RuntimeError("boom")))
+            error_alerts.wait()
+        self.assertIn("boom", "\n".join(logs.output))
+
+    def test_a_message_that_cannot_be_started_counts_as_not_sent(self) -> None:
+        heard: list[bool] = []
+        with (
+            patch("threading.Thread.start", side_effect=RuntimeError("can't start new thread")),
+            self.assertLogs("home.error_alerts", level="ERROR"),
+        ):
+            error_alerts.tell("some text", heard.append)
+        self.assertEqual(self._texts(), [])
+        self.assertEqual(heard, [False])
+
     def test_the_page_does_not_wait_for_telegram(self) -> None:
         answered = threading.Event()
         self.notify.side_effect = lambda text: answered.wait(timeout=10)
@@ -245,6 +318,14 @@ class ErrorAlertTests(SimpleTestCase):
 
 
 class ErrorAlertSettingsTests(SimpleTestCase):
+    def test_only_production_tells_the_owner(self) -> None:
+        then = MagicMock()
+        with patch("home.error_alerts.notify") as notify:
+            error_alerts.tell("some text", then)
+            error_alerts.wait()
+        notify.assert_not_called()
+        then.assert_not_called()
+
     def test_only_production_sends_alerts(self) -> None:
         self.assertFalse(settings.ERROR_ALERTS)
         with patch("home.error_alerts.notify") as notify, override_settings(ROOT_URLCONF=__name__, MIDDLEWARE=[]):

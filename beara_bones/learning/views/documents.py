@@ -12,6 +12,8 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
+from football.object_store import StoreTrouble
+
 from ..forms import (
     DocumentMetadataForm,
     MoveItemForm,
@@ -44,6 +46,7 @@ from ._helpers import (
     _get_document_for_user,
     _maybe_generate_thumbnail,
     _record_activity,
+    _remove_late_picture,
     _starred_ids,
     _vault_context_with_breadcrumbs,
 )
@@ -73,7 +76,8 @@ def _split_note(user: User, note_id: str | None) -> tuple[LearningDocument | Non
     raw_contents[str(note.id)] = raw
     _frontmatter, body = parse_frontmatter(raw)
     previews = build_preview_index(all_docs, raw_contents)
-    return note, cached_render_markdown(note, body, all_docs, previews)
+    keep = None not in raw_contents.values()
+    return note, cached_render_markdown(note, body, all_docs, previews, keep=keep)
 
 
 @login_required
@@ -129,7 +133,8 @@ def document_view(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
 
     frontmatter, body = parse_frontmatter(raw)
     previews = build_preview_index(all_docs, raw_contents)
-    html_content = cached_render_markdown(document, body, all_docs, previews)
+    keep = None not in raw_contents.values()
+    html_content = cached_render_markdown(document, body, all_docs, previews, keep=keep)
     backlinks = find_backlinks(document, all_docs, raw_contents)
 
     starred = _starred_ids(request.user)
@@ -300,11 +305,22 @@ def document_delete(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
     """Delete a document and its storage."""
     document = _get_document_for_user(request.user, doc_id)
     directory_id = document.directory_id
-    if document.thumbnail_key:
-        delete_file(document.thumbnail_key)
-    delete_file(document.storage_key)
-    document.delete()
-    messages.success(request, "Document deleted.")
+    try:
+        if document.thumbnail_key:
+            delete_file(document.thumbnail_key)
+            # Saved at once: if the file then can't be removed, the document has no picture, not a broken one.
+            # update() rather than save(), which fails if the same delete has just removed the row.
+            LearningDocument.objects.filter(pk=document.pk).update(thumbnail_key="")
+        delete_file(document.storage_key)
+    except StoreTrouble:
+        messages.error(request, "Not deleted. The vault can't reach its files right now. Try again in a few minutes.")
+    else:
+        document.delete()
+        if document.content_type == LearningDocument.ContentType.PDF:
+            # A browser may have asked for the picture since it was removed, and a new one was then made. Once the
+            # document has gone, no more are kept.
+            _remove_late_picture(doc_id)
+        messages.success(request, "Document deleted.")
     return redirect("learning:directory", dir_id=directory_id)
 
 

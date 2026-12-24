@@ -165,6 +165,12 @@ CACHES = {
         "OPTIONS": {"MAX_ENTRIES": 2000},
         "TIMEOUT": 60 * 60 * 24,
     },
+    # What the processes tell each other about a file store in trouble (home/file_store.py). Apart, as a note
+    # that was culled could mean a wrong message to the owner.
+    "file_store_notes": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": BASE_DIR / "cache" / "file_store_notes",
+    },
 }
 # Off-site backups (home/offsite.py): an rclone remote path such as "offsite:beara", and the scratch
 # database the twice-monthly restore test loads the newest dump into (default: <DB_NAME>_restore_test).

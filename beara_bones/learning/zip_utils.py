@@ -12,7 +12,7 @@ from django.db import transaction
 from django.db.models.functions import Lower
 from django.utils.text import slugify
 
-from .forms import ALLOWED_EXTENSIONS, validate_upload_file
+from .forms import ALLOWED_EXTENSIONS, store_cannot_answer_with, validate_upload_file
 from .models import LearningDirectory, LearningDocument
 from .storage import undo_files
 
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 MAX_ZIP_MEMBERS = 500
 MAX_ZIP_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
+MAX_SHOWN_NAME = 40  # characters of a file's name in a message
 
 
 class ZipImportError(Exception):
@@ -33,6 +34,12 @@ def _safe_zip_path(name: str) -> PurePosixPath | None:
     if path.is_absolute() or ".." in path.parts:
         return None
     return path
+
+
+def _shown_name(filename: str) -> str:
+    """A file's name for a message: "?" for each character that is refused, and cut if it is long."""
+    name = "".join("?" if store_cannot_answer_with(character) else character for character in filename)
+    return name if len(name) <= MAX_SHOWN_NAME else name[: MAX_SHOWN_NAME - 1] + "…"
 
 
 def extract_zip_to_directory(
@@ -124,7 +131,10 @@ def _extract(
             try:
                 validate_upload_file(buffer)
             except ValidationError as exc:
-                raise ZipImportError(str(exc)) from exc
+                raise ZipImportError(
+                    f'Nothing was imported. The file "{_shown_name(filename)}" in the zip was refused: '
+                    f"{exc.messages[0]}"
+                ) from exc
             buffer.seek(0)
             saved.append(save_document_fn(user, current, buffer))
 

@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import logging
 import uuid
 from pathlib import Path
 from typing import Any
@@ -27,12 +28,15 @@ from ..models import (
 from ..storage import (
     build_storage_key,
     build_thumbnail_key,
+    delete_file,
     save_file,
     save_thumbnail,
     undo_files,
 )
 from ..thumbnail_utils import generate_pdf_thumbnail
 from ..tree_utils import active_directory_path, build_directory_tree
+
+logger = logging.getLogger(__name__)
 
 
 class VaultRequest(HttpRequest):
@@ -240,7 +244,24 @@ def _maybe_generate_thumbnail(document: LearningDocument, data: bytes) -> None:
     if png:
         thumb_key = save_thumbnail(str(document.id), png)
         document.thumbnail_key = thumb_key
-        document.save(update_fields=["thumbnail_key"])
+        try:
+            with transaction.atomic():
+                document.save(update_fields=["thumbnail_key"])
+        except LearningDocument.NotUpdated:  # the document was deleted while its picture was being made
+            document.thumbnail_key = ""
+            _remove_late_picture(document.id)
+
+
+def _remove_late_picture(doc_id: uuid.UUID) -> None:
+    """Remove a picture that may have been stored while its document was being deleted.
+
+    Nothing else points to it. Trouble is only logged: the document has gone, and that is what was asked for.
+    """
+    try:
+        delete_file(build_thumbnail_key(str(doc_id)))
+    except Exception as error:
+        # No traceback: it would show the store's error as well, and that can name the file.
+        logger.warning("Could not remove the picture of deleted document %s: %s", doc_id, type(error).__name__)
 
 
 def _save_uploaded_document(

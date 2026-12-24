@@ -16,6 +16,7 @@ _TMP = tempfile.TemporaryDirectory(prefix="beara-bones-tests-", ignore_cleanup_e
 
 CACHES["default"]["LOCATION"] = f"{_TMP.name}/cache"  # noqa: F405
 CACHES["crests"]["LOCATION"] = f"{_TMP.name}/cache/crests"  # noqa: F405
+CACHES["file_store_notes"]["LOCATION"] = f"{_TMP.name}/cache/file_store_notes"  # noqa: F405
 
 # Tests take the pipeline lock. On the real path they would clash with a real run in the same checkout,
 # each refusing the other. football.locking reads the path from the environment. A process that a test

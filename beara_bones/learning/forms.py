@@ -1,5 +1,6 @@
 """Forms for learning vault: invites, uploads, directory creation."""
 
+import unicodedata
 from typing import Any
 
 from django import forms
@@ -13,6 +14,7 @@ from django.utils.text import slugify
 from .models import LearningDirectory, LearningDocument, LearningTag
 
 ALLOWED_EXTENSIONS = {".pdf", ".md", ".markdown"}
+MAX_FILENAME_LENGTH = 255  # in characters, as original_filename in the database
 
 NOTE_TEMPLATES: dict[str, str] = {
     "blank": "",
@@ -189,11 +191,27 @@ class CreateNoteForm(forms.Form):
     )
 
 
+def store_cannot_answer_with(character: str) -> bool:
+    """True for a character that the file store's answers can't hold. They are XML, and name the file.
+
+    That is so for many control characters, and the others are no use in a name either.
+    """
+    # Not str.isprintable(): it also refuses harmless characters, such as the Japanese wide space.
+    return unicodedata.category(character) == "Cc" or character in "\ufffe\uffff"
+
+
 def validate_upload_file(uploaded: File[bytes]) -> None:
     """Raise ValidationError if the uploaded file is not allowed."""
     name = uploaded.name or ""
     if ".." in name or name.startswith("/"):
         raise forms.ValidationError("Invalid filename.")
+    # Django has already shortened and cleaned the name of an upload, but not that of a file in a zip.
+    if len(name) > MAX_FILENAME_LENGTH:
+        raise forms.ValidationError(f"File name too long. Maximum length is {MAX_FILENAME_LENGTH} characters.")
+    if any(store_cannot_answer_with(character) for character in name):
+        raise forms.ValidationError(
+            "File name has a hidden character that can't be used. Rename that file and try again.",
+        )
     ext = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if ext not in ALLOWED_EXTENSIONS:
         raise forms.ValidationError("Only PDF and Markdown files are allowed.")
