@@ -10,7 +10,10 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+import urllib3
+from minio.error import S3Error
 from PIL import Image
+from urllib3.exceptions import MaxRetryError
 
 from football.crests import (
     CREST_KEY_TEMPLATE,
@@ -19,7 +22,7 @@ from football.crests import (
     resize_crest,
     sync_crests_from_response,
 )
-from football.object_store import ensure_bucket, get_s3_client
+from football.object_store import StoreTrouble, ensure_bucket, get_s3_client, is_missing
 
 CREST_URL = "https://media.api-sports.io/football/teams/42.png"
 
@@ -31,6 +34,11 @@ def _png(width: int, height: int) -> bytes:
     out = io.BytesIO()
     image.save(out, "PNG")
     return out.getvalue()
+
+
+def s3_error(code: str) -> S3Error:
+    """The error the SDK raises when the store answers with this code."""
+    return S3Error(response=MagicMock(), code=code, message="", resource="", request_id="", host_id="")
 
 
 class TestSizedCrests:
@@ -57,7 +65,7 @@ class TestSizedCrests:
 
     def test_get_sized_crest_makes_and_stores_copy(self) -> None:
         client = MagicMock()
-        client.stat_object.side_effect = Exception("NoSuchKey")
+        client.stat_object.side_effect = s3_error("NoSuchKey")
         client.get_object.return_value.read.return_value = _png(150, 150)
         sized = get_sized_crest(client, "football", 42, 64)
         client.get_object.assert_called_once_with("football", CREST_KEY_TEMPLATE.format(team_id=42))
@@ -68,10 +76,18 @@ class TestSizedCrests:
 
     def test_get_sized_crest_still_serves_when_store_fails(self) -> None:
         client = MagicMock()
-        client.stat_object.side_effect = Exception("NoSuchKey")
+        client.stat_object.side_effect = s3_error("NoSuchKey")
         client.get_object.return_value.read.return_value = _png(150, 150)
         client.put_object.side_effect = Exception("read-only")
         assert get_sized_crest(client, "football", 42, 64).startswith(b"RIFF")
+
+    @pytest.mark.parametrize("error", [s3_error("InternalError"), MaxRetryError(MagicMock(), "/", None)])
+    def test_trouble_is_not_mistaken_for_a_missing_copy(self, error: Exception) -> None:
+        client = MagicMock()
+        client.stat_object.side_effect = error
+        with pytest.raises(type(error)):
+            get_sized_crest(client, "football", 42, 64)
+        client.get_object.assert_not_called()
 
 
 class TestCrests:
@@ -484,6 +500,31 @@ class TestObjectStore:
             secure=False,
             region="garage",
         )
+
+    @pytest.mark.parametrize(
+        ("error", "missing"),
+        [
+            (s3_error("NoSuchKey"), True),
+            (s3_error("NoSuchBucket"), True),
+            (s3_error("InternalError"), False),
+            (s3_error("AccessDenied"), False),
+            (OSError("refused"), False),
+        ],
+    )
+    def test_only_no_such_file_means_missing(self, error: Exception, missing: bool) -> None:
+        assert is_missing(error) is missing
+
+    def test_store_trouble_says_whether_a_file_was_being_sent(self) -> None:
+        assert StoreTrouble("no answer").sending is False
+        assert StoreTrouble("no answer", sending=True).sending is True
+        assert str(StoreTrouble("no answer")) == "no answer"
+
+    def test_the_caller_can_bring_its_own_time_limits(self, s3_env) -> None:
+        s3_env(S3_ENDPOINT="127.0.0.1:3900", S3_ACCESS_KEY="k", S3_SECRET_KEY="s")  # pragma: allowlist secret
+        pool = urllib3.PoolManager()
+        with patch("football.object_store.Minio") as mock_minio:
+            get_s3_client(http_client=pool)
+        assert mock_minio.call_args.kwargs["http_client"] is pool
 
     def test_the_endpoint_and_keys_are_enough(self, s3_env) -> None:
         from football.object_store import connection_settings, is_configured

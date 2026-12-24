@@ -28,15 +28,32 @@ from io import BytesIO
 from typing import Any
 from urllib.parse import urlsplit
 
+import urllib3
 from minio import Minio
+from minio.error import S3Error
 
 logger = logging.getLogger(__name__)
 
 _TRUTHY = ("true", "1", "yes", "on")
+# The only codes that answer "no such file". Any other error leaves the question open.
+_MISSING_CODES = ("NoSuchKey", "NoSuchBucket")
 
 
 class ObjectStoreNotConfigured(RuntimeError):
     """Raised when the endpoint or credentials are missing."""
+
+
+class StoreTrouble(RuntimeError):
+    """The store gave no usable answer. ``sending`` is true if a file was being sent."""
+
+    def __init__(self, message: str, *, sending: bool = False) -> None:
+        super().__init__(message)
+        self.sending = sending
+
+
+def is_missing(error: BaseException) -> bool:
+    """True when the store answered that there is no such file (or bucket)."""
+    return isinstance(error, S3Error) and error.code in _MISSING_CODES
 
 
 def _env(name: str) -> str | None:
@@ -91,15 +108,20 @@ def connection_settings() -> dict[str, Any]:
     }
 
 
-def get_s3_client() -> Minio:
-    """Construct an S3 client from the environment (see module docstring)."""
+def get_s3_client(http_client: urllib3.PoolManager | None = None) -> Minio:
+    """Construct an S3 client from the environment (see module docstring).
+
+    ``http_client`` carries the caller's own time limits and retries. Without it the SDK's apply.
+    """
     conn = connection_settings()
+    extra: dict[str, Any] = {} if http_client is None else {"http_client": http_client}
     return Minio(
         conn["endpoint"],
         access_key=conn["access_key"],
         secret_key=conn["secret_key"],
         secure=conn["secure"],
         region=conn["region"],
+        **extra,
     )
 
 
