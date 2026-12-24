@@ -10,7 +10,7 @@ Two words, as this page uses them: a **code** is the seven characters that name 
 
 ## In plain English
 
-**What changes.** Today, if the file store (the program that holds the team badges and the vault's files) gets stuck, the whole site can stop. After this release, football pages keep opening. Badges that nobody has seen yet show the team's initials until the store is back. You get a Telegram message when the trouble has lasted a minute, and another when it is over. If the vault can't reach a file, it no longer says "Document deleted" about it. The evidence is in [rehearsal.md](rehearsal.md).
+**What changes.** Today, if the file store (the program that holds the team badges and the vault's files) gets stuck, the whole site can stop. After this release, football pages keep opening. Badges that nobody has seen yet show the team's initials until the store is back. You get a Telegram message when visitors have met the trouble twice, at least a minute apart, and another when it is over. If the vault can't reach a file, it no longer says "Document deleted" about it. The evidence is in [rehearsal.md](rehearsal.md).
 
 **What it doesn't do yet.** When the vault can't reach a file, a note still shows the general error page, and a PDF an empty box. That can last up to a minute after a short hiccup. If saving a note shows the error page, press Back: your text should still be there. Wait a minute and save again. Clear messages are the next part.
 

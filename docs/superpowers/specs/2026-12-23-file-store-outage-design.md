@@ -131,4 +131,6 @@ Not approved, and to be designed before anyone is invited to the vault. The revi
   - A PDF whose preview can't load shows the PDF icon, not a broken picture.
   - "Not deleted" is marked as an alert, for the eye and for screen readers.
   - A failed save says that the text can be saved again in a minute.
+  - The owner is also told of a damaged note when it is skipped on the pages of the member's other notes, not only once somebody opens it.
+  - The guide has steps to put a single file back from the off-site copy.
   - A zip with a folder name that is too long, or a note with a very long title, is refused with a clear sentence.
