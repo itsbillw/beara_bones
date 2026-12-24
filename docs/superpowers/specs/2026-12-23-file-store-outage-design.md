@@ -119,3 +119,8 @@ Not approved, and to be designed before anyone is invited to the vault. The revi
 - Hidden pieces of failed uploads are cleared up.
 - From the plan review: deleting a note also removes its text from the site's saved copies on the server.
 - From the final review: a vault folder's preview pictures no longer hold up other pages when the store is slow. Behind ten of them, a page now waits up to twice as long as before part 1 ([ADR-0026](../../adr/0026-the-site-gives-up-on-the-file-store.md)). This is to be settled before anyone is invited.
+- From the release check:
+  - A note whose file is missing says so on its page, and can still be deleted there.
+  - A PDF whose preview can't load shows the PDF icon, not a broken picture.
+  - "Not deleted" is marked as an alert, for the eye and for screen readers.
+  - A failed save says that the text can be saved again in a minute.

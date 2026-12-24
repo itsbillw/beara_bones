@@ -9,7 +9,7 @@ The lead made these decisions during the build, without stopping to ask. The two
 - **Ruling 13** replaces a sentence of the approved design. Badges now wait up to half a second for the request that tries the store again, so that the first page after an outage has its badges. During an outage, a page can take that much longer, about once a minute.
 - **Ruling 16** narrows goal 9 a little. If the store calls the site's questions bad, as with a wrong setting, the general "a page of the site failed" message is sent, as today.
 - **Rulings 19 and 20** leave two weak spots in the vault for part 2, before anyone is invited. Both need a store much slower than the Pi's.
-- **Rulings 10 and 11** are about what a member sees after a refused delete: a message in the usual blue, and a plain icon where the preview picture was.
+- **Rulings 10 and 11** are about what a member sees after a refused delete. The message is in the usual blue. While the store is away, every PDF in the folder that has a preview shows the browser's broken-picture mark. An earlier version of this page promised a plain icon there. That comes only if the store removed the preview, but not the document.
 
 ## Rulings I made
 
@@ -41,8 +41,8 @@ There is no Ruling 9: the number was skipped, and nothing was dropped. Measured 
 Small points from the reviews that weren't fixed at once. What became of them:
 
 - **Fixed since:** all three of Task 2, points 1 and 2 of Task 4, and points 1, 2, 4, 5, 6 and 8 of Task 6.
-- **Left as they are,** after the final review looked at each: the rest, down to "Gate fixes after the rehearsal", and points 3 and 7 of Task 6.
-- **Still to do before the release:** the three under "Final fixes".
+- **Left as they are,** after the final review looked at each: the rest, down to "Gate fixes after the rehearsal", and point 3 of Task 6.
+- **Done at the release check:** the three under "Final fixes", and point 7 of Task 6.
 
 - Task 1, `football/crests.py`, `get_sized_crest` docstring: "passes on any other error from the store" is broader than the code; an error from storing the small copy is still logged and swallowed, on purpose. Say "any other error from looking for or reading a copy".
 
