@@ -4,8 +4,10 @@ import io
 import tempfile
 import time
 import uuid
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from django.core.exceptions import SuspiciousFileOperation
 from django.test import TestCase, override_settings
 from home.tests.fake_store import fake_store, s3_error
 from urllib3.exceptions import MaxRetryError
@@ -71,6 +73,30 @@ class LearningStorageExtendedTests(TestCase):
             delete_file(key)
             with self.assertRaises(FileNotFoundError):
                 open_file(key)
+
+    def test_a_key_that_points_outside_the_folder_is_refused(self) -> None:
+        from learning.storage import delete_file, open_file, overwrite_file
+
+        with tempfile.TemporaryDirectory() as media:
+            beside = Path(media) / "learning-other" / "note.md"  # its path begins like the folder's own
+            above = Path(media) / "note.md"
+            beside.parent.mkdir()
+            for outside in (above, beside):
+                outside.write_bytes(b"not the vault's")
+            keys = ("../note.md", "users/1/../../../note.md", "../learning-other/note.md", str(above))
+            with (
+                override_settings(MEDIA_ROOT=media),
+                patch("learning.storage._object_store_available", return_value=False),
+            ):
+                for key in keys:
+                    with self.subTest(key=key, does="open"), self.assertRaises(SuspiciousFileOperation):
+                        open_file(key)
+                    with self.subTest(key=key, does="save"), self.assertRaises(SuspiciousFileOperation):
+                        overwrite_file(key, io.BytesIO(b"changed"))
+                    with self.subTest(key=key, does="delete"), self.assertRaises(SuspiciousFileOperation):
+                        delete_file(key)
+            for outside in (above, beside):
+                self.assertEqual(outside.read_bytes(), b"not the vault's")
 
     @patch("football.object_store.get_bytes_object", return_value=b"remote")
     @patch("football.object_store.get_s3_client")

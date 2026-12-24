@@ -1,12 +1,14 @@
 """Storage abstraction for learning documents: S3 object store (Garage) in production, local media in dev."""
 
 import logging
+import os
 from collections.abc import Iterable
 from io import BytesIO
 from pathlib import Path
 from typing import BinaryIO
 
 from django.conf import settings
+from django.core.exceptions import SuspiciousFileOperation
 from home.file_store import vault_store
 from minio.error import S3Error
 
@@ -40,7 +42,12 @@ def build_thumbnail_key(document_uuid: str) -> str:
 
 
 def _local_path(storage_key: str) -> Path:
-    return Path(settings.MEDIA_ROOT) / "learning" / storage_key
+    """Where a file is kept without an object store. Refuses a key that points outside that folder."""
+    root = os.path.normpath(Path(settings.MEDIA_ROOT) / "learning")
+    path = os.path.normpath(os.path.join(root, storage_key))
+    if not path.startswith(root + os.sep):
+        raise SuspiciousFileOperation("The key of a learning file points outside its folder.")
+    return Path(path)
 
 
 def _put_bytes(storage_key: str, data: bytes) -> None:
