@@ -20,6 +20,7 @@ STORAGES = PRODUCTION_STORAGES
 STATIC_ROOT = _TMP / "static"
 CACHES["default"]["LOCATION"] = str(_TMP / "cache")  # noqa: F405
 CACHES["crests"]["LOCATION"] = str(_TMP / "cache/crests")  # noqa: F405
+CACHES["file_store_notes"]["LOCATION"] = str(_TMP / "cache/file_store_notes")  # noqa: F405
 
 # NGINX compresses pages and JSON in production (docs/deployment.md).
 MIDDLEWARE = ["django.middleware.gzip.GZipMiddleware", *MIDDLEWARE]  # noqa: F405

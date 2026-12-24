@@ -1,5 +1,6 @@
 """Tests of the site's gate to the file store: who is let in, who is refused, and for how long."""
 
+import multiprocessing
 import os
 import threading
 import time
@@ -8,13 +9,17 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from datetime import UTC, datetime
 from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 from xml.etree.ElementTree import ParseError
 
 import certifi
-from django.core.cache import cache
+from django.conf import settings
+from django.core.cache import caches
+from django.core.cache.backends.base import BaseCache
 from django.core.cache.backends.filebased import FileBasedCache
 from django.test import SimpleTestCase, override_settings
 from minio import Minio
@@ -507,6 +512,53 @@ OUTAGE = (
 BACK = "The file store is answering again."
 
 
+def shared_notes() -> BaseCache:
+    return caches["file_store_notes"]
+
+
+@contextmanager
+def slow_claims(seconds: float) -> Iterator[None]:
+    """Hold open the moment between looking for the note that a message is being sent, and writing it.
+
+    It ends as soon as two are in it, so that both have found no note.
+    """
+    write = FileBasedCache.set
+    two = threading.Barrier(2)
+
+    def slow_write(notes: FileBasedCache, key: str, *args: Any, **kwargs: Any) -> None:
+        if key.startswith("file-store-telling"):
+            try:
+                two.wait(seconds)
+            except threading.BrokenBarrierError:
+                pass
+        write(notes, key, *args, **kwargs)
+
+    with patch.object(FileBasedCache, "set", slow_write):
+        yield
+
+
+def one_process(folder: str, both_ready: threading.Barrier, sent: multiprocessing.Queue[str]) -> None:
+    """One of the site's processes. It asks a question that fails and one that is answered, as the other does."""
+    settings.CACHES["file_store_notes"]["LOCATION"] = folder
+    settings.ERROR_ALERTS = True
+
+    def notify(text: str) -> bool:
+        sent.put(text)
+        return True
+
+    with patch("home.error_alerts.notify", notify), patch("football.object_store.get_s3_client"), slow_claims(0.5):
+        both_ready.wait(30)
+        try:
+            fail()
+        except StoreTrouble:
+            pass
+        error_alerts.wait()
+        both_ready.wait(30)
+        with clearing_up():
+            pass
+        error_alerts.wait()
+
+
 def broken_cache(*methods: str) -> AbstractContextManager[object]:
     """Has these methods of the cache raise, in every thread."""
 
@@ -522,7 +574,7 @@ class StoreMessageTests(SimpleTestCase):
     """What the owner is told. ``file_store.reset()`` stands in for another process, or for a restart."""
 
     def setUp(self) -> None:
-        cache.clear()
+        shared_notes().clear()
         self.now = datetime(2026, 12, 23, 13, 5, tzinfo=UTC).timestamp()
         for clock in ("home.file_store._now", "time.time"):
             self.enterContext(patch(clock, side_effect=lambda: self.now))
@@ -570,7 +622,7 @@ class StoreMessageTests(SimpleTestCase):
             (datetime(2026, 7, 1, 21, 59, tzinfo=UTC), datetime(2026, 7, 1, 22, 1, tzinfo=UTC), "1 July, 23:59"),
         ):
             with self.subTest(expected=expected):
-                cache.clear()
+                shared_notes().clear()
                 file_store.reset()
                 self.now = began.timestamp()
                 self.fails()
@@ -649,7 +701,7 @@ class StoreMessageTests(SimpleTestCase):
 
         for answer, cache_works in ((another_process, True), (this_process, True), (this_process, False)):
             with self.subTest(answer=answer.__name__, cache_works=cache_works):
-                cache.clear()
+                shared_notes().clear()
                 file_store.reset()
                 self.notify.reset_mock()
 
@@ -702,7 +754,7 @@ class StoreMessageTests(SimpleTestCase):
             ("failing", broken_cache("set")),
         ):
             with self.subTest(writes=name), writes:
-                cache.clear()
+                shared_notes().clear()
                 file_store.reset()
                 self.notify.reset_mock(side_effect=True)
                 self.fails()
@@ -732,6 +784,93 @@ class StoreMessageTests(SimpleTestCase):
             for _ in range(3):
                 self.answers(after=61)
         self.assertEqual(self.texts(), [OUTAGE, BACK])
+
+    def test_two_processes_that_ask_at_the_same_moment_send_each_message_once(self):
+        def together(error: Exception | None) -> None:
+            with ThreadPoolExecutor(2) as pool:
+                file_store.reset()
+                with held_request(error=error) as end_one:
+                    file_store.reset()
+                    with held_request(error=error) as end_other, slow_claims(0.5):
+                        list(pool.map(lambda end: end(), (end_one, end_other)))
+                        error_alerts.wait()
+
+        self.fails()
+        self.now += 61
+        together(no_answer())
+        self.assertEqual(self.texts(), [OUTAGE])
+        together(None)
+        self.assertEqual(self.texts(), [OUTAGE, BACK])
+
+    def test_two_real_processes_send_each_message_once(self):
+        spawn = multiprocessing.get_context("spawn")
+        both_ready, sent = spawn.Barrier(2), spawn.Queue()
+        with TemporaryDirectory() as folder:
+            began = datetime.now(UTC).timestamp() - 61
+            FileBasedCache(folder, {}).set("file-store-since", began, timeout=None)
+            processes = [spawn.Process(target=one_process, args=(folder, both_ready, sent)) for _ in range(2)]
+            for process in processes:
+                process.start()
+            for process in processes:
+                process.join()
+        self.assertEqual([process.exitcode for process in processes], [0, 0])
+        texts = []
+        while not sent.empty():
+            texts.append(sent.get())
+        self.assertEqual([text == BACK for text in texts], [False, True])
+
+    def test_a_full_default_cache_leaves_the_notes_alone(self):
+        """Its clean-up deletes a third of its entries by chance. Here it deletes all it can reach."""
+
+        def page_views_meanwhile(text: str) -> bool:
+            if text == OUTAGE:
+                for number in range(1001):
+                    caches["default"].set(f"season-{number}", "data")
+            return True
+
+        self.addCleanup(caches["default"].clear)
+        self.notify.side_effect = page_views_meanwhile
+        everything = patch(
+            "django.core.cache.backends.filebased.random.sample", side_effect=lambda files, _: list(files)
+        )
+        with everything as cleaned_up:
+            self.fails()
+            self.fails(after=61)
+        cleaned_up.assert_called()
+        self.assertEqual(self.texts(), [OUTAGE])
+        self.answers(after=61)
+        self.assertEqual(self.texts(), [OUTAGE, BACK])
+
+    def test_a_lock_that_cannot_be_used_does_not_stop_the_message(self):
+        folder = Path(str(settings.CACHES["file_store_notes"]["LOCATION"]))
+        for message in ("file-store-telling", "file-store-telling-back"):
+            in_the_way = folder / f"{message}.lock"
+            in_the_way.unlink(missing_ok=True)
+            in_the_way.mkdir(parents=True)  # a folder can't be opened as a file
+            self.addCleanup(in_the_way.rmdir)
+        with self.assertLogs("home.file_store", "WARNING") as logs:
+            self.fails()
+            self.fails(after=61)
+            self.answers(after=61)
+        self.assertEqual(self.texts(), [OUTAGE, BACK])
+        self.assertIn("IsADirectoryError", "\n".join(logs.output))
+
+    def test_an_answer_while_trouble_is_being_noted_clears_its_time(self):
+        """On a full disk, when each process has only its own notes."""
+        answered = threading.Event()
+
+        def answer_meanwhile(*args: object, **kwargs: object) -> None:
+            if not answered.is_set():
+                answered.set()
+                with clearing_up():
+                    pass
+            raise OSError("No space left on device")
+
+        with patch.object(FileBasedCache, "set", answer_meanwhile):
+            self.fails()
+            self.fails(after=61)  # a new trouble, which has only begun
+        self.assertTrue(answered.is_set())
+        self.assertEqual(self.texts(), [])
 
     def test_no_such_file_is_an_all_clear_too(self):
         self.fails()
