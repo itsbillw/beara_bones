@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Run a command with a throwaway Garage (the S3 store production uses) in Docker, its address and
-# keys in TEST_STORE_*. The container is removed afterwards, and everything in it.
+# Run a command with a throwaway Garage (the S3 store production uses) in Docker, its address, keys
+# and container in TEST_STORE_*. The container is removed afterwards, and everything in it.
 set -euo pipefail
 
 image=dxflrs/garage:v2.6.0
@@ -33,4 +33,6 @@ for attempt in $(seq 1 30); do
 done
 
 export TEST_STORE_ENDPOINT="http://$address" TEST_STORE_ACCESS_KEY="$key" TEST_STORE_SECRET_KEY="$secret"
+# Its own, so that a command which pauses or stops the store can't pick another one.
+export TEST_STORE_CONTAINER="$container"
 "$@"
