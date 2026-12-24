@@ -10,8 +10,6 @@ from django.conf import settings
 from home.file_store import vault_store
 from minio.error import S3Error
 
-from football.object_store import StoreTrouble
-
 logger = logging.getLogger(__name__)
 
 
@@ -136,10 +134,5 @@ def delete_file(storage_key: str, *, clearing_up: bool = False) -> None:
     try:
         with vault_store(clearing_up=clearing_up) as client:
             client.remove_object(learning_bucket(), storage_key)
-    except S3Error as error:
-        # Only "no such file" or "no such bucket" comes out of the gate as it is.
-        if error.code == "NoSuchKey":
-            return
-        # The whole storage area is missing, which says nothing about the file. The gate logs nothing for this.
-        logger.warning("Could not delete a file: the file store answered %s", error.code)
-        raise StoreTrouble(f"The file store gave no usable answer: {error.code}") from error
+    except S3Error:
+        pass  # the gate lets only "no such file" out as it is

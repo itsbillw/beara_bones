@@ -39,7 +39,7 @@ from minio.error import InvalidResponseError, MinioException, S3Error, ServerErr
 from urllib3.exceptions import HTTPError, MaxRetryError
 
 from football import object_store
-from football.object_store import StoreTrouble, is_missing
+from football.object_store import StoreTrouble
 from home import error_alerts
 
 logger = logging.getLogger(__name__)
@@ -391,10 +391,12 @@ def _ask(*, badge: bool = False, sending: bool = False, clearing_up: bool = Fals
         yield _client(sending)
         answered = True
     except _NO_ANSWER as error:
-        if is_missing(error):
+        code = error.code if isinstance(error, S3Error) else None
+        if code == "NoSuchKey":  # there is no such file
             answered = True
             raise
-        bad_request = _status(error) in _BAD_REQUEST
+        # With a wrong name in the settings, or a bucket that was lost, every file would seem to be missing.
+        bad_request = code == "NoSuchBucket" or _status(error) in _BAD_REQUEST
         if not bad_request:
             answered = False
         logger.warning("The file store gave no usable answer: %s", _kind(error))

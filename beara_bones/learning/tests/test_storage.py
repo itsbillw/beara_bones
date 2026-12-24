@@ -116,9 +116,12 @@ class DeleteFromTheObjectStoreTests(TestCase):
         from learning.storage import delete_file
 
         client_fn.return_value.remove_object.side_effect = s3_error("NoSuchBucket", 404)
-        with self.assertLogs("learning.storage", level="WARNING") as logs, self.assertRaises(StoreTrouble):
+        with self.assertLogs(level="WARNING") as logs, self.assertRaises(StoreTrouble) as caught:
             delete_file("users/1/x/secret.md")
-        self.assertNotIn("secret", "\n".join(logs.output))
+        self.assertTrue(caught.exception.untold)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("NoSuchBucket", logs.output[0])
+        self.assertNotIn("secret", logs.output[0])
 
     def test_a_file_that_is_already_gone_is_no_error(self, client_fn: MagicMock, _available: MagicMock) -> None:
         from learning.storage import delete_file

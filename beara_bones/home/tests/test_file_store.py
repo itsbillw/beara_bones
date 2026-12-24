@@ -192,6 +192,18 @@ class GateTests(SimpleTestCase):
                     self.assertFalse(caught.exception.untold)
                     self.assert_refused_at_once()
 
+    def test_a_missing_bucket_is_a_bad_question_and_not_a_missing_file(self):
+        self.fake_client()
+        for door in (badge_store, vault_store):
+            with self.subTest(door=door.__name__):
+                with self.assertLogs("home.file_store", "WARNING") as logs:
+                    with self.assertRaises(StoreTrouble) as caught, door():
+                        raise s3_error("NoSuchBucket", 404)
+                self.assertIn("NoSuchBucket", logs.output[0])
+                self.assertTrue(caught.exception.untold)
+                with door():
+                    pass
+
     def test_a_store_that_is_not_set_up_is_not_trouble(self):
         with patch.dict(os.environ):
             for name in [n for n in os.environ if n.startswith("S3_")]:

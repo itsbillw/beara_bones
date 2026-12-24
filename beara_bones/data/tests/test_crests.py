@@ -209,6 +209,16 @@ class MonogramTests(TestCase):
         self.assertIsNone(self._kept(999))
         client.get_object.assert_not_called()  # trouble leads to no second question
 
+    def test_a_missing_bucket_is_not_a_missing_badge(self) -> None:
+        with patch("football.object_store.get_s3_client") as mock_get_client:
+            client = mock_get_client.return_value
+            # As Garage answers: to the first question it can't say what is missing.
+            client.stat_object.side_effect = s3_error("NoSuchKey", 404)
+            client.get_object.side_effect = s3_error("NoSuchBucket", 404)
+            content_type, cache_control, _ = self._get(999)
+        self.assertEqual((content_type, cache_control), ("image/svg+xml", A_MINUTE))
+        self.assertIsNone(self._kept(999))
+
     def test_a_damaged_badge_shows_the_original_and_starts_no_pause(self) -> None:
         damaged = {ORIGINAL_999: b"not an image"}
         with fake_store(files=damaged) as asked:

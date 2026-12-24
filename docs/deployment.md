@@ -779,7 +779,7 @@ The first means that the trouble has lasted a minute or more. What to do:
 Good to know:
 
 - Each message normally comes once. On a full disk, each of the site's two processes may send its own.
-- If only saving fails, as with a full disk, the "a page of the site failed" message comes instead. The same goes for a store that answers, but calls the site's questions bad. The log then has its reason: `AuthorizationHeaderMalformed`, for example, points to a wrong `S3_REGION` in `.env`.
+- If only saving fails, as with a full disk, the "a page of the site failed" message comes instead. The same goes for a store that answers, but calls the site's questions bad. The log then has its reason: `AuthorizationHeaderMalformed`, for example, points to a wrong `S3_REGION` in `.env`. `NoSuchBucket` points to a bucket that is gone, or to a wrong name in `S3_FOOTBALL_BUCKET` or `S3_LEARNING_BUCKET`. If only badges are affected, no message comes: they show initials, and the log is the only place that says why.
 - Two short failures hours apart, with nobody asking the store in between, count as one outage. So the time in the message can be old. Very rarely, the time of a short failure that is long over stays behind, and the next message comes early, with that time.
 - The site's notes about an outage are in `beara_bones/cache/file_store_notes/`. Clearing that folder, or all of `beara_bones/cache/`, during one can mean that the first message comes again, or that the second never comes.
 

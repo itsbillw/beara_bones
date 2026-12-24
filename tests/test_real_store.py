@@ -21,6 +21,7 @@ import pytest
 from minio.error import InvalidResponseError, S3Error
 
 from football import object_store, raw_store
+from football.crests import get_sized_crest
 from football.object_store import StoreTrouble
 from football.stages import Source
 from tests.fakes import FakeMinio
@@ -184,6 +185,24 @@ def test_a_question_that_the_store_refuses_pauses_it_for_nobody(real_store):
         assert caught.value.untold
         assert isinstance(caught.value.__cause__, InvalidResponseError)
         assert storage.open_file(key) == b"one"
+
+
+@needs_store
+def test_a_missing_bucket_is_not_a_missing_badge_or_file(real_store, monkeypatch):
+    from home.file_store import badge_store
+    from learning import storage
+
+    monkeypatch.setenv("S3_FOOTBALL_BUCKET", "not-there")
+    monkeypatch.setenv("S3_LEARNING_BUCKET", "not-there")
+
+    def ask_for_a_badge() -> None:
+        with badge_store() as client:
+            get_sized_crest(client, object_store.football_bucket(), 1, 64)
+
+    for ask in (ask_for_a_badge, lambda: storage.open_file("k"), lambda: storage.delete_file("k")):
+        with pytest.raises(StoreTrouble, match="NoSuchBucket") as caught:
+            ask()
+        assert caught.value.untold
 
 
 @needs_store
