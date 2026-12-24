@@ -6,6 +6,8 @@ The lead made these decisions during the build, without stopping to ask. The two
 
 **The ones that the owner should look at:**
 
+- **Ruling 25** is the limit of the owner's first decision at the release check.
+- **Ruling 24** leaves a rare case for part 2: a note that stays in the list after its file has gone.
 - **Ruling 13** replaces a sentence of the approved design. Badges now wait up to half a second for the request that tries the store again, so that the first page after an outage has its badges. During an outage, a page can take that much longer, about once a minute.
 - **Ruling 16** narrows goal 9 a little. If the store calls the site's questions bad, as with a wrong setting, the general "a page of the site failed" message is sent, as today.
 - **Rulings 19 and 20** leave two weak spots in the vault for part 2, before anyone is invited. Both need a store much slower than the Pi's.
@@ -88,6 +90,36 @@ Small points from the reviews that weren't fixed at once. What became of them:
   1. `deployment-plan.md`, step 5 and the table of messages: no line for "The file store isn't answering" or "a page of the site failed". Add under the table: "For any other message, go by 'Watch for'."
   2. `deployment-plan.md`, step 5 of the first undo part, with the paragraph about the backup hours: somebody who has already merged the revert is told to begin with step 1 again. Add: "If the page opens again after those hours, go back to step 4. If it doesn't, do steps 2 to 5." The same paragraph says "the backup was the reason" even for a page that was down before the backup began.
   3. `docs/deployment.md:202` still says that the cap means that a store in trouble can't hold all threads. ADR-0026 has the right wording.
+
+## At the release check
+
+**The owner decided** on 24 December 2026, and the design records it:
+
+- A damaged file affects only itself, and no longer pauses the store for everybody.
+- Failures more than an hour apart are separate outages.
+
+**The lead decided:**
+
+- Ruling 22: these findings are fixed without asking, as the fixes make the code do what the design already says: a refusal in which the store gives no reason, file names in a zip that can't be stored, the preview picture of a deleted PDF, a missing storage area taken for a missing badge, and the timing script's advice to use full rights — if wrong, somewhat more code changed at the last minute, which the reviewers looked at again.
+- Ruling 23: a refused zip import says which file was refused, and that nothing was imported. The ux-expert asked for it — if wrong, a longer message.
+- Ruling 24: a note whose file is missing still can't be deleted on its own page. The guide has the way out, through the admin, and a proper page is on part 2's list, as the ux-expert advised — if wrong, somebody with a stuck note needs the owner.
+- Ruling 25: "a damaged file affects only itself" holds for a file's data, tried in the real store with pieces that were gone, changed, cut short or unreadable. It doesn't hold if the store's own database is damaged for one file. The store then answers with a plain error, as it does when it is really in trouble, and the owner should hear of that — if wrong, one such file still pauses the vault for everybody, for a minute each time that it is opened.
+- Ruling 26: a member's other notes also open when one of them is damaged. Each note page reads all of that member's notes, for previews and links, so one damaged note stopped them all, as before this change. It is now left out there, and that set isn't kept for the hour. Without this, the owner's first decision wouldn't hold — if wrong, note pages are slower while a damaged note is there, as they read all the notes each time.
+
+**Seen, and left as it is:**
+
+- If only badges are affected by a missing storage area or a wrong setting, or by a mistake in the site's own badge code, nobody is told, as today. The log has the reason.
+- The store keeps files under about 3 KB, so most short notes, in its own database. If their bytes change there, neither the store nor the site notices, as before this change.
+- A damaged badge shows initials and nobody is told, also if only its small copy is damaged.
+- Not tried: what the nightly off-site copy does with a damaged file.
+- A new release counts as working once the site's health page answers. The Pi looks at no other page, as today.
+- The outage message doesn't say where to look. The owner approved its words; for later: "What to do: docs/deployment.md, Alerts."
+- During an outage, a team can show its badge in the table and its initials in the spotlight.
+- Just after an outage, several uploads at once can partly fail, as one request tries first.
+- A failed upload is headed "1 upload complete": already on part 2's list.
+- A preview picture that is asked for at the very moment its document is deleted gives the error page, as before this change. So the message of commit `64e5957`, "no page failed", isn't quite right.
+- A picture can still stay behind if one is made during a delete and the store gets into trouble just before the last step. The log then names the document.
+- A folder name of more than 255 characters in a zip fails the import with the general message. A new note with a title of about 255 letters gives the error page.
 
 ## Set aside by the final review
 

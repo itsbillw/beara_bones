@@ -1,6 +1,6 @@
 # When the file store doesn't answer
 
-_Design, 23 December 2026, revised after the [product trio's review](../../releases/file-store-outage/trio-review.md). Approved by the owner on 23 December 2026. Lane: standard._
+_Design, 23 December 2026, revised after the [product trio's review](../../releases/file-store-outage/trio-review.md). Approved by the owner on 23 December 2026, and two changes on 24 December. Lane: standard._
 
 ## Intent
 
@@ -94,6 +94,13 @@ The lead decided two things while part 1 was being built. The owner sees them at
 - **Badges wait for the request that tries the store again,** half a second at most. The design above gives them the quick reply until it succeeds, as vault pages still get. But the [rehearsal](../../releases/file-store-outage/rehearsal.md) found that the first page after an outage then had only 2 of its 20 badges. Now it has all 20. The price: during an outage, a page can take about half a second longer, about once a minute.
 - **A question that the store calls bad,** as with a wrong region in the settings, sends the general "a page of the site failed" message, as it did before this change. It starts no pause and no outage message, so otherwise nobody would hear of it. This narrows goal 9 a little further.
 
+## Changes at the release check
+
+The reviewers found two cases that this design got wrong. The owner approved both changes on 24 December 2026. They narrow goal 9 and the rule that anything but "no such file" is trouble:
+
+- **A damaged file affects only itself.** If the store has lost part of a file, it breaks its answer off midway. That no longer pauses the store for everybody. A vault page that fails on it sends the general "a page of the site failed" message; a badge shows initials, as today. The price: a store that breaks off every answer sends that message, not the outage message. The limit: this holds for a file's data. If the store's own database is damaged, even for one file, it answers with an error like any other, and that still counts as trouble with the whole store.
+- **Failures more than an hour apart are separate.** Before, two short failures with no question in between counted as one outage, even days apart, and the owner was told that a healthy store was down. The price: in a real outage, the message comes only once two tries have failed within an hour. On a very quiet day that can be later than before.
+
 ## What this rests on
 
 - **A healthy store on the Pi answers well within 3 seconds,** even during the nightly refresh. It does: [a read-only timing script](../../releases/file-store-outage/store_timing.py) made 44,160 reads on the Pi from 14:35 on 23 December to 06:00 the next day. Eight ran at a time. The slowest took 0.09 seconds and none failed, also during the 23:45 refresh and the 04:00 backup.
@@ -124,3 +131,4 @@ Not approved, and to be designed before anyone is invited to the vault. The revi
   - A PDF whose preview can't load shows the PDF icon, not a broken picture.
   - "Not deleted" is marked as an alert, for the eye and for screen readers.
   - A failed save says that the text can be saved again in a minute.
+  - A zip with a folder name that is too long, or a note with a very long title, is refused with a clear sentence.
