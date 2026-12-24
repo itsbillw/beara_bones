@@ -261,7 +261,7 @@ def _remove_late_picture(doc_id: uuid.UUID) -> None:
         delete_file(build_thumbnail_key(str(doc_id)))
     except Exception as error:
         # No traceback: it would show the store's error as well, and that can name the file.
-        logger.warning("Could not remove the picture of a deleted document: %s", type(error).__name__)
+        logger.warning("Could not remove the picture of deleted document %s: %s", doc_id, type(error).__name__)
 
 
 def _save_uploaded_document(

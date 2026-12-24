@@ -12,7 +12,7 @@ from django.db import transaction
 from django.db.models.functions import Lower
 from django.utils.text import slugify
 
-from .forms import ALLOWED_EXTENSIONS, is_control_character, validate_upload_file
+from .forms import ALLOWED_EXTENSIONS, store_cannot_answer_with, validate_upload_file
 from .models import LearningDirectory, LearningDocument
 from .storage import undo_files
 
@@ -37,8 +37,8 @@ def _safe_zip_path(name: str) -> PurePosixPath | None:
 
 
 def _shown_name(filename: str) -> str:
-    """A file's name for a message: "?" for each control character, and cut if it is long."""
-    name = "".join("?" if is_control_character(character) else character for character in filename)
+    """A file's name for a message: "?" for each character that is refused, and cut if it is long."""
+    name = "".join("?" if store_cannot_answer_with(character) else character for character in filename)
     return name if len(name) <= MAX_SHOWN_NAME else name[: MAX_SHOWN_NAME - 1] + "…"
 
 

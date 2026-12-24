@@ -191,9 +191,13 @@ class CreateNoteForm(forms.Form):
     )
 
 
-def is_control_character(character: str) -> bool:
+def store_cannot_answer_with(character: str) -> bool:
+    """True for a character that the file store's answers can't hold. They are XML, and name the file.
+
+    That is so for many control characters, and the others are no use in a name either.
+    """
     # Not str.isprintable(): it also refuses harmless characters, such as the Japanese wide space.
-    return unicodedata.category(character) == "Cc"
+    return unicodedata.category(character) == "Cc" or character in "\ufffe\uffff"
 
 
 def validate_upload_file(uploaded: File[bytes]) -> None:
@@ -204,7 +208,7 @@ def validate_upload_file(uploaded: File[bytes]) -> None:
     # Django has already shortened and cleaned the name of an upload, but not that of a file in a zip.
     if len(name) > MAX_FILENAME_LENGTH:
         raise forms.ValidationError(f"File name too long. Maximum length is {MAX_FILENAME_LENGTH} characters.")
-    if any(is_control_character(character) for character in name):
+    if any(store_cannot_answer_with(character) for character in name):
         raise forms.ValidationError(
             "File name has a hidden character that can't be used. Rename that file and try again.",
         )

@@ -461,8 +461,8 @@ class VaultBadInputTests(TestCase):
                 message = self._refusal(letter * 39 + "…", "File name too long. Maximum length is 255 characters.")
                 self._assert_import_refused(letter * 252 + ".pdf", message)
 
-    def test_a_file_in_a_zip_with_a_control_character_in_its_name_is_refused(self) -> None:
-        for character in ("\x01", "\n", "\x7f", "\x85"):
+    def test_a_file_in_a_zip_with_a_hidden_character_in_its_name_is_refused(self) -> None:
+        for character in ("\x01", "\n", "\x7f", "\x85", "\ufffe", "\uffff"):
             with self.subTest(character=ascii(character)):
                 self._assert_import_refused(f"one{character}two.md", self._refusal("one?two.md", HIDDEN_CHARACTER))
 
@@ -902,7 +902,8 @@ class PictureOfADeletedPdfTests(TestCase):
                 with self.assertLogs("learning", "WARNING") as logs:
                     self.assert_deletes(self.client, document.id)
                 self.assertIn(kind, logs.output[0])
-                for private in (str(document.id), "paper", "private"):
+                self.assertIn(str(document.id), logs.output[0])  # so that the owner can find the picture
+                for private in ("paper", "private"):
                     self.assertNotIn(private, "\n".join(logs.output))
 
     def test_only_a_pdf_has_a_picture_to_remove(self) -> None:
