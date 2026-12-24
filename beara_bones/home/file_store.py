@@ -2,8 +2,9 @@
 
 A page has one of the few threads that answer visitors. If each waited for a store that is stuck, the
 whole site would stop. So a request waits for seconds at most, only two at once may ask the store, and
-after trouble nobody asks for a minute. Then one request tries again, and the others are still refused
-until the store has answered it.
+after trouble nobody asks for a minute. Then one request tries again. Vault pages are still refused until the
+store has answered it. Badges wait a moment for the outcome, as the store is often back by then, and a page
+would otherwise show initials. But once one has waited in vain, the others don't wait for that try.
 
 Use ``badge_store`` or ``vault_store`` around everything that is asked of the store, and nothing else: slow
 work would keep others from their turn, and any file or network error inside counts as the store's. Each
@@ -48,7 +49,7 @@ ANSWER_SECONDS = 3
 SENDING_SECONDS = 30  # to connect and to answer, for each piece of a file
 
 AT_ONCE = 2  # places at the store, in each process
-BADGE_WAIT = 0.5  # a badge gives up when no place has come free for this long
+BADGE_WAIT = 0.5  # a badge gives up when no place has come free, or a try hasn't ended, for this long
 QUEUE_SECONDS = 4  # or when badges have been queuing for this long on end
 BUSY_SECONDS = 5  # after one gave up, how long other badges don't wait at all
 VAULT_WAIT = 3.0  # how long a vault page waits for a place, in all
@@ -83,6 +84,7 @@ class _Trouble:
 
     paused_until: float
     trying: bool = False  # a request has the turn to try again
+    waited_in_vain: bool = False  # a badge gave up waiting for that try
 
 
 class _Place(NamedTuple):
@@ -120,17 +122,18 @@ class _Gate:
     def enter(self, *, badge: bool, clearing_up: bool) -> _Place:
         """Take a place, or raise StoreTrouble if the store isn't to be asked."""
         with self.changed:
-            turn = None if clearing_up else self._take_turn()
+            turn = None if clearing_up else self._take_turn(may_wait=badge)
             try:
                 if badge:
                     self._wait_as_badge()
                 else:
                     self._wait_as_vault_page()
-            finally:
+                if not clearing_up:
+                    turn = self._look_again(turn)
+            except BaseException:
                 self._give_back(turn)
-            # Trouble may have come, gone or grown longer while this request waited, so it asks afresh.
-            # The lock has been held since the wait ended: nobody can have taken the turn in between.
-            turn = None if clearing_up else self._take_turn()
+                self.changed.notify_all()  # a waiting badge can take the turn
+                raise
             self.free -= 1
             return _Place(self.trouble, turn)
 
@@ -159,24 +162,42 @@ class _Gate:
         else:
             self.trouble.paused_until = _now() + PAUSE_SECONDS
 
-    def _take_turn(self) -> _Trouble | None:
+    def _take_turn(self, *, may_wait: bool = False) -> _Trouble | None:
         """Refuse the request if there is trouble, unless the pause is over and nobody is trying yet.
 
-        Then this request is the one that tries again. The turn it gets must be given back.
+        Then this request is the one that tries again. The turn it gets must be given back. With ``may_wait``,
+        a request that finds another one trying waits for the outcome.
         """
-        trouble = self.trouble
-        if trouble is None:
-            return None
-        if trouble.trying or _now() < trouble.paused_until:
-            raise StoreTrouble("Not asked: the file store is in trouble")
-        trouble.trying = True
-        return trouble
+        give_up_at = time.monotonic() + BADGE_WAIT
+        while (trouble := self.trouble) is not None:
+            wait_for_it = may_wait and not trouble.waited_in_vain
+            if _now() < trouble.paused_until or (trouble.trying and not wait_for_it):
+                raise StoreTrouble("Not asked: the file store is in trouble")
+            if not trouble.trying:
+                trouble.trying = True
+                return trouble
+            if (left := give_up_at - time.monotonic()) > 0:
+                self.changed.wait(left)
+            else:
+                trouble.waited_in_vain = True
+                self.changed.notify_all()  # the badges already waiting for this try give up too
+        return None
+
+    def _look_again(self, turn: _Trouble | None) -> _Trouble | None:
+        """The turn, after waiting for a place: trouble may have come, gone or grown longer in the meantime.
+
+        It doesn't wait, as somebody else could then take the place.
+        """
+        if turn is self.trouble and (turn is None or _now() >= turn.paused_until):
+            return turn
+        self._give_back(turn)
+        return self._take_turn()
 
     @staticmethod
     def _give_back(turn: _Trouble | None) -> None:
         # A newer trouble has an object of its own, so an old turn can't end the new one's.
         if turn is not None:
-            turn.trying = False
+            turn.trying = turn.waited_in_vain = False
 
     def _wait_as_badge(self) -> None:
         """Wait while places keep coming free, but not in a long queue: a page may be waiting behind it."""

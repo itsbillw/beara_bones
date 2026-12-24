@@ -31,7 +31,7 @@ from home import error_alerts, file_store
 from home.file_store import badge_store, vault_store
 from home.tests.fake_store import fake_store, s3_error, store_switched_off
 
-Door = Callable[[], AbstractContextManager[Minio]]
+Door = Callable[[], AbstractContextManager[Minio | None]]
 
 
 def clearing_up() -> AbstractContextManager[Minio]:
@@ -42,6 +42,13 @@ def ask() -> None:
     """Ask the store one question, as a badge does."""
     with badge_store() as client:
         client.stat_object("football", "k")
+
+
+@contextmanager
+def asking() -> Iterator[None]:
+    """``ask`` in the form of a door."""
+    ask()
+    yield
 
 
 def no_answer() -> MaxRetryError:
@@ -331,6 +338,156 @@ class GateTests(SimpleTestCase):
         self.clock = 61
         with held_request(clearing_up), vault_store():
             pass
+
+    # --- Badges that arrive while one request tries again ---
+
+    def seconds_until_refused(self, door: Door = badge_store) -> float:
+        started = time.monotonic()
+        with self.assertRaises(StoreTrouble), door():
+            pass
+        return time.monotonic() - started
+
+    def test_all_badges_are_shown_once_the_store_is_back(self):
+        with store_switched_off(), self.assertRaises(StoreTrouble):
+            ask()
+        self.clock = 61
+        with fake_store(0.04), ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda _: ask(), range(20)))  # raises if one was refused
+
+    def test_a_store_that_is_still_stuck_holds_a_page_for_half_a_second(self):
+        with store_switched_off(), self.assertRaises(StoreTrouble):
+            ask()
+        self.clock = 61
+        with fake_store(None) as asked:
+            started = time.monotonic()
+            with ThreadPoolExecutor(4) as pool:
+                badges = [pool.submit(self.seconds_until_refused, asking) for _ in range(20)]
+                page = pool.submit(time.monotonic)
+                waited = page.result() - started
+                for badge in badges:
+                    badge.result()
+            took = time.monotonic() - started
+        self.assertGreater(waited, 0.4)
+        self.assertLess(waited, 1.5)
+        self.assertLess(took, 4.5)  # the one try takes 3
+        self.assertEqual(len(asked), 1)
+
+    def test_a_try_that_fails_refuses_the_waiting_badges_at_once(self):
+        self.fake_client()
+        self.start_trouble()
+        self.clock = 61
+        with (
+            patch("home.file_store.BADGE_WAIT", 4),
+            held_request(error=no_answer()) as end,
+            ThreadPoolExecutor(2) as pool,
+        ):
+            waiting = [pool.submit(self.seconds_until_refused) for _ in range(2)]
+            time.sleep(0.5)
+            self.assertFalse(any(badge.done() for badge in waiting))
+            end()
+            for badge in waiting:
+                self.assertLess(badge.result(), 2)
+
+    def test_after_one_badge_waited_in_vain_others_do_not_wait_for_that_try(self):
+        self.fake_client()
+        self.start_trouble()
+        with patch("home.file_store.BADGE_WAIT", 1.5):
+            for minutes in (1, 2):  # each try is waited for once
+                self.clock = minutes * 61
+                with held_request(error=no_answer()), ThreadPoolExecutor(2) as pool:
+                    first = pool.submit(self.seconds_until_refused)
+                    time.sleep(0.8)
+                    already_waiting = pool.submit(self.seconds_until_refused)
+                    self.assertGreater(first.result(), 1.4)
+                    self.assertLess(already_waiting.result(), 1.2)
+                    self.assertLess(self.seconds_until_refused(), 1)
+
+    def test_in_the_pause_a_badge_is_refused_at_once(self):
+        self.fake_client()
+        self.start_trouble()
+        with patch("home.file_store.BADGE_WAIT", 1.5):
+            self.clock = 59
+            self.assertLess(self.seconds_until_refused(), 1)
+            self.clock = 61
+            with held_request():
+                with self.assertRaises(StoreTrouble):
+                    fail(clearing_up)  # which starts another pause, although one is still trying
+                self.assertLess(self.seconds_until_refused(), 1)
+
+    def test_a_vault_page_does_not_wait_for_the_try(self):
+        self.fake_client()
+        self.start_trouble()
+        self.clock = 61
+        with patch("home.file_store.BADGE_WAIT", 3), held_request():
+            self.assert_refused_at_once()
+
+    def test_a_try_is_refused_if_a_new_pause_begins_before_it_has_a_place(self):
+        self.fake_client()
+        self.start_trouble()
+        self.clock = 61
+        with (
+            held_request(clearing_up, no_answer()) as end,
+            held_request(clearing_up),
+            ThreadPoolExecutor(1) as pool,
+        ):
+            page = pool.submit(self.seconds_until_refused, vault_store)
+            time.sleep(0.3)
+            self.assertFalse(page.done())
+            end()  # the place is free, but the store has just failed again
+            self.assertLess(page.result(), 2)
+
+    def test_one_waiting_badge_takes_the_turn_after_a_try_that_says_nothing(self):
+        stat_object = self.fake_client().return_value.stat_object
+        self.start_trouble()
+        self.clock = 61
+        stat_object.side_effect = no_answer()
+        with (
+            patch("home.file_store.BADGE_WAIT", 4),
+            held_request(error=s3_error("InvalidRequest", 400)) as end,
+            ThreadPoolExecutor(3) as pool,
+        ):
+            waiting = [pool.submit(self.seconds_until_refused, asking) for _ in range(3)]
+            time.sleep(0.5)
+            stat_object.assert_not_called()
+            end()
+            for badge in waiting:
+                self.assertLess(badge.result(), 2)
+        self.assertEqual(stat_object.call_count, 1)  # its try failed, so the other two were refused
+
+    def test_a_waiting_badge_takes_over_when_the_one_trying_finds_no_place(self):
+        self.fake_client()
+        self.start_trouble()
+        self.clock = 61
+        with (
+            patch("home.file_store.BADGE_WAIT", 1),
+            patch("home.file_store.VAULT_WAIT", 0.6),
+            held_request(clearing_up, no_answer()),
+            held_request(clearing_up, no_answer()),
+            ThreadPoolExecutor(2) as pool,
+        ):
+            page = pool.submit(self.seconds_until_refused, vault_store)
+            time.sleep(0.3)
+            badge = pool.submit(self.seconds_until_refused)
+            page.result()
+            # 0.3 until the page gives up, and then 1 for a place. If nobody told it, it would be 2.
+            self.assertLess(badge.result(), 1.7)
+
+    def test_a_waiting_badge_holds_no_place(self):
+        self.fake_client()
+        self.start_trouble()
+        self.clock = 61
+        with (
+            patch("home.file_store.BADGE_WAIT", 4),
+            held_request(),
+            ThreadPoolExecutor(2) as pool,
+        ):
+            waiting = [pool.submit(ask) for _ in range(2)]
+            time.sleep(0.5)
+            self.assertFalse(any(badge.done() for badge in waiting))
+            with clearing_up():  # let in, so the second place was free
+                pass
+            for badge in waiting:
+                badge.result(2)  # let in too: that was an answer, so the trouble is over
 
     # --- Two places ---
 

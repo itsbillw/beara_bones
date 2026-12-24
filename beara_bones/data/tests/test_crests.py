@@ -268,6 +268,14 @@ class BusyPageTests(SimpleTestCase):
         self.assertLess(first, 1.5)
         self.assertLess(second, 1.5)
 
+    def test_the_first_page_after_an_outage_shows_every_badge(self, *_: unittest.mock.MagicMock) -> None:
+        with store_switched_off():
+            self._load(range(1, 21))
+        after_the_pause = time.monotonic() + 61
+        with fake_store(0.04), patch.object(file_store, "_now", return_value=after_the_pause):
+            _waited, types = self._load(range(1, 21))
+        self.assertEqual(types, ["image/webp"] * 20)
+
     def test_a_slow_store_holds_a_page_for_under_five_seconds(self, *_: unittest.mock.MagicMock) -> None:
         with fake_store(2.5) as asked:
             waited, _types = self._load(range(1, 21))
