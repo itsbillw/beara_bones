@@ -6,15 +6,25 @@ import colorsys
 import logging
 import zlib
 from typing import Any
+from xml.etree.ElementTree import ParseError  # nosec B405 - only the error's name; nothing is parsed here
 
 from django.core.cache import caches
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.template.response import TemplateResponse
 from django.utils.html import escape
 from django.views.decorators.http import require_GET, require_http_methods
+from home.file_store import badge_store
+from minio.error import MinioException
+from urllib3.exceptions import HTTPError
 
 from football.crests import CREST_KEY_TEMPLATE, CREST_SIZES, get_sized_crest
-from football.object_store import football_bucket, get_s3_client
+from football.object_store import (
+    ObjectStoreNotConfigured,
+    StoreTrouble,
+    football_bucket,
+    get_bytes_object,
+    is_missing,
+)
 
 from . import how_it_works as pipeline_figures
 from .http_cache import cached_api
@@ -37,6 +47,8 @@ from .serving_payload import (
 logger = logging.getLogger(__name__)
 
 CREST_CACHE_SECONDS = 60 * 60 * 24
+# How long a browser keeps the initials it got because the file store couldn't say what the badge is.
+TROUBLE_CACHE_SECONDS = 60
 
 
 def _int_param(request: HttpRequest, name: str, default: int | None) -> int | None:
@@ -182,25 +194,34 @@ def _monogram_svg(team_id: int) -> bytes:
     ).encode()
 
 
-def _load_crest(team_id: int, px: int) -> tuple[str, bytes]:
-    """A small WebP copy of the crest; the original PNG if it can't be resized; else a monogram."""
+def _stored_crest(team_id: int, px: int) -> tuple[str, bytes]:
+    """A small WebP copy of the crest, or the original PNG if it can't be resized."""
     bucket = football_bucket()
-    try:
-        client = get_s3_client()
-    except Exception:
-        return "image/svg+xml", _monogram_svg(team_id)
-    try:
-        return "image/webp", get_sized_crest(client, bucket, team_id, px)
-    except Exception as e:
-        logger.debug("No sized crest for team %s, trying the original: %s", team_id, e)
-    try:
-        resp = client.get_object(bucket, CREST_KEY_TEMPLATE.format(team_id=team_id))
+    with badge_store() as client:
         try:
-            return "image/png", resp.read()
-        finally:
-            resp.close()
-    except Exception:
-        return "image/svg+xml", _monogram_svg(team_id)
+            return "image/webp", get_sized_crest(client, bucket, team_id, px)
+        except HTTPError, MinioException, ParseError:
+            raise  # the store's answer, or the lack of one: the gate's business, so don't ask again
+        except Exception as e:
+            logger.debug("No sized crest for team %s, trying the original: %s", team_id, type(e).__name__)
+        return "image/png", get_bytes_object(client, bucket, CREST_KEY_TEMPLATE.format(team_id=team_id))
+
+
+def _load_crest(team_id: int, px: int) -> tuple[tuple[str, bytes], int | None]:
+    """The badge as (content type, bytes), and how long the server keeps it: None is for good, 0 not at all."""
+    try:
+        return _stored_crest(team_id, px), None
+    except StoreTrouble:
+        keep = 0  # the gate has logged it
+    except ObjectStoreNotConfigured:
+        keep = CREST_CACHE_SECONDS
+    except Exception as e:
+        if is_missing(e):
+            keep = CREST_CACHE_SECONDS
+        else:  # our own mistake, but a badge never becomes an error page
+            logger.exception("Could not load the crest of team %s", team_id)
+            keep = 0
+    return ("image/svg+xml", _monogram_svg(team_id)), keep
 
 
 @require_GET
@@ -214,14 +235,18 @@ def crest_serve(request: HttpRequest, team_id: int) -> HttpResponse:
     key = f"football:crest:{team_id}:{size}"
     crest_cache = caches["crests"]
     cached = crest_cache.get(key)
+    browser_seconds = CREST_CACHE_SECONDS
     if cached is None:
         if not _known_team(team_id):
             raise Http404("No such team.")
-        cached = _load_crest(team_id, CREST_SIZES[size])
-        crest_cache.set(key, cached, timeout=CREST_CACHE_SECONDS)
+        cached, keep = _load_crest(team_id, CREST_SIZES[size])
+        if keep == 0:
+            browser_seconds = TROUBLE_CACHE_SECONDS
+        else:
+            crest_cache.set(key, cached, timeout=keep)
     content_type, body = cached
     response = HttpResponse(body, content_type=content_type)
-    response["Cache-Control"] = f"public, max-age={CREST_CACHE_SECONDS}"
+    response["Cache-Control"] = f"public, max-age={browser_seconds}"
     return response
 
 
