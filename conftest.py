@@ -1,4 +1,4 @@
-"""How pytest shares the tests out between its worker processes (all of them: the site's and the pipeline's)."""
+"""For all the tests, the site's and the pipeline's: a clean start, and how pytest shares them out between workers."""
 
 import pytest
 from hypothesis import settings
@@ -6,6 +6,14 @@ from hypothesis import settings
 # No time limit on each made-up example: the workers share a busy machine, so a slow one proves nothing.
 settings.register_profile("no_deadline", deadline=None)
 settings.load_profile("no_deadline")
+
+
+@pytest.fixture(autouse=True)
+def _forget_store_trouble() -> None:
+    """No test starts with a file store that an earlier one found in trouble."""
+    from home import file_store
+
+    file_store.reset()
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
