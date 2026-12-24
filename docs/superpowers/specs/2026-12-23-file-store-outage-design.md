@@ -87,6 +87,13 @@ The owner answered three questions on 23 December 2026:
 2. **A store that answers, but slowly:** more than about 0.1 seconds for each answer, again and again. Pages stay quick, and some badges show initials at first and fill in over later visits. Showing every badge would make pages wait over 5 seconds. By day, the Pi usually answered in 0.006 to 0.025 seconds, and 0.08 was the slowest.
 3. **A deleted note's text can stay among the site's saved copies on the server.** That happens today, and members can't see it. It is fixed in part 2, before anyone is invited.
 
+## Changes during the build
+
+The lead decided two things while part 1 was being built. The owner sees them at the release check.
+
+- **Badges wait for the request that tries the store again,** half a second at most. The design above gives them the quick reply until it succeeds, as vault pages still get. But the [rehearsal](../../releases/file-store-outage/rehearsal.md) found that the first page after an outage then had only 2 of its 20 badges. Now it has all 20. The price: during an outage, a page can take about half a second longer, about once a minute.
+- **A question that the store calls bad,** as with a wrong region in the settings, sends the general "a page of the site failed" message, as it did before this change. It starts no pause and no outage message, so otherwise nobody would hear of it. This narrows goal 9 a little further.
+
 ## What this rests on
 
 - **A healthy store on the Pi answers well within 3 seconds,** even during the nightly refresh. It does: [a read-only timing script](../../releases/file-store-outage/store_timing.py) made 44,160 reads on the Pi from 14:35 on 23 December to 06:00 the next day. Eight ran at a time. The slowest took 0.09 seconds and none failed, also during the 23:45 refresh and the 04:00 backup.
@@ -111,3 +118,4 @@ Not approved, and to be designed before anyone is invited to the vault. The revi
 - New note and export say what didn't happen. An incomplete export is never handed over.
 - Hidden pieces of failed uploads are cleared up.
 - From the plan review: deleting a note also removes its text from the site's saved copies on the server.
+- From the final review: a vault folder's preview pictures no longer hold up other pages when the store is slow. Behind ten of them, a page now waits up to twice as long as before part 1 ([ADR-0026](../../adr/0026-the-site-gives-up-on-the-file-store.md)). This is to be settled before anyone is invited.

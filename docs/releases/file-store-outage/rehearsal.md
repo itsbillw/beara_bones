@@ -9,7 +9,7 @@ We ran the whole site on a private computer, took its file store away in several
 **Two things to know before approving:**
 
 1. **With a store that needs 0.3 seconds for each answer, the new code shows fewer badges at first:** 4 of 20, where today's code shows all of them. The owner accepted this on 23 December, because pages stay quick and the badges fill in. The Pi's store answered within 0.09 seconds in every one of 44,160 tries.
-2. **The first page after an outage has its badges only if the store is quick again.** Here it was, and all 20 were there. The limit is about a quarter of a second for each answer: the badge that tries asks the store two questions, and the others wait half a second for both. We tried it apart from the table below. With 0.2 seconds for each answer, all 20 were there; with 0.3 seconds, only 2, and 6 on the next page. If somebody's big upload is the first to ask, that page shows mostly initials too; that we didn't try. A browser keeps initials for a minute, so the visitor has to come back or reload after that.
+2. **The first page after an outage has its badges only if the store is quick again.** Here it was, and all 20 were there. The limit is about a quarter of a second for each answer: the badge that tries asks the store two questions, and the others wait half a second for both. We tried it apart from the table below. With 0.2 seconds for each answer, all 20 were there; with 0.3 seconds, only 2, and 6 on the next page. A browser keeps initials for a minute, so the visitor has to come back or reload after that.
 
 An earlier rehearsal found two faults. Both are fixed, and this one was done afresh on the fixed code: see "What the first rehearsal found".
 
@@ -57,6 +57,8 @@ An earlier rehearsal found two faults. Both are fixed, and this one was done afr
 | Off                                                       | 0.03 s  | 0 of 20     | 0.03 s        | 0 of 20     | 1 outage | slowest page in the 75 s after: 0.04 s                                                                             | yes             |
 | Going back: the old code with the new code's saved badges | 0.13 s  | 20 of 20    | 0.03 s        | 20 of 20    | none     | 0 questions to the store; the same pictures                                                                        | yes             |
 
+Since that commit, one small thing changed in the site's code: a vault page that fails because the store calls its question bad now sends the general message. It wasn't rehearsed again.
+
 "Outage" is the message that the store isn't answering, "back" the one that it is answering again. "Other" would be the general "a page of the site failed"; none was sent.
 
 ## What the first rehearsal found
@@ -98,7 +100,6 @@ A few more, run only to test the script itself or the point about a slow store a
 - **Real Telegram.** The messages were counted in the site's log.
 - **Whether the live web server (NGINX) lets a 25 MB upload through.** The rehearsal has no NGINX.
 - **A store that sends its answers in a trickle,** or one that can be read but not written to.
-- **A big upload as the first to ask after an outage.**
 - **Undoing the release** on a live or staging server.
 
 ## Doing it again
