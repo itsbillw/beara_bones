@@ -1,6 +1,6 @@
 # Trio review: a stuck file store, and releasing while down
 
-_23 December 2026. One review covered two designs: [when the file store doesn't answer](../../superpowers/specs/2026-12-23-file-store-outage-design.md) and [when the site is down and the Pi won't release](../../superpowers/specs/2026-12-23-release-while-down-design.md). It looked at the first drafts, in commit `ba91927`, so some goals it names have since changed._
+_23 December 2026. One review covered two designs: [when the file store doesn't answer](../../superpowers/specs/2026-12-23-file-store-outage-design.md) and [when the site is down and the Pi won't release](../../superpowers/specs/2026-12-23-release-while-down-design.md). It looked at the first drafts, so some goals it names have since changed._
 
 ## What was decided
 
@@ -8,7 +8,7 @@ By the owner, on 23 December 2026, after a summary of the three reports:
 
 | #   | Decision                                                                                                    | Reason                                                                                                           |
 | --- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 1   | File store: build the football part first. The vault's messages come before anyone is invited to the vault. | The owner agreed with the recommendation: the vault's messages cost the most and help one account.               |
+| 1   | File store: build the football part first. The vault's messages come before anyone is invited to the vault. | The owner agreed with the recommendation: the vault's messages cost the most and help the fewest people.         |
 | 2   | Releasing while down: only a better message for now.                                                        | The owner agreed with the recommendation: the first draft could undo a repair made by hand, and it isn't urgent. |
 | 3   | Time the file store on the Pi with a read-only script.                                                      | Nobody has measured whether 3 seconds is enough.                                                                 |
 
@@ -39,7 +39,7 @@ I read the designs, project map and code; I ran nothing. Neither problem has bee
 
 **POSITION: SUPPORT WITH CHANGES**
 
-**STRONGEST ARGUMENT AGAINST:** Nobody has seen this happen live, and the logs are too short to say how likely it is. Several goals protect a vault with one account and six documents. A limit set too tight would cause faults on a healthy site.
+**STRONGEST ARGUMENT AGAINST:** Nobody has seen this happen live, and the logs are too short to say how likely it is. Several goals protect a vault [with few accounts and documents]. A limit set too tight would cause faults on a healthy site.
 
 **ASSUMPTIONS**
 
@@ -108,7 +108,7 @@ I read the designs, project map and code; I ran nothing. Neither problem has bee
 
 #### 1. File store outage
 
-**FINDINGS: must have** (each affects the one vault account)
+**FINDINGS: must have** (each affects [the vault's members])
 
 1. **Delete is missing.** Tried: "Document deleted." appears although the store never answered. Keep the document and say: "Not deleted. The vault can't reach its files right now. Try again in a few minutes."
 2. **The PDF reader stays blank.** The page loads before it fetches the file, so goal 5's message never shows. Tried: an empty box, nothing to read aloud. Show the message there, announced, with "Try again".
@@ -174,7 +174,7 @@ I read the designs, project map and code; I ran nothing. Neither problem has bee
 8. **One place can't show every message.** The upload screen expects data, not a page, and would say only "Upload failed" (`static/learning/js/learning.js:453-457`). Zip import catches all errors itself (`views/directories.py:120`). Fix: handle these separately.
 9. **Two Telegram messages, not one (goal 8).** Processes share what they sent only after sending (`beara_bones/home/error_alerts.py:29-31`, `90`). Fix: accept one per process.
 
-**Cheap:** limits, pause, lasting badges. **Dearer:** the vault messages, for one account and six documents; make them a separate change. **Commits you to:** a 3-second limit nobody has measured on the Pi. Time some store calls there first.
+**Cheap:** limits, pause, lasting badges. **Dearer:** the vault messages, for [few accounts and documents]; make them a separate change. **Commits you to:** a 3-second limit nobody has measured on the Pi. Time some store calls there first.
 
 #### 2. Releasing while down
 

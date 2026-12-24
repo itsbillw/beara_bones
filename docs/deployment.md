@@ -199,7 +199,7 @@ The site needs the database up first, which is why `postgresql.service` is in `A
 
 Two workers with four threads each is plenty for a small site on four cores. `make serve-granian` runs the same server locally with development settings.
 
-If you change `--blocking-threads`, keep `AT_ONCE` in `beara_bones/home/file_store.py` at about half of it. That is how many threads of each worker may ask the object store at once, so a store in trouble can't hold them all and stop the site ([ADR-0026](adr/0026-the-site-gives-up-on-the-file-store.md)).
+If you change `--blocking-threads`, keep `AT_ONCE` in `beara_bones/home/file_store.py` at about half of it. That is how many threads of each worker may be at the object store at once, so the store itself can't hold them all. A request that waits for its turn holds a thread too, so that wait has limits of its own ([ADR-0026](adr/0026-the-site-gives-up-on-the-file-store.md)).
 
 **Unix socket instead of a port:**
 
