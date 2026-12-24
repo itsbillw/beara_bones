@@ -24,7 +24,7 @@ from xml.etree.ElementTree import ParseError  # nosec B405 - only the error's na
 import certifi
 import urllib3
 from minio import Minio
-from minio.error import MinioException, S3Error
+from minio.error import MinioException, S3Error, ServerError
 from urllib3.exceptions import HTTPError, MaxRetryError
 
 from football import object_store
@@ -147,6 +147,7 @@ class _Gate:
             give_up_at = min(max(arrived, self.freed_at) + BADGE_WAIT, self.queue_began + QUEUE_SECONDS)
             if now >= give_up_at:
                 self.busy_until = now + BUSY_SECONDS
+                self.changed.notify_all()  # the badges already waiting give up too
                 raise StoreTrouble("Not asked: the file store is busy")
             # Only a badge that really waits counts as queuing. If those refused above did too, the queue
             # would never end, and no badge would be let to wait again.
@@ -188,6 +189,8 @@ def _kind(error: Exception) -> str:
     kind = type(error).__name__
     if isinstance(error, S3Error):
         return f"{kind} {error.code}"
+    if isinstance(error, ServerError):  # a question about a file that was answered with 500, 502 or 503
+        return f"{kind} {error.status_code}"
     if isinstance(error, MaxRetryError):  # says only that it gave up; the reason tells stuck from switched off
         return f"{kind} {type(error.reason).__name__}"
     return kind

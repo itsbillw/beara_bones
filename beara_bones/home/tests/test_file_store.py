@@ -352,8 +352,27 @@ class GateTests(SimpleTestCase):
 
         with held_request(), held_request():
             self.assertGreater(badge(0), 1.4)
-            self.assertLess(badge(4), 1)
-            self.assertGreater(badge(5.1), 1.4)  # the one refused at 4 seconds didn't start the five again
+            self.assertLess(badge(3), 1)
+            self.assertGreater(badge(5.1), 1.4)  # the one refused at 3 seconds didn't start the five again
+
+    def test_when_a_badge_gives_up_those_already_waiting_do_too(self):
+        self.fake_client()
+
+        def gives_up_at() -> float:
+            with self.assertRaises(StoreTrouble), badge_store():
+                pass
+            return time.monotonic()
+
+        with (
+            held_request(),
+            held_request(),
+            patch("home.file_store.BADGE_WAIT", 1.5),
+            ThreadPoolExecutor(2) as pool,
+        ):
+            first = pool.submit(gives_up_at)
+            time.sleep(1)
+            second = pool.submit(gives_up_at)
+            self.assertLess(second.result() - first.result(), 0.5)  # 1 if it waited its own time out
 
     def test_a_busy_store_loses_no_badge(self):
         self.fake_client()
@@ -461,10 +480,17 @@ class GateTests(SimpleTestCase):
 
     def test_the_log_has_the_code_of_the_store(self):
         self.fake_client()
-        with (
-            self.assertLogs("home.file_store", "WARNING") as logs,
-            self.assertRaises(StoreTrouble),
-            badge_store(),
-        ):
-            raise s3_error("InternalError")
-        self.assertIn("S3Error InternalError", logs.output[0])
+        errors = (
+            (s3_error("InternalError"), "S3Error InternalError"),
+            (ServerError("private", 503), "ServerError 503"),
+        )
+        for error, logged in errors:
+            with self.subTest(logged=logged):
+                file_store.reset()
+                with (
+                    self.assertLogs("home.file_store", "WARNING") as logs,
+                    self.assertRaises(StoreTrouble),
+                    badge_store(),
+                ):
+                    raise error
+                self.assertIn(logged, logs.output[0])
