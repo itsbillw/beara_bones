@@ -3,12 +3,15 @@
 import hashlib
 import html
 import re
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 import bleach
 import frontmatter
 import markdown as md_lib
 from django.core.cache import cache
+
+from football.object_store import StoreTrouble
 
 if TYPE_CHECKING:
     from learning.models import LearningDocument
@@ -195,7 +198,7 @@ def parse_frontmatter(content: str) -> tuple[dict[str, Any], str]:
 
 def build_preview_index(
     documents: list[LearningDocument],
-    raw_contents: dict[str, str],
+    raw_contents: Mapping[str, str | None],
 ) -> dict[str, str]:
     """Build wikilink preview snippets from preloaded raw content."""
     previews: dict[str, str] = {}
@@ -217,7 +220,10 @@ def cached_render_markdown(
     body: str,
     documents: list[LearningDocument],
     previews: dict[str, str],
+    *,
+    keep: bool = True,
 ) -> str:
+    """The note as HTML, from the cache if it is there. Pass ``keep=False`` if a preview is missing for now."""
     cache_key = f"learning:md:{document.id}:{document.updated_at.timestamp()}"
     cached = cache.get(cache_key)
     if cached is not None:
@@ -237,7 +243,8 @@ def cached_render_markdown(
             strip=True,
         ),
     )
-    cache.set(cache_key, result, timeout=3600)
+    if keep:
+        cache.set(cache_key, result, timeout=3600)
     return result
 
 
@@ -249,8 +256,11 @@ def _markdown_fingerprint(docs: list[LearningDocument]) -> str:
 def get_user_markdown_raw_contents(
     user_id: int,
     documents: list[LearningDocument],
-) -> dict[str, str]:
-    """Load markdown bodies with a cache keyed by content fingerprints."""
+) -> dict[str, str | None]:
+    """Load markdown bodies with a cache keyed by content fingerprints.
+
+    A note is None if the store has lost part of it. Then nothing is kept, so that it is back once repaired.
+    """
     from minio.error import S3Error
 
     from .storage import open_file
@@ -262,21 +272,25 @@ def get_user_markdown_raw_contents(
     if cached is not None:
         return dict(cached)
 
-    raw_contents: dict[str, str] = {}
+    raw_contents: dict[str, str | None] = {}
     for doc in markdown_docs:
-        # StoreTrouble goes up, so that a half-read set is never kept. S3Error here means a missing file.
         try:
             raw_contents[str(doc.id)] = open_file(doc.storage_key).decode("utf-8")
-        except FileNotFoundError, UnicodeDecodeError, S3Error:
+        except FileNotFoundError, UnicodeDecodeError, S3Error:  # S3Error here means a missing file
             continue
-    cache.set(cache_key, raw_contents, timeout=3600)
+        except StoreTrouble as trouble:
+            if not trouble.broke_off:  # about the store, not this note
+                raise
+            raw_contents[str(doc.id)] = None
+    if None not in raw_contents.values():
+        cache.set(cache_key, raw_contents, timeout=3600)
     return raw_contents
 
 
 def find_backlinks_with_contents(
     target: LearningDocument,
     documents: list[LearningDocument],
-    raw_contents: dict[str, str],
+    raw_contents: Mapping[str, str | None],
 ) -> list[LearningDocument]:
     """Documents that wikilink to target, using preloaded content."""
     target_names = {

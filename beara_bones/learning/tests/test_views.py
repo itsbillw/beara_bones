@@ -746,6 +746,78 @@ class VaultStoreTroubleTests(TestCase):
         self.assertIn("a page of the site failed\nStoreTrouble in ", text)
         self.assertNotIn("Secret paper", text)
 
+    def notes(self) -> dict[str, LearningDocument]:
+        """Three notes of one member. The first links to the damaged one, and the damaged one to the first."""
+        return {
+            title: self.document(
+                "md",
+                content_type=LearningDocument.ContentType.MARKDOWN,
+                title=title,
+                original_filename=f"{title}.md",
+                storage_key=f"users/1/dir/{title}.md",
+            )
+            for title in ("sound", "damaged", "third")
+        }
+
+    NOTE_FILES = {
+        "users/1/dir/sound.md": b"See [[damaged]] and [[third]].",
+        "users/1/dir/damaged.md": b"Text of the damaged one. See [[sound]].",
+        "users/1/dir/third.md": b"Text of the third. See [[sound]].",
+        "users/1/dir/paper.pdf": b"%PDF-1.4",
+    }
+
+    def test_a_damaged_note_leaves_the_other_notes_of_the_member_alone(self) -> None:
+        cache.clear()
+        notes = self.notes()
+        note = reverse("learning:document", kwargs={"doc_id": notes["sound"].id})
+        beside_a_pdf = f"{reverse('learning:document', kwargs={'doc_id': self.document().id})}?note={notes['sound'].id}"
+        with fake_store(files=self.NOTE_FILES, damaged={"users/1/dir/damaged.md": "closed"}):
+            for address in (note, beside_a_pdf, note):
+                with self.subTest(address=address):
+                    page = self.client.get(address)
+                    self.assertContains(page, 'data-preview="Text of the third.')
+                    self.assertNotContains(page, "Text of the damaged one")
+            self.assertEqual(page.context["backlinks"], [notes["third"]])
+
+        with fake_store(files=self.NOTE_FILES):  # the file is back, and nothing was kept from before
+            for address in (beside_a_pdf, note):
+                with self.subTest(repaired=address):
+                    page = self.client.get(address)
+                    self.assertContains(page, 'data-preview="Text of the third.')
+                    self.assertContains(page, 'data-preview="Text of the damaged one.')
+            self.assertCountEqual(page.context["backlinks"], [notes["damaged"], notes["third"]])
+
+    @override_settings(ERROR_ALERTS=True)
+    def test_what_needs_the_damaged_note_itself_fails_and_is_told(self) -> None:
+        self.client.raise_request_exception = False
+        note = {"doc_id": self.notes()["damaged"].id}
+        with fake_store(files=self.NOTE_FILES, damaged={"users/1/dir/damaged.md": "closed"}):
+            for address in (
+                reverse("learning:document", kwargs=note),
+                reverse("learning:document_edit", kwargs=note),
+                reverse("learning:document_raw", kwargs=note),
+                reverse("learning:directory_export_zip", kwargs={"dir_id": self.folder.id}),
+            ):
+                cache.clear()
+                error_alerts._recent.clear()
+                with (
+                    self.subTest(address=address),
+                    patch("home.error_alerts.notify", return_value=True) as notify,
+                ):
+                    for _ in range(3):
+                        self.assertEqual(self.client.get(address).status_code, 500)
+                    error_alerts.wait()
+                    notify.assert_called_once()
+
+    def test_a_store_that_breaks_off_every_answer_fails_every_note(self) -> None:
+        self.client.raise_request_exception = False
+        cache.clear()
+        with fake_store(damaged=dict.fromkeys(self.NOTE_FILES, "closed")):
+            for title, note in self.notes().items():
+                with self.subTest(note=title):
+                    address = reverse("learning:document", kwargs={"doc_id": note.id})
+                    self.assertEqual(self.client.get(address).status_code, 500)
+
     def message_of_a_note_that_fails(self) -> str:
         """The one message about a note that is opened four times, a minute apart, and gives the error page."""
         address = reverse("learning:document", kwargs={"doc_id": self.document("md").id})

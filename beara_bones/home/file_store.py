@@ -406,7 +406,8 @@ def _ask(*, badge: bool = False, sending: bool = False, clearing_up: bool = Fals
         # Those two are no trouble to the gate, so it tells nobody. Nor does it if only saving fails, as with a
         # full disk: each answer to a reader ends the trouble before it has lasted.
         untold = bad_request or broke_off or sending
-        raise StoreTrouble(f"The file store gave no usable answer: {_kind(error)}", untold=untold) from error
+        text = f"The file store gave no usable answer: {_kind(error)}"
+        raise StoreTrouble(text, untold=untold, broke_off=broke_off) from error
     finally:
         # The owner is told once the place is free, as the notes and the message can take a while.
         answered = gate.leave(place, answered)

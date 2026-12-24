@@ -76,7 +76,8 @@ def _split_note(user: User, note_id: str | None) -> tuple[LearningDocument | Non
     raw_contents[str(note.id)] = raw
     _frontmatter, body = parse_frontmatter(raw)
     previews = build_preview_index(all_docs, raw_contents)
-    return note, cached_render_markdown(note, body, all_docs, previews)
+    keep = None not in raw_contents.values()
+    return note, cached_render_markdown(note, body, all_docs, previews, keep=keep)
 
 
 @login_required
@@ -132,7 +133,8 @@ def document_view(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
 
     frontmatter, body = parse_frontmatter(raw)
     previews = build_preview_index(all_docs, raw_contents)
-    html_content = cached_render_markdown(document, body, all_docs, previews)
+    keep = None not in raw_contents.values()
+    html_content = cached_render_markdown(document, body, all_docs, previews, keep=keep)
     backlinks = find_backlinks(document, all_docs, raw_contents)
 
     starred = _starred_ids(request.user)

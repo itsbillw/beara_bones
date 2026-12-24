@@ -47,11 +47,13 @@ class StoreTrouble(RuntimeError):
     """The store gave no usable answer.
 
     ``untold`` is true if nothing else may tell the owner of it, so a page that fails on it should.
+    ``broke_off`` is true if the answer began and then broke off: the store has lost part of that one file.
     """
 
-    def __init__(self, message: str, *, untold: bool = False) -> None:
+    def __init__(self, message: str, *, untold: bool = False, broke_off: bool = False) -> None:
         super().__init__(message)
         self.untold = untold
+        self.broke_off = broke_off
 
 
 def is_missing(error: BaseException) -> bool:
