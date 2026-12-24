@@ -12,6 +12,7 @@ When a page of the live site failed, the error went to the log on the server and
 - **It says where, not what.** The message has the kind of error, the line of code, the page's pattern (`/learning/join/<token>/`, not the real address) and the version. The error's text, the address and the user are left out: they can hold personal details or an invite's token, and Telegram is an outside service. The full error is in the log, and the message gives the command that shows it.
 - **Once an hour for each fault,** told apart by the kind of error, the line and the version. Each process remembers what it sent, and they tell each other through the cache. If the cache can't be written, as on a full disk, or if two processes meet a fault at the same moment, each may send it. A process sends at most 20 different faults an hour.
 - **No connection to the database sends nothing.** A nightly backup may stop it, and each visit in that time would fail. `/healthz` answers 503 then, which Uptime Kuma can watch. This also hides a refused password or too many connections, which look the same from the site. A query that fails is still sent.
+- **A file store in trouble** has messages of its own ([ADR-0026](0026-the-site-gives-up-on-the-file-store.md)), so a page that fails because of it sends none. The exception is a file that can't be saved: with a full disk, reading still works, and this message would be the only one.
 - **The visitor doesn't wait** for Telegram: the message is sent from a thread of its own.
 
 ## Consequences

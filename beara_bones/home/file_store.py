@@ -1,4 +1,4 @@
-"""The site's only way to the file store: it gives up quickly, and leaves a store in trouble alone.
+"""The site's only way to the file store: it gives up quickly, and leaves a store in trouble alone (ADR-0026).
 
 A page has one of the few threads that answer visitors. If each waited for a store that is stuck, the
 whole site would stop. So a request waits for seconds at most, only two at once may ask the store, and

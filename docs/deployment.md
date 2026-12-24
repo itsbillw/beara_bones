@@ -199,6 +199,8 @@ The site needs the database up first, which is why `postgresql.service` is in `A
 
 Two workers with four threads each is plenty for a small site on four cores. `make serve-granian` runs the same server locally with development settings.
 
+If you change `--blocking-threads`, keep `AT_ONCE` in `beara_bones/home/file_store.py` at about half of it. That is how many threads of each worker may ask the object store at once, so a store in trouble can't hold them all and stop the site ([ADR-0026](adr/0026-the-site-gives-up-on-the-file-store.md)).
+
 **Unix socket instead of a port:**
 
 1. In `ExecStart`, replace `--host` and `--port` with `--uds /run/beara-web/web.sock --uds-permissions 660`.
@@ -762,6 +764,25 @@ Without them, failures are only logged.
 
 **When a page fails,** the message gives the kind of error, the line of code, the page and the running version, and the command that shows the full error in the site's log. The same fault is normally sent once an hour. If the site can't connect to the database, nothing is sent, as a nightly backup may stop it. An Uptime Kuma monitor on `/healthz` reports that (see [Self-deploying](#self-deploying)).
 
+**When the object store is in trouble,** two messages come instead ([ADR-0026](adr/0026-the-site-gives-up-on-the-file-store.md)):
+
+> The file store isn't answering (14:05, Spain time). Football pages work, but some badges may show initials. Vault files can't be opened or saved. I'll tell you when the site next gets an answer from it.
+
+> The file store is answering again.
+
+The first means that the trouble has lasted a minute or more. What to do:
+
+1. See whether the store is running, for example with `systemctl status garage`, and what it says, with `journalctl -u garage -n 50`. If the disk is full (`df -h`), make room first.
+2. Restart it, for example with `sudo systemctl restart garage`. The site needs no restart: it tries the store again by itself, a minute after its last try.
+3. Open a document in the vault. If that gives an error page, wait a minute and try again. The site only notices that the store is back when somebody asks for a file, and then the second message comes. The first football page after that can still show initials instead of badges; reload it after a minute.
+
+Good to know:
+
+- Each message can come twice, one from each of the site's two processes.
+- If only saving fails, as with a full disk, the "a page of the site failed" message comes instead.
+- Two short failures hours apart, with nobody asking the store in between, count as one outage. So the time in the message can be old.
+- The site's notes about an outage are in its cache on disk. Clearing `beara_bones/cache/` during one can mean that the first message comes again, or that the second never comes.
+
 To check that messages arrive, send one from the repo root:
 
 ```bash
@@ -800,7 +821,8 @@ The one-off rollout of the marts (Project D, part 2) is [archived](runbooks/arch
 
 - **League calendars (once, after the deploy that adds them):** every league starts on August–May. In the admin, under Data → Leagues, set the League of Ireland's calendar to **Calendar year** and save. Refreshes fetch the same season as before; its labels change from `2026/27` to `2026`.
 - **Rolling seasons over:** in the admin, under Data → Seasons, add the new season if it isn't listed yet, then select it and run **Make current for August–May leagues** each summer once its fixtures are published, and **Make current for calendar-year leagues** each winter (the League of Ireland). Until then the nightly refresh keeps fetching the old season. The staff header on the football page shows what a refresh fetches, e.g. `· 2026/27 and 2026 only`.
-- **Cache:** Django's file-based cache in `beara_bones/cache/` holds season data and service statuses, up to 1,000 entries for 10 minutes each. Crests have their own cache in `beara_bones/cache/crests/` (2,000 entries, a day each), so serving crests can't push the season data out; only teams in `serving.dim_team` get one, other ids get a 404. Deleting the folder clears both. The football JSON APIs send an `ETag` (the latest publish, the cache version, the deployed commit and the query) and `Cache-Control: public, no-cache`, so browsers check on every load and get a cheap `304` when nothing changed. Clearing the cache resets the cache version, so if you clear it after changing a league's calendar, also save that league again: otherwise a browser could be told an older copy is still current. The commit comes from `git rev-parse HEAD` in the checkout; set `RELEASE_ID` in `.env` if the site ever runs without one.
+- **Cache:** Django's file-based cache in `beara_bones/cache/` holds season data and service statuses, up to 1,000 entries for 10 minutes each. Crests have their own cache in `beara_bones/cache/crests/` (2,000 entries), so serving crests can't push the season data out; only teams in `serving.dim_team` get one, other ids get a 404. It keeps real crests for good, so that they show even when the object store is away, and the initials of a team without a crest for a day. Deleting the folder clears both. The football JSON APIs send an `ETag` (the latest publish, the cache version, the deployed commit and the query) and `Cache-Control: public, no-cache`, so browsers check on every load and get a cheap `304` when nothing changed. Clearing the cache resets the cache version, so if you clear it after changing a league's calendar, also save that league again: otherwise a browser could be told an older copy is still current. The commit comes from `git rev-parse HEAD` in the checkout; set `RELEASE_ID` in `.env` if the site ever runs without one.
+- **Replacing a crest by hand:** the site never looks for a newer one, so its copies must go too. In the `football` bucket, replace `crests/team_<id>.png` and delete its small copies, `crests/team_<id>_64.webp` and `crests/team_<id>_160.webp`. Then clear the site's own copies with `rm -r beara_bones/cache/crests`; they come back as people visit. Browsers keep the old crest for up to a day.
 - **Logs:** `journalctl -u beara-web` and `journalctl -u beara-worker`. Server errors appear there with their tracebacks; `LOG_LEVEL` in `.env` (default `INFO`) sets how much else does.
 - **Backups:** `make backup-db` writes `backups/<database>-<UTC time>.sql.gz`, readable only by the deploy user, and keeps the newest 10. `make deploy` makes one each time. The dump is plain SQL made by `pg_dump`. The password reaches it through a private temporary `PGPASSFILE`, so it never appears in the process list, and `backup_db` refuses to run if `pg_dump` is older than the server (an apt upgrade can leave the client behind; install `postgresql-client-17` to fix it). The dumps live on the same disk as the database; the nightly off-site copy and the twice-monthly restore test (see [Off-site backups and the restore test](#off-site-backups-and-the-restore-test)) cover that.
 
