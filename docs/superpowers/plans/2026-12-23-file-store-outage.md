@@ -10,7 +10,7 @@
 
 **Spec:** [docs/superpowers/specs/2026-12-23-file-store-outage-design.md](../specs/2026-12-23-file-store-outage-design.md), approved by the owner on 23 December 2026.
 
-**Approved** by the owner on 23 December 2026, after `/plan-review`. Building waits for the overnight timing (see the end).
+**Approved** by the owner on 23 December 2026, after `/plan-review`.
 
 **Lane:** standard. **Slice folder:** `docs/releases/file-store-outage/`, where `plan-review.md` says what the review changed.
 
@@ -493,4 +493,4 @@ Expected: all PASS, with coverage at or above the floor.
 ## Before the build starts
 
 - Done: the owner approved this plan on 23 December 2026, and agreed to the three recommendations that it is written for.
-- The overnight timing from the Pi is in. By day, 2,000 reads took 0.08 seconds at most. If any answer comes near 3 seconds at night, or the store stops for the 04:00 backup while the site is up, go back to the design first.
+- Done: the overnight timing from the Pi is in. Of 44,160 reads, the slowest took 0.09 seconds and none failed. The store kept answering during the 04:00 backup.

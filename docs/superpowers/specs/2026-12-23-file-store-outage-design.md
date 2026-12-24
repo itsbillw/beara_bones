@@ -89,7 +89,7 @@ The owner answered three questions on 23 December 2026:
 
 ## What this rests on
 
-- **A healthy store on the Pi answers well within 3 seconds,** even during the nightly refresh. By day it does: [a read-only timing script](../../releases/file-store-outage/store_timing.py) made 2,000 reads on the Pi on 23 December, and the slowest took 0.08 seconds. The night is still to be checked. Answers near 3 seconds would reopen this design.
+- **A healthy store on the Pi answers well within 3 seconds,** even during the nightly refresh. It does: [a read-only timing script](../../releases/file-store-outage/store_timing.py) made 44,160 reads on the Pi from 14:35 on 23 December to 06:00 the next day. Eight ran at a time. The slowest took 0.09 seconds and none failed, also during the 23:45 refresh and the 04:00 backup.
 - **The 04:00 backup leaves the store running,** or the site is down then anyway. Otherwise a message could go out each night. The same script shows this if left running overnight.
 
 ## Undoing it
