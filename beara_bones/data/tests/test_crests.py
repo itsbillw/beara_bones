@@ -228,6 +228,17 @@ class MonogramTests(TestCase):
         self.assertEqual((content_type, body), ("image/png", b"not an image"))
         self.assertGreater(len(asked), first)
 
+    def test_a_badge_that_the_store_has_lost_shows_initials_for_a_minute(self) -> None:
+        """Whether the small copy is lost or the original, from which a missing small copy is made."""
+        small = "crests/team_999_64.webp"
+        for lost, files in ((small, None), (ORIGINAL_999, {ORIGINAL_999: _png(), "crests/team_998_64.webp": _png()})):
+            with self.subTest(lost=lost), fake_store(files=files, damaged={lost: "closed"}):
+                caches["crests"].clear()
+                content_type, cache_control, _ = self._get(999)
+                self.assertEqual((content_type, cache_control), ("image/svg+xml", A_MINUTE))
+                self.assertIsNone(self._kept(999))
+                self.assertEqual(self._get(998)[0], "image/webp")  # no pause
+
     def test_without_a_file_store_initials_are_kept_for_a_day(self) -> None:
         with patch.dict(os.environ):
             for name in ("S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY"):

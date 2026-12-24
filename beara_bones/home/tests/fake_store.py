@@ -5,13 +5,14 @@ Both point the site's ``S3_*`` settings at it, so a test goes through the real `
 
 import os
 import socket
+import struct
 import sys
 import threading
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 from http.server import BaseHTTPRequestHandler
 from socketserver import ThreadingTCPServer
-from typing import Any
+from typing import Any, Literal
 from unittest.mock import patch
 from urllib.parse import unquote, urlsplit
 
@@ -20,17 +21,27 @@ from urllib3 import HTTPResponse
 
 ANY_FILE = b"x" * 3000
 
+# How the answer about a damaged file ends: the connection is closed or reset midway, nothing more comes, or no
+# answer comes at all.
+type Damage = Literal["closed", "reset", "stuck", "no answer"]
+
 
 class _Store(ThreadingTCPServer):
     """Handles each question in a thread of its own. Closing it waits for those threads."""
 
     def __init__(
-        self, delay: float | None, piece_delay: float, files: dict[str, bytes] | None, refusal: int | None
+        self,
+        delay: float | None,
+        piece_delay: float,
+        files: dict[str, bytes] | None,
+        refusal: int | None,
+        damaged: dict[str, Damage],
     ) -> None:
         self.delay = delay
         self.piece_delay = piece_delay
         self.files = files
         self.refusal = refusal
+        self.damaged = damaged
         self.asked: list[str] = []
         self.closing = threading.Event()
         super().__init__(("127.0.0.1", 0), _Question)
@@ -65,6 +76,8 @@ class _Question(BaseHTTPRequestHandler):
             self._answer(200)  # every bucket is there
         elif self.server.refusal is not None:
             self._answer(self.server.refusal)
+        elif self.command in ("GET", "POST") and key in self.server.damaged:
+            self._break_off(self.server.damaged[key])
         elif self.command == "DELETE":
             self._answer(204)  # also for a file that isn't there, as Garage does
         elif self.command == "POST":  # the start or the end of an upload in pieces
@@ -79,6 +92,20 @@ class _Question(BaseHTTPRequestHandler):
                 self._answer(404, missing, "application/xml")
             else:
                 self._answer(200, file)
+
+    def _break_off(self, how: Damage) -> None:
+        if how == "no answer":
+            return
+        self.send_response(200)
+        self.send_header("Content-Length", str(2 * len(ANY_FILE)))
+        self.end_headers()
+        self.wfile.write(ANY_FILE)
+        if how == "stuck":
+            self.server.closing.wait()
+        elif how == "reset":
+            # With this option, closing it is a reset. The base class would first end it properly.
+            self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            os.close(self.connection.detach())
 
     do_HEAD = do_GET = do_PUT = do_POST = do_DELETE = _question
 
@@ -111,6 +138,7 @@ def fake_store(
     piece_delay: float = 0,
     files: dict[str, bytes] | None = None,
     refusal: int | None = None,
+    damaged: dict[str, Damage] | None = None,
 ) -> Iterator[list[str]]:
     """A store that answers each question after ``delay`` seconds, or never if it is None.
 
@@ -118,8 +146,9 @@ def fake_store(
     added for each file, or piece of one, that is sent to it. ``files`` are the only files it has; without
     them it has any file it is asked for. What it is sent, it accepts and forgets. With ``refusal``, it answers
     each question about a file with that status and an empty body, as Garage does with some that it can't read.
+    For the files in ``damaged``, that says how the answer ends when one is read, or sent in pieces.
     """
-    server = _Store(delay, piece_delay, files, refusal)
+    server = _Store(delay, piece_delay, files, refusal, damaged or {})
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
     thread.start()
     try:

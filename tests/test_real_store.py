@@ -10,15 +10,19 @@ pipeline run, the learning vault's files and the off-site backup. Without a stor
 half runs.
 """
 
+import hashlib
 import os
+import subprocess
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
+from pathlib import Path
 from typing import Any
 
 import pytest
 from minio.error import InvalidResponseError, S3Error
+from urllib3.exceptions import ProtocolError
 
 from football import object_store, raw_store
 from football.crests import get_sized_crest
@@ -203,6 +207,34 @@ def test_a_missing_bucket_is_not_a_missing_badge_or_file(real_store, monkeypatch
         with pytest.raises(StoreTrouble, match="NoSuchBucket") as caught:
             ask()
         assert caught.value.untold
+
+
+def _damage(piece: bytes, tmp_path: Path) -> None:
+    """Empty the file on Garage's disk that holds this piece of an object. Its name comes from what is in it."""
+    container, name = os.environ["TEST_STORE_CONTAINER"], hashlib.blake2b(piece).hexdigest()[:64]
+    on_disk = subprocess.run(["docker", "diff", container], check=True, capture_output=True, text=True).stdout.split()
+    (path,) = [word for word in on_disk if word.endswith(name)]
+    empty = tmp_path / "empty"
+    empty.touch()
+    subprocess.run(["docker", "cp", str(empty), f"{container}:{path}"], check=True, capture_output=True)
+
+
+@needs_store
+@pytest.mark.parametrize("lost", [0, 2])
+def test_a_file_that_the_store_has_lost_part_of_pauses_it_for_nobody(real_store, tmp_path, lost):
+    """Garage answers that all is well and breaks off, also when nothing is left of the file's first piece."""
+    from learning import storage
+
+    file, piece = os.urandom(3_000_000), 1024 * 1024
+    damaged = storage.save_file(7, "folder", "doc", "damaged.pdf", BytesIO(file))
+    sound = storage.save_file(8, "folder", "doc", "another-member.md", BytesIO(b"one"))
+    assert storage.open_file(damaged) == file
+    _damage(file[lost * piece : (lost + 1) * piece], tmp_path)
+    with pytest.raises(StoreTrouble) as caught:
+        storage.open_file(damaged)
+    assert caught.value.untold
+    assert isinstance(caught.value.__cause__, ProtocolError)
+    assert storage.open_file(sound) == b"one"
 
 
 @needs_store

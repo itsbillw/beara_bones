@@ -24,7 +24,7 @@ from django.core.cache.backends.filebased import FileBasedCache
 from django.test import SimpleTestCase, override_settings
 from minio import Minio
 from minio.error import InvalidResponseError, S3Error, ServerError
-from urllib3.exceptions import MaxRetryError, ReadTimeoutError
+from urllib3.exceptions import MaxRetryError, ProtocolError, ReadTimeoutError
 
 from football.object_store import ObjectStoreNotConfigured, StoreTrouble
 from home import error_alerts, file_store
@@ -42,6 +42,15 @@ def ask() -> None:
     """Ask the store one question, as a badge does."""
     with badge_store() as client:
         client.stat_object("football", "k")
+
+
+def read(client: Minio, key: str) -> None:
+    client.get_object("learning", key).read()
+
+
+def read_in_pieces(client: Minio, key: str) -> None:
+    for _ in client.get_object("learning", key).stream(700):
+        pass
 
 
 @contextmanager
@@ -204,6 +213,54 @@ class GateTests(SimpleTestCase):
                 with door():
                     pass
 
+    def test_an_answer_that_breaks_off_is_about_that_file_alone(self):
+        for ending in ("closed", "reset"):
+            for reading in (read, read_in_pieces):
+                with self.subTest(ending=ending, reading=reading.__name__), fake_store(damaged={"private": ending}):
+                    file_store.reset()
+                    with self.assertLogs("home.file_store", "WARNING") as logs:
+                        with self.assertRaises(StoreTrouble) as caught, vault_store() as client:
+                            reading(client, "private")
+                    self.assertTrue(caught.exception.untold)
+                    self.assertIn("ProtocolError", logs.output[0])
+                    self.assertNotIn("private", logs.output[0])
+                    with vault_store() as client:
+                        reading(client, "another")
+
+    def test_an_answer_that_never_begins_or_gets_stuck_is_trouble(self):
+        for ending in ("no answer", "stuck"):
+            with (
+                self.subTest(ending=ending),
+                patch("home.file_store.ANSWER_SECONDS", 0.3),
+                fake_store(damaged={"k": ending}),
+            ):
+                file_store.reset()
+                with self.assertRaises(StoreTrouble) as caught, vault_store() as client:
+                    read(client, "k")
+                self.assertFalse(caught.exception.untold)
+                self.assert_refused_at_once()
+
+    def test_an_upload_that_gets_no_answer_is_trouble(self):
+        """Sending a big file begins with a question for which the client raises the error of a broken-off answer."""
+        size = 6 * 1024 * 1024
+        with fake_store(damaged={"k": "no answer"}):
+            with self.assertRaises(StoreTrouble) as caught, vault_store(sending=True) as client:
+                client.put_object("learning", "k", BytesIO(bytes(size)), size)
+            self.assertIsInstance(caught.exception.__cause__, ProtocolError)
+            self.assert_refused_at_once()
+
+    def test_a_store_that_crashed_while_answering_refuses_the_next_question(self):
+        with fake_store(damaged={"k": "reset"}):
+            with self.assertRaises(StoreTrouble), vault_store() as client:
+                read(client, "k")
+        with store_switched_off():
+            with self.assertRaises(StoreTrouble) as caught, vault_store() as client:
+                read(client, "another")
+            self.assertIsInstance(caught.exception.__cause__, MaxRetryError)  # it was asked
+        with fake_store() as asked:
+            self.assert_refused_at_once()
+        self.assertEqual(asked, [])
+
     def test_a_store_that_is_not_set_up_is_not_trouble(self):
         with patch.dict(os.environ):
             for name in [n for n in os.environ if n.startswith("S3_")]:
@@ -272,6 +329,16 @@ class GateTests(SimpleTestCase):
             raise KeyError("a mistake of our own")
         with held_request():  # let in to try
             self.assert_refused_at_once()  # so the mistake was not taken for an answer
+
+    def test_a_try_that_meets_a_damaged_file_lets_the_next_request_try(self):
+        with fake_store(damaged={"k": "closed"}) as asked:
+            self.start_trouble()
+            self.clock = 61
+            with self.assertRaises(StoreTrouble), vault_store() as client:
+                read(client, "k")
+            with held_request():  # let in to try
+                self.assert_refused_at_once()  # so the broken-off answer didn't end the trouble
+        self.assertEqual(asked, ["GET /learning/k"])
 
     def test_a_try_that_finds_no_place_lets_the_next_request_try(self):
         self.fake_client()
@@ -1095,10 +1162,16 @@ class StoreMessageTests(SimpleTestCase):
             end()  # a question from before the trouble
         file_store.reset()
         self.fails(error=s3_error("InvalidRequest", 400))
+        self.fails(error=ProtocolError("Connection broken"))
         with self.assertRaises(KeyError), badge_store():
             raise KeyError("a mistake of our own")
         self.fails(after=61)
         self.assertEqual(self.texts(), [OUTAGE])
+
+    def test_a_damaged_file_is_no_outage(self):
+        for _ in range(5):
+            self.fails(after=61, error=ProtocolError("Connection broken"))
+        self.assertEqual(self.texts(), [])
 
     def test_a_second_outage_is_told_too(self):
         first = self.now

@@ -36,7 +36,7 @@ from django.core.cache import caches
 from django.core.cache.backends.base import BaseCache
 from minio import Minio
 from minio.error import InvalidResponseError, MinioException, S3Error, ServerError
-from urllib3.exceptions import HTTPError, MaxRetryError
+from urllib3.exceptions import HTTPError, MaxRetryError, ProtocolError
 
 from football import object_store
 from football.object_store import StoreTrouble
@@ -397,12 +397,15 @@ def _ask(*, badge: bool = False, sending: bool = False, clearing_up: bool = Fals
             raise
         # With a wrong name in the settings, or a bucket that was lost, every file would seem to be missing.
         bad_request = code == "NoSuchBucket" or _status(error) in _BAD_REQUEST
-        if not bad_request:
+        # The answer began and then broke off, as when the store has lost part of the file. With no answer at all,
+        # the client raises this error only while a big file is being sent, and then no file is being read.
+        broke_off = isinstance(error, ProtocolError) and not sending
+        if not (bad_request or broke_off):
             answered = False
         logger.warning("The file store gave no usable answer: %s", _kind(error))
-        # A bad request is no trouble to the gate, so it tells nobody. Nor does it if only saving fails, as with
-        # a full disk: each answer to a reader ends the trouble before it has lasted.
-        untold = bad_request or sending
+        # Those two are no trouble to the gate, so it tells nobody. Nor does it if only saving fails, as with a
+        # full disk: each answer to a reader ends the trouble before it has lasted.
+        untold = bad_request or broke_off or sending
         raise StoreTrouble(f"The file store gave no usable answer: {_kind(error)}", untold=untold) from error
     finally:
         # The owner is told once the place is free, as the notes and the message can take a while.

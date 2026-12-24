@@ -715,6 +715,37 @@ class VaultStoreTroubleTests(TestCase):
         self.mock_store().get_object.side_effect = s3_error("NoSuchBucket", 404)
         self.assertIn("a page of the site failed\n", self.message_of_a_note_that_fails())
 
+    @override_settings(ERROR_ALERTS=True)
+    def test_a_damaged_note_does_not_affect_another_member_and_is_told_once(self) -> None:
+        self.client.raise_request_exception = False
+        markdown = LearningDocument.ContentType.MARKDOWN
+        damaged = self.document("md", content_type=markdown, storage_key="users/1/dir/damaged.md")
+        other = User.objects.create_user("other", "other@example.com", "pass")
+        folder = LearningDirectory.objects.create(owner=other, name="Docs", slug="docs")
+        sound = self.document(
+            "md", content_type=markdown, owner=other, directory=folder, storage_key="users/2/dir/a.md"
+        )
+        other_member = Client()
+        other_member.force_login(other)
+
+        def status(client: Client, note: LearningDocument) -> int:
+            cache.clear()  # so that the store is asked each time
+            return client.get(reverse("learning:document", kwargs={"doc_id": note.id})).status_code
+
+        error_alerts._recent.clear()
+        with (
+            fake_store(damaged={damaged.storage_key: "closed"}),
+            patch("home.error_alerts.notify", return_value=True) as notify,
+        ):
+            for _ in range(3):
+                self.assertEqual(status(self.client, damaged), 500)
+                self.assertEqual(status(other_member, sound), 200)
+            error_alerts.wait()
+        notify.assert_called_once()
+        text = notify.call_args.args[0]
+        self.assertIn("a page of the site failed\nStoreTrouble in ", text)
+        self.assertNotIn("Secret paper", text)
+
     def message_of_a_note_that_fails(self) -> str:
         """The one message about a note that is opened four times, a minute apart, and gives the error page."""
         address = reverse("learning:document", kwargs={"doc_id": self.document("md").id})
