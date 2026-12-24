@@ -886,7 +886,11 @@ class StoreMessageTests(SimpleTestCase):
 
     def test_trouble_that_began_on_another_day_is_told_with_its_date(self):
         for began, told, expected in (
-            (datetime(2026, 12, 22, 13, 5, tzinfo=UTC), datetime(2026, 12, 23, 9, tzinfo=UTC), "22 December, 14:05"),
+            (
+                datetime(2026, 12, 22, 22, 30, tzinfo=UTC),
+                datetime(2026, 12, 22, 23, 15, tzinfo=UTC),
+                "22 December, 23:30",
+            ),
             # Past midnight in Spain, but not yet in UTC.
             (datetime(2026, 7, 1, 21, 59, tzinfo=UTC), datetime(2026, 7, 1, 22, 1, tzinfo=UTC), "1 July, 23:59"),
         ):
@@ -898,6 +902,72 @@ class StoreMessageTests(SimpleTestCase):
                 self.now = told.timestamp()
                 self.fails()
                 self.assertEqual(self.texts()[-1:], [OUTAGE.replace("14:05", expected)])
+
+    # Notes that work, a disk that nothing can be written to, and notes that can't be used at all.
+    BROKEN: tuple[tuple[str, ...], ...] = (
+        (),
+        ("set", "touch"),
+        ("get", "set", "add", "delete", "has_key", "touch"),
+    )
+
+    @contextmanager
+    def from_the_start(self, broken: tuple[str, ...]) -> Iterator[None]:
+        """Begin at 14:05 with no notes, and with these methods of their cache broken."""
+        shared_notes().clear()
+        file_store.reset()
+        self.notify.reset_mock(side_effect=True)
+        self.now = datetime(2026, 12, 23, 13, 5, tzinfo=UTC).timestamp()
+        with self.subTest(broken=broken), broken_cache(*broken) if broken else nullcontext():
+            yield
+
+    def test_failures_more_than_an_hour_apart_are_separate(self):
+        for broken in self.BROKEN:
+            with self.from_the_start(broken):
+                self.fails()
+                self.fails(after=3601)
+                self.assertEqual(self.texts(), [])
+                self.fails(after=61)
+                self.assertEqual(self.texts(), [OUTAGE.replace("14:05", "15:05")])
+
+    def test_failures_at_most_an_hour_apart_are_one_outage_with_its_first_time(self):
+        for broken in self.BROKEN:
+            with self.from_the_start(broken):
+                self.notify.side_effect = [False] * 8 + [True]  # Telegram takes it after more than seven hours
+                self.fails()
+                self.fails(after=3600)
+                for _ in range(10):
+                    self.fails(after=50 * 60)
+                self.assertEqual(self.texts(), [OUTAGE] * 9)
+
+    def test_a_disk_that_fills_up_during_an_outage_does_not_change_its_time(self):
+        self.notify.side_effect = [False, False, True]
+        self.fails()
+        with broken_cache("set", "touch"):
+            for _ in range(4):
+                self.fails(after=50 * 60)
+        self.assertEqual(self.texts(), [OUTAGE] * 3)
+
+    def test_a_gap_after_the_message_changes_nothing(self):
+        for broken in self.BROKEN:
+            with self.from_the_start(broken):
+                self.fails()
+                self.fails(after=61)
+                for seconds in (5 * 3600, 61, 5 * 3600):
+                    self.fails(after=seconds)
+                self.assertEqual(self.texts(), [OUTAGE])
+                for seconds in (5 * 3600, 61, 5 * 3600):
+                    self.answers(after=seconds)
+                self.assertEqual(self.texts(), [OUTAGE, BACK])
+
+    def test_two_processes_share_the_time_of_the_last_failure(self):
+        self.fails()
+        this_process = file_store._gate
+        file_store.reset()
+        self.fails(after=3601)  # nothing in this hour: new trouble
+        self.assertEqual(self.texts(), [])
+        with patch("home.file_store._gate", this_process):
+            self.fails(after=50 * 60)
+        self.assertEqual(self.texts(), [OUTAGE.replace("14:05", "15:05")])
 
     def test_two_processes_that_fail_once_each_are_enough(self):
         self.fails()
@@ -984,6 +1054,24 @@ class StoreMessageTests(SimpleTestCase):
                     self.fails()
                     self.fails(after=61)
                     self.assertEqual([text == BACK for text in self.texts()], [False, True])
+
+    def test_an_answer_elsewhere_while_a_failure_is_noted_is_not_undone(self):
+        self.fails()
+        touch = FileBasedCache.touch
+
+        def another_process_is_answered_first(notes: FileBasedCache, *args: Any) -> bool:
+            this_process = file_store._gate
+            file_store.reset()
+            ask()
+            file_store._gate = this_process
+            return touch(notes, *args)
+
+        file_store.reset()  # it isn't paused yet
+        with patch.object(FileBasedCache, "touch", another_process_is_answered_first):
+            self.fails(after=30)
+        self.assertIsNone(shared_notes().get("file-store-since"))
+        self.fails(after=61)  # a new trouble, which has only begun
+        self.assertEqual(self.texts(), [])
 
     def test_a_failure_elsewhere_just_after_an_answer_is_new_trouble(self):
         self.fails()

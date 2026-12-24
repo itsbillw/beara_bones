@@ -56,11 +56,12 @@ VAULT_WAIT = 3.0  # how long a vault page waits for a place, in all
 
 PAUSE_SECONDS = 60
 LASTING_SECONDS = 60  # the owner is told of trouble that is at least this old
+GAP_SECONDS = 60 * 60  # after more than this without a failure, the next one is new trouble
 TELLING_SECONDS = 60  # how long the site leaves a message to the request that began to send it
 
 # The notes that the processes share, in a cache of their own on the disk. They outlive a restart.
 _NOTES = "file_store_notes"
-_SINCE = "file-store-since"  # when the trouble began, by the calendar
+_SINCE = "file-store-since"  # when the trouble began, by the calendar; lasts for the gap after each failure
 _TOLD = "file-store-told"  # the owner was told of it, and not yet that it is over
 _TELLING = "file-store-telling"  # the owner is being told of it now
 _TELLING_BACK = "file-store-telling-back"  # or that it is over
@@ -100,10 +101,11 @@ class _OwnNotes:
 
     # These count instead of the shared notes when those couldn't be changed. Else they are None.
     since: float | None = None
+    last_failure: float = -math.inf  # goes with ``since``
     told: bool | None = None
     # Until when each message is left to the request that began to send it, by its shared note.
     telling: dict[str, float] = field(default_factory=dict)
-    lock: threading.Lock = field(default_factory=threading.Lock)  # for ``telling``
+    lock: threading.Lock = field(default_factory=threading.Lock)  # for ``since`` and ``telling``
 
 
 class _Gate:
@@ -333,15 +335,33 @@ def _may_send(gate: _Gate, telling: str) -> bool:
         return True
 
 
+def _note_trouble(gate: _Gate, now: float) -> float:
+    """Note a failure, and return when the trouble began that it belongs to.
+
+    Two single failures days apart are no outage. The site can't know what the store did in between, so after an
+    hour without a failure the trouble begins anew.
+    """
+    own = gate.own
+    with own.lock:
+        since = now if own.since is None or now - own.last_failure > GAP_SECONDS else own.since
+        # Not after asking the cache: an answer in between would be undone.
+        own.since, own.last_failure = since, now
+    shared: float | None = _ask_cache(lambda: _shared().get_or_set(_SINCE, since, timeout=GAP_SECONDS), None)
+    if shared is None:
+        return since
+    # Not written anew: that could bring back a note that an answer in another process has just deleted. A note
+    # that is gone is no failure to note it, so whether there was one to touch doesn't matter.
+    noted = _ask_cache(lambda: _shared().touch(_SINCE, GAP_SECONDS) or True, False)
+    with own.lock:
+        if own.since is not None:
+            own.since = None if noted else shared
+    return shared
+
+
 def _after_trouble(gate: _Gate) -> None:
     """Tell the owner if the trouble has lasted, unless they know."""
     now = time.time()
-    since = gate.own.since
-    if since is None:
-        since = gate.own.since = now  # not after asking the cache: an answer in between would be undone
-    shared = _ask_cache(lambda: _shared().get_or_set(_SINCE, since, timeout=None), None)
-    if shared:
-        gate.own.since, since = None, shared
+    since = _note_trouble(gate, now)
     if now - since >= LASTING_SECONDS and not _is_told(gate) and _may_send(gate, _TELLING):
         error_alerts.tell(_outage_text(since, now), lambda taken: _after_telling(gate) if taken else None)
 
@@ -357,7 +377,8 @@ def _after_telling(gate: _Gate) -> None:
 def _after_answer(gate: _Gate) -> None:
     """Forget the trouble, and tell the owner that it is over if they were told of it."""
     # This comes first: from here on, a failure in another process is new trouble.
-    gate.own.since = None
+    with gate.own.lock:
+        gate.own.since = None
     _ask_cache(lambda: _shared().delete(_SINCE), False)
     _tell_it_is_back(gate)
 
