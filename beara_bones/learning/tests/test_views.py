@@ -616,6 +616,20 @@ class VaultStoreTroubleTests(TestCase):
         self.assertFalse(LearningDocument.objects.exists())
         self.assertEqual(paused[:1], [True])  # the first removal was made in the pause
 
+    def test_a_file_that_the_store_refuses_pauses_the_store_for_nobody(self) -> None:
+        """Neither does the clean-up after it, which is refused as well."""
+        with (
+            fake_store(refusal=414) as asked,
+            self.assertLogs("learning.storage", "ERROR"),
+            self.assertRaises(StoreTrouble) as caught,
+        ):
+            _save_uploaded_document(self.user, self.folder, ContentFile(b"# Note", name="note.md"))
+        self.assertTrue(caught.exception.untold)
+        self.assertEqual([question.split()[0] for question in asked], ["HEAD", "PUT", "DELETE"])
+        self.assertFalse(LearningDocument.objects.exists())
+        with fake_store():
+            self.assertTrue(storage.open_file("users/2/dir/another-member.md"))
+
     def test_a_note_that_cannot_be_reached_fails_quickly(self) -> None:
         self.client.raise_request_exception = False
         document = self.document("md")

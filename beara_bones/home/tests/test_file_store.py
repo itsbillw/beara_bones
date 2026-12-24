@@ -23,7 +23,7 @@ from django.core.cache.backends.base import BaseCache
 from django.core.cache.backends.filebased import FileBasedCache
 from django.test import SimpleTestCase, override_settings
 from minio import Minio
-from minio.error import S3Error, ServerError
+from minio.error import InvalidResponseError, S3Error, ServerError
 from urllib3.exceptions import MaxRetryError, ReadTimeoutError
 
 from football.object_store import ObjectStoreNotConfigured, StoreTrouble
@@ -169,6 +169,28 @@ class GateTests(SimpleTestCase):
                     raise s3_error("InvalidRequest", status)
                 with badge_store():
                     pass
+
+    def test_a_refusal_without_a_reason_starts_no_pause(self):
+        """Through the real client. If a new minio keeps the status elsewhere, this fails."""
+        for method in ("get_object", "stat_object", "remove_object"):
+            for status in (400, 413, 414):
+                with self.subTest(method=method, status=status), fake_store(refusal=status):
+                    file_store.reset()
+                    with self.assertRaises(StoreTrouble) as caught, vault_store() as client:
+                        getattr(client, method)("learning", "k")
+                    self.assertTrue(caught.exception.untold)
+                    with vault_store():
+                        pass
+
+    def test_any_other_answer_without_a_reason_is_trouble(self):
+        for method in ("get_object", "stat_object", "remove_object"):
+            for status in (403, 429, 500, 503):
+                with self.subTest(method=method, status=status), fake_store(refusal=status):
+                    file_store.reset()
+                    with self.assertRaises(StoreTrouble) as caught, vault_store() as client:
+                        getattr(client, method)("learning", "k")
+                    self.assertFalse(caught.exception.untold)
+                    self.assert_refused_at_once()
 
     def test_a_store_that_is_not_set_up_is_not_trouble(self):
         with patch.dict(os.environ):
@@ -658,6 +680,7 @@ class GateTests(SimpleTestCase):
         errors = (
             (s3_error("InternalError"), "S3Error InternalError"),
             (ServerError("private", 503), "ServerError 503"),
+            (InvalidResponseError(414, "text/plain", "private"), "InvalidResponseError 414"),
         )
         for error, logged in errors:
             with self.subTest(logged=logged):
@@ -669,6 +692,7 @@ class GateTests(SimpleTestCase):
                 ):
                     raise error
                 self.assertIn(logged, logs.output[0])
+                self.assertNotIn("private", logs.output[0])
 
 
 OUTAGE = (

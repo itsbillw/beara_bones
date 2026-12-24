@@ -18,9 +18,10 @@ from io import BytesIO
 from typing import Any
 
 import pytest
-from minio.error import S3Error
+from minio.error import InvalidResponseError, S3Error
 
 from football import object_store, raw_store
+from football.object_store import StoreTrouble
 from football.stages import Source
 from tests.fakes import FakeMinio
 from tests.test_stages import BUCKET, LEAGUE, SEASON, Chain, _four, _item
@@ -164,6 +165,25 @@ def test_the_vault_saves_replaces_and_deletes_a_file(real_store):
     storage.delete_file(key)
     with pytest.raises(S3Error):
         storage.open_file(key)
+
+
+@needs_store
+def test_a_question_that_the_store_refuses_pauses_it_for_nobody(real_store):
+    """Garage gives no reason when an address is too long, only a status. The client raises another error then."""
+    from learning import storage
+
+    refused = storage.build_storage_key(7, "folder", "doc", "a" * 70_000)
+    key = storage.save_file(8, "folder", "doc", "another-member.md", BytesIO(b"one"))
+    for ask in (
+        lambda: storage.save_file(7, "folder", "doc", "a" * 70_000, BytesIO(b"x")),
+        lambda: storage.open_file(refused),
+        lambda: storage.delete_file(refused, clearing_up=True),
+    ):
+        with pytest.raises(StoreTrouble) as caught:
+            ask()
+        assert caught.value.untold
+        assert isinstance(caught.value.__cause__, InvalidResponseError)
+        assert storage.open_file(key) == b"one"
 
 
 @needs_store

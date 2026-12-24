@@ -35,7 +35,7 @@ from django.conf import settings
 from django.core.cache import caches
 from django.core.cache.backends.base import BaseCache
 from minio import Minio
-from minio.error import MinioException, S3Error, ServerError
+from minio.error import InvalidResponseError, MinioException, S3Error, ServerError
 from urllib3.exceptions import HTTPError, MaxRetryError
 
 from football import object_store
@@ -247,13 +247,26 @@ def _client(sending: bool) -> Minio:
     return object_store.get_s3_client(http_client=pool)
 
 
+def _status(error: Exception) -> int | None:
+    """The status of the store's answer, or None if there was no answer or it isn't known."""
+    if isinstance(error, S3Error):
+        return error.response.status
+    if isinstance(error, ServerError):
+        return error.status_code
+    if isinstance(error, InvalidResponseError):  # an answer without a reason, such as an empty one
+        # The client has no public name for it. If a new version moves it, this is None, which counts as trouble.
+        status: int | None = getattr(error, "_code", None)
+        return status
+    return None
+
+
 def _kind(error: Exception) -> str:
     """What may be logged of an error: its text can hold an address, a file's name or a member's number."""
     kind = type(error).__name__
     if isinstance(error, S3Error):
         return f"{kind} {error.code}"
-    if isinstance(error, ServerError):  # a question about a file that was answered with 500, 502 or 503
-        return f"{kind} {error.status_code}"
+    if isinstance(error, (ServerError, InvalidResponseError)):  # these have no code, only the status
+        return f"{kind} {_status(error)}"
     if isinstance(error, MaxRetryError):  # says only that it gave up; the reason tells stuck from switched off
         return f"{kind} {type(error.reason).__name__}"
     return kind
@@ -381,7 +394,7 @@ def _ask(*, badge: bool = False, sending: bool = False, clearing_up: bool = Fals
         if is_missing(error):
             answered = True
             raise
-        bad_request = isinstance(error, S3Error) and error.response.status in _BAD_REQUEST
+        bad_request = _status(error) in _BAD_REQUEST
         if not bad_request:
             answered = False
         logger.warning("The file store gave no usable answer: %s", _kind(error))

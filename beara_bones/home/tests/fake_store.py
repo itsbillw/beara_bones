@@ -24,10 +24,13 @@ ANY_FILE = b"x" * 3000
 class _Store(ThreadingTCPServer):
     """Handles each question in a thread of its own. Closing it waits for those threads."""
 
-    def __init__(self, delay: float | None, piece_delay: float, files: dict[str, bytes] | None) -> None:
+    def __init__(
+        self, delay: float | None, piece_delay: float, files: dict[str, bytes] | None, refusal: int | None
+    ) -> None:
         self.delay = delay
         self.piece_delay = piece_delay
         self.files = files
+        self.refusal = refusal
         self.asked: list[str] = []
         self.closing = threading.Event()
         super().__init__(("127.0.0.1", 0), _Question)
@@ -60,6 +63,8 @@ class _Question(BaseHTTPRequestHandler):
 
         if not key:
             self._answer(200)  # every bucket is there
+        elif self.server.refusal is not None:
+            self._answer(self.server.refusal)
         elif self.command == "DELETE":
             self._answer(204)  # also for a file that isn't there, as Garage does
         elif self.command == "POST":  # the start or the end of an upload in pieces
@@ -101,15 +106,20 @@ def _store_at(port: int) -> AbstractContextManager[Any]:
 
 @contextmanager
 def fake_store(
-    delay: float | None = 0, *, piece_delay: float = 0, files: dict[str, bytes] | None = None
+    delay: float | None = 0,
+    *,
+    piece_delay: float = 0,
+    files: dict[str, bytes] | None = None,
+    refusal: int | None = None,
 ) -> Iterator[list[str]]:
     """A store that answers each question after ``delay`` seconds, or never if it is None.
 
     Gives the list of what it was asked, such as ``HEAD /football/crests/team_1.png``. ``piece_delay`` is
     added for each file, or piece of one, that is sent to it. ``files`` are the only files it has; without
-    them it has any file it is asked for. What it is sent, it accepts and forgets.
+    them it has any file it is asked for. What it is sent, it accepts and forgets. With ``refusal``, it answers
+    each question about a file with that status and an empty body, as Garage does with some that it can't read.
     """
-    server = _Store(delay, piece_delay, files)
+    server = _Store(delay, piece_delay, files, refusal)
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
     thread.start()
     try:
