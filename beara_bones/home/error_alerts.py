@@ -163,6 +163,7 @@ def page_failed(request: HttpRequest | None = None, **kwargs: Any) -> None:
 
 
 def wait() -> None:
-    """Wait for the messages being sent."""
-    for thread in list(_sending):
-        thread.join()
+    """Wait for the messages being sent, and for any that follow from them."""
+    while running := [t for t in _sending if t.is_alive()]:
+        for thread in running:
+            thread.join()

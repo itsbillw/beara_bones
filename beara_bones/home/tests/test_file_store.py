@@ -5,7 +5,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from datetime import UTC, datetime
 from io import BytesIO
 from types import SimpleNamespace
@@ -626,6 +626,113 @@ class StoreMessageTests(SimpleTestCase):
             self.answers()
         self.assertEqual(self.texts(), [OUTAGE, BACK])
 
+    def test_a_restart_does_not_lose_the_all_clear_on_its_way(self):
+        self.fails()
+        self.fails(after=61)
+        with patch("threading.Thread.start"):  # the restart comes before the message has left
+            self.answers(after=61)
+        file_store.reset()
+        self.answers(after=5)
+        self.assertEqual(self.texts(), [OUTAGE])  # the site can't tell yet that it was lost
+        for seconds in (56, 61):
+            self.answers(after=seconds)
+            self.assertEqual(self.texts(), [OUTAGE, BACK])
+
+    def test_an_answer_while_the_message_is_on_its_way_is_told_right_after_it(self):
+        def another_process() -> None:
+            file_store.reset()
+            ask()
+
+        def this_process() -> None:
+            with clearing_up():
+                pass
+
+        for answer, cache_works in ((another_process, True), (this_process, True), (this_process, False)):
+            with self.subTest(answer=answer.__name__, cache_works=cache_works):
+                cache.clear()
+                file_store.reset()
+                self.notify.reset_mock()
+
+                def on_its_way(text: str, answer: Callable[[], None] = answer) -> bool:
+                    if text != BACK:
+                        answer()
+                    return True
+
+                self.notify.side_effect = on_its_way
+                with nullcontext() if cache_works else broken_cache("set"):
+                    self.fails()
+                    self.fails(after=61)
+                    self.assertEqual([text == BACK for text in self.texts()], [False, True])
+
+    def test_a_failure_elsewhere_just_after_an_answer_is_new_trouble(self):
+        self.fails()
+        self.fails(after=61)
+        delete = FileBasedCache.delete
+        first_step = threading.Event()
+
+        def another_process_fails_next(notes: FileBasedCache, key: str) -> bool:
+            if key == "file-store-since":
+                error_alerts.wait()  # a message sent before this step has then been taken, and noted
+            deleted = delete(notes, key)
+            if not first_step.is_set():
+                first_step.set()
+                file_store.reset()
+                with self.assertRaises(StoreTrouble):
+                    fail()
+            return deleted
+
+        with patch.object(FileBasedCache, "delete", another_process_fails_next):
+            self.answers(after=61)
+        self.assertTrue(first_step.is_set())
+        self.assertEqual(self.texts(), [OUTAGE, BACK])
+
+    def test_many_answers_at_once_send_one_all_clear(self):
+        write = FileBasedCache.set
+
+        def slow_write(*args: Any, **kwargs: Any) -> None:
+            time.sleep(0.05)  # so that many find no note before the first has written it
+            write(*args, **kwargs)
+
+        def answer(_: int) -> None:
+            with clearing_up():
+                pass
+
+        for name, writes in (
+            ("slow", patch.object(FileBasedCache, "set", slow_write)),
+            ("failing", broken_cache("set")),
+        ):
+            with self.subTest(writes=name), writes:
+                cache.clear()
+                file_store.reset()
+                self.notify.reset_mock(side_effect=True)
+                self.fails()
+                self.fails(after=61)
+                all_answered = threading.Event()
+                self.notify.side_effect = lambda text, done=all_answered: done.wait(5)
+                with ThreadPoolExecutor(20) as pool:
+                    list(pool.map(answer, range(20)))
+                all_answered.set()
+                self.assertEqual([text == BACK for text in self.texts()], [False, True])
+
+    def test_an_all_clear_telegram_refused_outlasts_a_second_outage(self):
+        self.notify.side_effect = [True, False, True]
+        self.fails()
+        self.fails(after=61)
+        self.answers(after=61)
+        for _ in range(3):
+            self.fails(after=61)
+        self.assertEqual(self.texts(), [OUTAGE, BACK])  # as far as the owner knows, it never came back
+        self.answers(after=61)
+        self.assertEqual(self.texts(), [OUTAGE, BACK, BACK])
+
+    def test_a_note_that_cannot_be_deleted_does_not_repeat_the_all_clear(self):
+        self.fails()
+        self.fails(after=61)
+        with broken_cache("set", "delete"):
+            for _ in range(3):
+                self.answers(after=61)
+        self.assertEqual(self.texts(), [OUTAGE, BACK])
+
     def test_no_such_file_is_an_all_clear_too(self):
         self.fails()
         self.fails(after=61)
@@ -695,6 +802,7 @@ class StoreMessageTests(SimpleTestCase):
         with broken_cache("set"):
             for _ in range(4):
                 self.fails(after=61)
+            self.assertEqual(len(self.texts()), 1)
             for _ in range(3):
                 self.answers(after=61)
         self.assertEqual(self.texts()[1:], [BACK, BACK])  # Telegram didn't take the first

@@ -20,7 +20,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import NamedTuple
 from xml.etree.ElementTree import ParseError  # nosec B405 - only the error's name; nothing is parsed here
@@ -51,11 +51,13 @@ VAULT_WAIT = 3.0  # how long a vault page waits for a place, in all
 
 PAUSE_SECONDS = 60
 LASTING_SECONDS = 60  # the owner is told of trouble that is at least this old
+TELLING_SECONDS = 60  # how long the site leaves a message to the request that began to send it
 
 # The notes that the processes share, in the cache. They outlive a restart.
 _SINCE = "file-store-since"  # when the trouble began, by the calendar
 _TOLD = "file-store-told"  # the owner was told of it, and not yet that it is over
-_TELLING = "file-store-telling"  # a process is telling the owner now
+_TELLING = "file-store-telling"  # the owner is being told of it now
+_TELLING_BACK = "file-store-telling-back"  # or that it is over
 
 _SPAIN = ZoneInfo("Europe/Madrid")
 # Python's own names of the months are in the machine's language.
@@ -85,6 +87,18 @@ class _Place(NamedTuple):
     turn: _Trouble | None  # the trouble in which this request has the turn to try again
 
 
+@dataclass
+class _OwnNotes:
+    """What this process notes for itself about telling the owner. The gate's lock doesn't guard it."""
+
+    # These count instead of the shared notes when those couldn't be changed. Else they are None.
+    since: float | None = None
+    told: bool | None = None
+    # Until when each message is left to the request that began to send it, by its shared note.
+    telling: dict[str, float] = field(default_factory=dict)
+    lock: threading.Lock = field(default_factory=threading.Lock)  # for ``telling``
+
+
 class _Gate:
     """Who may ask the store. ``changed`` guards the rest, and nothing slow happens while it is held."""
 
@@ -96,8 +110,7 @@ class _Gate:
         self.queue_seen = -math.inf  # when a badge was last waiting
         self.busy_until = -math.inf  # until then, badges don't wait
         self.trouble: _Trouble | None = None
-        # This process's own notes, for when the shared ones can't be used. The lock doesn't guard them.
-        self.own_notes: dict[str, float] = {}
+        self.own = _OwnNotes()
 
     def enter(self, *, badge: bool, clearing_up: bool) -> _Place:
         """Take a place, or raise StoreTrouble if the store isn't to be asked."""
@@ -230,41 +243,71 @@ def _ask_cache[T](question: Callable[[], T], otherwise: T) -> T:
         return otherwise
 
 
-def _note_told(gate: _Gate) -> None:
+def _note_told(gate: _Gate, told: bool) -> None:
     try:
-        cache.set(_TOLD, True, timeout=None)
+        if told:
+            cache.set(_TOLD, True, timeout=None)
+        else:
+            cache.delete(_TOLD)
+        gate.own.told = None
     except Exception as error:
         logger.warning("Could not note what the owner was told: %s", _kind(error))
-        gate.own_notes[_TOLD] = True
+        gate.own.told = told
 
 
-def _forget(gate: _Gate, key: str) -> bool:
-    """Delete a note. True if it was there: only one of the requests that ask at once gets that answer."""
-    own = gate.own_notes.pop(key, None) is not None
-    return _ask_cache(lambda: cache.delete(key), False) or own
+def _is_told(gate: _Gate) -> bool:
+    own = gate.own.told
+    return _ask_cache(lambda: bool(cache.get(_TOLD)), False) if own is None else own
+
+
+def _may_send(gate: _Gate, telling: str) -> bool:
+    """True for one of the requests that would send this message, until a minute later."""
+    now = time.time()
+    if not _ask_cache(lambda: cache.add(telling, True, TELLING_SECONDS), True):
+        return False
+    # Adding a note to a cache of files takes two steps, and on a full disk it fails. So the requests of one
+    # process settle it here. Two processes may then still both send the message, which is rare and harmless.
+    with gate.own.lock:
+        if now < gate.own.telling.get(telling, now):
+            return False
+        gate.own.telling[telling] = now + TELLING_SECONDS
+        return True
 
 
 def _after_trouble(gate: _Gate) -> None:
     """Tell the owner if the trouble has lasted, unless they know."""
     now = time.time()
-    own_since = gate.own_notes.setdefault(_SINCE, now)
-    since = _ask_cache(lambda: cache.get_or_set(_SINCE, now, timeout=None) or now, own_since)
-    if now - since < LASTING_SECONDS:
-        return
-    if _TOLD in gate.own_notes or _ask_cache(lambda: cache.get(_TOLD), None):
-        return
-    # Adding a note to a cache of files takes two steps. So two processes that fail in the same instant may
-    # both send the message. That is rare, and does no harm.
-    if _ask_cache(lambda: cache.add(_TELLING, True, LASTING_SECONDS), True):
-        error_alerts.tell(_outage_text(since, now), lambda taken: _note_told(gate) if taken else None)
+    began = gate.own.since or now
+    shared = _ask_cache(lambda: cache.get_or_set(_SINCE, began, timeout=None), None)
+    gate.own.since = None if shared else began
+    since = shared or began
+    if now - since >= LASTING_SECONDS and not _is_told(gate) and _may_send(gate, _TELLING):
+        error_alerts.tell(_outage_text(since, now), lambda taken: _after_telling(gate) if taken else None)
+
+
+def _after_telling(gate: _Gate) -> None:
+    _note_told(gate, True)
+    # An answer that came while the message was on its way found nothing to take back, and the next one may be
+    # hours away. It has deleted the note of when the trouble began.
+    if gate.own.since is None and _ask_cache(lambda: cache.get(_SINCE), True) is None:
+        _tell_it_is_back(gate)
 
 
 def _after_answer(gate: _Gate) -> None:
-    """Tell the owner that the trouble is over, if they were told of it."""
-    told = _forget(gate, _TOLD)
-    _forget(gate, _SINCE)
-    if told:
-        error_alerts.tell("The file store is answering again.", lambda taken: None if taken else _note_told(gate))
+    """Forget the trouble, and tell the owner that it is over if they were told of it."""
+    # This comes first: from here on, a failure in another process is new trouble.
+    gate.own.since = None
+    _ask_cache(lambda: cache.delete(_SINCE), False)
+    _tell_it_is_back(gate)
+
+
+def _tell_it_is_back(gate: _Gate) -> None:
+    # A restart can stop the message on its way. So the note stays until Telegram has taken it, and until then
+    # a later answer sends it again.
+    if _is_told(gate) and _may_send(gate, _TELLING_BACK):
+        error_alerts.tell(
+            "The file store is answering again.", lambda taken: _note_told(gate, False) if taken else None
+        )
 
 
 def _outage_text(since: float, now: float) -> str:
