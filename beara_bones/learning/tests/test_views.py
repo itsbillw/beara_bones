@@ -16,6 +16,7 @@ from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from django.utils.html import escape
 from home import error_alerts, file_store
 from home.tests.fake_store import fake_store, s3_error
 from urllib3.exceptions import MaxRetryError
@@ -30,6 +31,8 @@ from learning.models import (
 from learning.views._helpers import _save_uploaded_document
 
 User = get_user_model()
+
+HIDDEN_CHARACTER = "File name has a hidden character that can't be used. Rename that file and try again."
 
 _real_save = LearningDocument.save
 
@@ -437,6 +440,9 @@ class VaultBadInputTests(TestCase):
         self.assertEqual(self._names(self.docs), [])
         self.assertFalse(LearningDocument.objects.exists())
 
+    def _refusal(self, shown: str, reason: str) -> str:
+        return f'Nothing was imported. The file "{shown}" in the zip was refused: {reason}'
+
     def _assert_import_refused(self, name: str, message: str) -> None:
         with (
             tempfile.TemporaryDirectory() as media,
@@ -452,14 +458,37 @@ class VaultBadInputTests(TestCase):
     def test_a_file_in_a_zip_with_too_long_a_name_is_refused(self) -> None:
         for letter in ("a", "漢"):
             with self.subTest(letter=letter):
-                message = "File name too long. Maximum length is 255 characters."
+                message = self._refusal(letter * 39 + "…", "File name too long. Maximum length is 255 characters.")
                 self._assert_import_refused(letter * 252 + ".pdf", message)
 
     def test_a_file_in_a_zip_with_a_control_character_in_its_name_is_refused(self) -> None:
         for character in ("\x01", "\n", "\x7f", "\x85"):
             with self.subTest(character=ascii(character)):
-                message = "File name has a hidden character that can't be used. Rename the file and try again."
-                self._assert_import_refused(f"one{character}two.md", message)
+                self._assert_import_refused(f"one{character}two.md", self._refusal("one?two.md", HIDDEN_CHARACTER))
+
+    def test_a_refusal_of_a_file_in_a_zip_shows_at_most_40_characters_of_its_name(self) -> None:
+        fits = "\x01" + "a" * 36 + ".md"
+        self._assert_import_refused(fits, self._refusal("?" + "a" * 36 + ".md", HIDDEN_CHARACTER))
+        self._assert_import_refused("a" + fits, self._refusal("a?" + "a" * 36 + ".…", HIDDEN_CHARACTER))
+
+    def test_every_refusal_of_a_file_in_a_zip_names_the_file(self) -> None:
+        self._assert_import_refused("notes..md", self._refusal("notes..md", "Invalid filename."))
+
+    def test_html_in_the_name_of_a_refused_file_is_shown_as_text(self) -> None:
+        """The message of a page without JavaScript. The browser tests have the one with it."""
+        response = self._import(self._zip("<b>one<b>\x01two.md"))
+        self.assertContains(response, escape(self._refusal("<b>one<b>?two.md", HIDDEN_CHARACTER)))
+        self.assertNotContains(response, "<b>one")
+
+    def test_a_script_gets_the_refusal_as_json(self) -> None:
+        response = self.client.post(
+            reverse("learning:directory_import_zip", kwargs={"dir_id": self.docs.id}),
+            {"file": self._zip("<b>one<b>\x01two.md")},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual((response.status_code, response["Content-Type"]), (400, "application/json"))
+        message = self._refusal("<b>one<b>?two.md", HIDDEN_CHARACTER)
+        self.assertEqual(response.json(), {"status": "error", "message": message})
 
     def test_a_file_in_a_zip_may_have_a_long_or_a_japanese_name(self) -> None:
         # The first has 255 characters, but 759 bytes. The second has a wide space, which isn't a control character.

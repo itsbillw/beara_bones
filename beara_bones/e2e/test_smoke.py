@@ -10,6 +10,7 @@ scripts and Content Security Policy violations.
 Skipped unless E2E=1, so `make test` and the main CI job don't need a browser.
 """
 
+import io
 import itertools
 import json
 import math
@@ -17,6 +18,7 @@ import os
 import tempfile
 import time
 import unittest
+import zipfile
 from datetime import timedelta
 from pathlib import Path
 from unittest import mock
@@ -734,6 +736,28 @@ class BrowserSmokeTests(BrowserTestCase):
         self.assertEqual(asked, ["Delete this document?"])
         self.assertEqual(page.url, source_url)
         self.assertNoBrowserErrors()
+
+    def test_a_refused_zip_import_shows_the_name_of_the_file_as_text(self) -> None:
+        from learning.models import LearningDirectory
+
+        folder = LearningDirectory.objects.create(owner=self.sign_in(), name="Imports", slug="imports")
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("<b>one<b>\x01two.md", "# One")
+        page = self.page
+        page.goto(self.url(f"/learning/d/{folder.id}/"))
+        page.locator("[popovertarget=add-menu]").click()
+        page.get_by_role("button", name="Import zip").click()
+        page.locator("#import-zip-input").set_input_files(
+            {"name": "notes.zip", "mimeType": "application/zip", "buffer": archive.getvalue()}
+        )
+        page.locator("#import-zip-submit").click()
+        # Both the message that pops up and the line in the list of uploads.
+        for place in (".toast-body", ".learning-upload-item-status"):
+            expect(page.locator(place)).to_contain_text('The file "<b>one<b>?two.md" in the zip was refused')
+            expect(page.locator(f"{place} b")).to_have_count(0)
+        # The browser reports the refusal itself; the page adds no error of its own.
+        self.assertEqual([e for e in self.errors if "400" not in e], [], "browser console errors")
 
     # --- PDF viewer (pdf.js) ------------------------------------------------------
 

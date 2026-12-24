@@ -191,6 +191,11 @@ class CreateNoteForm(forms.Form):
     )
 
 
+def is_control_character(character: str) -> bool:
+    # Not str.isprintable(): it also refuses harmless characters, such as the Japanese wide space.
+    return unicodedata.category(character) == "Cc"
+
+
 def validate_upload_file(uploaded: File[bytes]) -> None:
     """Raise ValidationError if the uploaded file is not allowed."""
     name = uploaded.name or ""
@@ -199,10 +204,9 @@ def validate_upload_file(uploaded: File[bytes]) -> None:
     # Django has already shortened and cleaned the name of an upload, but not that of a file in a zip.
     if len(name) > MAX_FILENAME_LENGTH:
         raise forms.ValidationError(f"File name too long. Maximum length is {MAX_FILENAME_LENGTH} characters.")
-    # Not str.isprintable(): it also refuses harmless characters, such as the Japanese wide space.
-    if any(unicodedata.category(character) == "Cc" for character in name):
+    if any(is_control_character(character) for character in name):
         raise forms.ValidationError(
-            "File name has a hidden character that can't be used. Rename the file and try again.",
+            "File name has a hidden character that can't be used. Rename that file and try again.",
         )
     ext = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if ext not in ALLOWED_EXTENSIONS:
