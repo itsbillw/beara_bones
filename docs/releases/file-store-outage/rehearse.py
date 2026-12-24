@@ -277,8 +277,9 @@ class Bench:
             "SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = False\n"  # the member's browser here has no HTTPS
             f"STATIC_ROOT = {str(self.folder / 'static')!r}\n"
             f"MEDIA_ROOT = {str(self.folder / 'media')!r}\n"
-            f"CACHES['default']['LOCATION'] = {str(self.cache)!r}\n"
-            f"CACHES['crests']['LOCATION'] = {str(self.cache / 'crests')!r}\n"
+            # Every cache that this version has, each in a folder with its name, as in the project's settings.
+            "for _name, _cache in CACHES.items():\n"
+            f"    _cache['LOCATION'] = {str(self.cache)!r} + ('' if _name == 'default' else f'/{{_name}}')\n"
         )
         self.check(code)
         say("Making the badges, the database and the demo league")
@@ -297,13 +298,22 @@ class Bench:
         ask = (
             "import django; django.setup(); import json, football, home; from django.conf import settings as s; "
             "d = s.DATABASES['default']; print(json.dumps([football.__file__, home.__file__, d['NAME'], d['HOST'], "
-            "str(s.CACHES['default']['LOCATION']), str(s.MEDIA_ROOT), s.ERROR_ALERTS, s.DEBUG]))"
+            "str(s.MEDIA_ROOT), s.ERROR_ALERTS, s.DEBUG, *(str(c['LOCATION']) for c in s.CACHES.values())]))"
         )
-        *files, database, host, cache, media, alerts, debug = json.loads(self.run(code, "-c", ask).splitlines()[-1])
-        ours = [database, host, cache, media, alerts, debug]
-        wanted = [self.database, "127.0.0.1", str(self.cache), str(self.folder / "media"), True, False]
-        if ours != wanted or not all(Path(file).is_relative_to(code) for file in files):
-            sys.exit(f"The site wouldn't run on what I made for it, so I stop here: {files + ours}")
+        answer = json.loads(self.run(code, "-c", ask).splitlines()[-1])
+        files, ours, caches = answer[:2], answer[2:7], answer[7:]
+        if (
+            ours != [self.database, "127.0.0.1", str(self.folder / "media"), True, False]
+            or not all(Path(file).is_relative_to(code) for file in files)
+            or not all(Path(cache).is_relative_to(self.cache) for cache in caches)
+        ):
+            sys.exit(f"The site wouldn't run on what I made for it, so I stop here: {answer}")
+
+
+def _cache_of(code: Path) -> dict[str, int]:
+    """What the version's own cache folder holds, and when each part last changed. Nothing here may touch it."""
+    folder = code / "beara_bones" / "cache"
+    return {str(path): path.stat().st_mtime_ns for path in (folder, *folder.rglob("*")) if path.exists()}
 
 
 @contextmanager
@@ -590,8 +600,9 @@ def running(bench: Bench, code: Path, *, keep_cache: bool = False) -> Iterator[S
 
     So each badge has its small copy in the store, as those of a site in use have.
     """
-    if not keep_cache:
-        shutil.rmtree(bench.cache, ignore_errors=True)
+    if not keep_cache and bench.cache.exists():
+        shutil.rmtree(bench.cache)
+    untouched = _cache_of(code)
     site = Site(bench, code)
     try:
         site.wait_until_up()
@@ -601,9 +612,14 @@ def running(bench: Bench, code: Path, *, keep_cache: bool = False) -> Iterator[S
                 sys.exit("With a healthy store, some badges are missing before the rehearsal begins.")
             say(f"  a quiet page takes {site.quiet_page():.3f} s")
         site.messages()
+        # The site notes there what it told the owner of an outage. One that is left over would change what it tells.
+        if left := [file.name for file in (bench.cache / "file_store_notes").glob("*")]:
+            sys.exit(f"There are notes of an earlier outage before this one begins: {left}")
         yield site
     finally:
         site.stop()
+    if _cache_of(code) != untouched:
+        sys.exit(f"{code}/beara_bones/cache has changed. Either the site here wrote to it, or another one runs there.")
 
 
 def forget_badges(bench: Bench) -> None:
