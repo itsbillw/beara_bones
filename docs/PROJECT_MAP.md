@@ -6,6 +6,8 @@ A plain-English guide to what this project is, how it runs and where it is weak.
 
 This file is public. Some security details are left out on purpose and were given to the owner directly.
 
+**Who runs it.** One person owns it, releases it, runs the server and answers its alerts. So one person must be able to follow every guide and plan here, alone and on a phone. No step may rest on asking somebody else.
+
 ## In short
 
 - The football pages are in good shape. The vault (the private notes library) isn't ready for more members yet.
@@ -113,7 +115,7 @@ How it is set up: [deployment.md](deployment.md#self-deploying). Why: [ADR-0023]
 
 First, find out whether the release changed the database: look at its pull request on GitHub under "Files changed". If it added a file in a folder called `migrations`, it did.
 
-**A. The release failed and Telegram says "The site is back on …".** The site has already been put back. On GitHub, open the bad pull request, click **Revert**, and merge the new pull request when its checks pass. If the message says "It needs you", follow "Undo on the Pi" in that release's deployment plan. If it has no such part, get technical help.
+**A. The release failed and Telegram says "The site is back on …".** The site has already been put back. On GitHub, open the bad pull request, click **Revert**, and merge the new pull request when its checks pass. If the message says "It needs you", follow "Undo on the Pi" in that release's deployment plan. If it has no such part, show Claude the message, and merge nothing else.
 
 **B. The release went live but something is wrong, and the database didn't change.** Click **Revert** on the pull request and merge when green. Allow 15 to 35 minutes plus the Pi's own time, daytime only. This was tried with a stand-in for the Pi, and it works.
 
@@ -129,7 +131,7 @@ It can be done sooner by someone who can sign in to the Pi, in the project folde
 **C. The database changed.** It depends on the change:
 
 - **It only added things:** use B. The old code ran against the newest such change when we tried it.
-- **It removed or reshaped things:** don't revert. The old code would look for data that has gone, pages would fail, and the Pi would still call it a success (tried). The database copy made just before the release has to be restored, and **anything members added since then is lost**. The [restore steps](deployment.md#operations) leave out pausing releases, stopping Dagster and going back to the old code first, so get technical help.
+- **It removed or reshaped things:** don't revert. The old code would look for data that has gone, pages would fail, and the Pi would still call it a success (tried). The database copy made just before the release has to be restored, and **anything members added since then is lost**. The [restore steps](deployment.md#operations) leave out pausing releases, stopping Dagster and going back to the old code first. So don't begin with them: work out the full steps with Claude first.
 
 **Never rehearsed, as far as the project shows:** any undo on the real Pi, or restoring the database as part of one.
 
