@@ -1,5 +1,6 @@
 """Forms for learning vault: invites, uploads, directory creation."""
 
+import unicodedata
 from typing import Any
 
 from django import forms
@@ -13,6 +14,7 @@ from django.utils.text import slugify
 from .models import LearningDirectory, LearningDocument, LearningTag
 
 ALLOWED_EXTENSIONS = {".pdf", ".md", ".markdown"}
+MAX_FILENAME_LENGTH = 255  # in characters, as original_filename in the database
 
 NOTE_TEMPLATES: dict[str, str] = {
     "blank": "",
@@ -194,6 +196,14 @@ def validate_upload_file(uploaded: File[bytes]) -> None:
     name = uploaded.name or ""
     if ".." in name or name.startswith("/"):
         raise forms.ValidationError("Invalid filename.")
+    # Django has already shortened and cleaned the name of an upload, but not that of a file in a zip.
+    if len(name) > MAX_FILENAME_LENGTH:
+        raise forms.ValidationError(f"File name too long. Maximum length is {MAX_FILENAME_LENGTH} characters.")
+    # Not str.isprintable(): it also refuses harmless characters, such as the Japanese wide space.
+    if any(unicodedata.category(character) == "Cc" for character in name):
+        raise forms.ValidationError(
+            "File name has a hidden character that can't be used. Rename the file and try again.",
+        )
     ext = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if ext not in ALLOWED_EXTENSIONS:
         raise forms.ValidationError("Only PDF and Markdown files are allowed.")

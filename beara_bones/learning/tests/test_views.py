@@ -437,6 +437,40 @@ class VaultBadInputTests(TestCase):
         self.assertEqual(self._names(self.docs), [])
         self.assertFalse(LearningDocument.objects.exists())
 
+    def _assert_import_refused(self, name: str, message: str) -> None:
+        with (
+            tempfile.TemporaryDirectory() as media,
+            override_settings(MEDIA_ROOT=media),
+            patch("learning.storage._object_store_available", return_value=False),
+        ):
+            response = self._import(self._zip("New/one.md", f"New/{name}"))
+            self.assertEqual([(m.level_tag, m.message) for m in response.context["messages"]], [("error", message)])
+            self.assertEqual(self._stored(media), [])
+        self.assertEqual(self._names(self.docs), [])
+        self.assertFalse(LearningDocument.objects.exists())
+
+    def test_a_file_in_a_zip_with_too_long_a_name_is_refused(self) -> None:
+        for letter in ("a", "漢"):
+            with self.subTest(letter=letter):
+                message = "File name too long. Maximum length is 255 characters."
+                self._assert_import_refused(letter * 252 + ".pdf", message)
+
+    def test_a_file_in_a_zip_with_a_control_character_in_its_name_is_refused(self) -> None:
+        for character in ("\x01", "\n", "\x7f", "\x85"):
+            with self.subTest(character=ascii(character)):
+                message = "File name has a hidden character that can't be used. Rename the file and try again."
+                self._assert_import_refused(f"one{character}two.md", message)
+
+    def test_a_file_in_a_zip_may_have_a_long_or_a_japanese_name(self) -> None:
+        # The first has 255 characters, but 759 bytes. The second has a wide space, which isn't a control character.
+        names = ["漢" * 252 + ".md", "読書\u3000ノート.md"]
+        with fake_store() as asked:
+            response = self._import(self._zip(*names))
+        self.assertContains(response, "Imported 2 file(s) and 0 folder(s).")
+        kept = LearningDocument.objects.values_list("original_filename", flat=True)
+        self.assertCountEqual(kept, names)
+        self.assertEqual(len([question for question in asked if question.startswith("PUT")]), 2)
+
     def test_a_file_cut_off_while_it_is_written_is_removed(self) -> None:
         def cut_off(path: Path, data: bytes) -> int:
             with path.open("wb") as file:

@@ -124,7 +124,7 @@ def _extract(
             try:
                 validate_upload_file(buffer)
             except ValidationError as exc:
-                raise ZipImportError(str(exc)) from exc
+                raise ZipImportError(exc.messages[0]) from exc
             buffer.seek(0)
             saved.append(save_document_fn(user, current, buffer))
 
