@@ -774,7 +774,7 @@ The first means that the trouble has lasted a minute or more. What to do:
 
 1. See whether the store is running, for example with `systemctl status garage`, and what it says, with `journalctl -u garage -n 50`. If the disk is full (`df -h`), make room first.
 2. Restart it, for example with `sudo systemctl restart garage`. The site needs no restart: it tries the store again by itself, a minute after its last try.
-3. Open a document in the vault. If that gives an error page, wait a minute and try again. The site only notices that the store is back when somebody asks for a file, and then the second message comes. Football pages can still show some initials for a minute after that, or a little longer if the store is slow. Reload the page after a minute.
+3. Open a document in the vault. If a note gives an error page, or a PDF an empty box, wait a minute and try again. The site only notices that the store is back when somebody asks for a file, and then the second message comes. Football pages can still show some initials for a minute after that, or a little longer if the store is slow. Reload the page after a minute.
 
 Good to know:
 

@@ -27,7 +27,7 @@ The second. Every question the website asks goes through `home/file_store.py`. T
 ## Consequences
 
 - With answers slower than about 0.1 seconds each, again and again, pages stay quick, and badges fill in over several visits. At 0.3 seconds, the rehearsal showed 4 of 20 at first, where the old code showed all of them. On the Pi, the slowest of 44,160 answers took 0.09 seconds.
-- **After an outage, the first page has its badges, if the store is quick again.** If its first answer takes more than about half a second, or if the request that tries is a big upload, that page still shows mostly initials. The badges then fill in on later visits, once the browser's minute is over.
+- **After an outage, the first page has its badges, if the store is quick again.** The badge that tries asks two questions, and the others wait half a second for both. So if each answer takes more than about a quarter of a second, or if the request that tries is a big upload, that page still shows mostly initials. The badges then fill in on later visits, once the browser's minute is over.
 - While the store is down, a page can take about half a second longer, about once a minute, as its badges wait for the request that tries.
 - The three seconds are for each wait for data, not for a whole answer. A store that trickles can hold a place for longer.
 - A badge whose small copy can't be made is kept for good as the original, which is a bigger file. Changing a badge by hand means clearing the site's copies too ([deployment.md](../deployment.md#operations)).

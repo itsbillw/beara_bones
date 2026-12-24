@@ -9,7 +9,7 @@ We ran the whole site on a private computer, took its file store away in several
 **Two things to know before approving:**
 
 1. **With a store that needs 0.3 seconds for each answer, the new code shows fewer badges at first:** 4 of 20, where today's code shows all of them. The owner accepted this on 23 December, because pages stay quick and the badges fill in. The Pi's store answered within 0.09 seconds in every one of 44,160 tries.
-2. **The first page after an outage has its badges only if the store is quick again.** Here it was, and all 20 were there. If the store's first answer takes more than about half a second, or if somebody's big upload is the first to ask, that page still shows mostly initials. A browser keeps those for a minute, so the visitor has to come back or reload after that. We didn't rehearse this.
+2. **The first page after an outage has its badges only if the store is quick again.** Here it was, and all 20 were there. The limit is about a quarter of a second for each answer: the badge that tries asks the store two questions, and the others wait half a second for both. We tried it apart from the table below. With 0.2 seconds for each answer, all 20 were there; with 0.3 seconds, only 2, and 6 on the next page. If somebody's big upload is the first to ask, that page shows mostly initials too; that we didn't try. A browser keeps initials for a minute, so the visitor has to come back or reload after that.
 
 An earlier rehearsal found two faults. Both are fixed, and this one was done afresh on the fixed code: see "What the first rehearsal found".
 
@@ -20,7 +20,7 @@ An earlier rehearsal found two faults. Both are fixed, and this one was done afr
 - Each condition began without notes of an earlier outage. The site also forgot its badges, except for "Badges seen before". Then 20 badges were asked for at once, with the football page right behind them, for four visitors. The time is that of the slowest of the four. As soon as all had their answers, everything was asked for again.
 - "Real badges" leaves out the round ones with the team's initials, and any that never came.
 - **"Over 120 s" is where the rehearsal gave up, not a measurement.** By its settings, today's code can wait up to 30 minutes.
-- "As fast as healthy" means under 1 second. A quiet page takes about 0.015 seconds here.
+- "As fast as healthy" means under 1 second. In an outage, every page after the first visit has to be that fast. A quiet page takes about 0.015 seconds here.
 
 ## Today's code (`main`, commit `afde050`)
 
@@ -73,7 +73,7 @@ These are the outages rehearsed with the fixed code, the ones in the table above
 | 5 with a stuck store | 5         | 0          | 5              | 0               | 20 of 20, each time                 |
 | 3 with the store off | 3         | 0          | -              | -               | -                                   |
 
-Two more, run only to test the script's own checks, came out the same. The repeats ran two at a time, so they count messages and badges but say nothing about speed. Eight outages are too few to rule out something rare. So an automated test also lets two processes ask at the same moment.
+A few more, run only to test the script itself or the point about a slow store above, brought one message each too. The repeats ran two at a time, so they count messages and badges but say nothing about speed. Eight outages are too few to rule out something rare. So an automated test also lets two processes ask at the same moment.
 
 ## Which goals this shows
 
@@ -98,7 +98,7 @@ Two more, run only to test the script's own checks, came out the same. The repea
 - **Real Telegram.** The messages were counted in the site's log.
 - **Whether the live web server (NGINX) lets a 25 MB upload through.** The rehearsal has no NGINX.
 - **A store that sends its answers in a trickle,** or one that can be read but not written to.
-- **A store that is back but still slow,** or a big upload as the first to ask after an outage.
+- **A big upload as the first to ask after an outage.**
 - **Undoing the release** on a live or staging server.
 
 ## Doing it again

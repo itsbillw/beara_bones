@@ -120,7 +120,7 @@ First, find out whether the release changed the database: look at its pull reque
 It can be done sooner by someone who can sign in to the Pi, in the project folder:
 
 1. `touch .deploy-hold` pauses automatic releases. **Without this, the Pi puts the bad version back within 15 minutes.**
-2. `systemctl is-active beara-self-deploy` should say `inactive`. If not, wait and try again.
+2. `systemctl is-active beara-self-deploy` should say `inactive` or `failed`. `failed` only means that the Pi's last look found something wrong, such as a site that is down. If it says `activating`, a release is under way: wait and try again.
 3. `tail deploys.log` shows a line like "Deployed BAD (was GOOD)". Note the GOOD code.
 4. `git reset --keep GOOD`, with the real code in place of GOOD.
 5. `make deploy`. The page footer should then show the GOOD code.
@@ -182,7 +182,7 @@ It can be done sooner by someone who can sign in to the Pi, in the project folde
    - A cut-short answer is accepted. When we fed in 12 matches, they replaced a season of 380 (tried).
    - One league's bad data can stop the update for every league, and no command rejects the bad download (tried). This one is unlikely, and the owner does get an alert.
 
-9. **A file store in trouble stops the vault, without a clear message.** It no longer stops the football pages, which was the bigger half of this risk. In a [rehearsal](releases/file-store-outage/rehearsal.md) with a stuck store, a football page used to take over two minutes; now it takes half a second, some badges show the team's initials, and the owner gets a Telegram message ([ADR-0026](adr/0026-the-site-gives-up-on-the-file-store.md)). It hasn't been tried on the Pi. Still to come are the vault's own messages: a page that needs a file gives up within seconds, but shows the general error page. _For users:_ members can't tell whether their file is lost or only out of reach for now.
+9. **A file store in trouble stops the vault, without a clear message.** It no longer stops the football pages, which was the bigger half of this risk. In a [rehearsal](releases/file-store-outage/rehearsal.md) with a stuck store, a football page used to take over two minutes; now it takes half a second, some badges show the team's initials, and the owner gets a Telegram message ([ADR-0026](adr/0026-the-site-gives-up-on-the-file-store.md)). It hasn't been tried on the Pi. Still to come are the vault's own messages: a page that needs a file gives up within seconds, but a note then shows the general error page, and a PDF an empty box. _For users:_ members can't tell whether their file is lost or only out of reach for now.
 
 10. **The tool that makes notes safe to display is no longer maintained.** Its makers (the package is called `bleach`) stopped on 5 June 2026, so new flaws won't be fixed. It removed every hostile sample we tried. The daily package check looks for known faults, so it won't warn about this. _For users:_ nothing today; over time, a growing chance that a hostile note could act as the person reading it.
 
