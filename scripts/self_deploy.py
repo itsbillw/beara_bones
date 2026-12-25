@@ -197,12 +197,14 @@ class Deployer:
             # The message has no address, and a wrong DEPLOY_HEALTH_URL is found by it.
             logger.error("No answer as %s from %s", _short(current), self._health_url())
             raise Refused(
-                f"The site isn't answering as {_short(current)}, so I'm not releasing anything new. "
-                "Sign in to the Pi and restart it:\n\n"
+                f"The site isn't answering as {_short(current)}, so I'm not releasing anything new.\n\n"
+                "First open the football page. If it opens, or you're updating by hand, don't restart anything. "
+                f"Follow the steps here: {self._guide()}\n\n"
+                "If it doesn't open, sign in to the Pi and restart the site. This can take a minute and a half, with "
+                "nothing on the screen:\n\n"
                 f"sudo systemctl restart {_web_service()}\n\n"
-                "If the football page opens within two minutes, I'll release what is waiting at my next look, "
-                f"between 07:00 and 22:45 Spain time. If it doesn't, follow the steps here: {self._guide()}\n\n"
-                "If the football page already opens for you, or you're updating by hand, see the same page."
+                "If the football page then opens within two minutes, I'll release what is waiting at my next look, "
+                "between 07:00 and 22:45 Spain time. If it doesn't, follow the steps at the link above."
             )
 
     def _checks_passed(self, commit: str) -> bool:
