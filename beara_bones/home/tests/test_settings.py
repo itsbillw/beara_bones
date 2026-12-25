@@ -14,6 +14,7 @@ from django.conf import settings
 from django.db import connection
 from django.test import TestCase, override_settings
 from django.urls import path as url_path
+from django.urls import reverse
 
 
 class DatabaseSettingsTests(TestCase):
@@ -67,6 +68,26 @@ class DatabaseSettingsTests(TestCase):
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(name, result.stderr)
+
+
+class ContentSecurityPolicyTests(TestCase):
+    """The browser runs the site's own scripts only, so that one hidden in a note does nothing."""
+
+    def test_only_the_sites_own_scripts_may_run(self) -> None:
+        for name in ("home:index", "data:data", "learning:login"):
+            with self.subTest(name):
+                headers = self.client.get(reverse(name)).headers
+                self.assertNotIn("Content-Security-Policy-Report-Only", headers)
+                policy = dict(
+                    rule.strip().split(" ", 1) for rule in headers["Content-Security-Policy"].split(";") if rule.strip()
+                )
+                scripts = [source for source in policy["script-src"].split() if not source.startswith("'nonce-")]
+                self.assertEqual(scripts, ["'self'"])
+                self.assertEqual(policy["default-src"], "'self'")
+                self.assertEqual(policy["object-src"], "'none'")
+                self.assertEqual(policy["base-uri"], "'self'")
+                self.assertEqual(policy["form-action"], "'self'")
+                self.assertEqual(policy["frame-ancestors"], "'none'")
 
 
 class SecretKeyTests(TestCase):

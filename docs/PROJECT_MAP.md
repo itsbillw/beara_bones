@@ -137,10 +137,10 @@ It can be done sooner by someone who can sign in to the Pi, in the project folde
 
 ## 5. How well it is tested
 
-**Well overall, and very well for the football data. The vault is the weak spot.**
+**Well overall, and very well for the football data. The vault was the weak spot. Since 25 December 2026, tests keep members' files apart and hold the limits on uploads.**
 
-- There are about 1,100 automated tests. None failed, here or on GitHub.
-- We broke two important things on purpose, to see if the tests would notice. Letting bad football data through was caught by nine tests. **Letting one member delete another member's notes was not caught at all.**
+- There are about 1,200 automated tests. None failed, here or on GitHub.
+- We broke two important things on purpose, to see if the tests would notice. Letting bad football data through was caught by nine tests. Letting one member delete another member's notes was not caught at all. It is now: we took out each check that keeps members apart, one at a time, and each time a test failed (tried on 25 December).
 - A plain `make test` can skip 11 backup tests without saying so loudly, if the machine's database tool is older than version 17. GitHub has the right version and runs them.
 
 | Area                                        | How well tested                                      |
@@ -151,17 +151,15 @@ It can be done sooner by someone who can sign in to the Pi, in the project folde
 | Backups and restore                         | Good for the database; nothing opens a restored file |
 | Football page in the browser                | Fair                                                 |
 | PDF reader                                  | Fair                                                 |
-| Keeping members' files apart                | Weak                                                 |
-| Upload, import and export in the vault      | Weak                                                 |
+| Keeping members' files apart                | Strong                                               |
+| Upload, import and export in the vault      | Good for the limits, weak in the browser             |
 
 **Important areas with no tests:**
 
-1. **One member changing, moving, deleting or exporting another's files.** Only viewing, downloading and searching are tested. The code is right today: all 19 attempts we made by hand were refused.
-2. **The limits on what can be uploaded,** such as file type and size.
-3. **Uploading a file in the browser,** and the owner's progress panel for football updates.
-4. **Awkward files.** We found cases that show the server-error page: a very long file name, and importing a file that isn't a zip.
-5. **Updating a database that already has real data in it.** Nearly all tests start from an empty one.
-6. **The front web server's settings (NGINX).** They exist only as text in the deployment guide, so nothing checks that the live ones match.
+1. **Uploading a file in the browser,** and the owner's progress panel for football updates.
+2. **Awkward files.** We found cases that show the server-error page: a very long file name, and importing a file that isn't a zip.
+3. **Updating a database that already has real data in it.** Nearly all tests start from an empty one.
+4. **The front web server's settings (NGINX).** They exist only as text in the deployment guide, so nothing checks that the live ones match.
 
 ## 6. The ten biggest risks, worst first
 
@@ -173,7 +171,7 @@ It can be done sooner by someone who can sign in to the Pi, in the project folde
 
 4. **Control of the owner's GitHub account is control of the server.** Anything merged runs on the Pi within minutes with no second approval, and the documented setup gives the website, the releases and the backups the same user account on the Pi. _For users:_ one stolen login could expose private notes or take the site over.
 
-5. **A future change could open up private notes, and no test would notice.** The rules that keep members apart are right today, but most have no test (see section 5), and changes go live automatically. _For users:_ another member could read, change or delete their private files.
+5. **A future change could open up private notes.** This is much less likely since 25 December 2026: tests now cover every rule that keeps members apart, and a new page without such a test fails the checks (see section 5). Changes still go live automatically. _For users:_ another member could read, change or delete their private files.
 
 6. **One badly written note breaks all of a member's notes.** A note's header with an extra colon, such as `title: Notes: part one`, makes every note that member opens show an error page until it is fixed (tried twice). The error doesn't say which note is to blame. _For users:_ it looks as if all their notes are gone. Importing an existing collection could easily set it off.
 
@@ -196,7 +194,7 @@ Found by using a private copy of the site as each type of user. We have no visit
 
 **A first-time visitor**
 
-- The homepage card says "Notes, PDFs and markdown I'm working through … Open the vault", but it leads to a sign-in page. Neither says the vault is invite-only. This is probably where most people give up.
+- The homepage card says "Open the vault", but it leads to a sign-in page. Both now say that the vault is by invitation only. There is still nothing there for somebody without an invitation.
 
 **A football follower on a phone**
 
@@ -209,7 +207,7 @@ Found by using a private copy of the site as each type of user. We have no visit
 - **First visit:** the invite says only "You've been invited", not to what or by whom. They land in an empty vault and must create a folder before they can add anything.
 - **Reading a PDF:** on a phone the text is tiny and the + button doesn't enlarge it. A screen reader (software that reads the page aloud for blind people) gets none of the document's text, so those members can't read PDFs here at all.
 - **Writing a note:** leaving the page loses unsaved typing without a warning.
-- **Search:** the homepage promises "Full-text search", but it looks only at titles and file names. People may think a note is lost.
+- **Search:** it looks only at titles and file names, as the homepage now says. People may still think a note is lost.
 - **Importing a zip:** files it can't handle are skipped without a word, so someone could delete the originals.
 - **Large uploads (possible, not checked):** the site promises 25 MB. The web server settings in our guide don't raise that server's usual limit of 1 MB. If the live server matches the guide, most PDFs would be refused.
 
