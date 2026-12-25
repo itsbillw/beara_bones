@@ -9,14 +9,17 @@ from typing import TYPE_CHECKING, Any
 import bleach
 import frontmatter
 import markdown as md_lib
+import yaml
 from django.core.cache import cache
+from frontmatter.default_handlers import YAMLHandler
 
 from football.object_store import StoreTrouble
 
 if TYPE_CHECKING:
     from learning.models import LearningDocument
 
-WIKILINK_PATTERN = re.compile(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]")
+# No opening bracket inside a link: otherwise a page of them is searched to its end from every one.
+WIKILINK_PATTERN = re.compile(r"\[\[([^\[\]|]+)(?:\|([^\[\]]+))?\]\]")
 
 ALLOWED_TAGS = [
     "a",
@@ -56,9 +59,22 @@ ALLOWED_ATTRIBUTES = {
 }
 
 
+class _Header(YAMLHandler):
+    """The YAML at the top of a note, without YAML's way to repeat a value: a few lines could fill the memory."""
+
+    def load(self, fm: str, **kwargs: object) -> Any:
+        if any(isinstance(event, yaml.AliasEvent) for event in yaml.parse(fm, Loader=yaml.SafeLoader)):
+            raise ValueError("the header repeats a value")
+        return super().load(fm, **kwargs)
+
+
 def split_frontmatter(content: str) -> tuple[dict[str, Any], str]:
-    """Return (metadata dict, body markdown)."""
-    post = frontmatter.loads(content)
+    """Return (metadata dict, body markdown). A header that can't be read is part of the body."""
+    header = _Header()
+    try:
+        post = frontmatter.loads(content, handler=header if header.detect(content.lstrip()) else None)
+    except Exception:  # each format has errors of its own, and one odd note must not break the pages of the others
+        return {}, content
     meta = dict(post.metadata) if post.metadata else {}
     return meta, post.content
 
@@ -81,7 +97,7 @@ def _build_link_index(documents: list[LearningDocument]) -> dict[str, str]:
 
 
 def _preview_snippet(text: str, limit: int = 200) -> str:
-    plain = re.sub(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]", r"\1", text)
+    plain = WIKILINK_PATTERN.sub(r"\1", text)
     plain = re.sub(r"[#*_>`\-]", "", plain)
     plain = " ".join(plain.split())
     if len(plain) <= limit:
