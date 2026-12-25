@@ -6,6 +6,8 @@ A plain-English guide to what this project is, how it runs and where it is weak.
 
 This file is public. Some security details are left out on purpose and were given to the owner directly.
 
+**Who runs it.** One person owns it, releases it, runs the server and answers its alerts. So one person must be able to follow every guide and plan here, alone and on a phone. No step may rest on asking somebody else.
+
 ## In short
 
 - The football pages are in good shape. The vault (the private notes library) isn't ready for more members yet.
@@ -113,7 +115,7 @@ How it is set up: [deployment.md](deployment.md#self-deploying). Why: [ADR-0023]
 
 First, find out whether the release changed the database: look at its pull request on GitHub under "Files changed". If it added a file in a folder called `migrations`, it did.
 
-**A. The release failed and Telegram says "The site is back on …".** The site has already been put back. On GitHub, open the bad pull request, click **Revert**, and merge the new pull request when its checks pass. If the message says "It needs you", follow "Undo on the Pi" in that release's deployment plan. If it has no such part, get technical help.
+**A. The release failed and Telegram says "The site is back on …".** The site has already been put back. On GitHub, open the bad pull request, click **Revert**, and merge the new pull request when its checks pass. If the message says "It needs you", follow "Undo on the Pi" in that release's deployment plan. If it has no such part, show Claude the message, and merge nothing else.
 
 **B. The release went live but something is wrong, and the database didn't change.** Click **Revert** on the pull request and merge when green. Allow 15 to 35 minutes plus the Pi's own time, daytime only. This was tried with a stand-in for the Pi, and it works.
 
@@ -129,16 +131,16 @@ It can be done sooner by someone who can sign in to the Pi, in the project folde
 **C. The database changed.** It depends on the change:
 
 - **It only added things:** use B. The old code ran against the newest such change when we tried it.
-- **It removed or reshaped things:** don't revert. The old code would look for data that has gone, pages would fail, and the Pi would still call it a success (tried). The database copy made just before the release has to be restored, and **anything members added since then is lost**. The [restore steps](deployment.md#operations) leave out pausing releases, stopping Dagster and going back to the old code first, so get technical help.
+- **It removed or reshaped things:** don't revert. The old code would look for data that has gone, pages would fail, and the Pi would still call it a success (tried). The database copy made just before the release has to be restored, and **anything members added since then is lost**. The [restore steps](deployment.md#operations) leave out pausing releases, stopping Dagster and going back to the old code first. So don't begin with them: work out the full steps with Claude first.
 
 **Never rehearsed, as far as the project shows:** any undo on the real Pi, or restoring the database as part of one.
 
 ## 5. How well it is tested
 
-**Well overall, and very well for the football data. The vault is the weak spot.**
+**Well overall, and very well for the football data. The vault was the weak spot. Since 25 December 2026, tests keep members' files apart and hold the limits on uploads.**
 
-- There are about 1,100 automated tests. None failed, here or on GitHub.
-- We broke two important things on purpose, to see if the tests would notice. Letting bad football data through was caught by nine tests. **Letting one member delete another member's notes was not caught at all.**
+- There are about 1,200 automated tests. None failed, here or on GitHub.
+- We broke two important things on purpose, to see if the tests would notice. Letting bad football data through was caught by nine tests. Letting one member delete another member's notes was not caught at all. It is now: we took out each check that keeps members apart, one at a time, and each time a test failed (tried on 25 December).
 - A plain `make test` can skip 11 backup tests without saying so loudly, if the machine's database tool is older than version 17. GitHub has the right version and runs them.
 
 | Area                                        | How well tested                                      |
@@ -149,17 +151,15 @@ It can be done sooner by someone who can sign in to the Pi, in the project folde
 | Backups and restore                         | Good for the database; nothing opens a restored file |
 | Football page in the browser                | Fair                                                 |
 | PDF reader                                  | Fair                                                 |
-| Keeping members' files apart                | Weak                                                 |
-| Upload, import and export in the vault      | Weak                                                 |
+| Keeping members' files apart                | Strong                                               |
+| Upload, import and export in the vault      | Good for the limits, weak in the browser             |
 
 **Important areas with no tests:**
 
-1. **One member changing, moving, deleting or exporting another's files.** Only viewing, downloading and searching are tested. The code is right today: all 19 attempts we made by hand were refused.
-2. **The limits on what can be uploaded,** such as file type and size.
-3. **Uploading a file in the browser,** and the owner's progress panel for football updates.
-4. **Awkward files.** We found cases that show the server-error page: a very long file name, and importing a file that isn't a zip.
-5. **Updating a database that already has real data in it.** Nearly all tests start from an empty one.
-6. **The front web server's settings (NGINX).** They exist only as text in the deployment guide, so nothing checks that the live ones match.
+1. **Uploading a file in the browser,** and the owner's progress panel for football updates.
+2. **Awkward files.** We found cases that show the server-error page: a very long file name, and importing a file that isn't a zip.
+3. **Updating a database that already has real data in it.** Nearly all tests start from an empty one.
+4. **The front web server's settings (NGINX).** They exist only as text in the deployment guide, so nothing checks that the live ones match.
 
 ## 6. The ten biggest risks, worst first
 
@@ -171,9 +171,9 @@ It can be done sooner by someone who can sign in to the Pi, in the project folde
 
 4. **Control of the owner's GitHub account is control of the server.** Anything merged runs on the Pi within minutes with no second approval, and the documented setup gives the website, the releases and the backups the same user account on the Pi. _For users:_ one stolen login could expose private notes or take the site over.
 
-5. **A future change could open up private notes, and no test would notice.** The rules that keep members apart are right today, but most have no test (see section 5), and changes go live automatically. _For users:_ another member could read, change or delete their private files.
+5. **A future change could open up private notes.** This is much less likely since 25 December 2026: tests now cover every rule that keeps members apart, and a new page without such a test fails the checks (see section 5). Changes still go live automatically. _For users:_ another member could read, change or delete their private files.
 
-6. **One badly written note breaks all of a member's notes.** A note's header with an extra colon, such as `title: Notes: part one`, makes every note that member opens show an error page until it is fixed (tried twice). The error doesn't say which note is to blame. _For users:_ it looks as if all their notes are gone. Importing an existing collection could easily set it off.
+6. **One badly written note broke all of a member's notes. Fixed on 25 December 2026.** A header with an extra colon, such as `title: Notes: part one`, made every note that member opened show an error page. Such a header is now shown as text at the top of its note, and the other notes open as usual (tested). _For users:_ importing an existing collection no longer sets it off.
 
 7. **If the Pi goes down, probably nobody is told.** The site's own About page lists Uptime Kuma, the tool meant to notice, as running on the same Pi. The documents also mention a 04:00 backup that stops the database, so the site may be down for a while every night. _For users:_ they find an outage before the owner does.
 
@@ -194,7 +194,7 @@ Found by using a private copy of the site as each type of user. We have no visit
 
 **A first-time visitor**
 
-- The homepage card says "Notes, PDFs and markdown I'm working through … Open the vault", but it leads to a sign-in page. Neither says the vault is invite-only. This is probably where most people give up.
+- The homepage card says "Open the vault", but it leads to a sign-in page. Both now say that the vault is by invitation only. There is still nothing there for somebody without an invitation.
 
 **A football follower on a phone**
 
@@ -207,7 +207,7 @@ Found by using a private copy of the site as each type of user. We have no visit
 - **First visit:** the invite says only "You've been invited", not to what or by whom. They land in an empty vault and must create a folder before they can add anything.
 - **Reading a PDF:** on a phone the text is tiny and the + button doesn't enlarge it. A screen reader (software that reads the page aloud for blind people) gets none of the document's text, so those members can't read PDFs here at all.
 - **Writing a note:** leaving the page loses unsaved typing without a warning.
-- **Search:** the homepage promises "Full-text search", but it looks only at titles and file names. People may think a note is lost.
+- **Search:** it looks only at titles and file names, as the homepage now says. People may still think a note is lost.
 - **Importing a zip:** files it can't handle are skipped without a word, so someone could delete the originals.
 - **Large uploads (possible, not checked):** the site promises 25 MB. The web server settings in our guide don't raise that server's usual limit of 1 MB. If the live server matches the guide, most PDFs would be refused.
 

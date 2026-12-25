@@ -45,7 +45,6 @@ git clone https://github.com/itsbillw/beara_bones.git
 cd beara_bones
 uv sync
 cp .env.example .env
-echo "DJANGO_SECRET_KEY=dev-only" >> .env
 
 make db-up
 uv run python beara_bones/manage.py migrate
@@ -53,18 +52,17 @@ uv run python beara_bones/manage.py seed_demo_football
 make run-dev
 ```
 
-Then open **<http://127.0.0.1:8000/data?league=990000>** and press play on the season race.
+Then open **<http://127.0.0.1:8000/data>** and press play on the season race.
 
 To sign in to the admin and the notes library, stop the server and make yourself an account with `uv run python beara_bones/manage.py createsuperuser`.
 
 **If something isn't right**
 
-| What you see                                 | What to do                                                                                                               |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| "No fixtures for this league and season yet" | Choose **Demo League** in the League menu. The page opens on the Premier League, which is empty until you load real data |
-| An error on every page                       | Check that `.env` has some text after `DJANGO_SECRET_KEY=` on its last line                                              |
-| `make db-up` says port 5432 is in use        | Set `DB_PORT=5433` in `.env` and run it again                                                                            |
-| You don't have Docker                        | Point the `DB_*` lines in `.env` at any Postgres 17 where a `beara` user can create databases, and skip `make db-up`     |
+| What you see                                 | What to do                                                                                                           |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| "No fixtures for this league and season yet" | The demo league is missing: run `uv run python beara_bones/manage.py seed_demo_football` again                       |
+| `make db-up` says port 5432 is in use        | Set `DB_PORT=5433` in `.env` and run it again                                                                        |
+| You don't have Docker                        | Point the `DB_*` lines in `.env` at any Postgres 17 where a `beara` user can create databases, and skip `make db-up` |
 
 ## What's on the site
 

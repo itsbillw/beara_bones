@@ -540,6 +540,26 @@ class LearningVaultTests(TestCase):
         response = self.client.post(url, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
         self.assertFalse(json.loads(response.content)["starred"])
 
+    def test_starring_goes_back_only_to_a_page_of_this_site(self) -> None:
+        directory = LearningDirectory.objects.create(owner=self.user, name="Docs", slug="docs")
+        doc = LearningDocument.objects.create(
+            owner=self.user,
+            directory=directory,
+            title="Doc",
+            original_filename="doc.md",
+            content_type=LearningDocument.ContentType.MARKDOWN,
+            storage_key="key",
+            size_bytes=10,
+        )
+        url = reverse("learning:document_star", kwargs={"doc_id": doc.id})
+        vault = reverse("learning:vault")
+        here = f"http://testserver{reverse('learning:directory', kwargs={'dir_id': directory.id})}"
+        for came_from, goes_to in ((here, here), ("https://elsewhere.example/", vault), ("//elsewhere.example", vault)):
+            with self.subTest(came_from):
+                response = self.client.post(url, HTTP_REFERER=came_from)
+                self.assertRedirects(response, goes_to, fetch_redirect_response=False)
+        self.assertRedirects(self.client.post(url), vault, fetch_redirect_response=False)
+
     def test_document_star_htmx_returns_partial(self) -> None:
         directory = LearningDirectory.objects.create(
             owner=self.user,

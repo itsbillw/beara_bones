@@ -198,6 +198,7 @@ class LearningThumbnailTests(TestCase):
         mock_pdf.__len__.return_value = 1
         mock_pdf.__getitem__.return_value = mock_page
         mock_pdfium.PdfDocument.return_value = mock_pdf
+        mock_page.get_size.return_value = (612, 792)
         mock_page.render.return_value = mock_bitmap
         mock_bitmap.to_pil.return_value = mock_pil
 

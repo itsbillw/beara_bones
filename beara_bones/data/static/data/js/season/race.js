@@ -2,6 +2,7 @@ import { emit } from "./events.js";
 import { state } from "./state.js";
 import { clear, crest, el, ordinal, pathFor, svg } from "./dom.js";
 import { lastIndex } from "./model.js";
+import { spread } from "./spread.js";
 import { hideTip, matchLine, showTip } from "./tooltip.js";
 
 const race = { svg: null, lines: new Map(), ends: new Map(), dims: null };
@@ -14,10 +15,12 @@ function raceDims(container) {
     height: compact ? 380 : 500,
     m: {
       top: 16,
-      right: compact ? 64 : 132,
+      right: compact ? 72 : 144,
       bottom: 34,
       left: compact ? 30 : 40,
     },
+    marker: compact ? 8 : 10,
+    name: compact ? 24 : 32, // how far right of its marker a name starts
     compact: compact,
   };
 }
@@ -53,6 +56,11 @@ function valueAt(id, k) {
   const s = state.model.series[id];
   if (state.raceMode === "position") return s.pos[Math.max(k, 1)] || s.pos[1];
   return s.pts[k];
+}
+
+/** The place in the table at the last matchweek before `t`, for teams level on points. */
+function place(id, t) {
+  return state.model.series[id].pos[Math.floor(t)] || 0;
 }
 
 function interpolated(id, t) {
@@ -179,7 +187,8 @@ export function buildRace() {
     linesG.appendChild(path);
     race.lines.set(id, path);
     const g = svg("g", { class: "fd-race-end", "data-team": id });
-    g.appendChild(svg("circle", { r: d.compact ? 8 : 10, fill: team.color }));
+    g.appendChild(svg("path", { class: "fd-race-lead", stroke: team.color }));
+    g.appendChild(svg("circle", { r: d.marker, fill: team.color }));
     if (team.crest) {
       const size = d.compact ? 13 : 16;
       g.appendChild(
@@ -195,7 +204,7 @@ export function buildRace() {
     g.appendChild(
       svg("text", {
         class: "fd-race-label",
-        x: d.compact ? 13 : 16,
+        x: d.name,
         y: 4,
         text: d.compact ? team.short : team.name,
       }),
@@ -261,29 +270,26 @@ export function drawRace(t) {
     labels.push({ id: id, x: end[0], y: end[1] });
   });
   // Nudge labels apart so they never overlap; the markers themselves stay on their lines.
-  labels.sort((a, b) => a.y - b.y);
-  const gap = d.compact ? 12 : 15;
-  for (let i = 1; i < labels.length; i++) {
-    labels[i].ly = Math.max(
-      labels[i].y,
-      (labels[i - 1].ly || labels[i - 1].y) + gap,
-    );
-  }
-  if (labels.length) labels[0].ly = labels[0].y;
-  const overflow =
-    (labels.length ? labels[labels.length - 1].ly : 0) -
-    (d.height - d.m.bottom);
-  if (overflow > 0)
-    labels.forEach((l) => {
-      l.ly -= overflow;
-    });
-  labels.forEach((l) => {
+  // Early in a season most names end up beside another team's marker, so a line leads to each.
+  labels.sort((a, b) => a.y - b.y || place(a.id, t) - place(b.id, t));
+  const names = spread(
+    labels.map((l) => l.y),
+    d.compact ? 12 : 15,
+    d.m.top,
+    d.height - d.m.bottom,
+  );
+  labels.forEach((l, i) => {
     const g = race.ends.get(l.id);
     g.setAttribute(
       "transform",
       `translate(${l.x.toFixed(1)},${l.y.toFixed(1)})`,
     );
-    g.lastChild.setAttribute("y", (l.ly - l.y + 4).toFixed(1));
+    const shift = names[i] - l.y;
+    g.firstChild.setAttribute(
+      "d",
+      `M${d.marker + 1},0L${d.name - 3},${shift.toFixed(1)}`,
+    );
+    g.lastChild.setAttribute("y", (shift + 4).toFixed(1));
   });
 }
 

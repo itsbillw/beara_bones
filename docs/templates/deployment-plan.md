@@ -3,7 +3,7 @@
 **Version being released (commit):**
 **Version to go back to (commit):**
 **Planned date and time:**
-**Person releasing:**
+**Person releasing:** the owner, alone. No step may rest on asking somebody else.
 
 ## In plain English
 
