@@ -1046,6 +1046,16 @@ def test_the_guide_begins_in_the_project_folder():
     assert _blocks(0)[0][0] == 'cd "$(systemctl show -p WorkingDirectory --value beara-self-deploy)" && ls deploys.log'
 
 
+def test_the_guide_tells_the_time_in_spain_before_the_night_rule():
+    """The rule is in Spain time, and a phone shows its own."""
+    beginning = _part(0)
+    line = "TZ=Europe/Madrid date +%H:%M"
+    assert line in _blocks(0)[0]
+    assert beginning.index(line) < beginning.index("23:30")
+    clock = subprocess.run(["bash", "-c", line], capture_output=True, text=True, check=True).stdout
+    assert re.fullmatch(r"\d\d:\d\d\n", clock)
+
+
 def test_the_guide_asks_for_codes_as_long_as_those_in_the_log():
     """Git's own length grows with the repository, and a longer code would find nothing in deploys.log."""
     assert _blocks(0)[0][-1] == "git rev-parse --short=7 HEAD"
