@@ -577,6 +577,34 @@ class BrowserSmokeTests(BrowserTestCase):
         self.assertGreater(box["scrollHeight"], box["height"])
         self.assertNoBrowserErrors()
 
+    def test_a_line_joins_each_name_in_the_season_race_to_its_marker(self) -> None:
+        """Early in a season the names need more room than the lines, so a name can't be beside its own."""
+        self._seed_season()
+        for width in (1280, 390):
+            with self.subTest(width=width):
+                context = self._new_context(viewport={"width": width, "height": 900})
+                self.addCleanup(context.close)
+                page = self._new_page(context)
+                page.goto(self.url("/data?league=39&season=2025"))
+                expect(page.locator(".fd-race-end")).to_have_count(16)
+                page.locator("#fd-scrub").fill("1")
+                ends = page.evaluate(
+                    """() => [...document.querySelectorAll(".fd-race-end")].map((end) => {
+                        const name = end.querySelector("text"), lead = end.querySelector(".fd-race-lead");
+                        const [, startY, endX, endY] = lead.getAttribute("d").match(/-?[\\d.]+/g).map(Number);
+                        return {marker: end.transform.baseVal[0].matrix.f, name: Number(name.getAttribute("y")),
+                                starts: startY, ends: endY, gap: Number(name.getAttribute("x")) - endX};
+                    })"""
+                )
+                for end in ends:
+                    self.assertAlmostEqual(end["starts"], 0, places=1)
+                    self.assertAlmostEqual(end["ends"], end["name"] - 4, places=1)
+                    self.assertTrue(0 < end["gap"] < 6, end)
+                by_name = sorted(ends, key=lambda end: end["marker"] + end["name"])
+                markers = [end["marker"] for end in by_name]
+                self.assertEqual(markers, sorted(markers))  # so the lines never cross
+        self.assertNoBrowserErrors()
+
     def test_season_race_axis_ends_at_the_last_matchweek_played(self) -> None:
         self._seed_season()
         for width in (1280, 412):
