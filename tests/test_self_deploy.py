@@ -1033,6 +1033,12 @@ def test_the_guide_begins_in_the_project_folder():
     assert _blocks(0)[0][0] == 'cd "$(systemctl show -p WorkingDirectory --value beara-self-deploy)" && ls deploys.log'
 
 
+def test_the_guide_asks_for_codes_as_long_as_those_in_the_log():
+    """Git's own length grows with the repository, and a longer code would find nothing in deploys.log."""
+    assert _blocks(0)[0][-1] == "git rev-parse --short=7 HEAD"
+    assert [part for part in range(6) if "--short HEAD" in _part(part)] == []
+
+
 def test_the_first_part_is_the_command_of_the_message():
     assert _blocks(1)[0] == ["sudo systemctl restart beara-web"]
 

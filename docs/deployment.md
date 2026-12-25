@@ -736,7 +736,7 @@ The server can do all of this itself ([ADR-0023](adr/0023-self-deploying.md)). E
 
 **When a deploy fails,** you get one Telegram message (see [Alerts](#alerts)), and that commit isn't tried again:
 
-- **No migration ran:** the site is put back on the commit before. Merge a fix, and it is deployed as usual. If the commit was fine and the trouble has passed, run `git pull && make deploy` by hand.
+- **No migration ran:** the site is put back on the commit before. Merge a fix, and it is deployed as usual. If the commit was fine and the trouble has passed, [release it by hand](#3-release-a-fix-by-hand).
 - **A migration ran:** the new version stays in place, because the old code might not work with the changed database. If the site is down, follow [When the site is down](#when-the-site-is-down), which also tells you whether the old code can work with the change. Otherwise, look at `journalctl -u beara-self-deploy`. Then either merge a fix, or restore the dump that `make deploy` took and check out the commit before.
 
 It also sends a message, and deploys nothing, when:
@@ -775,7 +775,7 @@ Nobody has followed these steps on the Pi itself yet, nor on a private copy of i
    ```bash
    cd "$(systemctl show -p WorkingDirectory --value beara-self-deploy)" && ls deploys.log
    id -un && systemctl show -p User --value beara-self-deploy
-   git rev-parse --short HEAD
+   git rev-parse --short=7 HEAD
    ```
 
 3. **Look at the answer,** from the top:
@@ -906,7 +906,7 @@ Sign in and type [the block at the start of this page](#start-here) first, and r
 3. **Check that it is the right one:**
 
    ```bash
-   git rev-parse --short HEAD
+   git rev-parse --short=7 HEAD
    ```
 
    Find this code in [GitHub's list](https://github.com/itsbillw/beara_bones/commits/main), and look at its mark.
@@ -971,7 +971,7 @@ Sign in and type [the block at the start of this page](#start-here) first, and r
    grep Deployed deploys.log | tail -n 1
    ```
 
-   Each prints one line. The table calls them the first and the second line. Start at the top, and take the first row that fits:
+   Each prints one line. The table calls them the first and the second line. Start at the top, and take the first row that fits. "The site worked" means that the football page opened, whatever its code:
 
    | What happened                                                       | GOOD is                                                            |
    | ------------------------------------------------------------------- | ------------------------------------------------------------------ |
@@ -1084,15 +1084,24 @@ The site has probably recovered. Don't restart it: first see what the Pi says.
 
    The newest lines are at the bottom. The last look is everything from the last line with "Starting" on, or all of it if no line has that word.
 
-4. Find what the last look says:
+4. Ask for the code again, as the Pi can have released something since:
 
-   | The last look says                                                                                                   | Then                                                                                                                                                                                           |
-   | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | "is the newest" or "Deployed"                                                                                        | Nothing to do                                                                                                                                                                                  |
-   | "isn't answering as", and the code at the bottom of the football page isn't what `git rev-parse --short HEAD` prints | Somebody pulled and didn't finish. First write down the code at the bottom of the football page, and use that as LIVE. Then [part 3](#3-release-a-fix-by-hand) without the block of `git pull` |
-   | "isn't answering as", and the codes are equal                                                                        | Only now is the address the suspect. See `DEPLOY_HEALTH_URL` in [Self-deploying](#self-deploying)                                                                                              |
-   | "On hold"                                                                                                            | The pause was left on. Do the last block of [part 3](#3-release-a-fix-by-hand), but only if you haven't stopped, and GitHub's newest isn't a version you took out                              |
-   | Anything else                                                                                                        | The site is fine, and the line says why nothing new is released. If it names something for you to do and you can't tell what: [stop](#what-stop-means)                                         |
+   ```bash
+   git rev-parse --short=7 HEAD
+   ```
+
+   Reload the football page, and compare this code with the one at the bottom of the page.
+
+5. Find what the last look says:
+
+   | The last look says                                                                                                           | Then                                                                                                                                                                                                                           |
+   | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+   | "is the newest" or "Deployed", and the code at the bottom of the football page is what `git rev-parse --short=7 HEAD` prints | Nothing to do                                                                                                                                                                                                                  |
+   | "is the newest" or "isn't answering as", and the codes differ                                                                | A release was left half-way, or somebody pulled and didn't finish. First write down the code at the bottom of the football page, and use that as LIVE. Then [part 3](#3-release-a-fix-by-hand) without the block of `git pull` |
+   | "Deployed", and the codes differ                                                                                             | Reload the football page. If they still differ, somebody pulled after that look: do as in the row above                                                                                                                        |
+   | "isn't answering as", and the codes are equal                                                                                | Only now is the address the suspect. See `DEPLOY_HEALTH_URL` in [Self-deploying](#self-deploying)                                                                                                                              |
+   | "On hold"                                                                                                                    | The pause was left on. Do the last block of [part 3](#3-release-a-fix-by-hand), but only if you haven't stopped, and GitHub's newest isn't a version you took out                                                              |
+   | Anything else                                                                                                                | The site is fine, and the line says why nothing new is released. If it names something for you to do and you can't tell what: [stop](#what-stop-means)                                                                         |
 
 ## Alerts
 
