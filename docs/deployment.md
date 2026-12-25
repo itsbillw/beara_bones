@@ -762,6 +762,8 @@ These messages from the Pi lead here:
 - "The site isn't answering as …"
 - "Deploying … failed", when it ends in "It needs you."
 
+**If your message says "Deploying … failed", bring the site back with this page, and then show Claude the message, also when all seems well.** A football page that opens can't show that a release was left half-way, or that background jobs have stopped.
+
 **If you came here from a message and the football page already opens, don't restart anything. Go to [part 5](#5-if-the-football-page-opens).**
 
 Nobody has followed these steps on the Pi itself yet, nor on a private copy of it (a stand-in to practise on).
@@ -1070,7 +1072,7 @@ Sign in and type [the block at the start of this page](#start-here) first, and r
 
 The site has probably recovered. Don't restart it: first compare two codes, then see what the Pi says.
 
-**If your message says that something other than `beara-web` "didn't stay up", for example `beara-worker`: [stop](#what-stop-means).** The website is up, but background jobs, such as the nightly football update, may not be running. This page can't mend that.
+**If your message says that something other than `beara-web` "didn't stay up": [stop](#what-stop-means).** Background jobs may not be running, and this page can't mend that.
 
 1. Sign in and type [the block at the start of this page](#start-here).
 
