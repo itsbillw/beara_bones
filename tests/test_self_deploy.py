@@ -1150,6 +1150,74 @@ def test_going_back_from_a_release_left_in_place_finds_a_fix_released_by_hand(pi
     assert answers(pi.first)[1] == pi.first[:7]  # nothing before it: the guide says to stop at LIVE itself
 
 
+def test_going_back_lists_the_pull_requests_to_revert(tmp_path):
+    """The guide's own commands. The newest comes first, as it may build on the older one."""
+    git(tmp_path, "init", "--quiet", "--initial-branch", "main")
+    who = ("-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false")
+    good = commit(tmp_path, "good", "")
+    for number in (12, 13):
+        git(tmp_path, "switch", "--quiet", "--create", f"change-{number}")
+        commit(tmp_path, f"change {number}", "")
+        git(tmp_path, "switch", "--quiet", "main")
+        git(tmp_path, *who, "merge", "--quiet", "--no-ff", "-m", f"Merge pull request #{number}", f"change-{number}")
+    blocks = [block for block in _blocks(4) if block[0].startswith("git reset") or "ORIG_HEAD" in block[0]]
+    assert [len(block) for block in blocks] == [1, 1]
+    git(tmp_path, *blocks[0][0].replace("GOOD", good[:7]).split()[1:])
+    assert git(tmp_path, "rev-parse", "HEAD") == good
+
+    def subjects(command: str) -> list[str]:
+        return [line.split(" ", 1)[1] for line in git(tmp_path, *command.split()[1:]).splitlines()]
+
+    listed = blocks[1][0]
+    assert subjects(listed) == ["Merge pull request #13", "Merge pull request #12"]
+    assert subjects(listed.replace("HEAD..ORIG_HEAD", "ORIG_HEAD..HEAD")) == []
+
+
+def test_going_back_finds_that_the_script_failed_to_go_back(pi, monkeypatch):
+    """The guide's own command, on the script's own log. The version was released well once, so an older line
+    names one before it. The guide must stop here, not go further back."""
+    good = pi.merge("feature")
+    assert pi.check() == 0
+    pi.merge("unhealthy")
+    real = self_deploy.Deployer._make
+    monkeypatch.setattr(self_deploy.Deployer, "_make", lambda self, c: False if c == good else real(self, c))
+    assert (pi.check(), pi.head) == (1, good)
+    log = (pi.root / "deploys.log").read_text()
+    assert f"Deployed {good[:7]} (was {pi.first[:7]})" in log
+    command = next(line for block in _blocks(4) for line in block if "deploys.log" in line and "grep" in line)
+    script = command.replace("LIVE", good[:7])
+    found = subprocess.run(["bash", "-c", script], cwd=pi.root, capture_output=True, text=True, check=True).stdout
+    quoted = "Going back to LIVE failed too"
+    assert f'"{quoted}"' in _part(4)
+    assert quoted.replace("LIVE", good[:7]) in found
+
+
+def test_the_last_part_quotes_what_the_script_says(pi, caplog):
+    """Its table goes by the words in the log."""
+    caplog.set_level("INFO")
+    cells = re.findall(r"^ *\| (.*?) +\|", _part(5), re.MULTILINE)
+    quotes = [quote for cell in cells for quote in re.findall(r'"(.+?)"', cell)]
+    assert {"abc1234 is the newest", "On hold"} <= set(quotes)
+    pi.check()  # the newest
+    pi.merge("feature")
+    pi.check()  # deployed
+    pi.merge("unhealthy")
+    pi.check()  # failed
+    pi.check()  # failed before
+    hold = pi.root / ".deploy-hold"
+    hold.touch()
+    pi.check()
+    hold.unlink()
+    pi.merge("newer", remove=("unhealthy",))
+    pi.runs = [_run("failure")]
+    pi.check()  # not deployed
+    (pi.tmp / "running").write_text("none")
+    pi.check()  # not answering
+    for quote in quotes:
+        pattern = re.escape(quote).replace("abc1234", "[0-9a-f]{7}").replace("…", ".+")
+        assert re.search(pattern, caplog.text), quote
+
+
 def test_going_back_sees_a_removed_column_in_any_of_the_pull_requests(tmp_path):
     """The guide's own command, on two changes of the database, the newer one written on one line."""
     git(tmp_path, "init", "--quiet")

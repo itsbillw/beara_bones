@@ -901,7 +901,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
    Reload the football page:
 
    - It doesn't open: if the Pi was at work just now, type [the block at the start](#start-here) again, and LIVE is the code that it prints. Otherwise keep the LIVE that you have. Go on.
-   - It opens now, but you came here because it didn't: the site has recovered. Do only the last block of this part, then go to [part 5](#5-if-the-football-page-opens).
+   - It opens now, but you came here because it didn't: the site has recovered. Leave the pause on, and go to [part 5](#5-if-the-football-page-opens), which says when to take it off.
    - It opens, as it did before: LIVE is the code at its very bottom. Go on.
 
 2. **Get the newest version.** If part 5 sent you here, leave this step out.
@@ -910,7 +910,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
    git pull --ff-only
    ```
 
-   "error" or "fatal" in the answer: [stop](#what-stop-means). Anything else: go on.
+   "error", "fatal" or "Please specify which branch" in the answer: [stop](#what-stop-means). Anything else: go on.
 
 3. **Check that it is the right one:**
 
@@ -970,7 +970,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
    If you come from part 3, keep the LIVE that you have, and go on. Otherwise reload the football page:
 
    - It doesn't open: if the Pi was at work just now, type [the block at the start](#start-here) again, and LIVE is the code that it prints. Otherwise keep the LIVE that you have. Go on.
-   - It opens now, but you came here because it didn't: the site has recovered. Do only the last block of this part, then go to [part 5](#5-if-the-football-page-opens).
+   - It opens now, but you came here because it didn't: the site has recovered. Leave the pause on, and go to [part 5](#5-if-the-football-page-opens), which says when to take it off.
    - It opens, as it did before: LIVE is the code at its very bottom. Go on.
 
 2. **Find the version to go back to.** This page calls it GOOD. Type this with your code in place of LIVE:
@@ -1005,7 +1005,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
    git --no-pager diff --name-only GOOD HEAD -- '*/migrations/*'
    ```
 
-   - It prints nothing: the database didn't change. Go to step 4.
+   - It prints nothing: the project's own changes left the database alone. Go to step 4. (A package that changes its own tables doesn't show here. That is rare, and would show as errors when saving or on some pages.)
    - "fatal" in the answer: the code is mistyped. Type it again. If it says so again: [stop](#what-stop-means).
    - It lists files: the database changed. Ask how:
 
@@ -1122,12 +1122,12 @@ The site has probably recovered, so don't restart it.
 
    The last look begins at the last line with "Starting", or at the top if there is none. Whatever it says, if the Pi also sent a "Deploying … failed" message, show Claude that:
 
-   | The last look says                                                     | Then                                                                                                                                                                                                                                                                                    |
-   | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | "abc1234 is the newest", or "Deployed abc1234 (was …)"                 | Nothing to do                                                                                                                                                                                                                                                                           |
-   | "isn't answering as"                                                   | Only now is the address the suspect. The line above it names it: see `DEPLOY_HEALTH_URL` in [Self-deploying](#self-deploying)                                                                                                                                                           |
-   | "On hold"                                                              | The pause was left on. If you have stopped, [that still holds](#what-stop-means): leave it on. If GitHub's newest is a version that you took out, go to [part 4](#4-go-back-to-the-version-before), step 6. Otherwise do the last block of [part 3](#3-release-the-new-version-by-hand) |
-   | Anything else, such as "failed before" or "abc1234 is not deployed: …" | The site is fine, and the line says why nothing new is released. If it names something for you to do and you can't tell what: [stop](#what-stop-means)                                                                                                                                  |
+   | The last look says                                                     | Then                                                                                                                                                                                                                                                                                                                                                                            |
+   | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | "abc1234 is the newest", or "Deployed abc1234 (was …)"                 | Nothing to do                                                                                                                                                                                                                                                                                                                                                                   |
+   | "isn't answering as"                                                   | Only now is the address the suspect. The line above it names it: see `DEPLOY_HEALTH_URL` in [Self-deploying](#self-deploying)                                                                                                                                                                                                                                                   |
+   | "On hold"                                                              | The pause is on. If you have stopped, [that still holds](#what-stop-means): leave it on. If you went back to an older version, and haven't yet merged a fix or reverted every pull request in the list of [part 4](#4-go-back-to-the-version-before), step 6, go on there with those that are left. Otherwise do the last block of [part 3](#3-release-the-new-version-by-hand) |
+   | Anything else, such as "failed before" or "abc1234 is not deployed: …" | The site is fine, and the line says why nothing new is released. If it names something for you to do and you can't tell what: [stop](#what-stop-means)                                                                                                                                                                                                                          |
 
 ## Alerts
 
