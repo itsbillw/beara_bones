@@ -772,12 +772,12 @@ You can still [deploy by hand](#3-release-a-fix-by-hand); put `.deploy-hold` the
 
    - `deploys.log`: you are in the project's folder.
    - Two names, which must be the same. If they aren't, sign in as the second one and type the block again.
-   - The time in Spain, for **the night rule**: from 23:30 to 05:00, do [part 1](#1-restart-the-site) only. The football update and a backup run then. If part 1 doesn't help, wait until 05:00 and begin this page again.
+   - The time in Spain, for **the night rule**: from 23:30 to 05:00, don't begin part 2, 3 or 4. The football update and a backup run then. If part 1 doesn't help, wait until 05:00 and begin this page again.
    - A code of seven characters, such as `abc1234`. A phone can break it over two lines. It is the version that the Pi runs, or should run: usually the code in the Pi's message. The football page can show another one, which [part 5](#5-if-the-football-page-opens) deals with. **The first time in this trouble, write it down.** A code from an earlier trouble is no use. This page calls it LIVE. LIVE stays the first one, unless a step tells you to write it down anew.
 
    If `deploys.log` isn't listed although the names are the same: [stop](#what-stop-means).
 
-3. Go to [part 1](#1-restart-the-site). If a part sent you here, go back to that part.
+3. If a part sent you here, go back to it. Otherwise go to [part 1](#1-restart-the-site).
 
 ### What the words mean
 
@@ -867,7 +867,7 @@ Reload the football page. It should open by itself, within two minutes.
 sudo journalctl -u beara-web -n 30 --no-pager
 ```
 
-It may ask for your password. Type it only when it asks. The site's last lines show why it is down. You don't need to understand them to go on. Scroll up to the last line with `Error` in it, take a screenshot there for Claude, and cut out members' details and invite links.
+It may ask for your password. Type it only when it asks. The site's last lines show why it is down. You don't need to understand them to go on. Scroll up to the last line with `Error` in it, if there is one, take a screenshot there for Claude, and cut out members' details and invite links.
 
 Now look at the newest version in [GitHub's list](https://github.com/itsbillw/beara_bones/commits/main).
 
@@ -927,7 +927,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
 
    **If the connection drops, the release goes on.** Sign in, type [the block at the start](#start-here) again, and then only `tail -f ~/deploy.log`.
 
-   To type again, press Ctrl and C. No Ctrl key? Close the app and sign in again. Both stop only the lines, not the release.
+   To type again, press Ctrl and C. No Ctrl key? Close the app, sign in again and type the block at the start. Both stop only the lines, not the release.
 
    - `FINISHED`: give the site two minutes, and reload the football page. If the site is back, with the new code, go on.
    - `FAILED`, or the site isn't back after those two minutes: leave `.deploy-hold` where it is, and go to [part 4](#4-go-back-to-the-version-before).
@@ -1028,7 +1028,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
 
    **If the connection drops, the release goes on.** Sign in, type [the block at the start](#start-here) again, and then only `tail -f ~/deploy.log`. The block now prints GOOD, as it should. LIVE stays as it was.
 
-   To type again, press Ctrl and C. No Ctrl key? Close the app and sign in again. Both stop only the lines, not the release.
+   To type again, press Ctrl and C. No Ctrl key? Close the app, sign in again and type the block at the start. Both stop only the lines, not the release.
 
    - `FINISHED`: give the site two minutes, and reload the football page. If the site is back, with the code GOOD, go on.
    - `FAILED`, or the site isn't back after those two minutes, or neither word after 45 minutes: [stop](#what-stop-means).
@@ -1044,7 +1044,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
 
    Now do one of these on GitHub:
 
-   - If GitHub's newest version is a fix for this trouble already, there is nothing to merge: go by its mark below.
+   - If GitHub's newest version is a fix for this trouble already, and isn't in the list above, there is nothing to merge: go by its mark below.
    - Or merge a fix.
    - Or revert each pull request in this list, one after the other, the newest first: open it, press **Revert**, and merge the new pull request when its checks are green. Revert good changes among them too: they can be put back later.
      - GitHub says that it can't revert one of them: revert no more, and [stop](#what-stop-means). The site goes on working as it is.
