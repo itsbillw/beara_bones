@@ -1073,7 +1073,7 @@ def test_both_releases_by_hand_have_the_same_blocks(step):
 
 def test_going_back_asks_about_the_database_first():
     blocks = _blocks(4)
-    asks = blocks.index(["git diff --name-only GOOD HEAD -- '*/migrations/*'"])
+    asks = blocks.index(["git --no-pager diff --name-only GOOD HEAD -- '*/migrations/*'"])
     assert asks < blocks.index(["git reset --keep GOOD"])
 
 
