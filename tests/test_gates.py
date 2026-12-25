@@ -7,8 +7,10 @@ import subprocess  # nosec B404
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import duckdb
+import pytest
 
 from football.fixtures_table import COLUMNS
 from football.gates import GateFailure, last_build, run_dbt, run_freshness, run_soda
@@ -152,6 +154,28 @@ def test_soda_empty_result_is_a_failure(tmp_path, monkeypatch):
     assert "no contract" in failures[0].detail
 
 
+@pytest.mark.parametrize("outcome", ["NOT_EVALUATED", "EXCLUDED"])
+def test_a_soda_check_that_did_not_run_is_a_failure(tmp_path, monkeypatch, outcome):
+    """Soda calls the whole contract fine when a check was only skipped."""
+    import soda_core.contracts
+
+    def check(name: str, outcome: str, passed: bool) -> SimpleNamespace:
+        about = SimpleNamespace(name=name, type="invalid")
+        return SimpleNamespace(check=about, outcome=SimpleNamespace(name=outcome), is_failed=False, is_passed=passed)
+
+    checks = [check("goals are not negative", "PASSED", True), check("one row per match", outcome, False)]
+    result = SimpleNamespace(
+        has_errors=False,
+        is_failed=False,
+        is_ok=True,
+        contract_verification_results=[SimpleNamespace(check_results=checks)],
+    )
+    monkeypatch.setattr(soda_core.contracts, "verify_contract_locally", lambda **kwargs: result)
+    failures = _soda(tmp_path, [_row()])
+    assert _checks(failures) == ["one row per match"]
+    assert outcome in failures[0].detail
+
+
 # --- dbt gate ---
 
 
@@ -250,6 +274,15 @@ def test_dbt_unsuccessful_with_no_result_is_a_failure(tmp_path, monkeypatch):
 
     monkeypatch.setattr("dbt.cli.main.dbtRunner.invoke", lambda self, args: Res())
     assert [f.check for f in _dbt(tmp_path, [_row()])] == ["dbt error"]
+
+
+def test_dbt_that_ran_nothing_is_a_failure(tmp_path, monkeypatch):
+    """dbt calls it a success when a selector matches no model or check."""
+    ran_nothing = SimpleNamespace(success=True, result=SimpleNamespace(results=[]), exception=None)
+    monkeypatch.setattr("dbt.cli.main.dbtRunner.invoke", lambda self, args: ran_nothing)
+    failures = _dbt(tmp_path, [_row()])
+    assert [f.check for f in failures] == ["dbt error"]
+    assert "no nodes" in failures[0].detail
 
 
 def test_dbt_writes_nothing_under_data_modelling(tmp_path):
