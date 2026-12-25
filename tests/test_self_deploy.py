@@ -91,6 +91,17 @@ def _run(conclusion: str | None = "success", path: str = "ci.yml", name: str = "
     return {"name": name, "path": f".github/workflows/{path}", "status": status, "conclusion": conclusion}
 
 
+def _down(code: str, service: str = "beara-web", guide: str = self_deploy.NO_LINK) -> str:
+    return (
+        f"beara_bones: The site isn't answering as {code[:7]}, so I'm not releasing anything new. "
+        "Sign in to the Pi and restart it:\n\n"
+        f"sudo systemctl restart {service}\n\n"
+        "If the football page opens within two minutes, I'll release what is waiting at my next look, between 07:00 "
+        f"and 22:45 Spain time. If it doesn't, follow the steps here: {guide}\n\n"
+        "If the football page already opens for you, or you're updating by hand, see the same page."
+    )
+
+
 @pytest.fixture
 def pi(tmp_path, monkeypatch):
     pi = Pi(tmp_path)
@@ -238,9 +249,47 @@ def test_a_site_that_is_not_running_the_checkout_is_told_not_deployed_over(pi, n
     (pi.tmp / "running").write_text("something else")
     assert (pi.check(), pi.check()) == (1, 1)
     assert pi.deploys == []
-    assert len(pi.alerts) == 1 and "healthz" in pi.alerts[0]
+    assert pi.alerts == [_down(pi.first)]
     _reboot(pi)
     assert pi.check() == 0
+
+
+def test_the_message_about_a_site_that_is_down_names_its_service(pi, monkeypatch):
+    monkeypatch.setenv("SYSTEMCTL_SERVICE", "my-site")
+    (pi.tmp / "running").write_text("none")
+    pi.check()
+    assert pi.alerts == [_down(pi.first, service="my-site")]
+
+
+LINK = "https://github.com/some/site/blob/main/docs/deployment.md#when-the-site-is-down"
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://github.com/some/site.git",
+        "git@github.com:some/site.git",
+        "https://made-up-token@github.com/some/site.git",
+    ],
+)
+def test_the_guide_is_linked_on_github(pi, origin):
+    git(pi.root, "remote", "set-url", "origin", origin)
+    assert self_deploy.Deployer(pi.root)._guide() == LINK
+
+
+def test_the_message_has_the_link(pi, monkeypatch):
+    monkeypatch.setattr(self_deploy.Deployer, "_repository", lambda self: "some/site")
+    (pi.tmp / "running").write_text("none")
+    pi.check()
+    assert pi.alerts == [_down(pi.first, guide=LINK)]
+
+
+def test_the_log_says_where_it_asked(pi, monkeypatch, caplog):
+    """The message no longer has the address, and a wrong DEPLOY_HEALTH_URL is found by it."""
+    monkeypatch.setenv("DEPLOY_HEALTH_URL", "http://127.0.0.1:9/healthz")
+    (pi.tmp / "running").write_text("none")
+    pi.check()
+    assert "http://127.0.0.1:9/healthz" in caplog.text
 
 
 def _edit(pi):

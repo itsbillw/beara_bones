@@ -36,6 +36,9 @@ from football.notify import notify
 logger = logging.getLogger("self_deploy")
 
 CI = ".github/workflows/ci.yml"
+GUIDE = "docs/deployment.md#when-the-site-is-down"
+# Names no file: Telegram can turn `deployment.md` into a link to a stranger's site.
+NO_LINK = 'the section "When the site is down" of the deployment guide'
 PASSED = {"success", "skipped", "neutral"}
 HEALTH_SECONDS = 120  # how long the site may take to start
 SETTLES = 20  # seconds to give the worker and Dagster to fall over in
@@ -191,10 +194,15 @@ class Deployer:
     def _refuse_unless_running(self, current: str) -> None:
         """The checkout must be what the site runs, or a good deploy would look like a failure."""
         if not self._wait_until_healthy(current):
+            # The message has no address, and a wrong DEPLOY_HEALTH_URL is found by it.
+            logger.error("No answer as %s from %s", _short(current), self._health_url())
             raise Refused(
-                f"The site isn't answering as {_short(current)}, which is checked out, at {self._health_url()}, "
-                "so nothing new is deployed. If you pulled by hand, run `make deploy`. If the site is fine, "
-                "check DEPLOY_HEALTH_URL."
+                f"The site isn't answering as {_short(current)}, so I'm not releasing anything new. "
+                "Sign in to the Pi and restart it:\n\n"
+                f"sudo systemctl restart {_web_service()}\n\n"
+                "If the football page opens within two minutes, I'll release what is waiting at my next look, "
+                f"between 07:00 and 22:45 Spain time. If it doesn't, follow the steps here: {self._guide()}\n\n"
+                "If the football page already opens for you, or you're updating by hand, see the same page."
             )
 
     def _checks_passed(self, commit: str) -> bool:
@@ -213,12 +221,11 @@ class Deployer:
 
     def _push_runs(self, commit: str) -> list[dict[str, Any]]:
         """The workflow runs of the push, not the daily ones, which land on main's newest commit too."""
-        origin = self._git("remote", "get-url", "origin")
-        match = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", origin)
-        if not match:
+        repository = self._repository()
+        if repository is None:
             raise Refused(f"{_short(commit)} is not deployed: origin is not a repository on GitHub.")
         response = requests.get(
-            f"https://api.github.com/repos/{match[1]}/actions/runs",
+            f"https://api.github.com/repos/{repository}/actions/runs",
             params={"head_sha": commit, "event": "push", "branch": "main", "per_page": "100"},
             headers={"Accept": "application/vnd.github+json"},
             timeout=30,
@@ -226,6 +233,17 @@ class Deployer:
         response.raise_for_status()
         runs: list[dict[str, Any]] = response.json()["workflow_runs"]
         return runs
+
+    def _repository(self) -> str | None:
+        """`owner/name` from the address of `origin`, or None if that isn't on GitHub."""
+        origin = self._git("remote", "get-url", "origin")
+        match = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", origin)
+        return match[1] if match else None
+
+    def _guide(self) -> str:
+        """Where to read what to do when the site is down."""
+        repository = self._repository()
+        return f"https://github.com/{repository}/blob/main/{GUIDE}" if repository else NO_LINK
 
     # --- Deploying. From the first note to the last, trouble is a fault to deal with, not to raise ---
 
@@ -395,7 +413,7 @@ class Deployer:
         systemctl = shutil.which("systemctl")
         if listing.returncode != 0 or systemctl is None:
             return False
-        services = [os.getenv("SYSTEMCTL_SERVICE", "beara-web")]
+        services = [_web_service()]
         if self._worker_wanted():
             services.append(_worker())
         if self._dagster_wanted():
@@ -519,6 +537,10 @@ def _passwordless(listing: str, program: str, args: list[str]) -> bool:
 def _may_restart_dagster(listing: str) -> bool:
     """For scripts/dagster.sh, which adds that rule."""
     return _passwordless(listing, shutil.which("systemctl") or "systemctl", ["restart", DAGSTER])
+
+
+def _web_service() -> str:
+    return os.getenv("SYSTEMCTL_SERVICE", "beara-web")
 
 
 def _worker() -> str:
