@@ -1,6 +1,6 @@
 # When the site is down and the Pi won't release
 
-_Design, 23 December 2026, revised after the [product trio's review](../../releases/file-store-outage/trio-review.md). Approved by the owner on 23 December 2026. Lane: standard. It was high care while it changed how releases work; now it changes one message and the guide._
+_Design, 23 December 2026, revised after the [product trio's review](../../releases/file-store-outage/trio-review.md). Approved by the owner on 23 December 2026. The message's words in two places were changed with the owner's approval on 25 December 2026. Lane: standard. It was high care while it changed how releases work; now it changes one message and the guide._
 
 ## Intent
 
@@ -30,9 +30,11 @@ The message:
 >
 > sudo systemctl restart beara-web
 >
-> If it answers within two minutes, I'll release what is waiting at my next look, between 07:00 and 22:45 Spain time. If it doesn't, follow the steps here: (link)
+> If the football page opens within two minutes, I'll release what is waiting at my next look, between 07:00 and 22:45 Spain time. If it doesn't, follow the steps here: (link)
 >
-> If the site opens for you, or you're updating by hand, see the same page.
+> If the football page already opens for you, or you're updating by hand, see the same page.
+
+It says "the football page" because the homepage still opens when the database is stopped ([plan review](../../releases/release-while-down/plan-review.md)).
 
 ## Not goals
 

@@ -10,7 +10,7 @@
 
 **Spec:** [docs/superpowers/specs/2026-12-23-release-while-down-design.md](../specs/2026-12-23-release-while-down-design.md), approved by the owner on 23 December 2026.
 
-**Lane:** standard. **Slice folder:** `docs/releases/release-while-down/`. **Reviewed:** [plan-review.md](../../releases/release-while-down/plan-review.md).
+**Lane:** standard. **Slice folder:** `docs/releases/release-while-down/`. **Reviewed:** [plan-review.md](../../releases/release-while-down/plan-review.md). **Approved by the owner** on 25 December 2026.
 
 **What this doesn't do:** the Pi still doesn't release a fix by itself while the site is down. Somebody has to sign in. The spec keeps that for later. The messages about a release that failed ("… It needs you.") keep their words and get no link. The guide names them at its start.
 
@@ -32,7 +32,7 @@
   If the football page already opens for you, or you're updating by hand, see the same page.
   ```
 
-  **This differs from the approved design in two places,** which said "If it answers" and "If the site opens for you". With the database stopped, the homepage opens as if all were well, and only the football page shows the trouble. The owner decides on this with the plan. After a yes, Task 1 puts these words in the design too. After a no, the approved words are used everywhere in Task 1.
+  **This differs from the approved design in two places,** which said "If it answers" and "If the site opens for you". With the database stopped, the homepage opens as if all were well, and only the football page shows the trouble. The owner agreed on 25 December 2026, and the design has these words now.
 
 - One person follows the guide, alone and on a phone. Every part ends with the site back, with another part to go to, or with a stop. A stop says: leave `.deploy-hold`, change nothing more, and show Claude the last lines. No path comes back to a part that has already failed.
 - GitHub's copy button takes a whole block of commands. So where the reader has to look at an answer before going on, the block ends.
@@ -73,7 +73,7 @@ On 25 December 2026, on this project's code and history:
 | `tests/test_self_deploy.py`                      | Tests of the message, of its link, and of the order of the guide's commands |
 | `docs/deployment.md`                             | New section "When the site is down"; three places point to it               |
 | `docs/PROJECT_MAP.md`                            | "How to undo a release today": parts A, B and C point to the new steps      |
-| The design                                       | The message's two changed places, if the owner agrees                       |
+| The design                                       | The message's two changed places, done before Task 1                        |
 | `docs/releases/release-while-down/private-copy/` | New: the private copy, a stand-in for GitHub, and five ways to break it     |
 | `docs/releases/release-while-down/rehearsal.md`  | New: what happened when the guide was followed                              |
 
