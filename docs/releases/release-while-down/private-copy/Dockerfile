@@ -117,5 +117,7 @@ manage collectstatic --noinput --verbosity 0
 pg_ctlcluster 16 main stop
 SH
 
+# stop.sh finds the image by this, also when a newer one has taken its name.
+LABEL beara-private-copy-image=yes
 STOPSIGNAL SIGRTMIN+3
 CMD ["/lib/systemd/systemd"]

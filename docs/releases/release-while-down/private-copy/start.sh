@@ -4,14 +4,19 @@
 #
 #   start.sh CASE     stuck, fix, back, back-refused or database (see break.sh), or well: not broken
 #
-# Each call starts a copy of its own, so several can run side by side. stop.sh removes them. The code is
+# Each call starts a copy of its own, so several can run side by side. stop.sh removes it all. The code is
 # the last commit's. Needs Docker (tried with 29.10) and ssh. The copy gets no extra rights: systemd only
 # has to manage its own processes (writable-cgroups). Even so, not on the Pi: it has a site to run.
+#
+# While somebody practises, from outside the copy:
+#
+#   docker exec COPY systemctl start beara-self-deploy     the Pi looks now, not at the next quarter
+#   docker exec COPY pkill -KILL -u deploy sshd            the connection drops
 set -euo pipefail
 
 case ${1:-} in
   stuck | fix | back | back-refused | database | well) case=$1 ;;
-  *) sed -n '2,9s/^# \{0,1\}//p' "$0" && exit 2 ;;
+  *) sed -n '2,14s/^# \{0,1\}//p' "$0" && exit 2 ;;
 esac
 here=$(cd "$(dirname "$0")" && pwd)
 for program in docker ssh; do
@@ -24,6 +29,11 @@ copy=$(basename "$keys")
 ready=
 trap '[ -n "$ready" ] || { docker rm --force "$copy" >/dev/null 2>&1 || true; rm -rf "$keys"; }' EXIT
 in_copy() { docker exec --interactive "$copy" "$@"; }
+give_up() { # The copy is gone after this, so show what the script said.
+  echo "$1. Its journal:" >&2
+  in_copy journalctl --unit beara-self-deploy --no-pager >&2
+  exit 1
+}
 
 # --- The image: quick when nothing has changed ---
 # Without the papers about each release: some say what is broken here.
@@ -32,7 +42,8 @@ git -C "$(git -C "$here" rev-parse --show-toplevel)" archive HEAD | tar -x -C "$
   --exclude=docs/releases --exclude=docs/superpowers
 proxy=()
 if [ -n "${HTTPS_PROXY:-}" ]; then
-  proxy=(--network host --build-arg HTTPS_PROXY --build-arg "https_proxy=$HTTPS_PROXY")
+  export HTTPS_PROXY https_proxy=$HTTPS_PROXY # so that neither address stands on a command line
+  proxy=(--network host --build-arg HTTPS_PROXY --build-arg https_proxy)
   if [ -n "${SSL_CERT_FILE:-}" ]; then proxy+=(--secret "id=ca,src=$SSL_CERT_FILE"); fi
 fi
 docker build --quiet "${proxy[@]}" --build-context "code=$keys/code" --tag beara-private-copy "$here" >/dev/null
@@ -141,8 +152,7 @@ sed -i 's/^from beara_bones import release$/from home.notices import with_notice
 grep -q 'with_notices(get' beara_bones/beara_bones/wsgi.py
 CHANGE
 if ! in_copy systemctl start beara-self-deploy || ! in_copy grep -q Deployed /srv/beara_bones/deploys.log; then
-  in_copy journalctl --unit beara-self-deploy --no-pager >&2
-  exit 1
+  give_up "The self-deploy script didn't release the live version"
 fi
 in_copy systemctl enable --quiet --now beara-self-deploy.timer
 
@@ -155,13 +165,19 @@ if [ "$case" != well ]; then
   for _ in 1 2; do
     in_copy test -s /var/log/telegram || in_copy systemctl start beara-self-deploy 2>/dev/null || true
   done
-  in_copy test -s /var/log/telegram || { echo "The self-deploy script sent no message" >&2 && exit 1; }
+  in_copy test -s /var/log/telegram || give_up "The self-deploy script sent no message"
 fi
 
 ready=yes
 echo "Copy:     $copy"
 echo "Sign in:  ssh -i $keys/key -o UserKnownHostsFile=$keys/known_hosts -p $port deploy@127.0.0.1"
 echo "Password: $password"
-echo
+cat <<'HOW'
+
+Signed in, type `visit` for a browser: it opens the homepage and the football page. `github` is the project
+on GitHub: the list of versions, and with `github revert NUMBER` the Revert button of a pull request.
+The Pi looks for a new version every 15 minutes, from 07:00 to 22:45 Spain time.
+
+HOW
 echo "The messages so far (/var/log/telegram):"
 in_copy cat /var/log/telegram

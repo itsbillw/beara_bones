@@ -7,7 +7,7 @@
 #   fix            the site crashes at every start; a fix waits
 #   back           the site crashes at every start; nothing waits. Of the two pull requests in the live
 #                  version, the older one added a column to a table
-#   back-refused   the same, but it removed a column: only a copy that was started for this case has that
+#   back-refused   the same, but it removed a column. These two need a copy that was started for them
 #   database       the database is stopped; nothing waits
 set -euo pipefail
 
@@ -16,7 +16,13 @@ as_deploy() { docker exec --interactive --user deploy "$copy" "$@"; }
 
 crash() {
   as_deploy bash -c 'echo "[" > /tmp/beara-notices.json'
-  docker exec "$copy" systemctl kill --signal KILL beara-web
+  # From inside: `systemctl kill` would note in the site's log that somebody asked for it.
+  as_deploy bash -c 'kill -KILL "$(systemctl show --property MainPID --value beara-web)"'
+}
+# The change of the database that start.sh put in the live version.
+needs() {
+  as_deploy git log --format=%s | grep -- "/$1\$" >/dev/null ||
+    { echo "$copy was started for another case: start one with start.sh $case" >&2 && exit 1; }
 }
 
 case $case in
@@ -35,7 +41,8 @@ sed -i 's/^notices = \(.*\) if .*/try:\n    notices = \1\nexcept (OSError, Value
 grep -q '^except' beara_bones/home/notices.py
 CHANGE
     ;;
-  back | back-refused) crash ;;
+  back) needs league-country; crash ;;
+  back-refused) needs leagues-by-name; crash ;;
   database) docker exec "$copy" systemctl stop postgresql ;;
   *) echo "There is no case $case" >&2 && exit 2 ;;
 esac
