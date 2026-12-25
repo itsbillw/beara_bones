@@ -803,7 +803,7 @@ The site may stay down until then. Waiting makes nothing worse.
 
 ### 1. Restart the site
 
-If you have already restarted because the message said so, don't do it again. Once two minutes have passed since then, reload the football page, and go by the list below the grey box.
+If you restarted in the last half hour because the message said so, don't do it again. Once two minutes have passed since then, reload the football page, and go by the list below the grey box.
 
 ```bash
 sudo systemctl restart beara-web
@@ -869,7 +869,7 @@ sudo journalctl -u beara-web -n 30 --no-pager
 
 It may ask for your password. Type it only when it asks. You don't need to understand the answer. Scroll up to the last line with `Error:` in it (not `[ERROR]`), if there is one, take a screenshot there for Claude, and cut out members' details and invite links.
 
-Now look at the newest version in [GitHub's list](https://github.com/itsbillw/beara_bones/commits/main), at its "Merge pull request" line if there is one.
+Look at the newest version in [GitHub's list](https://github.com/itsbillw/beara_bones/commits/main), at its "Merge pull request" line if there is one.
 
 - **Its code is LIVE:** there is no fix yet. Go to [part 4](#4-go-back-to-the-version-before).
 - **It has another code, with a green tick:** it may mend this. You don't need to know. Type this:
@@ -1023,7 +1023,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
    git reset --keep GOOD
    ```
 
-   - It prints nothing: that is good. Go on.
+   - It prints nothing: go on.
    - "error" or "fatal" in the answer: [stop](#what-stop-means).
 
 5. **Release it:**
@@ -1051,12 +1051,12 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
    - It lists nothing, or says "fatal": [stop](#what-stop-means). The site goes on working as it is.
    - Anything else: each line is a pull request, with its number, such as `#12`.
 
-   Now do one of these on GitHub:
+   Do one of these on GitHub:
 
    - If GitHub's newest version is a fix for this trouble already, and isn't in the list above, there is nothing to merge: go by its mark below.
    - Or merge a fix.
    - Or revert each pull request in this list, one after the other, the newest first: open it, press **Revert**, and merge the new pull request when its checks are green. Revert good changes among them too: that changes nothing in the database, and they can be put back later.
-     - GitHub says that it can't revert one of them: revert no more, and [stop](#what-stop-means). The site goes on working as it is.
+     - GitHub says that it can't revert one of them, or its checks fail: revert no more, and [stop](#what-stop-means). The site goes on working as it is.
      - The list has both `#12` and a line with `revert-12`: the second has undone the first already. Leave both alone. If that leaves nothing to revert, go by the mark of GitHub's newest below.
 
    Then look at the newest version in [GitHub's list](https://github.com/itsbillw/beara_bones/commits/main). If you have merged something, it must be your last merge.

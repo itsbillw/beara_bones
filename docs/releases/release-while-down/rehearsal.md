@@ -38,27 +38,32 @@ Now the guide has the reader try the newest version, without asking whether it i
 
 ## What changed because of them
 
-| Round | It walked | Changed afterwards                                                                                                                                                                                                           |
-| ----- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | `29e3dad` | The Pi's message says to open the football page first, and that a restart can take a minute and a half (the owner approved the words). The guide asks for fewer blocks, and its endings say when to look again               |
-| 2     | `e7c2f72` | A refused undo is a stop. The question about the database first says when to go on. The first block prints the time in Spain, for the night rule                                                                             |
-| 3     | `03defcf` | Nobody has to judge what a new version is for: it is tried, unless a check says that the Pi had it before or that it changes the database                                                                                    |
-| 4     | `68da67a` | Words only, and **nobody has walked these.** That a new version may not help, that undoing changes nothing in the database, who doesn't wait a second time, which line of the log counts, and what to show Claude in the end |
+| Round | It walked | Changed afterwards                                                                                                                                                                                                                                                                                         |
+| ----- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | `29e3dad` | The Pi's message says to open the football page first, and that a restart can take a minute and a half (the owner approved the words). The guide asks for fewer blocks, and its endings say when to look again                                                                                             |
+| 2     | `e7c2f72` | A refused undo is a stop. The question about the database first says when to go on. The first block prints the time in Spain, for the night rule                                                                                                                                                           |
+| 3     | `03defcf` | Before part 3, nobody has to judge what a new version is for: it is tried, unless a check says that the Pi had it before or that it changes the database                                                                                                                                                   |
+| 4     | `68da67a` | Words, and one new answer: when the checks of an undo fail, that is a stop too. **Nobody has walked these.** The words: that a new version may not help, that undoing changes nothing in the database, who needn't restart or wait again, which line of the log counts, and what to show Claude in the end |
 
 The codes name the version of the project that each round used.
 
 ## What it doesn't show
 
 - **The Pi itself:** its own folder and user names, its Postgres 17 (the copy has 16), NGINX, the background jobs and the football update.
-- **A person, or a phone.** The testers had a terminal, some of them one as narrow as a phone's, but no phone keyboard, app switching or screenshots. They paste and read faster than a person.
-- **GitHub's own pages.** The copy has a stand-in for the list of versions and the Revert button. Its checks take one minute, where GitHub's take about ten.
+- **A person, or a phone.** The testers had a terminal, some of them one as narrow as a phone's, but no phone keyboard, app switching or screenshots. They read the guide as plain text, never as a page on a phone. They paste and read faster than a person.
+- **GitHub's own pages.** The copy has a stand-in for the list of versions and the Revert button. It undoes a change at once, and the checks take a minute. On GitHub each undo first waits for checks of its own, usually about ten minutes. Expect it to take far longer there than in runs C, F and P.
 - **A night.** All runs were in the evening, before the hours in which the guide forbids a release.
-- **Answers that nobody met:** a database that doesn't start again, a release that says `FAILED`, a red cross on GitHub, a version that the Pi had before or that changes the database, and the table at the end of part 5. An automatic test runs the check for those two kinds of version. Only the builder of the copy, also an AI, has tried that table.
+
+No tester met these answers.
+
+- **Only the builder of the copy, also an AI, has tried them,** most with earlier words of the guide: a release that says `FAILED`, a red cross on GitHub, a failed release that the Pi left in place (the fourth row of the table in part 4, step 2), and in part 5 the table at the end and the stop when the codes differ and the pause is on.
+- **Nobody has tried them,** and there are rarer ones besides: a database that doesn't start again or takes long to start, a version that the Pi had before or that changes the database (an automatic test runs only the check for it), an undo whose checks fail, and the messages "I keep being cut off" and "Going back … failed too".
 
 ## What stays hard
 
-- **The message:** its link stands between "if it opens" and "if it doesn't open". Six testers read it twice. All did the right thing.
-- **The table in part 4, step 2,** is the hardest thing to read on a small screen.
+- **The message:** its link stands between "if it opens" and "if it doesn't open". Four testers (J, N, P and Q) read it twice. All did the right thing.
+- **"Is it a fix for this trouble?"** Part 4, step 6 still asks this of somebody who comes there without part 3. Three of the four testers who had to answer it in rounds 1 to 3 couldn't. Who can't tell undoes the changes instead. If GitHub refuses, that ends in a stop, with the site up.
+- **The table in part 4, step 2.** One tester (P) called it the hardest thing to read on a small screen. Two others (J and L) expected that, but didn't see it on one.
 - **The site's log fills several screens,** so it is hard to take a screenshot of the right line.
 
 ## How to do it again
