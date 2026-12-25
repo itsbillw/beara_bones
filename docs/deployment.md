@@ -755,24 +755,13 @@ You can still [deploy by hand](#3-release-a-fix-by-hand); put `.deploy-hold` the
 
 ## When the site is down
 
-For one person, alone, on a phone. Do one step at a time: type it, look at the answer, and go where the answer sends you. You can copy each grey box whole. Where it says LIVE or GOOD, put your own code in place of that word before you press Enter.
-
-These messages from the Pi lead here:
-
-- "The site isn't answering as …"
-- "Deploying … failed", when it ends in "It needs you."
-
-**If your message says "Deploying … failed", bring the site back with this page, and then show Claude the message, also when all seems well.** A football page that opens can't show that a release was left half-way, or that background jobs have stopped.
-
-**If you came here from a message and the football page already opens, don't restart anything. Go to [part 5](#5-if-the-football-page-opens).**
-
-Nobody has followed these steps on the Pi itself yet, nor on a private copy of it (a stand-in to practise on).
+**If the [football page](#what-the-words-mean) opened before you restarted anything, or you're updating by hand, don't restart the site. Go to [part 5](#5-if-the-football-page-opens).** Otherwise begin here, one step at a time: type it, look at the answer, and go where the answer sends you.
 
 ### Start here
 
-1. **Look at the clock: the night rule.** From 23:30 to 05:00 Spain time, do [part 1](#1-restart-the-site) only. The football update runs at 23:45, and a release by hand would cut it off. A backup stops the database at 04:00, until about 05:00. If part 1 doesn't help, wait until 05:00 and begin this page again.
+1. **Look at the clock: the night rule.** From 23:30 to 05:00 Spain time, do [part 1](#1-restart-the-site) only. A release by hand would cut off the football update of 23:45, and a backup stops the database from 04:00 to about 05:00. If part 1 doesn't help, wait until 05:00 and begin this page again.
 
-2. **Sign in to the Pi and type this.** Type it again after every new sign-in, also when the connection dropped:
+2. **Sign in to the Pi and type this.** You can copy each grey box whole. This one is needed after every new sign-in, also when the connection dropped, and otherwise only when a step asks for it:
 
    ```bash
    cd "$(systemctl show -p WorkingDirectory --value beara-self-deploy)" && ls deploys.log
@@ -784,7 +773,7 @@ Nobody has followed these steps on the Pi itself yet, nor on a private copy of i
 
    - `deploys.log`: you are in the project's folder.
    - Two names, which must be the same. If they aren't, sign in as the second one and type the block again.
-   - A code, such as `abc1234`. It is the version that the Pi runs now, or should be running. **The first time in this trouble, write it down.** A code from an earlier trouble is no use. This page calls it LIVE. Later the answer can be another code. LIVE stays the first one, unless a step tells you to write it down anew.
+   - A code of seven characters, such as `abc1234`. A phone can break it over two lines. It is the version that the Pi runs, or should run. **The first time in this trouble, write it down.** A code from an earlier trouble is no use. This page calls it LIVE. LIVE stays the first one, unless a step tells you to write it down anew.
 
    If `deploys.log` isn't listed although the names are the same: [stop](#what-stop-means).
 
@@ -801,35 +790,36 @@ Nobody has followed these steps on the Pi itself yet, nor on a private copy of i
 
 1. Leave the file `.deploy-hold` where it is, if it is there.
 2. Change nothing more, on the Pi or on GitHub.
-3. Copy the last lines on your screen and show them to Claude, with the number of the part you were in. Take out members' details and invite links first.
+3. Show Claude a screenshot of the last lines, and say which part you were in. Cut out members' details and invite links first.
 
 The site may stay down until then. That is better than a step that makes it worse.
 
 ### Good to know
 
-- **`sudo` may ask for a password,** except to restart the site. Type it only when it asks. It is the password of the user you signed in as, and nothing shows while you type it. Don't change this rule. The site runs as the same user, so a fault in the site could then take over the whole Pi.
-- **The site's log can hold members' details and invite links.** Take those out before you show it to anybody, Claude included.
+- **If the Pi's message says "Deploying … failed", show it to Claude in the end, also when all seems well.** A football page that opens can't show that a release was left half-way, or that background jobs have stopped.
+- **`sudo` may ask for a password,** except to restart the site. Type it only when it asks. It is the password of the user you signed in as, and nothing shows while you type it. "Sorry, try again" means: type it once more. Don't change this rule: a fault in the site could then take over the whole Pi.
 - **If the message names another service than `beara-web`,** use that name wherever this page says `beara-web`. In the release step, type `make deploy SYSTEMCTL_SERVICE=…` with that name in place of `make deploy`.
+- **This page was tried on a private copy,** not on the Pi itself: parts 1 to 4 by AI testers who hadn't seen it before, part 5 only by the AI that built the copy.
 
 ### 1. Restart the site
 
-If you have just done this because the message said so, don't do it again. Go on below the grey box.
+If you have just done this because the message said so, don't do it again. Reload the football page, and go by the list below the grey box.
 
 ```bash
 sudo systemctl restart beara-web
 ```
 
-**It can sit there for up to a minute and a half.** The site can be so stuck that it ignores the request to stop, and is then stopped by force. The command hasn't failed: wait until you can type again.
+**It can sit there for up to a minute and a half,** with nothing on the screen. It hasn't failed: wait until you can type again.
 
 Then give the site two minutes, and reload the football page.
 
-- **The site is back, with the code LIVE:** nothing more to do, except to show Claude a "Deploying … failed" message. The Pi releases what is waiting by itself, at its next look between 07:00 and 22:45 Spain time, unless the pause is on.
+- **The site is back, with the code LIVE:** nothing more to do, except to show Claude a "Deploying … failed" message. The Pi releases what is waiting by itself, at its next look between 07:00 and 22:45 Spain time, unless you have turned the pause on.
 - **The football page opens with another code than LIVE:** go to [part 5](#5-if-the-football-page-opens).
 - **Anything else, also when only the homepage opens:** go to [part 2](#2-is-it-the-site-or-the-database). But from 23:30 to 05:00, wait until 05:00 and begin [this page](#when-the-site-is-down) again.
 
 ### 2. Is it the site or the database?
 
-The database is a program of its own on the Pi. The site can't show football without it. Ask whether it is running:
+The site can't show football without the database, a program of its own. Ask whether it is running:
 
 ```bash
 pg_isready
@@ -837,7 +827,7 @@ pg_isready
 
 Look at the end of the answer:
 
-- **`accepting connections`:** the database is running. Reload the football page once more. If it opens now, go to [The database is back](#the-database-is-back). If it doesn't, go to [It is the site](#it-is-the-site).
+- **`accepting connections`:** the database is running. Reload the football page once more. If it opens, go to [The database is back](#the-database-is-back). If not, go to [It is the site](#it-is-the-site).
 - **`rejecting connections`:** the database is starting. Don't restart it. Wait a minute and type `pg_isready` again. When it says `accepting connections`, go to [The database is back](#the-database-is-back). If it doesn't within ten minutes: [stop](#what-stop-means).
 - **`no response`:** the database is stopped. Go to [Start the database](#start-the-database).
 - **Anything else:** [stop](#what-stop-means).
@@ -859,15 +849,15 @@ It may ask for your password. Type it only when it asks. When you can type again
   sudo journalctl -u 'postgresql*' -n 30 --no-pager
   ```
 
-  The first answer says how full the disk is: `100%` is full. The rest is what the database says about itself. Delete nothing to make room. Now [stop](#what-stop-means).
+  Delete nothing to make room, even if the disk is full (`100%`). Now [stop](#what-stop-means).
 
 #### The database is back
 
 Reload the football page. It should open by itself, within two minutes.
 
-- **The site is back, with the code LIVE:** nothing more to do, except to show Claude a "Deploying … failed" message. The Pi releases what is waiting by itself, at its next look between 07:00 and 22:45 Spain time, unless the pause is on.
+- **The site is back, with the code LIVE:** you are done. Tell Claude later that the database had stopped, and show it a "Deploying … failed" message. The Pi releases what is waiting by itself, at its next look between 07:00 and 22:45 Spain time, unless you have turned the pause on.
 - **The football page opens with another code than LIVE:** go to [part 5](#5-if-the-football-page-opens).
-- **It doesn't open:** type `sudo systemctl restart beara-web` once more, wait two minutes and reload the page. If it opens now, go by the two lines above. If it still doesn't, go on to [It is the site](#it-is-the-site).
+- **It doesn't open:** type `sudo systemctl restart beara-web` once more, wait two minutes and reload the page. If it opens, go by the two lines above. If not, go to [It is the site](#it-is-the-site).
 
 #### It is the site
 
@@ -875,32 +865,36 @@ Reload the football page. It should open by itself, within two minutes.
 sudo journalctl -u beara-web -n 30 --no-pager
 ```
 
-It may ask for your password. Type it only when it asks. These are the last lines that the site wrote, and they show why it is down. You don't need to understand them to go on. Copy them, to show Claude later.
+It may ask for your password. Type it only when it asks. The site's last lines show why it is down. You don't need to understand them to go on. Take a screenshot of the end for Claude, and cut out members' details and invite links.
 
 Now look at the newest version in [GitHub's list](https://github.com/itsbillw/beara_bones/commits/main).
 
-- **It is a fix for this trouble, and it has a green tick:** go to [part 3](#3-release-a-fix-by-hand).
-- **Anything else:** go to [part 4](#4-go-back-to-the-version-before).
+- **Its code is LIVE:** there is no fix yet. Go to [part 4](#4-go-back-to-the-version-before).
+- **It has another code, and you know that it was made for this trouble,** because you merged it since the site went down or its title says so (often the line below "Merge pull request"). A green tick: go to [part 3](#3-release-a-fix-by-hand). A yellow dot: wait for its mark. A red cross: go to [part 4](#4-go-back-to-the-version-before).
+- **Anything else, also when you can't tell:** go to [part 4](#4-go-back-to-the-version-before).
 
 ### 3. Release a fix by hand
 
-Sign in and type [the block at the start of this page](#start-here) first, and read the night rule there. If the football page opens now, LIVE is the code at its very bottom.
+Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign in and type the block there, unless you have done that already. If the football page opens now, LIVE is the code at its very bottom.
 
 1. **Pause the Pi's own releases,** so that it doesn't start one while you are at work:
 
    ```bash
+   ls .deploy-hold
    touch .deploy-hold
    systemctl is-active beara-self-deploy
    ```
 
-   - `activating`: the Pi is at work. Wait a minute and type the second line again: `systemctl is-active beara-self-deploy`. If it still says so after 45 minutes: [stop](#what-stop-means).
    - `inactive` or `failed`: the Pi isn't at work. `failed` only means that its last look found something wrong.
+   - `activating`: the Pi is at work. Wait a minute and type the last line again: `systemctl is-active beara-self-deploy`. If it still says so after 45 minutes: [stop](#what-stop-means).
 
-   If the pause was on before this step, as when you begin this part again, keep the LIVE that you have, and go on. If it wasn't, the Pi can have released something by now. Reload the football page:
+   "No such file" above it means that the pause wasn't on yet, as usual. Then reload the football page:
 
+   - It doesn't open: keep the LIVE that you have, and go on. But if the Pi was at work just now, type [the block at the start](#start-here) again. LIVE is the code that it prints.
    - It opens now, but you came here because it didn't: the site has recovered. Release nothing and take nothing out. Do the last block of this part, then go to [part 5](#5-if-the-football-page-opens).
    - It opens, as it did before: LIVE is the code at its very bottom. Go on.
-   - It doesn't open: type [the block at the start](#start-here) again. LIVE is the code that it prints. Go on.
+
+   If `.deploy-hold` has a line of its own instead, the pause was on already, as when you begin this part again: keep the LIVE that you have, and go on.
 
 2. **Get the newest version.** If part 5 sent you here, leave this step out.
 
@@ -908,8 +902,7 @@ Sign in and type [the block at the start of this page](#start-here) first, and r
    git pull --ff-only
    ```
 
-   - "error" or "fatal" in the answer: [stop](#what-stop-means).
-   - Anything else: go on.
+   "error" or "fatal" in the answer: [stop](#what-stop-means). Anything else: go on.
 
 3. **Check that it is the right one:**
 
@@ -931,15 +924,14 @@ Sign in and type [the block at the start of this page](#start-here) first, and r
    tail -f ~/deploy.log
    ```
 
-   Lines run past while it works. Wait until the last one says `FINISHED` or `FAILED`. It takes some minutes, and a stuck site can hold up the end for a minute and a half.
+   Lines run past for some minutes, with pauses. Wait until the last one says `FINISHED` or `FAILED`.
 
    **If the connection drops, the release goes on.** Sign in, type [the block at the start](#start-here) again, and then only `tail -f ~/deploy.log`.
 
-   The lines never end by themselves. To type again, press Ctrl and C. That stops only the lines, not the release.
+   To type again, press Ctrl and C. That stops only the lines, not the release.
 
-   - `FINISHED`: the site was started. That doesn't mean yet that it works. Give it two minutes, and reload the football page. If the site is back, with the new code, go on.
-   - `FINISHED`, but the site isn't back after two minutes: leave `.deploy-hold` where it is, and go to [part 4](#4-go-back-to-the-version-before).
-   - `FAILED`: leave `.deploy-hold` where it is, and go to [part 4](#4-go-back-to-the-version-before).
+   - `FINISHED`: the site was started, but may not work yet. Give it two minutes, and reload the football page. If the site is back, with the new code, go on.
+   - `FAILED`, or the site isn't back after those two minutes: leave `.deploy-hold` where it is, and go to [part 4](#4-go-back-to-the-version-before).
    - Neither after 45 minutes: [stop](#what-stop-means).
 
 5. **Take the pause off:**
@@ -949,29 +941,32 @@ Sign in and type [the block at the start of this page](#start-here) first, and r
    ls .deploy-hold deploys.log
    ```
 
-   - It lists `deploys.log`, and says that there is no `.deploy-hold`: you are done, except to show Claude a "Deploying … failed" message. The Pi releases by itself again.
+   - It lists `deploys.log`, and says that there is no `.deploy-hold`: you are done. At its next look, within 15 minutes between 07:00 and 22:45 Spain time, the Pi releases anything newer on GitHub. Reload the football page after that. If there was trouble, tell Claude what happened, and show it the Pi's message.
    - It finds neither: you are in another folder, and the pause is still on. Type [the block at the start](#start-here), and then this block again.
    - Anything else: [stop](#what-stop-means).
 
 ### 4. Go back to the version before
 
-Sign in and type [the block at the start of this page](#start-here) first, and read the night rule there.
+Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign in and type the block there, unless you have done that already.
 
-1. **Pause the Pi's own releases.** Without this, it puts the bad version back. If you come from part 3, the pause is on already, and typing this again does no harm:
+1. **Pause the Pi's own releases.** Without this, it puts the bad version back:
 
    ```bash
+   ls .deploy-hold
    touch .deploy-hold
    systemctl is-active beara-self-deploy
    ```
 
-   - `activating`: the Pi is at work. Wait a minute and type the second line again: `systemctl is-active beara-self-deploy`. If it still says so after 45 minutes: [stop](#what-stop-means).
    - `inactive` or `failed`: the Pi isn't at work. `failed` only means that its last look found something wrong.
+   - `activating`: the Pi is at work. Wait a minute and type the last line again: `systemctl is-active beara-self-deploy`. If it still says so after 45 minutes: [stop](#what-stop-means).
 
-   If the pause was on before this step, as it is when you come from part 3, keep the LIVE that you have, and go on. If it wasn't, the Pi can have released something by now. Reload the football page:
+   "No such file" above it means that the pause wasn't on yet, as usual. Then reload the football page:
 
+   - It doesn't open: keep the LIVE that you have, and go on. But if the Pi was at work just now, type [the block at the start](#start-here) again. LIVE is the code that it prints.
    - It opens now, but you came here because it didn't: the site has recovered. Release nothing and take nothing out. Do the last block of this part, then go to [part 5](#5-if-the-football-page-opens).
    - It opens, as it did before: LIVE is the code at its very bottom. Go on.
-   - It doesn't open: type [the block at the start](#start-here) again. LIVE is the code that it prints. Go on.
+
+   If `.deploy-hold` has a line of its own instead, the pause was on already, as it is when you come from part 3: keep the LIVE that you have, and go on.
 
 2. **Find the version to go back to.** This page calls it GOOD. Type this with the code that you wrote down in place of LIVE:
 
@@ -979,12 +974,12 @@ Sign in and type [the block at the start of this page](#start-here) first, and r
    grep -E "(Deployed|Deploying|Going back to) LIVE" deploys.log | tail -n 1
    ```
 
-   It prints one line. If it prints nothing, check that you put your code in place of LIVE. Start at the top of the table, and take the first row that fits. "The site worked" means that the football page opened, whatever its code:
+   If it prints nothing, check the code that you put in place of LIVE. In the table, take the first row from the top that fits:
 
    | What happened                                                                                   | GOOD is                                                            |
    | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
    | The message said "I keep being cut off"                                                         | None: [stop](#what-stop-means)                                     |
-   | The site worked until you began part 3                                                          | LIVE itself, the code that you wrote down                          |
+   | You come from part 3, and the football page opened when you began it, whatever its code         | LIVE itself, the code that you wrote down                          |
    | The line says "Deployed LIVE (was …)"                                                           | The code after "was"                                               |
    | It says "Deploying LIVE failed" and "I left LIVE in place"                                      | The code that the grey box below this table prints                 |
    | Any other line, such as "Going back to LIVE failed too", or no line, as after a release by hand | None. An older version is no answer here: [stop](#what-stop-means) |
@@ -1013,12 +1008,11 @@ Sign in and type [the block at the start of this page](#start-here) first, and r
      git diff GOOD HEAD -- '*/migrations/*' | grep '^+' | grep -oE 'migrations\.[A-Z]\w+' | sort -u
      ```
 
-     - "fatal" in the answer: the code is mistyped. Type it again. If it says so again: [stop](#what-stop-means).
-     - Nothing, or `migrations.Migration` on its own: [stop](#what-stop-means), and read [part C of the project map](PROJECT_MAP.md#how-to-undo-a-release-today).
-     - Any name that isn't `migrations.Migration`, `migrations.AddField`, `migrations.AddIndex` or `migrations.CreateModel`: [stop](#what-stop-means), and read [part C of the project map](PROJECT_MAP.md#how-to-undo-a-release-today).
+     - "fatal": as above.
+     - Nothing, `migrations.Migration` on its own, or any name that isn't `migrations.Migration`, `migrations.AddField`, `migrations.AddIndex` or `migrations.CreateModel`: [stop](#what-stop-means). This release may have removed or changed something in the database that the old version needs. **Don't press Revert on GitHub.** This part has changed nothing yet, apart from the pause. What comes next is in [part C of the project map](PROJECT_MAP.md#how-to-undo-a-release-today).
      - Only names out of those four: things were only added, and the old version can work with that. Go to step 4.
 
-     This can't see two things: a package that changes its own tables, and a new column that the old version can't leave empty. The first is rare, and the project's rules prevent the second. Either would show as errors when saving, or on some pages.
+     This can miss a rare kind of change. It would show as errors when saving, or on some pages.
 
 4. **Go back.** Type this with your code in place of GOOD, and only once. A second time would empty the list that step 6 needs.
 
@@ -1036,16 +1030,14 @@ Sign in and type [the block at the start of this page](#start-here) first, and r
    tail -f ~/deploy.log
    ```
 
-   Lines run past while it works. Wait until the last one says `FINISHED` or `FAILED`. It takes some minutes, and a stuck site can hold up the end for a minute and a half.
+   Lines run past for some minutes, with pauses. Wait until the last one says `FINISHED` or `FAILED`.
 
    **If the connection drops, the release goes on.** Sign in, type [the block at the start](#start-here) again, and then only `tail -f ~/deploy.log`.
 
-   The lines never end by themselves. To type again, press Ctrl and C. That stops only the lines, not the release.
+   To type again, press Ctrl and C. That stops only the lines, not the release.
 
-   - `FINISHED`: the site was started. That doesn't mean yet that it works. Give it two minutes, and reload the football page. If the site is back, with the code GOOD, go on.
-   - `FINISHED`, but the site isn't back after two minutes: [stop](#what-stop-means).
-   - `FAILED`: [stop](#what-stop-means).
-   - Neither after 45 minutes: [stop](#what-stop-means).
+   - `FINISHED`: the site was started, but may not work yet. Give it two minutes, and reload the football page. If the site is back, with the code GOOD, go on.
+   - `FAILED`, or the site isn't back after those two minutes, or neither word after 45 minutes: [stop](#what-stop-means).
 
 6. **Take the bad version out on GitHub.** The site works again, but the pause must stay on until GitHub no longer has the bad version as its newest. Otherwise the Pi brings it back. This lists what you have undone, the newest first:
 
@@ -1059,7 +1051,7 @@ Sign in and type [the block at the start of this page](#start-here) first, and r
    Now do one of these on GitHub:
 
    - merge a fix;
-   - or revert each pull request in this list, one after the other, the newest first: open it, press **Revert**, and merge the new pull request when its checks are green. If the list has both `#12` and a line with `revert-12`, the second has undone the first already: leave both alone.
+   - or revert each pull request in this list, one after the other, the newest first: open it, press **Revert**, and merge the new pull request when its checks are green. Some may be good changes. Revert them all the same: they can be put back later. If the list has both `#12` and a line with `revert-12`, the second has undone the first already: leave both alone. If that leaves nothing to revert, GitHub's newest is already without the bad version: go by its mark below.
 
    If one of them closed a security hole, that hole is open again. Then this is urgent.
 
@@ -1078,23 +1070,23 @@ Sign in and type [the block at the start of this page](#start-here) first, and r
    ls .deploy-hold deploys.log
    ```
 
-   - It lists `deploys.log`, and says that there is no `.deploy-hold`: you are done, except to show Claude a "Deploying … failed" message. The Pi releases by itself again.
+   - It lists `deploys.log`, and says that there is no `.deploy-hold`: you are done. At its next look, within 15 minutes between 07:00 and 22:45 Spain time, the Pi releases GitHub's newest. Reload the football page after that. Then tell Claude what happened and which pull requests you reverted, and show it the Pi's message.
    - It finds neither: you are in another folder, and the pause is still on. Type [the block at the start](#start-here), and then this block again.
    - Anything else: [stop](#what-stop-means).
 
 ### 5. If the football page opens
 
-The site has probably recovered. Don't restart it: first compare two codes, then see what the Pi says.
+The site has probably recovered, so don't restart it.
 
 **If your message says that something other than `beara-web` "didn't stay up": [stop](#what-stop-means).** Background jobs may not be running, and this page can't mend that.
 
-1. Sign in and type [the block at the start of this page](#start-here).
+1. Sign in and type [the block at the start](#start-here), unless you have done that already.
 
 2. Wait for the Pi's next look. Between 07:00 and 22:45 Spain time it comes within 15 minutes. At night, the next one is at 07:00.
 
    If the football page stops opening while you wait, do step 3 at once. If it opens again by itself, wait on.
 
-3. **See whether the Pi has finished.** In a look, it can release something. Until the very end, the page then shows the old code, and it can be away for a minute or two:
+3. **See whether the Pi has finished.** During a release, the page shows the old code, and it can be away for a minute or two:
 
    ```bash
    systemctl is-active beara-self-deploy
@@ -1116,7 +1108,7 @@ The site has probably recovered. Don't restart it: first compare two codes, then
    - "fatal" in the answer: you are in another folder. Type [the block at the start](#start-here), and then this block again.
    - The codes are the same: go on to step 5, whether the pause is on or not.
    - The codes differ, and the pause is on: work by hand was stopped or broken off here. Don't go on with it: [stop](#what-stop-means).
-   - The codes differ, and the pause isn't on: a release was left half-way, or somebody pulled and didn't finish. That holds whatever the Pi says. Write down the code at the bottom of the football page, and use that as LIVE from now on. Then do [part 3](#3-release-a-fix-by-hand) without the block of `git pull`.
+   - The codes differ, and the pause isn't on: a release was left half-way, or somebody pulled and didn't finish. The code at the bottom of the football page is LIVE from now on: write it down. Then do [part 3](#3-release-a-fix-by-hand) without the block of `git pull`.
 
 5. **See what the Pi says.** This may ask for your password. Type it only when it asks:
 
@@ -1126,12 +1118,12 @@ The site has probably recovered. Don't restart it: first compare two codes, then
 
    The newest lines are at the bottom. The last look is everything from the last line with "Starting" on, or all of it if no line has that word. This table is only for codes that are the same:
 
-   | The last look says                                                     | Then                                                                                                                                                                                                                                                                                                                  |
-   | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | "abc1234 is the newest", or "Deployed abc1234 (was …)"                 | Nothing to do, except to show Claude a "Deploying … failed" message                                                                                                                                                                                                                                                   |
-   | "isn't answering as"                                                   | Only now is the address the suspect. The line above it names it: see `DEPLOY_HEALTH_URL` in [Self-deploying](#self-deploying)                                                                                                                                                                                         |
-   | "On hold"                                                              | The pause was left on. Do the last block of [part 3](#3-release-a-fix-by-hand), but only if you haven't stopped, and GitHub's newest isn't a version you took out. Otherwise leave it on: if you have stopped, [that still holds](#what-stop-means); if not, go to [part 4](#4-go-back-to-the-version-before), step 6 |
-   | Anything else, such as "failed before" or "abc1234 is not deployed: …" | The site is fine, and the line says why nothing new is released. If it names something for you to do and you can't tell what: [stop](#what-stop-means)                                                                                                                                                                |
+   | The last look says                                                     | Then                                                                                                                                                                                                                                                                          |
+   | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | "abc1234 is the newest", or "Deployed abc1234 (was …)"                 | Nothing to do, except to show Claude a "Deploying … failed" message                                                                                                                                                                                                           |
+   | "isn't answering as"                                                   | Only now is the address the suspect. The line above it names it: see `DEPLOY_HEALTH_URL` in [Self-deploying](#self-deploying)                                                                                                                                                 |
+   | "On hold"                                                              | The pause was left on. If you have stopped, [that still holds](#what-stop-means): leave it on. If GitHub's newest is a version that you took out, go to [part 4](#4-go-back-to-the-version-before), step 6. Otherwise do the last block of [part 3](#3-release-a-fix-by-hand) |
+   | Anything else, such as "failed before" or "abc1234 is not deployed: …" | The site is fine, and the line says why nothing new is released. If it names something for you to do and you can't tell what: [stop](#what-stop-means)                                                                                                                        |
 
 ## Alerts
 
