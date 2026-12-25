@@ -1066,6 +1066,36 @@ def test_the_first_part_is_the_command_of_the_message():
     assert _blocks(1)[0] == ["sudo systemctl restart beara-web"]
 
 
+@pytest.mark.parametrize("newest", ["harmless", "had before", "changes the database", "out of reach"])
+def test_a_newer_version_is_tried_unless_the_check_prints_something(pi, newest):
+    """The guide's own commands. Nobody has to know whether the newer version is a fix.
+
+    The Pi itself never tries a version twice. And going back compares with what was pulled, so one more
+    change of the database could turn it into a stop.
+    """
+    checks = [block for block in _blocks(2) if any("FETCH_HEAD" in line for line in block)]
+    assert len(checks) == 1
+    says = ""
+    if newest == "had before":
+        says = pi.merge("unhealthy")[:7]
+        assert (pi.check(), pi.head) == (1, pi.first)
+    elif newest == "changes the database":
+        says = "app/migrations/0002.py"
+        commit(pi.dev, says, "")
+        git(pi.dev, "push", "--quiet", "origin", "HEAD:main")
+    else:
+        pi.merge("harmless")
+    if newest == "out of reach":
+        says = "fatal: "
+        git(pi.root, "remote", "set-url", "origin", str(pi.tmp / "nowhere"))
+    script = "\n".join(checks[0])
+    result = subprocess.run(["bash", "-c", script], cwd=pi.root, capture_output=True, text=True, check=False)
+    printed = result.stdout + result.stderr
+    assert says in printed
+    assert bool(printed) == bool(says)
+    assert pi.head == pi.first  # it only asks
+
+
 @pytest.mark.parametrize(("part", "move"), [(3, "git pull --ff-only"), (4, "git reset --keep GOOD")])
 def test_a_release_by_hand_pauses_first_and_lets_go_last(part, move):
     blocks = _blocks(part)

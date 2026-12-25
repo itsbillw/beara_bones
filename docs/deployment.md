@@ -652,7 +652,7 @@ After `git pull`, run:
 make deploy
 ```
 
-From a phone, follow [part 3 of "When the site is down"](#3-release-a-fix-by-hand) instead, also when the site is well. A dropped connection stops a plain `make deploy` halfway.
+From a phone, follow [part 3 of "When the site is down"](#3-release-the-new-version-by-hand) instead, also when the site is well. A dropped connection stops a plain `make deploy` halfway.
 
 `make deploy` runs these steps, and stops at the first one that fails:
 
@@ -736,7 +736,7 @@ The server can do all of this itself ([ADR-0023](adr/0023-self-deploying.md)). E
 
 **When a deploy fails,** you get one Telegram message (see [Alerts](#alerts)), and that commit isn't tried again:
 
-- **No migration ran:** the site is put back on the commit before. Merge a fix, and it is deployed as usual. If the commit was fine and the trouble has passed, [release it by hand](#3-release-a-fix-by-hand).
+- **No migration ran:** the site is put back on the commit before. Merge a fix, and it is deployed as usual. If the commit was fine and the trouble has passed, [release it by hand](#3-release-the-new-version-by-hand).
 - **A migration ran:** the new version stays in place, because the old code might not work with the changed database. The message ends in "It needs you". Follow [When the site is down](#when-the-site-is-down), whether the football page opens or not. It also tells you whether the old code can work with the change. If it can't, don't restore a copy of the database by yourself, as that loses what members have added since: see [part C of the project map](PROJECT_MAP.md#how-to-undo-a-release-today).
 
 It also sends a message, and deploys nothing, when:
@@ -751,7 +751,7 @@ It waits while a pipeline run is under way, and the pipeline page shows a run wh
 
 `deploys.log` in the repo root has a line for each deploy. The page footer and `/healthz` show the running commit. An Uptime Kuma HTTP monitor on `https://example.com/healthz` also notices when the database is down.
 
-You can still [deploy by hand](#3-release-a-fix-by-hand); put `.deploy-hold` there first, so that the two don't meet.
+You can still [deploy by hand](#3-release-the-new-version-by-hand); put `.deploy-hold` there first, so that the two don't meet.
 
 ## When the site is down
 
@@ -790,13 +790,13 @@ You can still [deploy by hand](#3-release-a-fix-by-hand); put `.deploy-hold` the
 
 1. Leave the file `.deploy-hold` where it is, if it is there.
 2. Change nothing more, on the Pi or on GitHub.
-3. Show Claude a screenshot of the last lines, and say which part you were in. Cut out members' details and invite links first.
+3. Show Claude a screenshot of the last lines, and the one of the error if you took it. Say which part you were in. Cut out members' details and invite links first.
 
-The site may stay down until then. That is better than a step that makes it worse.
+The site may stay down until then. Waiting makes nothing worse.
 
 ### Good to know
 
-- **If the Pi's message says "Deploying … failed", show it to Claude in the end, also when all seems well.** A football page that opens can't show that a release was left half-way, or that background jobs have stopped.
+- **If the Pi's message says "Deploying … failed", show it to Claude in the end, also when all seems well.** A football page that opens can't show that background jobs have stopped.
 - **`sudo` may ask for a password,** except to restart the site. Type it only when it asks. It is the password of the user you signed in as, and nothing shows while you type it. "Sorry, try again" means: type it once more. Don't change this rule: a fault in the site could then take over the whole Pi.
 - **If the message names another service than `beara-web`,** use that name wherever this page says `beara-web`, and type `make deploy SYSTEMCTL_SERVICE=…` with it in place of `make deploy`.
 - **This page was tried on a private copy,** all five parts though not every answer, by AI testers who hadn't seen it before. Never on the Pi itself.
@@ -840,7 +840,7 @@ Look at the end of the answer:
 sudo systemctl restart postgresql
 ```
 
-It may ask for your password. Type it only when it asks. When you can type again, type `pg_isready` once more. Go by that answer only: `systemctl is-active postgresql` can say `active` while the database is stopped.
+It may ask for your password. Type it only when it asks. When you can type again, type `pg_isready` once more.
 
 - **`accepting connections`:** go to [The database is back](#the-database-is-back).
 - **`rejecting connections`:** it is starting. Wait a minute and type `pg_isready` again. If it doesn't say `accepting connections` within ten minutes: [stop](#what-stop-means).
@@ -867,15 +867,24 @@ Reload the football page. It should open by itself, within two minutes.
 sudo journalctl -u beara-web -n 30 --no-pager
 ```
 
-It may ask for your password. Type it only when it asks. The site's last lines show why it is down. You don't need to understand them to go on. Scroll up to the last line with `Error` in it, if there is one, take a screenshot there for Claude, and cut out members' details and invite links.
+It may ask for your password. Type it only when it asks. You don't need to understand the answer. Scroll up to the last line with `Error:` in it, if there is one, take a screenshot there for Claude, and cut out members' details and invite links.
 
 Now look at the newest version in [GitHub's list](https://github.com/itsbillw/beara_bones/commits/main).
 
 - **Its code is LIVE:** there is no fix yet. Go to [part 4](#4-go-back-to-the-version-before).
-- **It has another code, and you know that it was made for this trouble,** because you merged it to mend this or its title says so (often the line below "Merge pull request"). A green tick: go to [part 3](#3-release-a-fix-by-hand). A yellow dot: wait for its mark. A red cross: go to [part 4](#4-go-back-to-the-version-before).
-- **Anything else, also when you can't tell:** go to [part 4](#4-go-back-to-the-version-before).
+- **It has another code, with a green tick:** it may mend this. You don't need to know. Type this:
 
-### 3. Release a fix by hand
+  ```bash
+  git fetch -q origin main
+  git --no-pager log -g --abbrev=7 --format=%h | grep "$(git rev-parse --short=7 FETCH_HEAD)"
+  git --no-pager diff --name-only HEAD FETCH_HEAD -- '*/migrations/*'
+  ```
+
+  It prints nothing: go to [part 3](#3-release-the-new-version-by-hand). It prints anything: the Pi has had this version before, or it changes the database. Go to [part 4](#4-go-back-to-the-version-before).
+
+- **It has another code, with a yellow dot:** wait for its mark, usually about ten minutes. **A red cross, or anything else:** go to [part 4](#4-go-back-to-the-version-before).
+
+### 3. Release the new version by hand
 
 Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign in and type the block there, unless you have done that since you last signed in.
 
@@ -927,7 +936,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
 
    **If the connection drops, the release goes on.** Sign in, type [the block at the start](#start-here) again, and then only `tail -f ~/deploy.log`.
 
-   To type again, press Ctrl and C. No Ctrl key? Close the app, sign in again and type the block at the start. Both stop only the lines, not the release.
+   To type again, press Ctrl and C. No Ctrl key? Close the app, sign in and type that block. Both stop only the lines, not the release.
 
    - `FINISHED`: give the site two minutes, and reload the football page. If the site is back, with the new code, go on.
    - `FAILED`, or the site isn't back after those two minutes: leave `.deploy-hold` where it is, and go to [part 4](#4-go-back-to-the-version-before).
@@ -1028,7 +1037,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
 
    **If the connection drops, the release goes on.** Sign in, type [the block at the start](#start-here) again, and then only `tail -f ~/deploy.log`. The block now prints GOOD, as it should. LIVE stays as it was.
 
-   To type again, press Ctrl and C. No Ctrl key? Close the app, sign in again and type the block at the start. Both stop only the lines, not the release.
+   To type again, press Ctrl and C. No Ctrl key? Close the app, sign in and type that block. Both stop only the lines, not the release.
 
    - `FINISHED`: give the site two minutes, and reload the football page. If the site is back, with the code GOOD, go on.
    - `FAILED`, or the site isn't back after those two minutes, or neither word after 45 minutes: [stop](#what-stop-means).
@@ -1103,7 +1112,7 @@ The site has probably recovered, so don't restart it.
    - "fatal" in the answer: you are in another folder. Type [the block at the start](#start-here), and then this block again.
    - The codes are the same: go on to step 5, whether the pause is on or not.
    - The codes differ, and the pause is on: work by hand was stopped or broken off here. Don't go on with it: [stop](#what-stop-means).
-   - The codes differ, and the pause isn't on: a release was left half-way, or somebody pulled and didn't finish. The code at the bottom of the football page is LIVE from now on: write it down. Then do [part 3](#3-release-a-fix-by-hand) without the block of `git pull`.
+   - The codes differ, and the pause isn't on: a release was left half-way, or somebody pulled and didn't finish. The code at the bottom of the football page is LIVE from now on: write it down. Then do [part 3](#3-release-the-new-version-by-hand) without the block of `git pull`.
 
 5. **See what the Pi says.** This may ask for your password. Type it only when it asks:
 
@@ -1113,12 +1122,12 @@ The site has probably recovered, so don't restart it.
 
    The last look begins at the last line with "Starting", or at the top if there is none. This table is only for codes that are the same. Whatever it says, if the Pi also sent a "Deploying … failed" message, show Claude that:
 
-   | The last look says                                                     | Then                                                                                                                                                                                                                                                                          |
-   | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | "abc1234 is the newest", or "Deployed abc1234 (was …)"                 | Nothing to do                                                                                                                                                                                                                                                                 |
-   | "isn't answering as"                                                   | Only now is the address the suspect. The line above it names it: see `DEPLOY_HEALTH_URL` in [Self-deploying](#self-deploying)                                                                                                                                                 |
-   | "On hold"                                                              | The pause was left on. If you have stopped, [that still holds](#what-stop-means): leave it on. If GitHub's newest is a version that you took out, go to [part 4](#4-go-back-to-the-version-before), step 6. Otherwise do the last block of [part 3](#3-release-a-fix-by-hand) |
-   | Anything else, such as "failed before" or "abc1234 is not deployed: …" | The site is fine, and the line says why nothing new is released. If it names something for you to do and you can't tell what: [stop](#what-stop-means)                                                                                                                        |
+   | The last look says                                                     | Then                                                                                                                                                                                                                                                                                    |
+   | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | "abc1234 is the newest", or "Deployed abc1234 (was …)"                 | Nothing to do                                                                                                                                                                                                                                                                           |
+   | "isn't answering as"                                                   | Only now is the address the suspect. The line above it names it: see `DEPLOY_HEALTH_URL` in [Self-deploying](#self-deploying)                                                                                                                                                           |
+   | "On hold"                                                              | The pause was left on. If you have stopped, [that still holds](#what-stop-means): leave it on. If GitHub's newest is a version that you took out, go to [part 4](#4-go-back-to-the-version-before), step 6. Otherwise do the last block of [part 3](#3-release-the-new-version-by-hand) |
+   | Anything else, such as "failed before" or "abc1234 is not deployed: …" | The site is fine, and the line says why nothing new is released. If it names something for you to do and you can't tell what: [stop](#what-stop-means)                                                                                                                                  |
 
 ## Alerts
 
