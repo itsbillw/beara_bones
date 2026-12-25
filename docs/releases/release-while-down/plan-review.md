@@ -39,7 +39,7 @@ They didn't. The same faults made two of them block the plan and two of them set
 
 ## The owner's decisions
 
-On 25 December 2026 the owner approved the plan and the message's two changed places.
+On 25 December 2026 the owner approved the plan and the message's two changed places. Later that day, after five AI testers had followed the guide on a private copy, the owner approved a new version of the whole message. It says to open the football page before restarting anything, and that the restart can take a minute and a half with nothing on the screen.
 
 ## What the reviewers couldn't judge
 

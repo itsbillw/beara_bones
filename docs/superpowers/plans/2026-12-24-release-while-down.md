@@ -23,16 +23,20 @@
 - The message, word for word, with the commit's first seven characters, the site's service name and the link filled in:
 
   ```text
-  The site isn't answering as abc1234, so I'm not releasing anything new. Sign in to the Pi and restart it:
+  The site isn't answering as abc1234, so I'm not releasing anything new.
+
+  First open the football page. If it opens, or you're updating by hand, don't restart anything. Follow the steps here: (link)
+
+  If it doesn't open, sign in to the Pi and restart the site. This can take a minute and a half, with nothing on the screen:
 
   sudo systemctl restart beara-web
 
-  If the football page opens within two minutes, I'll release what is waiting at my next look, between 07:00 and 22:45 Spain time. If it doesn't, follow the steps here: (link)
-
-  If the football page already opens for you, or you're updating by hand, see the same page.
+  If the football page then opens within two minutes, I'll release what is waiting at my next look, between 07:00 and 22:45 Spain time. If it doesn't, follow the steps at the link above.
   ```
 
   **This differs from the approved design in two places,** which said "If it answers" and "If the site opens for you". With the database stopped, the homepage opens as if all were well, and only the football page shows the trouble. The owner agreed on 25 December 2026, and the design has these words now.
+
+  **Changed again while building.** The first AI testers who followed the guide on a private copy noticed that the message had them restart before looking at the page, and one took the silent restart for a frozen phone. The owner approved the text above on 25 December 2026. Task 1's test below has the same words.
 
 - One person follows the guide, alone and on a phone. Every part ends with the site back, with another part to go to, or with a stop. A stop says: leave `.deploy-hold`, change nothing more, and show Claude the last lines. No path comes back to a part that has already failed.
 - GitHub's copy button takes a whole block of commands. So where the reader has to look at an answer before going on, the block ends.
@@ -101,12 +105,14 @@ Nothing else changes. Before the pull request, `git diff --stat origin/main...` 
 ```python
 def _down(code: str, service: str = "beara-web", guide: str = self_deploy.NO_LINK) -> str:
     return (
-        f"beara_bones: The site isn't answering as {code[:7]}, so I'm not releasing anything new. "
-        "Sign in to the Pi and restart it:\n\n"
+        f"beara_bones: The site isn't answering as {code[:7]}, so I'm not releasing anything new.\n\n"
+        "First open the football page. If it opens, or you're updating by hand, don't restart anything. Follow the "
+        f"steps here: {guide}\n\n"
+        "If it doesn't open, sign in to the Pi and restart the site. This can take a minute and a half, with nothing "
+        "on the screen:\n\n"
         f"sudo systemctl restart {service}\n\n"
-        "If the football page opens within two minutes, I'll release what is waiting at my next look, between 07:00 "
-        f"and 22:45 Spain time. If it doesn't, follow the steps here: {guide}\n\n"
-        "If the football page already opens for you, or you're updating by hand, see the same page."
+        "If the football page then opens within two minutes, I'll release what is waiting at my next look, between "
+        "07:00 and 22:45 Spain time. If it doesn't, follow the steps at the link above."
     )
 
 
