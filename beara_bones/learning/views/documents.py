@@ -10,6 +10,7 @@ from django.contrib.auth.models import User
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
 
 from football.object_store import StoreTrouble
@@ -296,7 +297,10 @@ def document_star(request: VaultRequest, doc_id: uuid.UUID) -> HttpResponse:
         )
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return JsonResponse({"starred": is_starred})
-    return redirect(request.META.get("HTTP_REFERER", reverse("learning:vault")))
+    came_from = request.META.get("HTTP_REFERER", "")
+    if url_has_allowed_host_and_scheme(came_from, {request.get_host()}, require_https=request.is_secure()):
+        return redirect(came_from)
+    return redirect("learning:vault")
 
 
 @login_required
