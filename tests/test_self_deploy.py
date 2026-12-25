@@ -1077,6 +1077,36 @@ def test_going_back_asks_about_the_database_first():
     assert asks < blocks.index(["git reset --keep GOOD"])
 
 
+def test_going_back_from_a_release_left_in_place_finds_a_fix_released_by_hand(pi):
+    """The guide's own commands. A release by hand writes nothing in deploys.log: only git knows of it."""
+    blocks = _blocks(4)
+    asks = blocks.index(["git --no-pager diff --name-only GOOD HEAD -- '*/migrations/*'"])
+
+    def answers(live: str) -> list[str]:
+        commands = [block[0].replace("LIVE", live[:7]) for block in blocks[asks - 2 : asks]]
+        return [
+            subprocess.run(["bash", "-c", line], cwd=pi.root, capture_output=True, text=True, check=True).stdout.strip()
+            for line in commands
+        ]
+
+    pi.merge("crashes later")
+    assert pi.check() == 0
+    fix = pi.merge("fix")
+    git(pi.root, "pull", "--quiet", "--ff-only")
+    (pi.tmp / "running").write_text(fix)
+    bad = pi.merge("migration", "unhealthy")
+    assert (pi.check(), pi.head) == (1, bad)
+    log, before = answers(bad)
+    assert f"Deploying {bad[:7]} failed" in log and f"I left {bad[:7]} in place" in log  # the row that asks git
+    assert before == fix[:7]
+    pi.merge("newer")
+    git(pi.root, "pull", "--quiet", "--ff-only")
+    git(pi.root, "reset", "--quiet", "--keep", bad)
+    assert answers(bad)[1] == fix[:7]  # not the version that was pulled last
+    assert git(pi.root, "log", "-g", "--format=%H").splitlines()[-1] == pi.first
+    assert answers(pi.first)[1] == pi.first[:7]  # nothing before it: the guide says to stop at LIVE itself
+
+
 def test_going_back_sees_a_removed_column_in_any_of_the_pull_requests(tmp_path):
     """The guide's own command, on two changes of the database, the newer one written on one line."""
     git(tmp_path, "init", "--quiet")
