@@ -149,4 +149,12 @@ Do this as soon as a line above says so. Don't try to fix it first. If the footb
 
 ## Afterwards
 
-Result, times, surprises, and one thing to improve:
+**Result:** released, and not undone. The owner saw no message from the Pi in the first day, and files in the vault could be uploaded and deleted as usual.
+
+**Times:** live at 20:01 on 24 December 2026, Spain time, as `c17593c`. The site answered with an error for about 30 seconds while it restarted. The watch ended at 20:01 on 25 December. The next release, a set of small fixes (`46ee181`), went live at 16:15 that day, so the last four hours were watched with that version.
+
+**Surprises:** a season that is rarely opened showed some initials instead of badges at first, and had its badges soon after.
+
+**One thing to improve:** say in the pull request of the next change until when it must wait. This plan asked for nothing else to be merged during the watch, but that was only written here.
+
+**Not seen:** the message that the file store doesn't answer. It hasn't stopped since.
