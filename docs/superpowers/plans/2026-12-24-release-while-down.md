@@ -470,7 +470,7 @@ Expected: all pass. `stop.sh` has removed every copy.
 
 The platform-engineer writes it at `/release-check`. It must have these four, which came out of this plan's review:
 
-1. **Before merging, the owner tries the harmless commands on the real Pi, from the phone:** the block of the guide's beginning, `pg_isready`, `systemctl is-active beara-self-deploy`, `grep Deployed deploys.log` and `sudo journalctl -u beara-web -n 3 --no-pager`. Nothing else can show that the user, the folder and the password are as the guide says.
+1. **Before merging, the owner tries the harmless commands on the real Pi, from the phone:** the block of the guide's beginning, `pg_isready`, `systemctl is-active beara-self-deploy`, `grep Deployed deploys.log` and `sudo journalctl -u beara-web -n 3 --no-pager`. Nothing else can show that the user, the folder and the password are as the guide says. The final review added two: `git status -sb | head -n 1`, which must begin with `## main...origin/main`, and the three lines in the guide's "It is the site" that look at the newest version. They only fetch and read.
 2. **Before merging, the owner saves a copy of the guide,** or a link to it at that exact commit. Undoing the release removes it from `main`.
 3. **After the release, wait for the next look.** The old script does the release, and the new one runs for the first time after it. If it couldn't start, no message would come. `systemctl is-active beara-self-deploy` must say `inactive`, and `sudo journalctl -u beara-self-deploy -n 5 --no-pager` must say that the new code "is the newest".
 4. **The summary for users says** that messages about a failed release have no link yet.
