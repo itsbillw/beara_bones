@@ -1070,6 +1070,8 @@ Sign in and type [the block at the start of this page](#start-here) first, and r
 
 The site has probably recovered. Don't restart it: first compare two codes, then see what the Pi says.
 
+**If your message says that something other than `beara-web` "didn't stay up", for example `beara-worker`: [stop](#what-stop-means).** The website is up, but background jobs, such as the nightly football update, may not be running. This page can't mend that.
+
 1. Sign in and type [the block at the start of this page](#start-here).
 
 2. Wait for the Pi's next look. Between 07:00 and 22:45 Spain time it comes within 15 minutes, and can take a few minutes itself. At night, the next one is at 07:00.
