@@ -784,7 +784,7 @@ Nobody has followed these steps on the Pi itself yet, nor on a private copy of i
 
    - `deploys.log`: you are in the project's folder.
    - Two names, which must be the same. If they aren't, sign in as the second one and type the block again.
-   - A code, such as `abc1234`. It is the version that the Pi runs now, or should be running. **The first time in this trouble, write it down.** A code from an earlier trouble is no use. This page calls it LIVE. Later the answer can be another code: LIVE stays the first one.
+   - A code, such as `abc1234`. It is the version that the Pi runs now, or should be running. **The first time in this trouble, write it down.** A code from an earlier trouble is no use. This page calls it LIVE. Later the answer can be another code. LIVE stays the first one, unless a step tells you to write it down anew.
 
    If `deploys.log` isn't listed although the names are the same: [stop](#what-stop-means).
 
@@ -893,8 +893,10 @@ Sign in and type [the block at the start of this page](#start-here) first, and r
    systemctl is-active beara-self-deploy
    ```
 
-   - `inactive` or `failed`: go on. `failed` only means that the Pi's last look found something wrong.
-   - `activating`: the Pi is at work. Wait a minute and type the second line again: `systemctl is-active beara-self-deploy`. If it still says so after 45 minutes: [stop](#what-stop-means).
+   - `inactive` or `failed` at once: go on. `failed` only means that the Pi's last look found something wrong.
+   - `activating`: the Pi is at work. Wait a minute and type the second line again: `systemctl is-active beara-self-deploy`. If it still says so after 45 minutes: [stop](#what-stop-means). Once it says `inactive` or `failed`:
+     - The pause was on before this step, as when you begin this part again: keep the LIVE that you have, and go on.
+     - The pause wasn't on: the Pi can have released something, so write LIVE down anew. Reload the football page. If it opens, LIVE is the code at its very bottom. If it doesn't, type [the block at the start](#start-here) again, and LIVE is the code that it prints. Then go on.
 
 2. **Get the newest version.** If part 5 sent you here, leave this step out.
 
@@ -958,8 +960,10 @@ Sign in and type [the block at the start of this page](#start-here) first, and r
    systemctl is-active beara-self-deploy
    ```
 
-   - `inactive` or `failed`: go on. `failed` only means that the Pi's last look found something wrong.
-   - `activating`: the Pi is at work. Wait a minute and type the second line again: `systemctl is-active beara-self-deploy`. If it still says so after 45 minutes: [stop](#what-stop-means).
+   - `inactive` or `failed` at once: go on. `failed` only means that the Pi's last look found something wrong.
+   - `activating`: the Pi is at work. Wait a minute and type the second line again: `systemctl is-active beara-self-deploy`. If it still says so after 45 minutes: [stop](#what-stop-means). Once it says `inactive` or `failed`:
+     - The pause was on before this step, as it is when you come from part 3: keep the LIVE that you have, and go on.
+     - The pause wasn't on: the Pi can have released something, so write LIVE down anew. Reload the football page. If it opens, LIVE is the code at its very bottom. If it doesn't, type [the block at the start](#start-here) again, and LIVE is the code that it prints. Then go on.
 
 2. **Find the version to go back to.** This page calls it GOOD. Two commands help. Type the first with the code that you wrote down in place of LIVE:
 
@@ -1088,7 +1092,7 @@ The site has probably recovered. Don't restart it: first compare two codes, then
 
    - `activating`: the Pi is at work. Wait a minute and type it again. If it still says so after 45 minutes: [stop](#what-stop-means).
    - `inactive` or `failed`, and the football page opens: the Pi has finished. Go on.
-   - `inactive` or `failed`, and the football page doesn't open: go to [part 1](#1-restart-the-site), or to [part 2](#2-is-it-the-site-or-the-database) if you have restarted the site already.
+   - `inactive` or `failed`, and the football page doesn't open: the Pi can have released something. Type [the block at the start](#start-here) again, and write its code down as LIVE from now on. Then go to [part 1](#1-restart-the-site), or to [part 2](#2-is-it-the-site-or-the-database) if you have restarted the site already.
 
 4. **Compare two codes:**
 
