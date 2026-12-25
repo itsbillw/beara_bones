@@ -1120,7 +1120,7 @@ The site has probably recovered, so don't restart it.
    sudo journalctl -u beara-self-deploy -n 20 --no-pager
    ```
 
-   The last look begins at the last line with "Starting", or at the top if there is none. Whatever it says, if the Pi also sent a "Deploying … failed" message, show Claude that:
+   The last look begins at the last line with "Starting", or at the top if there is none. Whatever it says, if the Pi also sent a "Deploying … failed" message, show Claude that. If step 4 listed `.deploy-hold`, go by the row "On hold", whatever the log says.
 
    | The last look says                                                     | Then                                                                                                                                                                                                                                                                                                                                                                            |
    | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
