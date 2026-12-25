@@ -7,6 +7,7 @@ GitHub's answer, sudo, the web server and the migrations table are stand-ins.
 
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -989,3 +990,82 @@ def test_what_crashed_is_restarted_and_what_is_stopped_is_left(tmp_path, monkeyp
     calls = (tmp_path / "calls").read_text().splitlines()
     background = ["systemctl restart beara-worker", "systemctl restart beara-dagster.target"]
     assert calls == ["systemctl restart beara-web"] + background * wanted
+
+
+# --- The guide for when the site is down (docs/deployment.md) ---
+
+RELEASE = "nohup sh -c 'make deploy && echo FINISHED || echo FAILED' > ~/deploy.log 2>&1 &"
+
+
+def _part(number: int) -> str:
+    """Part 0 is the beginning."""
+    text = (Path(__file__).parents[1] / "docs/deployment.md").read_text()
+    section = text.split("\n## When the site is down\n")[1].split("\n## ")[0]
+    return re.split(r"\n### \d\. ", section)[number]
+
+
+def _blocks(number: int) -> list[list[str]]:
+    blocks = re.findall(r"```bash\n(.*?)```", _part(number), re.DOTALL)
+    return [[line.strip() for line in block.strip().splitlines()] for block in blocks]
+
+
+def commit(folder: Path, name: str, text: str) -> str:
+    """Write a file, commit it and give the new code."""
+    path = folder / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    git(folder, "add", "-A")
+    who = ("-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false")
+    git(folder, *who, "commit", "--quiet", "-m", name)
+    return git(folder, "rev-parse", "HEAD")
+
+
+def test_the_message_links_to_a_section_that_exists():
+    path, anchor = self_deploy.GUIDE.split("#")
+    text = (Path(__file__).parents[1] / path).read_text()
+    headings = [
+        line.lstrip("# ").strip().lower().replace(" ", "-") for line in text.splitlines() if line.startswith("#")
+    ]
+    assert anchor in headings
+
+
+def test_the_guide_begins_in_the_project_folder():
+    assert _blocks(0)[0][0] == 'cd "$(systemctl show -p WorkingDirectory --value beara-self-deploy)" && ls deploys.log'
+
+
+def test_the_first_part_is_the_command_of_the_message():
+    assert _blocks(1)[0] == ["sudo systemctl restart beara-web"]
+
+
+@pytest.mark.parametrize(("part", "move"), [(3, "git pull --ff-only"), (4, "git reset --keep GOOD")])
+def test_a_release_by_hand_pauses_first_and_lets_go_last(part, move):
+    blocks = _blocks(part)
+    steps = ["touch .deploy-hold", move, RELEASE, "rm .deploy-hold"]
+    places = [next(i for i, block in enumerate(blocks) if step in block) for step in steps]
+    assert places == sorted(set(places))  # in this order, and never two in one block
+    assert blocks[places[0]][-1] == "systemctl is-active beara-self-deploy"
+    assert blocks[places[3]][-1] == "ls .deploy-hold deploys.log"
+
+
+def test_going_back_asks_about_the_database_first():
+    blocks = _blocks(4)
+    asks = blocks.index(["git diff --name-only GOOD HEAD -- '*/migrations/*'"])
+    assert asks < blocks.index(["git reset --keep GOOD"])
+
+
+def test_going_back_sees_a_removed_column_in_any_of_the_pull_requests(tmp_path):
+    """The guide's own command, on two changes of the database, the newer one written on one line."""
+    git(tmp_path, "init", "--quiet")
+    good = commit(tmp_path, "app/migrations/0001.py", "")
+    needs = "    dependencies = [migrations.swappable_dependency(X)]\n"
+    adds = '    operations = [\n        migrations.AddField("a"),\n    ]\n'
+    commit(tmp_path, "app/migrations/0002.py", f"class Migration(migrations.Migration):\n{needs}{adds}")
+    command = next(line for block in _blocks(4) for line in block if "grep -oE" in line).replace("GOOD", good)
+
+    def kinds() -> list[str]:
+        result = subprocess.run(["bash", "-c", command], cwd=tmp_path, capture_output=True, text=True, check=True)
+        return result.stdout.split()
+
+    assert kinds() == ["migrations.AddField", "migrations.Migration"]
+    commit(tmp_path, "app/migrations/0003.py", 'operations = [migrations.RemoveField("a", "b")]\n')
+    assert "migrations.RemoveField" in kinds()

@@ -115,22 +115,15 @@ How it is set up: [deployment.md](deployment.md#self-deploying). Why: [ADR-0023]
 
 First, find out whether the release changed the database: look at its pull request on GitHub under "Files changed". If it added a file in a folder called `migrations`, it did.
 
-**A. The release failed and Telegram says "The site is back on …".** The site has already been put back. On GitHub, open the bad pull request, click **Revert**, and merge the new pull request when its checks pass. If the message says "It needs you", follow "Undo on the Pi" in that release's deployment plan. If it has no such part, show Claude the message, and merge nothing else.
+**A. The release failed and Telegram says "The site is back on …".** The site has already been put back. On GitHub, open the bad pull request, click **Revert**, and merge the new pull request when its checks pass. If the message says "It needs you", follow [When the site is down](deployment.md#when-the-site-is-down), and merge nothing until it says so.
 
 **B. The release went live but something is wrong, and the database didn't change.** Click **Revert** on the pull request and merge when green. Allow 15 to 35 minutes plus the Pi's own time, daytime only. This was tried with a stand-in for the Pi, and it works.
 
-It can be done sooner by someone who can sign in to the Pi, in the project folder:
-
-1. `touch .deploy-hold` pauses automatic releases. **Without this, the Pi puts the bad version back within 15 minutes.**
-2. `systemctl is-active beara-self-deploy` should say `inactive` or `failed`. `failed` only means that the Pi's last look found something wrong, such as a site that is down. If it says `activating`, a release is under way: wait and try again.
-3. `tail deploys.log` shows a line like "Deployed BAD (was GOOD)". Note the GOOD code.
-4. `git reset --keep GOOD`, with the real code in place of GOOD.
-5. `make deploy`. The page footer should then show the GOOD code.
-6. Revert the pull request on GitHub too. Once that is merged, `rm .deploy-hold`.
+It can be done sooner by someone who can sign in to the Pi: follow [part 4 of "When the site is down"](deployment.md#4-go-back-to-the-version-before), from its first line. It begins by pausing automatic releases. **Without that, the Pi puts the bad version back within 15 minutes.**
 
 **C. The database changed.** It depends on the change:
 
-- **It only added things:** use B. The old code ran against the newest such change when we tried it.
+- **It only added things:** use B. Part 4, which B links to, recognises such a change and goes on. If it stopped you over the database, yours is the other kind. The old code ran against the newest such change when we tried it.
 - **It removed or reshaped things:** don't revert. The old code would look for data that has gone, pages would fail, and the Pi would still call it a success (tried). The database copy made just before the release has to be restored, and **anything members added since then is lost**. The [restore steps](deployment.md#operations) leave out pausing releases, stopping Dagster and going back to the old code first. So don't begin with them: work out the full steps with Claude first.
 
 **Never rehearsed, as far as the project shows:** any undo on the real Pi, or restoring the database as part of one.
