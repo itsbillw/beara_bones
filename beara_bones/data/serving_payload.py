@@ -454,12 +454,16 @@ def latest_season(league_id: int) -> int | None:
 
 
 def league_season_defaults() -> tuple[int | None, int | None]:
-    """First league by order, and its most recent season that has fixtures (else the newest Season)."""
-    league = League.objects.order_by("order", "id").first()
+    """First league by order that has fixtures, and its most recent season with any.
+
+    Without one, the first league and the newest Season.
+    """
+    leagues = list(League.objects.order_by("order", "id").values_list("id", flat=True))
+    for league in leagues:
+        if season := latest_season(league):
+            return league, season
     newest = Season.objects.order_by("-api_year").values_list("api_year", flat=True).first()
-    if league is None:
-        return None, newest
-    return league.id, latest_season(league.id) or newest
+    return (leagues[0] if leagues else None), newest
 
 
 # --- Teaser ---------------------------------------------------------------------------

@@ -23,6 +23,23 @@ class DatabaseSettingsTests(TestCase):
         self.assertEqual(settings.DATABASES["default"]["ENGINE"], "django.db.backends.postgresql")
         self.assertEqual(connection.vendor, "postgresql")
 
+    def test_the_test_database_is_named_after_the_database(self) -> None:
+        """Two copies with a DB_NAME of their own can run their tests at the same time."""
+        environment = {**os.environ, "DB_NAME": "mine", "DJANGO_SETTINGS_MODULE": "beara_bones.settings.dev"}
+        code = (
+            "import django; django.setup(); from django.db import connection; "
+            "print(connection.creation._get_test_db_name())"
+        )
+        result = subprocess.run(  # nosec B603
+            [sys.executable, "-c", code],
+            cwd=Path(__file__).resolve().parents[2],
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(result.stdout.strip(), "test_mine")
+
     def test_prod_refuses_missing_db_credentials(self) -> None:
         project_dir = Path(__file__).resolve().parents[2]
         credentials = {
@@ -50,6 +67,35 @@ class DatabaseSettingsTests(TestCase):
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(name, result.stderr)
+
+
+class SecretKeyTests(TestCase):
+    def _import(self, module: str) -> subprocess.CompletedProcess[str]:
+        """Import the settings as `.env.example` leaves them: with an empty DJANGO_SECRET_KEY."""
+        env = {
+            **os.environ,
+            "DJANGO_SECRET_KEY": "",
+            "ALLOWED_HOSTS": "example.com",
+            "DB_NAME": "beara",
+            "DB_USER": "beara",
+            "DB_PASSWORD": "not-a-real-password",  # pragma: allowlist secret
+        }
+        return subprocess.run(  # nosec B603
+            [sys.executable, "-c", f"from beara_bones.settings import {module}; assert {module}.SECRET_KEY"],
+            cwd=Path(__file__).resolve().parents[2],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_a_new_copy_needs_no_secret_key(self) -> None:
+        self.assertEqual(self._import("dev").returncode, 0)
+
+    def test_production_still_does(self) -> None:
+        result = self._import("prod")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("DJANGO_SECRET_KEY", result.stderr)
 
 
 class LegacySettingsModuleTests(TestCase):

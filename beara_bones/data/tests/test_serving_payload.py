@@ -4,6 +4,7 @@ import json
 import os
 from typing import Any
 
+from django.db.models import F
 from django.test import TestCase
 from django.urls import reverse
 
@@ -470,6 +471,14 @@ class ServingPayloadTests(TestCase):
         self.assertIsNone(latest_season(12345))
         # The page falls back to the league's latest season when none is given.
         self.assertEqual(self._embedded_season(998), 2025)
+
+    def test_the_page_opens_on_the_first_league_that_has_fixtures(self) -> None:
+        """A new copy has an empty Premier League from a migration, before the demo league."""
+        from data.serving_payload import league_season_defaults
+
+        League.objects.update(order=F("order") + 1)
+        League.objects.create(id=12345, name="Empty", order=0)
+        self.assertEqual(league_season_defaults(), (39, 2025))
 
     def test_the_fixture_admin_is_read_only_over_serving(self) -> None:
         from django.contrib.auth import get_user_model
