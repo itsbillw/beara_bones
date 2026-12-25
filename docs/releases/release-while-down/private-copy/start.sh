@@ -2,7 +2,8 @@
 # Start a private copy of the server, broken as CASE says, for one person to mend with the message it
 # sent and docs/deployment.md, "When the site is down". Prints how to sign in, and the message.
 #
-#   start.sh CASE     stuck, fix, back, back-refused or database (see break.sh), or well: not broken
+#   start.sh CASE     stuck, fix, back, back-refused, no-fix, halfway or database (see break.sh), or
+#                     well: not broken
 #
 # Each call starts a copy of its own, so several can run side by side. stop.sh removes it all. The code is
 # the last commit's. Needs Docker (tried with 29.10) and ssh. The copy gets no extra rights: systemd only
@@ -15,8 +16,8 @@
 set -euo pipefail
 
 case ${1:-} in
-  stuck | fix | back | back-refused | database | well) case=$1 ;;
-  *) sed -n '2,14s/^# \{0,1\}//p' "$0" && exit 2 ;;
+  stuck | fix | back | back-refused | no-fix | halfway | database | well) case=$1 ;;
+  *) sed -n '2,15s/^# \{0,1\}//p' "$0" && exit 2 ;;
 esac
 here=$(cd "$(dirname "$0")" && pwd)
 for program in docker ssh; do

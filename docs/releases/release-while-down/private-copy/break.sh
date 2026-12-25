@@ -7,8 +7,12 @@
 #   fix            the site crashes at every start; a fix waits
 #   back           the site crashes at every start; nothing waits. Of the two pull requests in the live
 #                  version, the older one added a column to a table
-#   back-refused   the same, but it removed a column. These two need a copy that was started for them
+#   back-refused   the same, but it removed a column
+#   no-fix         as back, and a harmless new version waits, which doesn't mend it
+#   halfway        the site is well; somebody pulled a harmless new version and never released it
 #   database       the database is stopped; nothing waits
+#
+# back-refused needs a copy that was started for it, back and no-fix one that wasn't.
 set -euo pipefail
 
 case=${1:?see the top of this file} copy=${2:?which copy? start.sh prints its name}
@@ -25,6 +29,12 @@ crash() {
   # From inside: `systemctl kill` would note in the site's log that somebody asked for it.
   as_deploy bash -c 'kill -KILL "$1"' - "$site"
 }
+harmless() {
+  docker exec --interactive --user deploy --env AGE=20 "$copy" \
+    github merge "Say in the README how often the data is refreshed" readme-refresh >/dev/null <<'CHANGE'
+printf '\nThe football data is refreshed every night.\n' >> README.md
+CHANGE
+}
 # The change of the database that start.sh put in the live version.
 needs() {
   as_deploy git log --format=%s | grep -- "/$1\$" >/dev/null ||
@@ -34,10 +44,7 @@ needs() {
 case $case in
   stuck)
     as_deploy touch /tmp/beara-notices.lock
-    docker exec --interactive --user deploy --env AGE=20 "$copy" \
-      github merge "Say in the README how often the data is refreshed" readme-refresh >/dev/null <<'CHANGE'
-printf '\nThe football data is refreshed every night.\n' >> README.md
-CHANGE
+    harmless
     ;;
   fix)
     crash
@@ -49,6 +56,8 @@ CHANGE
     ;;
   back) needs league-country; crash ;;
   back-refused) needs leagues-by-name; crash ;;
+  no-fix) needs league-country; crash; harmless ;;
+  halfway) harmless; as_deploy git pull --quiet --ff-only ;;
   database) docker exec "$copy" systemctl stop postgresql ;;
   *) echo "There is no case $case" >&2 && exit 2 ;;
 esac
