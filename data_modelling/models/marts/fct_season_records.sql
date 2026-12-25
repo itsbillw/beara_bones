@@ -5,8 +5,8 @@
 -- input order. Matches: model.played, in date, fixture_id order (played, dated page games).
 -- Teams: model.ids, the payload's teams sorted by name with Python's sorted (code point order, not
 -- locale), the name being the first seen on the page (date, fixture_id; ADR-0011); equal names keep
--- the order the payload met them in. A team with no played game still competes (with zeros), as in
--- the JS. A league-season with no played game has no records.
+-- the order the payload met them in. A team with no played game competes with zeros, except for the
+-- meanest defence, which zero would win. A league-season with no played game has no records.
 {{ config(materialized='table') }}
 
 with page as (
@@ -144,6 +144,7 @@ team_values as (
         'meanest_defence',
         ga::double
     from teams
+    where played > 0
     union all
     select
         league,
