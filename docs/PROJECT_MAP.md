@@ -109,7 +109,7 @@ How it is set up: [deployment.md](deployment.md#self-deploying). Why: [ADR-0023]
 
 **Hosting.** Everything is on one Raspberry Pi 4 at home: the site, the database, the uploaded files and the most recent backups, all on one disk according to the documents. It depends on that disk, one power supply, one home internet connection and GitHub.
 
-**Staging.** There is no staging copy (a private copy for rehearsing a release). Users see every change first. The [release template](templates/deployment-plan.md) asks for a staging rehearsal, so those boxes can't honestly be ticked today.
+**Staging.** There is no staging copy (a private copy for rehearsing a release). Users see every change first. The [release template](templates/deployment-plan.md) asks for a staging rehearsal, so those boxes can't honestly be ticked today. For practising the steps when the site is down, there is a [private copy](releases/release-while-down/rehearsal.md#how-to-do-it-again) with made-up data.
 
 ### How to undo a release today
 

@@ -6,8 +6,9 @@
 #                     well: not broken
 #
 # Each call starts a copy of its own, so several can run side by side. stop.sh removes it all. The code is
-# the last commit's. Needs Docker (tried with 29.10) and ssh. The copy gets no extra rights: systemd only
-# has to manage its own processes (writable-cgroups). Even so, not on the Pi: it has a site to run.
+# the last commit's. Needs Docker (tried with 29.10, on Linux; not on a Mac) and ssh. The copy gets no extra
+# rights: systemd only has to manage its own processes (writable-cgroups). Even so, not on the Pi: it has a
+# site to run.
 #
 # While somebody practises, from outside the copy:
 #
@@ -17,7 +18,7 @@ set -euo pipefail
 
 case ${1:-} in
   stuck | fix | back | back-refused | no-fix | halfway | database | well) case=$1 ;;
-  *) sed -n '2,15s/^# \{0,1\}//p' "$0" && exit 2 ;;
+  *) sed -n '2,16s/^# \{0,1\}//p' "$0" && exit 2 ;;
 esac
 here=$(cd "$(dirname "$0")" && pwd)
 for program in docker ssh; do
@@ -47,7 +48,7 @@ if [ -n "${HTTPS_PROXY:-}" ]; then
   proxy=(--network host --build-arg HTTPS_PROXY --build-arg https_proxy)
   if [ -n "${SSL_CERT_FILE:-}" ]; then proxy+=(--secret "id=ca,src=$SSL_CERT_FILE"); fi
 fi
-docker build --quiet "${proxy[@]}" --build-context "code=$keys/code" --tag beara-private-copy "$here" >/dev/null
+docker build --quiet ${proxy[@]+"${proxy[@]}"} --build-context "code=$keys/code" --tag beara-private-copy "$here" >/dev/null
 rm -rf "$keys/code"
 
 # --- The machine, with a key and passwords of its own ---
