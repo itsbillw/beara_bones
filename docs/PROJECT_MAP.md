@@ -173,7 +173,7 @@ It can be done sooner by someone who can sign in to the Pi, in the project folde
 
 5. **A future change could open up private notes.** This is much less likely since 25 December 2026: tests now cover every rule that keeps members apart, and a new page without such a test fails the checks (see section 5). Changes still go live automatically. _For users:_ another member could read, change or delete their private files.
 
-6. **One badly written note breaks all of a member's notes.** A note's header with an extra colon, such as `title: Notes: part one`, makes every note that member opens show an error page until it is fixed (tried twice). The error doesn't say which note is to blame. _For users:_ it looks as if all their notes are gone. Importing an existing collection could easily set it off.
+6. **One badly written note broke all of a member's notes. Fixed on 25 December 2026.** A header with an extra colon, such as `title: Notes: part one`, made every note that member opened show an error page. Such a header is now shown as text at the top of its note, and the other notes open as usual (tested). _For users:_ importing an existing collection no longer sets it off.
 
 7. **If the Pi goes down, probably nobody is told.** The site's own About page lists Uptime Kuma, the tool meant to notice, as running on the same Pi. The documents also mention a 04:00 backup that stops the database, so the site may be down for a while every night. _For users:_ they find an outage before the owner does.
 
