@@ -1068,7 +1068,7 @@ Sign in and type [the block at the start of this page](#start-here) first, and r
 
 ### 5. If the football page opens
 
-The site has probably recovered. Don't restart it: first see what the Pi says.
+The site has probably recovered. Don't restart it: first compare two codes, then see what the Pi says.
 
 1. Sign in and type [the block at the start of this page](#start-here).
 
@@ -1076,32 +1076,34 @@ The site has probably recovered. Don't restart it: first see what the Pi says.
 
    If the football page stops opening while you wait, go to [part 1](#1-restart-the-site), or to [part 2](#2-is-it-the-site-or-the-database) if you have restarted the site already.
 
-3. Then type this. It asks for your password:
+3. **Compare two codes.** Type this after the wait, not before, as the Pi can have released something in between:
+
+   ```bash
+   git rev-parse --short=7 HEAD
+   ls .deploy-hold
+   ```
+
+   The first line is the Pi's code. The second says whether the pause is on: it is if you see `.deploy-hold` alone, and it isn't if you read "No such file". Now reload the football page, and look at the code at its very bottom.
+
+   - "fatal" in the answer: you are in another folder. Type [the block at the start](#start-here), and then this block again.
+   - The codes are the same: go on to step 4, whether the pause is on or not.
+   - The codes differ, and the pause is on: work by hand was stopped or broken off here. Don't go on with it: [stop](#what-stop-means).
+   - The codes differ, and the pause isn't on: a release was left half-way, or somebody pulled and didn't finish. That holds whatever the Pi says. Write down the code at the bottom of the football page, and use that as LIVE from now on. Then do [part 3](#3-release-a-fix-by-hand) without the block of `git pull`.
+
+4. **See what the Pi says.** This asks for your password:
 
    ```bash
    sudo journalctl -u beara-self-deploy -n 20 --no-pager
    ```
 
-   The newest lines are at the bottom. The last look is everything from the last line with "Starting" on, or all of it if no line has that word.
+   The newest lines are at the bottom. The last look is everything from the last line with "Starting" on, or all of it if no line has that word. This table is only for codes that are the same:
 
-4. Ask for the code again, as the Pi can have released something since:
-
-   ```bash
-   git rev-parse --short=7 HEAD
-   ```
-
-   Reload the football page, and compare this code with the one at the bottom of the page.
-
-5. Find what the last look says:
-
-   | The last look says                                                                                                           | Then                                                                                                                                                                                                                           |
-   | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-   | "is the newest" or "Deployed", and the code at the bottom of the football page is what `git rev-parse --short=7 HEAD` prints | Nothing to do                                                                                                                                                                                                                  |
-   | "is the newest" or "isn't answering as", and the codes differ                                                                | A release was left half-way, or somebody pulled and didn't finish. First write down the code at the bottom of the football page, and use that as LIVE. Then [part 3](#3-release-a-fix-by-hand) without the block of `git pull` |
-   | "Deployed", and the codes differ                                                                                             | Reload the football page. If they still differ, somebody pulled after that look: do as in the row above                                                                                                                        |
-   | "isn't answering as", and the codes are equal                                                                                | Only now is the address the suspect. See `DEPLOY_HEALTH_URL` in [Self-deploying](#self-deploying)                                                                                                                              |
-   | "On hold"                                                                                                                    | The pause was left on. Do the last block of [part 3](#3-release-a-fix-by-hand), but only if you haven't stopped, and GitHub's newest isn't a version you took out                                                              |
-   | Anything else                                                                                                                | The site is fine, and the line says why nothing new is released. If it names something for you to do and you can't tell what: [stop](#what-stop-means)                                                                         |
+   | The last look says                     | Then                                                                                                                                                              |
+   | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | "is the newest" or "Deployed"          | Nothing to do                                                                                                                                                     |
+   | "isn't answering as"                   | Only now is the address the suspect. See `DEPLOY_HEALTH_URL` in [Self-deploying](#self-deploying)                                                                 |
+   | "On hold"                              | The pause was left on. Do the last block of [part 3](#3-release-a-fix-by-hand), but only if you haven't stopped, and GitHub's newest isn't a version you took out |
+   | Anything else, such as "failed before" | The site is fine, and the line says why nothing new is released. If it names something for you to do and you can't tell what: [stop](#what-stop-means)            |
 
 ## Alerts
 
