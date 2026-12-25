@@ -880,7 +880,7 @@ Now look at the newest version in [GitHub's list](https://github.com/itsbillw/be
   git --no-pager diff --name-only HEAD FETCH_HEAD -- '*/migrations/*'
   ```
 
-  It prints nothing: go to [part 3](#3-release-the-new-version-by-hand). It prints anything: the Pi has had this version before, or it changes the database. Go to [part 4](#4-go-back-to-the-version-before).
+  It prints nothing: go to [part 3](#3-release-the-new-version-by-hand). "fatal": type [the block at the start](#start-here), then this one again. Again "fatal", or anything else: the Pi has had this version before, or it changes the database. Go to [part 4](#4-go-back-to-the-version-before).
 
 - **It has another code, with a yellow dot:** wait for its mark, usually about ten minutes. **A red cross, or anything else:** go to [part 4](#4-go-back-to-the-version-before).
 
@@ -936,7 +936,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
 
    **If the connection drops, the release goes on.** Sign in, type [the block at the start](#start-here) again, and then only `tail -f ~/deploy.log`.
 
-   To type again, press Ctrl and C. No Ctrl key? Close the app, sign in and type that block. Both stop only the lines, not the release.
+   To type again, press Ctrl and C. No Ctrl key? Close the app, sign in and type the block at the start. Both stop only the lines, not the release.
 
    - `FINISHED`: give the site two minutes, and reload the football page. If the site is back, with the new code, go on.
    - `FAILED`, or the site isn't back after those two minutes: leave `.deploy-hold` where it is, and go to [part 4](#4-go-back-to-the-version-before).
@@ -1037,7 +1037,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
 
    **If the connection drops, the release goes on.** Sign in, type [the block at the start](#start-here) again, and then only `tail -f ~/deploy.log`. The block now prints GOOD, as it should. LIVE stays as it was.
 
-   To type again, press Ctrl and C. No Ctrl key? Close the app, sign in and type that block. Both stop only the lines, not the release.
+   To type again, press Ctrl and C. No Ctrl key? Close the app, sign in and type the block at the start. Both stop only the lines, not the release.
 
    - `FINISHED`: give the site two minutes, and reload the football page. If the site is back, with the code GOOD, go on.
    - `FAILED`, or the site isn't back after those two minutes, or neither word after 45 minutes: [stop](#what-stop-means).
