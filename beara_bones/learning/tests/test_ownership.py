@@ -18,7 +18,7 @@ from learning.models import LearningDirectory, LearningDocument, LearningStarred
 
 User = get_user_model()
 
-SECRET = "the words of the other member"  # pragma: allowlist secret
+OWNERS_TEXT = "the words of the other member"
 
 
 def _zip_file() -> SimpleUploadedFile:
@@ -62,7 +62,7 @@ class OwnershipTests(TestCase):
         self.enterContext(patch("learning.storage._object_store_available", return_value=False))
         self.owner = User.objects.create_user("owner", password="pass")
         self.other = User.objects.create_user("other", password="pass")
-        self.folder, self.note = self._things_of(self.owner, "Private", SECRET)
+        self.folder, self.note = self._things_of(self.owner, "Private", OWNERS_TEXT)
         self.own_folder, self.own_note = self._things_of(self.other, "Mine", "my own words")
 
     def _things_of(self, user: Any, name: str, text: str) -> tuple[LearningDirectory, LearningDocument]:
@@ -119,7 +119,7 @@ class OwnershipTests(TestCase):
         self.assertEqual(about_one, set(PAGES))
 
     def test_another_member_gets_not_found_and_changes_nothing(self) -> None:
-        self.pdf = self._pdf(self._document(self.owner, self.folder, "Private pdf", SECRET))
+        self.pdf = self._pdf(self._document(self.owner, self.folder, "Private pdf", OWNERS_TEXT))
         before = self._everything()
         self.target = self.own_folder
         self.client.force_login(self.other)
@@ -187,7 +187,7 @@ class OwnershipTests(TestCase):
             with self.subTest(url):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
-                for word in (SECRET, "Private tag", str(self.note.id), str(self.folder.id)):
+                for word in (OWNERS_TEXT, "Private tag", str(self.note.id), str(self.folder.id)):
                     if f"note={word}" in url:  # the address of the page itself has the id
                         continue
                     self.assertNotContains(response, word)
@@ -196,7 +196,7 @@ class OwnershipTests(TestCase):
 
     def test_a_folder_shows_and_exports_only_its_owners_things(self) -> None:
         """A second lock: nothing puts one member's document into another's folder, but if a slip did."""
-        stray = self._document(self.owner, self.own_folder, "Stray", SECRET)
+        stray = self._document(self.owner, self.own_folder, "Stray", OWNERS_TEXT)
         LearningDirectory.objects.create(owner=self.owner, name="Stray folder", slug="s", parent=self.own_folder)
         self.client.force_login(self.other)
         page = self.client.get(reverse("learning:directory", kwargs={"dir_id": self.own_folder.id}))
