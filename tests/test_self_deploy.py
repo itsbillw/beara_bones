@@ -1029,6 +1029,17 @@ def test_the_message_links_to_a_section_that_exists():
     assert anchor in headings
 
 
+def test_every_link_inside_the_guide_has_a_heading():
+    """Its parts send the reader to one another. The anchors are what GitHub makes of the headings."""
+    text = (Path(__file__).parents[1] / "docs/deployment.md").read_text()
+    prose = re.sub(r"^ *```.*?^ *```$", "", text, flags=re.DOTALL | re.MULTILINE)
+    headings = re.findall(r"^#+ (.+)$", prose, re.MULTILINE)
+    anchors = [re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-") for heading in headings]
+    links = [link for part in range(6) for link in re.findall(r"\]\(#([^)]+)\)", _part(part))]
+    assert links
+    assert {link for link in links if anchors.count(link) != 1} == set()  # GitHub renames the second of two
+
+
 def test_the_guide_begins_in_the_project_folder():
     assert _blocks(0)[0][0] == 'cd "$(systemctl show -p WorkingDirectory --value beara-self-deploy)" && ls deploys.log'
 
@@ -1051,6 +1062,13 @@ def test_a_release_by_hand_pauses_first_and_lets_go_last(part, move):
     assert places == sorted(set(places))  # in this order, and never two in one block
     assert blocks[places[0]][-1] == "systemctl is-active beara-self-deploy"
     assert blocks[places[3]][-1] == "ls .deploy-hold deploys.log"
+
+
+@pytest.mark.parametrize("step", ["touch .deploy-hold", RELEASE, "rm .deploy-hold"])
+def test_both_releases_by_hand_have_the_same_blocks(step):
+    """They stand in both parts in full, so a change to one must reach the other."""
+    fix, back = (next(block for block in _blocks(part) if step in block) for part in (3, 4))
+    assert fix == back
 
 
 def test_going_back_asks_about_the_database_first():
