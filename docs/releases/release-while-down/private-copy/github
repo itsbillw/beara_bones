@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# The project's pages on GitHub, for the private copy.
+#
+#   github                 the list of versions, the newest at the top
+#   github revert NUMBER   the Revert button of a pull request: undo it with a new one, and merge that
+#
+# To set the scene, before anybody practises:
+#
+#   github create TITLE                   the repository, from the folder you are in
+#   github merge TITLE BRANCH < COMMANDS  a pull request with what the commands change, merged
+#   github mark COMMIT                    green, yellow or red
+#
+# AGE=MINUTES makes the change that old. CHECKS=red has its checks fail. A new version's checks take a
+# minute: until then its mark is yellow.
+set -euo pipefail
+
+origin=/srv/github/example/site.git
+
+mark() {
+  if grep -qs "$1" "$origin/red"; then
+    echo red
+  elif [ $(($(date +%s) - $(git -C "$origin" show -s --format=%ct "$1"))) -lt 60 ]; then
+    echo yellow
+  else
+    echo green
+  fi
+}
+
+list() {
+  local code sign subject
+  git -C "$origin" log -n 12 --format='%H %s' main | while read -r code subject; do
+    case $(mark "$code") in
+      green) sign="green tick" ;;
+      yellow) sign="yellow dot" ;;
+      red) sign="red cross" ;;
+    esac
+    printf '%s  %s  %s\n' "${code:0:7}" "$sign" "$subject"
+  done
+}
+
+# Everything a commit needs to know about who made it and when.
+sign() {
+  local when
+  when="$(date -d "$1 minutes ago" --iso-8601=seconds)"
+  export GIT_AUTHOR_NAME=example GIT_AUTHOR_EMAIL=owner@example.com GIT_AUTHOR_DATE="$when"
+  export GIT_COMMITTER_NAME=example GIT_COMMITTER_EMAIL=owner@example.com GIT_COMMITTER_DATE="$when"
+}
+
+# A pull request called $1 from the branch $2, with what the rest of the line changes, merged.
+pull_request() {
+  local title=$1 branch=$2 number work
+  shift 2
+  number=$(git -C "$origin" log --format=%s main | grep -oE '^Merge pull request #[0-9]+' | grep -oE '[0-9]+' | sort -n | tail -1 || echo 40)
+  number=$((number + 1))
+  work=$(mktemp -d)
+  # shellcheck disable=SC2064 # the folder's name is known now
+  trap "rm -rf '$work'" EXIT
+  git clone --quiet "$origin" "$work"
+  cd "$work"
+  git switch --quiet --create "$branch"
+  "$@"
+  git add --all
+  sign $((${AGE:-0} + 9))
+  git commit --quiet -m "$title"
+  sign "${AGE:-0}"
+  git switch --quiet main
+  git merge --quiet --no-ff -m "Merge pull request #$number from example/$branch" -m "$title" "$branch"
+  if [ "${CHECKS:-}" = red ]; then git rev-parse HEAD >>"$origin/red"; fi
+  git push --quiet origin main
+  echo "Merged pull request #$number: $title"
+}
+
+revert() {
+  local number=$1 merge title branch
+  merge=$(git -C "$origin" log --format=%H --grep "^Merge pull request #$number from " main | tail -1)
+  if [ -z "$merge" ]; then
+    echo "There is no pull request #$number." >&2
+    exit 1
+  fi
+  title=$(git -C "$origin" show -s --format=%b "$merge" | head -1)
+  branch=$(git -C "$origin" show -s --format=%s "$merge" | sed 's#.* from example/##')
+  pull_request "Revert \"$title\"" "revert-$number-$branch" undo "$merge"
+}
+
+undo() {
+  if ! git revert --no-commit --mainline 1 "$1" >/dev/null 2>&1 || git diff --cached --quiet; then
+    echo "GitHub can't revert this pull request by itself: something newer changed the same lines." >&2
+    exit 1
+  fi
+}
+
+case ${1:-}${2:+ $2} in
+  "") list ;;
+  "revert "*) revert "$2" ;;
+  "mark "*) mark "$2" ;;
+  "merge "*) pull_request "$2" "$3" bash -euo pipefail -s ;;
+  "create "*)
+    git init --quiet --bare --initial-branch main "$origin"
+    # Lets git fetch over plain files, which is all that outside.py serves.
+    mv "$origin/hooks/post-update.sample" "$origin/hooks/post-update"
+    git init --quiet --initial-branch main
+    git add --all
+    sign "$AGE"
+    git commit --quiet -m "$2"
+    git remote add origin https://github.com/example/site.git
+    git push --quiet "$origin" main
+    ;;
+  *)
+    sed -n '4,5s/^# *//p' "$0"
+    exit 2
+    ;;
+esac
