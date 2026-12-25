@@ -287,6 +287,21 @@ class LandingPageTests(TestCase):
         get.assert_not_called()
 
 
+class VaultWordingTests(TestCase):
+    """What a visitor without an account reads about the vault."""
+
+    def test_the_vault_card_and_sign_in_page_say_it_is_invite_only(self) -> None:
+        for name in ("home:index", "learning:login"):
+            with self.subTest(name):
+                self.assertContains(self.client.get(reverse(name)), "by invitation only")
+
+    def test_the_vault_card_promises_only_the_search_there_is(self) -> None:
+        """The search covers titles and file names, not the text of the notes."""
+        response = self.client.get(reverse("home:index"))
+        self.assertContains(response, "Search by title")
+        self.assertNotContains(response, "Full-text")
+
+
 @needs_pipeline
 class FootballTeaserEmptyTests(TestCase):
     """Nothing published yet: the teaser shows its empty state."""
