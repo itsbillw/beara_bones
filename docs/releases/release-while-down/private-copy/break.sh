@@ -15,9 +15,15 @@ case=${1:?see the top of this file} copy=${2:?which copy? start.sh prints its na
 as_deploy() { docker exec --interactive --user deploy "$copy" "$@"; }
 
 crash() {
+  local site
+  site=$(as_deploy systemctl show --property MainPID --value beara-web)
+  if [ "$site" = 0 ]; then
+    echo "The site isn't running in $copy, so it can't be broken. Start another copy with start.sh $case" >&2
+    exit 1
+  fi
   as_deploy bash -c 'echo "[" > /tmp/beara-notices.json'
   # From inside: `systemctl kill` would note in the site's log that somebody asked for it.
-  as_deploy bash -c 'kill -KILL "$(systemctl show --property MainPID --value beara-web)"'
+  as_deploy bash -c 'kill -KILL "$1"' - "$site"
 }
 # The change of the database that start.sh put in the live version.
 needs() {
