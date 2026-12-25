@@ -1062,7 +1062,7 @@ def test_a_release_by_hand_pauses_first_and_lets_go_last(part, move):
     steps = ["touch .deploy-hold", move, RELEASE, "rm .deploy-hold"]
     places = [next(i for i, block in enumerate(blocks) if step in block) for step in steps]
     assert places == sorted(set(places))  # in this order, and never two in one block
-    assert blocks[places[0]][0] == "ls .deploy-hold"  # once it is touched, nobody can tell whether it was there
+    assert blocks[places[0]][0] == "touch .deploy-hold"  # an answer before it would decide nothing
     assert blocks[places[0]][-1] == "systemctl is-active beara-self-deploy"
     assert blocks[places[3]][-1] == "ls .deploy-hold deploys.log"
 

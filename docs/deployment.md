@@ -882,7 +882,6 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
 1. **Pause the Pi's own releases,** so that it doesn't start one while you are at work:
 
    ```bash
-   ls .deploy-hold
    touch .deploy-hold
    systemctl is-active beara-self-deploy
    ```
@@ -890,7 +889,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
    - `inactive` or `failed`: the Pi isn't at work. `failed` only means that its last look found something wrong.
    - `activating`: the Pi is at work. Wait a minute and type the last line again: `systemctl is-active beara-self-deploy`. If it still says so after 45 minutes: [stop](#what-stop-means).
 
-   "No such file" only means that the pause wasn't on yet. Reload the football page:
+   Reload the football page:
 
    - It doesn't open: if the Pi was at work just now, type [the block at the start](#start-here) again, and LIVE is the code that it prints. Otherwise keep the LIVE that you have. Go on.
    - It opens now, but you came here because it didn't: the site has recovered. Release nothing and take nothing out. Do the last block of this part, then go to [part 5](#5-if-the-football-page-opens).
@@ -952,7 +951,6 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
 1. **Pause the Pi's own releases.** Without this, it puts the bad version back:
 
    ```bash
-   ls .deploy-hold
    touch .deploy-hold
    systemctl is-active beara-self-deploy
    ```
@@ -960,7 +958,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
    - `inactive` or `failed`: the Pi isn't at work. `failed` only means that its last look found something wrong.
    - `activating`: the Pi is at work. Wait a minute and type the last line again: `systemctl is-active beara-self-deploy`. If it still says so after 45 minutes: [stop](#what-stop-means).
 
-   "No such file" only means that the pause wasn't on yet. If you come from part 3, keep the LIVE that you have, and go on. Otherwise reload the football page:
+   If you come from part 3, keep the LIVE that you have, and go on. Otherwise reload the football page:
 
    - It doesn't open: if the Pi was at work just now, type [the block at the start](#start-here) again, and LIVE is the code that it prints. Otherwise keep the LIVE that you have. Go on.
    - It opens now, but you came here because it didn't: the site has recovered. Release nothing and take nothing out. Do the last block of this part, then go to [part 5](#5-if-the-football-page-opens).
