@@ -946,7 +946,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
 
 ### 4. Go back to the version before
 
-Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign in and type the block there, unless you have done that since you last signed in. If you broke off after step 4, go on at step 5.
+Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign in and type the block there, unless you have done that since you last signed in. If you broke off after step 4, go on where you were. Once the release has started, don't start it again: type only `tail -f ~/deploy.log`.
 
 1. **Pause the Pi's own releases.** Without this, it puts the bad version back:
 
