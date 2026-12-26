@@ -80,5 +80,5 @@ The final review looked at these and left them, as outside the design. The lead 
 - Somebody updates by hand, breaks off before releasing, and the site then goes down by chance: a restart runs a half-installed version, and the guide says "done". It takes two rare events, and the message warns whoever is updating by hand.
 - The messages about a failed release have no link to the guide yet, and no message comes while the pause is on.
 - The page about the file store release has its "Afterwards" in this change. Undoing this change would remove that record too.
-- The private copy takes its Docker images by name, not by an exact fingerprint. That is enough for a copy that is thrown away.
+- The private copy takes its Docker images by name, not by an exact fingerprint. That is enough for a copy that is thrown away. **Done after all: the release check of 26 December asked for the fingerprints.**
 - When the backup of 04:00 really ends isn't known. The project map has it as an open question.

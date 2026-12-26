@@ -4,7 +4,11 @@
 #
 # systemd, sudo, SSH, Postgres, the site and the self-deploy script are the real ones. Only GitHub and
 # Telegram are stand-ins (outside.py, github). start.sh gives each copy passwords and keys of its own.
-FROM ubuntu:24.04
+#
+# Both images are named with their fingerprint, so that nobody can put another one under the name. It is
+# that of the list for all kinds of processors. To renew one, type this with its name, and put the first
+# "Digest" behind the name: docker buildx imagetools inspect ubuntu:24.04
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 
 RUN --mount=type=secret,id=ca,mode=0444,required=false <<'SH'
 set -eu
@@ -34,7 +38,7 @@ SH
 USER deploy
 WORKDIR /srv/beara_bones
 ENV PATH=/home/deploy/.local/bin:$PATH
-COPY --from=astral/uv:0.11.32 /uv /home/deploy/.local/bin/uv
+COPY --from=astral/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c /uv /home/deploy/.local/bin/uv
 COPY --from=code --chown=deploy:deploy pyproject.toml uv.lock .python-version ./
 COPY --from=code --chown=deploy:deploy football/pyproject.toml football/
 RUN --mount=type=secret,id=ca,mode=0444,required=false <<'SH'

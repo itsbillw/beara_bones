@@ -50,6 +50,7 @@ class Outside(SimpleHTTPRequestHandler):
 os.chdir("/srv/github")
 server = ThreadingHTTPServer(("127.0.0.1", 443), Outside)
 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+context.minimum_version = ssl.TLSVersion.TLSv1_2
 context.load_cert_chain("/usr/local/share/ca-certificates/outside.crt", "/etc/outside.key")
 server.socket = context.wrap_socket(server.socket, server_side=True)
 server.serve_forever()
