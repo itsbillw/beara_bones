@@ -88,6 +88,7 @@ The final review looked at these and left them, as outside the design. The lead 
 26 December 2026. No reviewer blocked the release. The lead decided this about what they found:
 
 - **Done:** all their conditions for the guide, the tests and the private copy. The largest: a mistyped code in part 4 is no longer a reason to stop; the deployment page points to the guide in its first line; and tests now hold the guide's riskiest rules: every answer that must be a stop, and which changes of the database are safe to go back from.
+- **Decided by the owner:** the guide's "stop" has the owner set a reminder on the phone when the pause is on, as the product advisor asked. The owner also approved the evidence and the deployment plan.
 - **Not taken:** `stop.sh` without a name goes on removing every copy, as one person uses the computer. The sentence about packages in part 4, step 3 stays, as the plan asks for it.
 
 **Follow-up work, not in this release:**

@@ -5,7 +5,7 @@
 **Planned date and time:** 26 December 2026 or later, between 08:00 and 20:00 Spain time
 **Merged at:** \_\_\_\_ **Live at:** \_\_\_\_
 **Person releasing:** the owner, alone. No step rests on asking somebody else.
-**The guide:** "When the site is down". Your link to it at this exact version: [the guide](https://github.com/itsbillw/beara_bones/blob/7a0c85e799b29b0621dc745be6e391cfb9829099/docs/deployment.md#when-the-site-is-down). It is in the pull request's text too.
+**The guide:** "When the site is down". Your link to it at this exact version: [the guide](https://github.com/itsbillw/beara_bones/blob/209e98c057a0c733e9fed6713569f4543eb7da10/docs/deployment.md#when-the-site-is-down). It is in the pull request's text too.
 
 "Show Claude" below means: change nothing more, open a Claude Code session on this project, and paste in what you see. Never paste passwords, keys, the `.env` file or members' details. A **code** is the seven characters that name a version. The football page **opens** when you see its league table.
 
