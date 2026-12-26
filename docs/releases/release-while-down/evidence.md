@@ -8,7 +8,7 @@ _Release check of 26 December 2026. [Design](../../superpowers/specs/2026-12-23-
 
 ## Tests
 
-**Version tested:** commit `b010a25`. Every commit after it changes only documents in this folder.
+**Version tested:** commit `0a5c354`. Every commit after it changes only documents in this folder.
 
 | Command                              | What it covers                                              | Result                                |
 | ------------------------------------ | ----------------------------------------------------------- | ------------------------------------- |
@@ -25,11 +25,11 @@ _Release check of 26 December 2026. [Design](../../superpowers/specs/2026-12-23-
 The full suite ended with:
 
 ```text
-1282 passed, 48 skipped, 48 warnings in 275.30s (0:04:35)
+1282 passed, 48 skipped, 48 warnings in 255.56s (0:04:15)
 ```
 
 - **The skipped tests** are the browser tests, those against a real file store, and one that only `make test-site` runs. The first and the last have commands of their own, above.
-- **Four of these ran on `3b140e1`,** before the release check's fixes: the browser tests, `make test-site`, `make test-js` and `makemigrations --check`. The fixes touch only the guide, its tests and the private copy.
+- **Four of these ran on `3b140e1`,** before the release check's fixes: the browser tests, `make test-site`, `makemigrations --check` and, on `b010a25`, `make lighthouse`. What changed after them touches only the guide, its tests and the private copy.
 - **`make test-site` failed the first time,** with 5 tests. They ran on a spare test database that wasn't set up for all kinds of letters. On the right one, all passed.
 
 ## The five goals
@@ -50,6 +50,8 @@ The full suite ended with:
 - **Tests hold the guide's riskiest rules:** all 27 answers that must be a stop, the changes of the database that are safe to go back from, and the version that each case goes back to. Before, a careless edit of these would have passed.
 - **The private copy** refuses old encryption, which would probably have turned a check on GitHub red, and takes its two images by fingerprint.
 - **The sentence about the password** no longer promises full protection.
+
+**After the approval** on 26 December, one sentence was added to the guide: whoever stops with the pause on sets a reminder on the phone. The product-advisor had asked for it, and the owner agreed. The full suite ran again after that.
 
 What was found and left for later is in [decisions.md](decisions.md#at-the-release-check).
 
