@@ -1,6 +1,6 @@
 # When the site is down and the Pi won't release
 
-_Design, 23 December 2026, revised after the [product trio's review](../../releases/file-store-outage/trio-review.md). Approved by the owner on 23 December 2026. Lane: standard. It was high care while it changed how releases work; now it changes one message and the guide._
+_Design, 23 December 2026, revised after the [product trio's review](../../releases/file-store-outage/trio-review.md). Approved by the owner on 23 December 2026. The message's words in two places were changed with the owner's approval on 25 December 2026. Lane: standard. It was high care while it changed how releases work; now it changes one message and the guide._
 
 ## Intent
 
@@ -26,13 +26,17 @@ Each is an acceptance criterion.
 
 The message:
 
-> The site isn't answering as abc1234, so I'm not releasing anything new. Sign in to the Pi and restart it:
+> The site isn't answering as abc1234, so I'm not releasing anything new.
+>
+> First open the football page. If it opens, or you're updating by hand, don't restart anything. Follow the steps here: (link)
+>
+> If it doesn't open, sign in to the Pi and restart the site. This can take a minute and a half, with nothing on the screen:
 >
 > sudo systemctl restart beara-web
 >
-> If it answers within two minutes, I'll release what is waiting at my next look, between 07:00 and 22:45 Spain time. If it doesn't, follow the steps here: (link)
->
-> If the site opens for you, or you're updating by hand, see the same page.
+> If the football page then opens within two minutes, I'll release what is waiting at my next look, between 07:00 and 22:45 Spain time. If it doesn't, follow the steps at the link above.
+
+It says "the football page" because the homepage still opens when the database is stopped ([plan review](../../releases/release-while-down/plan-review.md)). It says to look at that page first, and that the restart can be silent for a while, because AI testers who followed it on a private copy stumbled there. The owner approved these words on 25 December 2026.
 
 ## Not goals
 

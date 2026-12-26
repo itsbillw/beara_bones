@@ -37,6 +37,10 @@ They didn't. The same faults made two of them block the plan and two of them set
 - **Adding a line to `deploys.log` after a release by hand** (architecture, 7). Writing down the live code at the start does the same with less to type.
 - **A link in the messages about a failed release** (testing, 10). It is outside the approved design. The guide names those messages at its start, and the summary for users will say so.
 
+## The owner's decisions
+
+On 25 December 2026 the owner approved the plan and the message's two changed places. Later that day, after five AI testers had followed the guide on a private copy, the owner approved a new version of the whole message. It says to open the football page before restarting anything, and that the restart can take a minute and a half with nothing on the screen.
+
 ## What the reviewers couldn't judge
 
 - The real Pi: which user signs in, what that user may do with `sudo`, and the names of its services. The owner tries the harmless commands before the release.

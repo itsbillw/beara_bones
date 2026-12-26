@@ -10,7 +10,7 @@
 
 **Spec:** [docs/superpowers/specs/2026-12-23-release-while-down-design.md](../specs/2026-12-23-release-while-down-design.md), approved by the owner on 23 December 2026.
 
-**Lane:** standard. **Slice folder:** `docs/releases/release-while-down/`. **Reviewed:** [plan-review.md](../../releases/release-while-down/plan-review.md).
+**Lane:** standard. **Slice folder:** `docs/releases/release-while-down/`. **Reviewed:** [plan-review.md](../../releases/release-while-down/plan-review.md). **Approved by the owner** on 25 December 2026.
 
 **What this doesn't do:** the Pi still doesn't release a fix by itself while the site is down. Somebody has to sign in. The spec keeps that for later. The messages about a release that failed ("… It needs you.") keep their words and get no link. The guide names them at its start.
 
@@ -23,16 +23,20 @@
 - The message, word for word, with the commit's first seven characters, the site's service name and the link filled in:
 
   ```text
-  The site isn't answering as abc1234, so I'm not releasing anything new. Sign in to the Pi and restart it:
+  The site isn't answering as abc1234, so I'm not releasing anything new.
+
+  First open the football page. If it opens, or you're updating by hand, don't restart anything. Follow the steps here: (link)
+
+  If it doesn't open, sign in to the Pi and restart the site. This can take a minute and a half, with nothing on the screen:
 
   sudo systemctl restart beara-web
 
-  If the football page opens within two minutes, I'll release what is waiting at my next look, between 07:00 and 22:45 Spain time. If it doesn't, follow the steps here: (link)
-
-  If the football page already opens for you, or you're updating by hand, see the same page.
+  If the football page then opens within two minutes, I'll release what is waiting at my next look, between 07:00 and 22:45 Spain time. If it doesn't, follow the steps at the link above.
   ```
 
-  **This differs from the approved design in two places,** which said "If it answers" and "If the site opens for you". With the database stopped, the homepage opens as if all were well, and only the football page shows the trouble. The owner decides on this with the plan. After a yes, Task 1 puts these words in the design too. After a no, the approved words are used everywhere in Task 1.
+  **This differs from the approved design in two places,** which said "If it answers" and "If the site opens for you". With the database stopped, the homepage opens as if all were well, and only the football page shows the trouble. The owner agreed on 25 December 2026, and the design has these words now.
+
+  **Changed again while building.** The first AI testers who followed the guide on a private copy noticed that the message had them restart before looking at the page, and one took the silent restart for a frozen phone. The owner approved the text above on 25 December 2026. Task 1's test below has the same words.
 
 - One person follows the guide, alone and on a phone. Every part ends with the site back, with another part to go to, or with a stop. A stop says: leave `.deploy-hold`, change nothing more, and show Claude the last lines. No path comes back to a part that has already failed.
 - GitHub's copy button takes a whole block of commands. So where the reader has to look at an answer before going on, the block ends.
@@ -73,7 +77,7 @@ On 25 December 2026, on this project's code and history:
 | `tests/test_self_deploy.py`                      | Tests of the message, of its link, and of the order of the guide's commands |
 | `docs/deployment.md`                             | New section "When the site is down"; three places point to it               |
 | `docs/PROJECT_MAP.md`                            | "How to undo a release today": parts A, B and C point to the new steps      |
-| The design                                       | The message's two changed places, if the owner agrees                       |
+| The design                                       | The message's two changed places, done before Task 1                        |
 | `docs/releases/release-while-down/private-copy/` | New: the private copy, a stand-in for GitHub, and five ways to break it     |
 | `docs/releases/release-while-down/rehearsal.md`  | New: what happened when the guide was followed                              |
 
@@ -101,12 +105,14 @@ Nothing else changes. Before the pull request, `git diff --stat origin/main...` 
 ```python
 def _down(code: str, service: str = "beara-web", guide: str = self_deploy.NO_LINK) -> str:
     return (
-        f"beara_bones: The site isn't answering as {code[:7]}, so I'm not releasing anything new. "
-        "Sign in to the Pi and restart it:\n\n"
+        f"beara_bones: The site isn't answering as {code[:7]}, so I'm not releasing anything new.\n\n"
+        "First open the football page. If it opens, or you're updating by hand, don't restart anything. Follow the "
+        f"steps here: {guide}\n\n"
+        "If it doesn't open, sign in to the Pi and restart the site. This can take a minute and a half, with nothing "
+        "on the screen:\n\n"
         f"sudo systemctl restart {service}\n\n"
-        "If the football page opens within two minutes, I'll release what is waiting at my next look, between 07:00 "
-        f"and 22:45 Spain time. If it doesn't, follow the steps here: {guide}\n\n"
-        "If the football page already opens for you, or you're updating by hand, see the same page."
+        "If the football page then opens within two minutes, I'll release what is waiting at my next look, between "
+        "07:00 and 22:45 Spain time. If it doesn't, follow the steps at the link above."
     )
 
 
@@ -464,7 +470,7 @@ Expected: all pass. `stop.sh` has removed every copy.
 
 The platform-engineer writes it at `/release-check`. It must have these four, which came out of this plan's review:
 
-1. **Before merging, the owner tries the harmless commands on the real Pi, from the phone:** the block of the guide's beginning, `pg_isready`, `systemctl is-active beara-self-deploy`, `grep Deployed deploys.log` and `sudo journalctl -u beara-web -n 3 --no-pager`. Nothing else can show that the user, the folder and the password are as the guide says.
+1. **Before merging, the owner tries the harmless commands on the real Pi, from the phone:** the block of the guide's beginning, `pg_isready`, `systemctl is-active beara-self-deploy`, `grep Deployed deploys.log` and `sudo journalctl -u beara-web -n 3 --no-pager`. Nothing else can show that the user, the folder and the password are as the guide says. The final review added two: `git status -sb | head -n 1`, which must begin with `## main...origin/main`, and the three lines in the guide's "It is the site" that look at the newest version. They only fetch and read.
 2. **Before merging, the owner saves a copy of the guide,** or a link to it at that exact commit. Undoing the release removes it from `main`.
 3. **After the release, wait for the next look.** The old script does the release, and the new one runs for the first time after it. If it couldn't start, no message would come. `systemctl is-active beara-self-deploy` must say `inactive`, and `sudo journalctl -u beara-self-deploy -n 5 --no-pager` must say that the new code "is the newest".
 4. **The summary for users says** that messages about a failed release have no link yet.

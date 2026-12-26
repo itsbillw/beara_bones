@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# A browser for the private copy: opens the homepage and the football page, and says what is there.
+set -euo pipefail
+
+open_page() {
+  local name=$1 path=$2 page status version
+  if ! page=$(curl --silent --max-time 10 --write-out '\n%{http_code}' \
+    -H 'Host: example.com' -H 'X-Forwarded-Proto: https' "http://127.0.0.1:8001$path"); then
+    echo "$name doesn't open: no answer"
+    return
+  fi
+  status=${page##*$'\n'}
+  version=$(grep -oE 'Version <a [^>]*>[0-9a-f]+' <<<"$page" | grep -oE '[0-9a-f]+$' || echo "no code")
+  if [ "$status" != 200 ]; then
+    echo "$name doesn't open: an error page ($status)"
+  elif [ "$path" = /data ] && ! grep -qE '"table": \[[^]]' <<<"$page"; then
+    echo "$name opens without a league table. At its very bottom: Version $version"
+  elif [ "$path" = /data ]; then
+    echo "$name opens and shows its league table. At its very bottom: Version $version"
+  else
+    echo "$name opens. At its very bottom: Version $version"
+  fi
+}
+
+open_page "The homepage" /
+open_page "The football page" /data

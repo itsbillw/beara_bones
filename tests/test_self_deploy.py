@@ -7,6 +7,7 @@ GitHub's answer, sudo, the web server and the migrations table are stand-ins.
 
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -89,6 +90,19 @@ class Pi:
 def _run(conclusion: str | None = "success", path: str = "ci.yml", name: str = "CI") -> dict:
     status = "completed" if conclusion else "in_progress"
     return {"name": name, "path": f".github/workflows/{path}", "status": status, "conclusion": conclusion}
+
+
+def _down(code: str, service: str = "beara-web", guide: str = self_deploy.NO_LINK) -> str:
+    return (
+        f"beara_bones: The site isn't answering as {code[:7]}, so I'm not releasing anything new.\n\n"
+        "First open the football page. If it opens, or you're updating by hand, don't restart anything. "
+        f"Follow the steps here: {guide}\n\n"
+        "If it doesn't open, sign in to the Pi and restart the site. This can take a minute and a half, with nothing "
+        "on the screen:\n\n"
+        f"sudo systemctl restart {service}\n\n"
+        "If the football page then opens within two minutes, I'll release what is waiting at my next look, between "
+        "07:00 and 22:45 Spain time. If it doesn't, follow the steps at the link above."
+    )
 
 
 @pytest.fixture
@@ -238,9 +252,47 @@ def test_a_site_that_is_not_running_the_checkout_is_told_not_deployed_over(pi, n
     (pi.tmp / "running").write_text("something else")
     assert (pi.check(), pi.check()) == (1, 1)
     assert pi.deploys == []
-    assert len(pi.alerts) == 1 and "healthz" in pi.alerts[0]
+    assert pi.alerts == [_down(pi.first)]
     _reboot(pi)
     assert pi.check() == 0
+
+
+def test_the_message_about_a_site_that_is_down_names_its_service(pi, monkeypatch):
+    monkeypatch.setenv("SYSTEMCTL_SERVICE", "my-site")
+    (pi.tmp / "running").write_text("none")
+    pi.check()
+    assert pi.alerts == [_down(pi.first, service="my-site")]
+
+
+LINK = "https://github.com/some/site/blob/main/docs/deployment.md#when-the-site-is-down"
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://github.com/some/site.git",
+        "git@github.com:some/site.git",
+        "https://made-up-token@github.com/some/site.git",
+    ],
+)
+def test_the_guide_is_linked_on_github(pi, origin):
+    git(pi.root, "remote", "set-url", "origin", origin)
+    assert self_deploy.Deployer(pi.root)._guide() == LINK
+
+
+def test_the_message_has_the_link(pi, monkeypatch):
+    monkeypatch.setattr(self_deploy.Deployer, "_repository", lambda self: "some/site")
+    (pi.tmp / "running").write_text("none")
+    pi.check()
+    assert pi.alerts == [_down(pi.first, guide=LINK)]
+
+
+def test_the_log_says_where_it_asked(pi, monkeypatch, caplog):
+    """The message no longer has the address, and a wrong DEPLOY_HEALTH_URL is found by it."""
+    monkeypatch.setenv("DEPLOY_HEALTH_URL", "http://127.0.0.1:9/healthz")
+    (pi.tmp / "running").write_text("none")
+    pi.check()
+    assert "http://127.0.0.1:9/healthz" in caplog.text
 
 
 def _edit(pi):
@@ -940,3 +992,372 @@ def test_what_crashed_is_restarted_and_what_is_stopped_is_left(tmp_path, monkeyp
     calls = (tmp_path / "calls").read_text().splitlines()
     background = ["systemctl restart beara-worker", "systemctl restart beara-dagster.target"]
     assert calls == ["systemctl restart beara-web"] + background * wanted
+
+
+# --- The guide for when the site is down (docs/deployment.md) ---
+
+# In another folder it says so, and makes no pause there that nobody would heed.
+PAUSE = "ls deploys.log && touch .deploy-hold"
+RELEASE = "nohup sh -c 'make deploy && echo FINISHED || echo FAILED' > ~/deploy.log 2>&1 &"
+
+
+def _part(number: int) -> str:
+    """Part 0 is the beginning."""
+    text = (Path(__file__).parents[1] / "docs/deployment.md").read_text()
+    section = text.split("\n## When the site is down\n")[1].split("\n## ")[0]
+    return re.split(r"\n### \d\. ", section)[number]
+
+
+def _blocks(number: int) -> list[list[str]]:
+    blocks = re.findall(r"```bash\n(.*?)```", _part(number), re.DOTALL)
+    return [[line.strip() for line in block.strip().splitlines()] for block in blocks]
+
+
+def commit(folder: Path, name: str, text: str) -> str:
+    """Write a file, commit it and give the new code."""
+    path = folder / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    git(folder, "add", "-A")
+    who = ("-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false")
+    git(folder, *who, "commit", "--quiet", "-m", name)
+    return git(folder, "rev-parse", "HEAD")
+
+
+def test_the_message_links_to_a_section_that_exists():
+    path, anchor = self_deploy.GUIDE.split("#")
+    text = (Path(__file__).parents[1] / path).read_text()
+    headings = [
+        line.lstrip("# ").strip().lower().replace(" ", "-") for line in text.splitlines() if line.startswith("#")
+    ]
+    assert anchor in headings
+    # A phone may open the page at its top all the same.
+    assert f"](#{anchor})" in text.split("\n## ")[0]
+
+
+def test_every_link_inside_the_guide_has_a_heading():
+    """Its parts send the reader to one another. The anchors are what GitHub makes of the headings."""
+    text = (Path(__file__).parents[1] / "docs/deployment.md").read_text()
+    prose = re.sub(r"^ *```.*?^ *```$", "", text, flags=re.DOTALL | re.MULTILINE)
+    headings = re.findall(r"^#+ (.+)$", prose, re.MULTILINE)
+    anchors = [re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-") for heading in headings]
+    links = [link for part in range(6) for link in re.findall(r"\]\(#([^)]+)\)", _part(part))]
+    assert links
+    assert {link for link in links if anchors.count(link) != 1} == set()  # GitHub renames the second of two
+
+
+def test_the_guide_begins_in_the_project_folder():
+    assert _blocks(0)[0][0] == 'cd "$(systemctl show -p WorkingDirectory --value beara-self-deploy)" && ls deploys.log'
+
+
+def test_the_guide_tells_the_time_in_spain_before_the_night_rule():
+    """The rule is in Spain time, and a phone shows its own."""
+    beginning = _part(0)
+    line = "TZ=Europe/Madrid date +%H:%M"
+    assert line in _blocks(0)[0]
+    assert beginning.index(line) < beginning.index("23:30")
+    clock = subprocess.run(["bash", "-c", line], capture_output=True, text=True, check=True).stdout
+    assert re.fullmatch(r"\d\d:\d\d\n", clock)
+
+
+def test_the_guide_asks_for_codes_as_long_as_those_in_the_log():
+    """Git's own length grows with the repository, and a longer code would find nothing in deploys.log."""
+    assert _blocks(0)[0][-1] == "git rev-parse --short=7 HEAD"
+    assert [part for part in range(6) if "--short HEAD" in _part(part)] == []
+
+
+def test_the_first_part_is_the_command_of_the_message():
+    assert _blocks(1)[0] == ["sudo systemctl restart beara-web"]
+
+
+@pytest.mark.parametrize("newest", ["harmless", "had before", "changes the database", "out of reach"])
+def test_a_newer_version_is_tried_unless_the_check_prints_something(pi, newest):
+    """The guide's own commands. Nobody has to know whether the newer version is a fix.
+
+    The Pi itself never tries a version twice. And going back compares with what was pulled, so one more
+    change of the database could turn it into a stop.
+    """
+    checks = [block for block in _blocks(2) if any("FETCH_HEAD" in line for line in block)]
+    assert len(checks) == 1
+    says = ""
+    if newest == "had before":
+        says = pi.merge("unhealthy")[:7]
+        assert (pi.check(), pi.head) == (1, pi.first)
+    elif newest == "changes the database":
+        says = "app/migrations/0002.py"
+        commit(pi.dev, says, "")
+        git(pi.dev, "push", "--quiet", "origin", "HEAD:main")
+    else:
+        pi.merge("harmless")
+    if newest == "out of reach":
+        says = "fatal: "
+        git(pi.root, "remote", "set-url", "origin", str(pi.tmp / "nowhere"))
+    script = "\n".join(checks[0])
+    result = subprocess.run(["bash", "-c", script], cwd=pi.root, capture_output=True, text=True, check=False)
+    printed = result.stdout + result.stderr
+    assert says in printed
+    assert bool(printed) == bool(says)
+    assert pi.head == pi.first  # it only asks
+
+
+@pytest.mark.parametrize(("part", "move"), [(3, "git pull --ff-only"), (4, "git reset --keep GOOD")])
+def test_a_release_by_hand_pauses_first_and_lets_go_last(part, move):
+    blocks = _blocks(part)
+    steps = [PAUSE, move, RELEASE, "rm .deploy-hold"]
+    places = [next(i for i, block in enumerate(blocks) if step in block) for step in steps]
+    assert places == sorted(set(places))  # in this order, and never two in one block
+    assert blocks[places[0]][0] == PAUSE
+    assert blocks[places[0]][-1] == "systemctl is-active beara-self-deploy"
+    assert blocks[places[3]][-1] == "ls .deploy-hold deploys.log"
+
+
+@pytest.mark.parametrize("step", [PAUSE, RELEASE, "rm .deploy-hold"])
+def test_both_releases_by_hand_have_the_same_blocks(step):
+    """They stand in both parts in full, so a change to one must reach the other."""
+    fix, back = (next(block for block in _blocks(part) if step in block) for part in (3, 4))
+    assert fix == back
+
+
+# Every answer that must end in a stop, by part and in the guide's order. "..." leaves out what is between.
+STOPS = {
+    0: ["If `deploys.log` isn't listed although the names are the same:"],
+    1: [],
+    2: [
+        "- **`rejecting connections`:** ... If it doesn't within ten minutes:",
+        "- **Anything else:**",
+        "Delete nothing to make room, even if the disk is full (`100%`). Now",
+    ],
+    3: [
+        "- `activating`: ... If it still says so after 45 minutes:",
+        '"error", "fatal" or "Please specify which branch" in the answer:',
+        "- The code isn't in the list:",
+        "- Neither after 45 minutes:",
+        "- Anything else:",
+    ],
+    4: [
+        "- `activating`: ... If it still says so after 45 minutes:",
+        '| The message said "I keep being cut off" ... | None:',
+        '| Any other line, such as "Going back to LIVE failed too", or no line, ... is no answer here:',
+        "It prints the version that was there before LIVE. If it prints nothing, or LIVE itself:",
+        '- "fatal" in the answer: ... If it says so again:',
+        "- Anything else, also when it prints nothing:",
+        '- "ambiguous argument" in the answer: ... If it says so again:',
+        '- Any other "error" or "fatal":',
+        "- `FAILED`, or the site isn't back after those two minutes, or neither word after 45 minutes:",
+        '- It lists nothing, or says "fatal" again:',
+        "- GitHub says that it can't revert one of them, or its checks fail: revert no more, and",
+        "- A red cross:",
+        "- Anything else:",
+    ],
+    5: [
+        '**If your message says that something other than `beara-web` "didn\'t stay up":',
+        "- `activating`: ... If it still says so after 45 minutes:",
+        "- The codes differ, and the pause is on: ... Don't go on with it:",
+        '| "On hold" ... If you have stopped,',
+        "| Anything else, ... If it names something for you to do and you can't tell what:",
+    ],
+}
+
+
+@pytest.mark.parametrize("number", STOPS)
+def test_every_answer_that_must_stop_still_stops(number):
+    """A new stop needs a line above, and one that goes needs a good reason."""
+    lines = [line.strip() for line in _part(number).splitlines() if "](#what-stop-means)" in line]
+    stops = [re.split(r" ?\[[^\[]+\]\(#what-stop-means\)", line)[0] for line in lines]
+    assert len(stops) == len(STOPS[number]), stops
+    for stop, wanted in zip(stops, STOPS[number], strict=True):
+        begins, _, ends = wanted.rpartition("...")
+        assert stop.startswith(begins.strip()) and stop.endswith(ends.strip()), (stop, wanted)
+        assert begins or stop == wanted
+
+
+def test_a_stop_leaves_the_pause_and_everything_else_as_they_are():
+    steps = _part(0).split('\n### What "stop" means\n')[1].split("\n### ")[0].strip().splitlines()
+    assert steps[:2] == [
+        "1. Leave the file `.deploy-hold` where it is, if it is there. "
+        "If the pause is on, set a reminder on your phone.",
+        "2. Change nothing more, on the Pi or on GitHub.",
+    ]
+    # Only the last block of parts 3 and 4 takes the pause off.
+    assert ["rm .deploy-hold" in _part(number) for number in range(6)] == [False, False, False, True, True, False]
+    assert not re.search(r"\b(rm|remove|delete)\b[^.]*\.deploy-hold", "\n".join(steps), re.IGNORECASE)
+
+
+def test_only_a_silent_check_leads_to_the_newer_version():
+    """Anything that it prints can be a version that failed, or a change of the database."""
+    answer = next(line.strip() for line in _part(2).splitlines() if "All three lines print nothing" in line)
+    silent, others = answer.split(": go to [part 3](#3-release-the-new-version-by-hand). ")
+    assert silent == "All three lines print nothing"
+    assert 'Again "fatal", or anything else: ' in others
+    assert re.findall(r"\]\(#(.+?)\)", others) == ["start-here", "4-go-back-to-the-version-before"]
+
+
+def test_each_answer_of_the_database_leads_where_it_should():
+    answers = dict(re.findall(r"^- \*\*`(.+?)`:\*\* (.+)$", _part(2).split("\n#### ")[0], re.MULTILINE))
+    assert {answer: re.findall(r"\]\(#(.+?)\)", text) for answer, text in answers.items()} == {
+        "accepting connections": ["the-database-is-back", "it-is-the-site"],
+        "rejecting connections": ["the-database-is-back", "what-stop-means"],
+        "no response": ["start-the-database"],
+    }
+    assert "Don't restart it" in answers["rejecting connections"]
+
+
+def test_the_guide_starts_the_database_by_the_name_that_the_setup_gives_it():
+    text = (Path(__file__).parents[1] / "docs/deployment.md").read_text()
+    setup = text.split("\n## When the site is down\n")[0]
+    start = _part(2).split("\n#### Start the database\n")[1]
+    command = re.findall(r"```bash\n(.*?)\n```", start, re.DOTALL)[0]
+    assert command in re.findall(r"^sudo systemctl restart \S+$", setup, re.MULTILINE)
+    assert f"After=network.target {command.split()[-1]}.service" in setup
+
+
+def test_going_back_goes_to_the_right_version():
+    """The first row that fits counts, so their order matters too."""
+    rows = re.findall(r"^ *\| (.+?) +\| (.+?) +\|$", _part(4), re.MULTILINE)
+    stop = "[stop](#what-stop-means)"
+    wanted = [
+        ("What happened", "GOOD is"),
+        ("---", "---"),
+        ('"I keep being cut off"', f"None: {stop}"),
+        ("You come from part 3, and the football page opened when you began it, whatever its code", "LIVE itself"),
+        ('"Deployed LIVE (was …)"', 'The code after "was"'),
+        ('"Deploying LIVE failed" and "I left LIVE in place"', "The code that the grey box below this table prints"),
+        ('Any other line, such as "Going back to LIVE failed too", or no line', f"answer here: {stop}"),
+    ]
+    assert len(rows) == len(wanted)
+    for (happened, good), (says, version) in zip(rows, wanted, strict=True):
+        assert says in happened
+        assert good.endswith(version)
+
+
+def test_going_back_is_safe_after_these_changes_of_the_database_only():
+    """The old version can work with what was added, not without what was removed or renamed."""
+    lines = _part(4).splitlines()
+    safe = next(i for i, line in enumerate(lines) if "`migrations.AddField`" in line)
+    names = {"migrations.Migration", "migrations.AddField", "migrations.AddIndex", "migrations.CreateModel"}
+    assert set(re.findall(r"migrations\.\w+", lines[safe])) == names
+    assert "nothing else" in lines[safe]
+    assert lines[safe].endswith("Go to step 4.")
+    assert lines[safe + 1].strip().startswith("- Anything else, also when it prints nothing: [stop](#what-stop-means)")
+
+
+def test_going_back_asks_about_the_database_first():
+    blocks = _blocks(4)
+    asks = blocks.index(["git --no-pager diff --name-only GOOD HEAD -- '*/migrations/*'"])
+    assert asks < blocks.index(["git reset --keep GOOD"])
+
+
+def test_going_back_from_a_release_left_in_place_finds_a_fix_released_by_hand(pi):
+    """The guide's own commands. A release by hand writes nothing in deploys.log: only git knows of it."""
+    blocks = _blocks(4)
+    asks = blocks.index(["git --no-pager diff --name-only GOOD HEAD -- '*/migrations/*'"])
+
+    def answers(live: str) -> list[str]:
+        commands = [block[0].replace("LIVE", live[:7]) for block in blocks[asks - 2 : asks]]
+        return [
+            subprocess.run(["bash", "-c", line], cwd=pi.root, capture_output=True, text=True, check=True).stdout.strip()
+            for line in commands
+        ]
+
+    pi.merge("crashes later")
+    assert pi.check() == 0
+    fix = pi.merge("fix")
+    git(pi.root, "pull", "--quiet", "--ff-only")
+    (pi.tmp / "running").write_text(fix)
+    bad = pi.merge("migration", "unhealthy")
+    assert (pi.check(), pi.head) == (1, bad)
+    log, before = answers(bad)
+    assert f"Deploying {bad[:7]} failed" in log and f"I left {bad[:7]} in place" in log  # the row that asks git
+    assert before == fix[:7]
+    pi.merge("newer")
+    git(pi.root, "pull", "--quiet", "--ff-only")
+    git(pi.root, "reset", "--quiet", "--keep", bad)
+    assert answers(bad)[1] == fix[:7]  # not the version that was pulled last
+    assert git(pi.root, "log", "-g", "--format=%H").splitlines()[-1] == pi.first
+    assert answers(pi.first)[1] == pi.first[:7]  # nothing before it: the guide says to stop at LIVE itself
+
+
+def test_going_back_lists_the_pull_requests_to_revert(tmp_path):
+    """The guide's own commands. The newest comes first, as it may build on the older one."""
+    git(tmp_path, "init", "--quiet", "--initial-branch", "main")
+    who = ("-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false")
+    good = commit(tmp_path, "good", "")
+    for number in (12, 13):
+        git(tmp_path, "switch", "--quiet", "--create", f"change-{number}")
+        commit(tmp_path, f"change {number}", "")
+        git(tmp_path, "switch", "--quiet", "main")
+        git(tmp_path, *who, "merge", "--quiet", "--no-ff", "-m", f"Merge pull request #{number}", f"change-{number}")
+    blocks = [block for block in _blocks(4) if block[0].startswith("git reset") or "ORIG_HEAD" in block[0]]
+    assert [len(block) for block in blocks] == [1, 1]
+    git(tmp_path, *blocks[0][0].replace("GOOD", good[:7]).split()[1:])
+    assert git(tmp_path, "rev-parse", "HEAD") == good
+
+    def subjects(command: str) -> list[str]:
+        return [line.split(" ", 1)[1] for line in git(tmp_path, *command.split()[1:]).splitlines()]
+
+    listed = blocks[1][0]
+    assert subjects(listed) == ["Merge pull request #13", "Merge pull request #12"]
+    assert subjects(listed.replace("HEAD..ORIG_HEAD", "ORIG_HEAD..HEAD")) == []
+
+
+def test_going_back_finds_that_the_script_failed_to_go_back(pi, monkeypatch):
+    """The guide's own command, on the script's own log. The version was released well once, so an older line
+    names one before it. The guide must stop here, not go further back."""
+    good = pi.merge("feature")
+    assert pi.check() == 0
+    pi.merge("unhealthy")
+    real = self_deploy.Deployer._make
+    monkeypatch.setattr(self_deploy.Deployer, "_make", lambda self, c: False if c == good else real(self, c))
+    assert (pi.check(), pi.head) == (1, good)
+    log = (pi.root / "deploys.log").read_text()
+    assert f"Deployed {good[:7]} (was {pi.first[:7]})" in log
+    command = next(line for block in _blocks(4) for line in block if "deploys.log" in line and "grep" in line)
+    script = command.replace("LIVE", good[:7])
+    found = subprocess.run(["bash", "-c", script], cwd=pi.root, capture_output=True, text=True, check=True).stdout
+    quoted = "Going back to LIVE failed too"
+    assert f'"{quoted}"' in _part(4)
+    assert quoted.replace("LIVE", good[:7]) in found
+
+
+def test_the_last_part_quotes_what_the_script_says(pi, caplog):
+    """Its table goes by the words in the log."""
+    caplog.set_level("INFO")
+    cells = re.findall(r"^ *\| (.*?) +\|", _part(5), re.MULTILINE)
+    quotes = [quote for cell in cells for quote in re.findall(r'"(.+?)"', cell)]
+    assert {"abc1234 is the newest", "On hold"} <= set(quotes)
+    pi.check()  # the newest
+    pi.merge("feature")
+    pi.check()  # deployed
+    pi.merge("unhealthy")
+    pi.check()  # failed
+    pi.check()  # failed before
+    hold = pi.root / ".deploy-hold"
+    hold.touch()
+    pi.check()
+    hold.unlink()
+    pi.merge("newer", remove=("unhealthy",))
+    pi.runs = [_run("failure")]
+    pi.check()  # not deployed
+    (pi.tmp / "running").write_text("none")
+    pi.check()  # not answering
+    for quote in quotes:
+        pattern = re.escape(quote).replace("abc1234", "[0-9a-f]{7}").replace("…", ".+")
+        assert re.search(pattern, caplog.text), quote
+
+
+def test_going_back_sees_a_removed_column_in_any_of_the_pull_requests(tmp_path):
+    """The guide's own command, on two changes of the database, the newer one written on one line."""
+    git(tmp_path, "init", "--quiet")
+    good = commit(tmp_path, "app/migrations/0001.py", "")
+    needs = "    dependencies = [migrations.swappable_dependency(X)]\n"
+    adds = '    operations = [\n        migrations.AddField("a"),\n    ]\n'
+    commit(tmp_path, "app/migrations/0002.py", f"class Migration(migrations.Migration):\n{needs}{adds}")
+    command = next(line for block in _blocks(4) for line in block if "grep -oE" in line).replace("GOOD", good)
+
+    def kinds() -> list[str]:
+        result = subprocess.run(["bash", "-c", command], cwd=tmp_path, capture_output=True, text=True, check=True)
+        return result.stdout.split()
+
+    assert kinds() == ["migrations.AddField", "migrations.Migration"]
+    commit(tmp_path, "app/migrations/0003.py", 'operations = [migrations.RemoveField("a", "b")]\n')
+    assert "migrations.RemoveField" in kinds()
