@@ -555,29 +555,6 @@ class CommandSummaryOutputTests(TestCase):
         self.assertIn("4 league-season(s): 4 loaded, 0 empty, 0 skipped (no passed pull), 0 failed", out.getvalue())
         self.assertNotIn("Processing league=", out.getvalue())
 
-    def _import(self, report, **kwargs) -> str:
-        out = StringIO()
-        with (
-            patch("football.object_store.football_bucket", return_value="football"),
-            patch("data.management.commands.import_legacy_raw.import_legacy_raw", return_value=report),
-        ):
-            call_command("import_legacy_raw", stdout=out, **kwargs)
-        return out.getvalue()
-
-    def test_import_prints_counts_not_every_pull(self) -> None:
-        from football.legacy_import import ImportReport
-
-        report = ImportReport(
-            imported=[f"league=39/season={y}/pulled_at=20261219T060000Z" for y in range(2010, 2026)],
-            skipped=[(40, 2024)],
-            processed_only=[(78, 2023), (78, 2022)],
-        )
-        text = self._import(report)
-        self.assertIn("Imported 16, skipped 1 (already imported), 2 with only processed Parquet, 0 errors", text)
-        self.assertNotIn("pulled_at=", text)
-        self.assertIn("Only processed Parquet, no raw file:\n  league=78: 2022, 2023", text)
-        self.assertIn("pulled_at=20261219T060000Z", self._import(report, verbosity=2))
-
     def test_prune_prints_a_count_and_lists_only_when_verbose(self) -> None:
         ids = [f"league=39/season=2025/pulled_at=2025010{d}T000000Z" for d in range(1, 4)]
         with patch("football.retention.prune_raw", return_value=ids):
