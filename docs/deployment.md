@@ -845,7 +845,7 @@ sudo systemctl restart postgresql
 It may ask for your password. When you can type again, type `pg_isready` once more.
 
 - **`accepting connections`:** go to [The database is back](#the-database-is-back).
-- **`rejecting connections`:** it is starting. Do as this answer says in the list above.
+- **`rejecting connections`:** it is starting. Do as the first list of part 2 says.
 - **Still `no response`, or anything else:** type this, to have something to show:
 
   ```bash
@@ -859,7 +859,7 @@ It may ask for your password. When you can type again, type `pg_isready` once mo
 
 Reload the football page. It should open by itself, within two minutes.
 
-- **The site is back, with the code LIVE:** you are done. Tell Claude later that the database had stopped. If the Pi also sent a "Deploying … failed" message, show that too. The Pi releases what is waiting by itself, unless the pause is on.
+- **The site is back, with the code LIVE:** you are done. Tell Claude later that the database stopped. If the Pi also sent a "Deploying … failed" message, show that too. The Pi releases what is waiting by itself, unless the pause is on.
 - **The football page opens with another code than LIVE:** go to [part 5](#5-if-the-football-page-opens).
 - **It doesn't open:** type `sudo systemctl restart beara-web` once more, wait two minutes and reload the page. If it opens, go by the two lines above. If not, go to [It is the site](#it-is-the-site).
 
@@ -1028,7 +1028,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
    ```
 
    - It prints nothing: go on.
-   - "unknown revision" in the answer: the code is mistyped, and nothing has changed. Type it again. If it says so again: [stop](#what-stop-means).
+   - "ambiguous argument" in the answer: the code is mistyped, and nothing has changed. Type it again. If it says so again: [stop](#what-stop-means).
    - Any other "error" or "fatal": [stop](#what-stop-means).
 
 5. **Release it:**
@@ -1047,7 +1047,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
    - `FINISHED`: give the site two minutes, and reload the football page. If the site is back, with the code GOOD, go on.
    - `FAILED`, or the site isn't back after those two minutes, or neither word after 45 minutes: [stop](#what-stop-means).
 
-6. **Take the bad version out on GitHub.** The site is up again, so this can wait until morning. Allow about ten minutes for each pull request. If you leave it, make a note that the pause is on: until it is off, no new version goes live, security fixes included. To go on, sign in, type [the block at the start](#start-here), and come back here.
+6. **Take the bad version out on GitHub.** The site is up again. Look at the list below: if nothing in it closed a security hole, the rest can wait until morning. Allow about ten minutes for each pull request. If you leave it, write down "pause on, part 4, step 6": until the pause is off, no new version goes live, security fixes included. To go on, sign in, type [the block at the start](#start-here), and come back here.
 
    The pause must stay on until GitHub's newest is without the bad version, or the Pi brings it back. This lists what you have undone, the newest first:
 
@@ -1057,7 +1057,7 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
 
    - "fatal": type [the block at the start](#start-here), then this one again.
    - It lists nothing, or says "fatal" again: [stop](#what-stop-means). The site goes on working as it is.
-   - Anything else: each line is a pull request, with its number, such as `#12`. If one of them closed a security hole, don't leave this for later.
+   - Anything else: each line is a pull request, with its number, such as `#12`.
 
    Do one of these on GitHub:
 

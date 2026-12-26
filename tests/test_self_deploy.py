@@ -1118,6 +1118,79 @@ def test_both_releases_by_hand_have_the_same_blocks(step):
     assert fix == back
 
 
+# Every answer that must end in a stop, by part and in the guide's order. "..." leaves out what is between.
+STOPS = {
+    0: ["If `deploys.log` isn't listed although the names are the same:"],
+    1: [],
+    2: [
+        "- **`rejecting connections`:** ... If it doesn't within ten minutes:",
+        "- **Anything else:**",
+        "Delete nothing to make room, even if the disk is full (`100%`). Now",
+    ],
+    3: [
+        "- `activating`: ... If it still says so after 45 minutes:",
+        '"error", "fatal" or "Please specify which branch" in the answer:',
+        "- The code isn't in the list:",
+        "- Neither after 45 minutes:",
+        "- Anything else:",
+    ],
+    4: [
+        "- `activating`: ... If it still says so after 45 minutes:",
+        '| The message said "I keep being cut off" ... | None:',
+        '| Any other line, such as "Going back to LIVE failed too", or no line, ... is no answer here:',
+        "It prints the version that was there before LIVE. If it prints nothing, or LIVE itself:",
+        '- "fatal" in the answer: ... If it says so again:',
+        "- Anything else, also when it prints nothing:",
+        '- "ambiguous argument" in the answer: ... If it says so again:',
+        '- Any other "error" or "fatal":',
+        "- `FAILED`, or the site isn't back after those two minutes, or neither word after 45 minutes:",
+        '- It lists nothing, or says "fatal" again:',
+        "- GitHub says that it can't revert one of them, or its checks fail: revert no more, and",
+        "- A red cross:",
+        "- Anything else:",
+    ],
+    5: [
+        '**If your message says that something other than `beara-web` "didn\'t stay up":',
+        "- `activating`: ... If it still says so after 45 minutes:",
+        "- The codes differ, and the pause is on: ... Don't go on with it:",
+        '| "On hold" ... If you have stopped,',
+        "| Anything else, ... If it names something for you to do and you can't tell what:",
+    ],
+}
+
+
+@pytest.mark.parametrize("number", STOPS)
+def test_every_answer_that_must_stop_still_stops(number):
+    """A new stop needs a line above, and one that goes needs a good reason."""
+    lines = [line.strip() for line in _part(number).splitlines() if "](#what-stop-means)" in line]
+    stops = [re.split(r" ?\[[^\[]+\]\(#what-stop-means\)", line)[0] for line in lines]
+    assert len(stops) == len(STOPS[number]), stops
+    for stop, wanted in zip(stops, STOPS[number], strict=True):
+        begins, _, ends = wanted.rpartition("...")
+        assert stop.startswith(begins.strip()) and stop.endswith(ends.strip()), (stop, wanted)
+        assert begins or stop == wanted
+
+
+def test_a_stop_leaves_the_pause_and_everything_else_as_they_are():
+    steps = _part(0).split('\n### What "stop" means\n')[1].split("\n### ")[0].strip().splitlines()
+    assert steps[:2] == [
+        "1. Leave the file `.deploy-hold` where it is, if it is there.",
+        "2. Change nothing more, on the Pi or on GitHub.",
+    ]
+    # Only the last block of parts 3 and 4 takes the pause off.
+    assert ["rm .deploy-hold" in _part(number) for number in range(6)] == [False, False, False, True, True, False]
+    assert not re.search(r"\b(rm|remove|delete)\b[^.]*\.deploy-hold", "\n".join(steps), re.IGNORECASE)
+
+
+def test_only_a_silent_check_leads_to_the_newer_version():
+    """Anything that it prints can be a version that failed, or a change of the database."""
+    answer = next(line.strip() for line in _part(2).splitlines() if "All three lines print nothing" in line)
+    silent, others = answer.split(": go to [part 3](#3-release-the-new-version-by-hand). ")
+    assert silent == "All three lines print nothing"
+    assert 'Again "fatal", or anything else: ' in others
+    assert re.findall(r"\]\(#(.+?)\)", others) == ["start-here", "4-go-back-to-the-version-before"]
+
+
 def test_each_answer_of_the_database_leads_where_it_should():
     answers = dict(re.findall(r"^- \*\*`(.+?)`:\*\* (.+)$", _part(2).split("\n#### ")[0], re.MULTILINE))
     assert {answer: re.findall(r"\]\(#(.+?)\)", text) for answer, text in answers.items()} == {
