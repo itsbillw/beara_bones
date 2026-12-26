@@ -15,6 +15,7 @@ Every night it downloads the latest results, keeps the raw answers untouched and
 ## What's interesting here
 
 - **The checks can say no.** dbt and Soda, two data-testing tools, both have to pass before a season's results are used. A check that crashes counts as a failure ([why](docs/adr/0004-fail-closed-gates.md)).
+- **Dagster runs each update and records what happened.** It starts the refresh every night, then notes each download, table and test result, so a bad night can be traced to its cause. It wraps the same code as the commands, so the pipeline also runs without it ([why](docs/adr/0024-dagster-runs-the-refresh.md)).
 - **Every download is kept as it arrived.** The whole warehouse can be rebuilt from those files without asking the football API again ([why](docs/adr/0003-write-once-raw-layer.md)).
 - **Visitors never see a half-finished update.** All 12 tables the site reads change over in a single step ([why](docs/adr/0007-atomic-publish.md)).
 - **The race runs without waiting for the server.** The browser gets the whole season at once, in plain JavaScript with no framework and no build step ([why](docs/adr/0019-javascript-modules-without-a-build.md)).
@@ -25,11 +26,14 @@ Every night it downloads the latest results, keeps the raw answers untouched and
 
 ```mermaid
 flowchart LR
-    api["API-Football"] --> raw[("Raw answers,<br>kept as received")]
-    raw --> warehouse[("DuckDB<br>warehouse")]
-    warehouse --> checks{"dbt and Soda<br>checks"}
-    checks -- pass --> facts["Tables, form,<br>records, ratings"]
-    facts --> postgres[("Postgres")]
+    api["API-Football"] --> raw
+    subgraph dagster["Dagster starts this every night and records each step"]
+        raw[("Raw answers,<br>kept as received")]
+        raw --> warehouse[("DuckDB<br>warehouse")]
+        warehouse --> checks{"dbt and Soda<br>checks"}
+        checks -- pass --> facts["Tables, form,<br>records, ratings"]
+        facts --> postgres[("Postgres")]
+    end
     postgres --> site["The site"]
     checks -- fail --> alert["Telegram alert.<br>The site keeps the<br>last good data"]
 ```
@@ -73,13 +77,13 @@ To sign in to the admin and the notes library, stop the server and make yourself
 
 ## Find your way around
 
-| Folder            | What's in it                                                     |
-| ----------------- | ---------------------------------------------------------------- |
-| `football/`       | The pipeline: download, store, check, publish                    |
-| `data_modelling/` | The football logic, as dbt models                                |
-| `beara_bones/`    | The Django site, and the nightly schedule                        |
-| `tests/`          | The pipeline's tests. Each part of the site has its own `tests/` |
-| `docs/`           | The guides below                                                 |
+| Folder            | What's in it                                                       |
+| ----------------- | ------------------------------------------------------------------ |
+| `football/`       | The pipeline: download, store, check, publish                      |
+| `data_modelling/` | The football logic, as dbt models                                  |
+| `beara_bones/`    | The Django site, and the nightly run in Dagster (`orchestration/`) |
+| `tests/`          | The pipeline's tests. Each part of the site has its own `tests/`   |
+| `docs/`           | The guides below                                                   |
 
 | I want to...                  | Read                                       |
 | ----------------------------- | ------------------------------------------ |

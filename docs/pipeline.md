@@ -1,6 +1,6 @@
 # The football pipeline
 
-How a result gets from API-Football to the page, the commands that run it, and what to do each summer. The nightly run on the server is set up in [deployment.md](deployment.md#nightly-refresh).
+How a result gets from API-Football to the page, the commands that run it, and what to do each summer. On the server, [Dagster](https://dagster.io) starts the run every night and records what each step did ([ADR-0024](adr/0024-dagster-runs-the-refresh.md)). [deployment.md](deployment.md#nightly-refresh) says how to set that up.
 
 ```
 API-Football ─▶ extractor ─▶ raw pulls (S3, immutable) ─▶ dlt ─▶ DuckDB warehouse ─▶ dbt staging ─▶ Soda + dbt tests ─▶ outcome
