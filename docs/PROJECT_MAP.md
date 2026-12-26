@@ -153,6 +153,7 @@ It can be done sooner by someone who can sign in to the Pi: follow [part 4 of "W
 2. **Awkward files.** We found cases that show the server-error page: a very long file name, and importing a file that isn't a zip.
 3. **Updating a database that already has real data in it.** Nearly all tests start from an empty one.
 4. **The front web server's settings (NGINX).** They exist only as text in the deployment guide, so nothing checks that the live ones match.
+5. **The steps in [When the site is down](deployment.md#when-the-site-is-down).** Only the Pi's link to them is tested, so try a step again after changing it.
 
 ## 6. The ten biggest risks, worst first
 
