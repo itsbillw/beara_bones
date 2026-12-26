@@ -153,7 +153,7 @@ It can be done sooner by someone who can sign in to the Pi: follow [part 4 of "W
 2. **Awkward files.** We found cases that show the server-error page: a very long file name, and importing a file that isn't a zip.
 3. **Updating a database that already has real data in it.** Nearly all tests start from an empty one.
 4. **The front web server's settings (NGINX).** They exist only as text in the deployment guide, so nothing checks that the live ones match.
-5. **The steps in [When the site is down](deployment.md#when-the-site-is-down).** Only the Pi's link to them is tested. Nothing warns you if an edit breaks a step, or if new words in the messages of `scripts/self_deploy.py` no longer match the ones that the guide looks for. After either, try the steps on a private copy, never on the Pi. Its scripts are in git: `git checkout 775e8b8 -- docs/releases/release-while-down/private-copy` brings them back. How to use them is under "How to do it again" in `git show 775e8b8:docs/releases/release-while-down/rehearsal.md`.
+5. **The steps in [When the site is down](deployment.md#when-the-site-is-down).** Tests cover the Pi's link to them, which database changes are safe to go back from, and how the guide finds the version to go back to. Nothing warns you if an edit breaks another step, or if other new words in the messages of `scripts/self_deploy.py` no longer match the ones that the guide looks for. After either, try the steps on a private copy, never on the Pi. Its scripts are in git: `git checkout 775e8b8 -- docs/releases/release-while-down/private-copy` brings them back. How to use them is under "How to do it again" in `git show 775e8b8:docs/releases/release-while-down/rehearsal.md`.
 
 ## 6. The ten biggest risks, worst first
 

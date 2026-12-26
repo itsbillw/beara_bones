@@ -7,6 +7,7 @@ GitHub's answer, sudo, the web server and the migrations table are stand-ins.
 
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -993,6 +994,21 @@ def test_what_crashed_is_restarted_and_what_is_stopped_is_left(tmp_path, monkeyp
     assert calls == ["systemctl restart beara-web"] + background * wanted
 
 
+# --- The guide for when the site is down (docs/deployment.md) ---
+
+
+def _part(number: int) -> str:
+    """Part 0 is the beginning."""
+    text = (Path(__file__).parents[1] / "docs/deployment.md").read_text()
+    section = text.split("\n## When the site is down\n")[1].split("\n## ")[0]
+    return re.split(r"\n### \d\. ", section)[number]
+
+
+def _blocks(number: int) -> list[list[str]]:
+    blocks = re.findall(r"```bash\n(.*?)```", _part(number), re.DOTALL)
+    return [[line.strip() for line in block.strip().splitlines()] for block in blocks]
+
+
 def test_the_message_links_to_a_section_that_exists():
     path, anchor = self_deploy.GUIDE.split("#")
     text = (Path(__file__).parents[1] / path).read_text()
@@ -1002,3 +1018,63 @@ def test_the_message_links_to_a_section_that_exists():
     assert anchor in headings
     # A phone may open the page at its top all the same.
     assert f"](#{anchor})" in text.split("\n## ")[0]
+
+
+def test_going_back_is_safe_after_these_changes_of_the_database_only():
+    """The old version can work with what was added, not without what was removed or renamed."""
+    lines = _part(4).splitlines()
+    safe = next(i for i, line in enumerate(lines) if "`migrations.AddField`" in line)
+    names = {"migrations.Migration", "migrations.AddField", "migrations.AddIndex", "migrations.CreateModel"}
+    assert set(re.findall(r"migrations\.\w+", lines[safe])) == names
+    assert "nothing else" in lines[safe]
+    assert lines[safe].endswith("Go to step 4.")
+    assert lines[safe + 1].strip().startswith("- Anything else, also when it prints nothing: [stop](#what-stop-means)")
+
+
+def test_going_back_from_a_release_left_in_place_finds_a_fix_released_by_hand(pi):
+    """The guide's own commands. A release by hand writes nothing in deploys.log: only git knows of it."""
+    blocks = _blocks(4)
+    asks = blocks.index(["git --no-pager diff --name-only GOOD HEAD -- '*/migrations/*'"])
+
+    def answers(live: str) -> list[str]:
+        commands = [block[0].replace("LIVE", live[:7]) for block in blocks[asks - 2 : asks]]
+        return [
+            subprocess.run(["bash", "-c", line], cwd=pi.root, capture_output=True, text=True, check=True).stdout.strip()
+            for line in commands
+        ]
+
+    pi.merge("crashes later")
+    assert pi.check() == 0
+    fix = pi.merge("fix")
+    git(pi.root, "pull", "--quiet", "--ff-only")
+    (pi.tmp / "running").write_text(fix)
+    bad = pi.merge("migration", "unhealthy")
+    assert (pi.check(), pi.head) == (1, bad)
+    log, before = answers(bad)
+    assert f"Deploying {bad[:7]} failed" in log and f"I left {bad[:7]} in place" in log  # the row that asks git
+    assert before == fix[:7]
+    pi.merge("newer")
+    git(pi.root, "pull", "--quiet", "--ff-only")
+    git(pi.root, "reset", "--quiet", "--keep", bad)
+    assert answers(bad)[1] == fix[:7]  # not the version that was pulled last
+    assert git(pi.root, "log", "-g", "--format=%H").splitlines()[-1] == pi.first
+    assert answers(pi.first)[1] == pi.first[:7]
+
+
+def test_going_back_finds_that_the_script_failed_to_go_back(pi, monkeypatch):
+    """The guide's own command, on the script's own log. The version was released well once, so an older line
+    names one before it. The guide must stop here, not go further back."""
+    good = pi.merge("feature")
+    assert pi.check() == 0
+    pi.merge("unhealthy")
+    real = self_deploy.Deployer._make
+    monkeypatch.setattr(self_deploy.Deployer, "_make", lambda self, c: False if c == good else real(self, c))
+    assert (pi.check(), pi.head) == (1, good)
+    log = (pi.root / "deploys.log").read_text()
+    assert f"Deployed {good[:7]} (was {pi.first[:7]})" in log
+    command = next(line for block in _blocks(4) for line in block if "deploys.log" in line and "grep" in line)
+    script = command.replace("LIVE", good[:7])
+    found = subprocess.run(["bash", "-c", script], cwd=pi.root, capture_output=True, text=True, check=True).stdout
+    quoted = "Going back to LIVE failed too"
+    assert f'"{quoted}"' in _part(4)
+    assert quoted.replace("LIVE", good[:7]) in found
