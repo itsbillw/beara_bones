@@ -996,6 +996,8 @@ def test_what_crashed_is_restarted_and_what_is_stopped_is_left(tmp_path, monkeyp
 
 # --- The guide for when the site is down (docs/deployment.md) ---
 
+# In another folder it says so, and makes no pause there that nobody would heed.
+PAUSE = "ls deploys.log && touch .deploy-hold"
 RELEASE = "nohup sh -c 'make deploy && echo FINISHED || echo FAILED' > ~/deploy.log 2>&1 &"
 
 
@@ -1029,6 +1031,8 @@ def test_the_message_links_to_a_section_that_exists():
         line.lstrip("# ").strip().lower().replace(" ", "-") for line in text.splitlines() if line.startswith("#")
     ]
     assert anchor in headings
+    # A phone may open the page at its top all the same.
+    assert f"](#{anchor})" in text.split("\n## ")[0]
 
 
 def test_every_link_inside_the_guide_has_a_heading():
@@ -1099,19 +1103,68 @@ def test_a_newer_version_is_tried_unless_the_check_prints_something(pi, newest):
 @pytest.mark.parametrize(("part", "move"), [(3, "git pull --ff-only"), (4, "git reset --keep GOOD")])
 def test_a_release_by_hand_pauses_first_and_lets_go_last(part, move):
     blocks = _blocks(part)
-    steps = ["touch .deploy-hold", move, RELEASE, "rm .deploy-hold"]
+    steps = [PAUSE, move, RELEASE, "rm .deploy-hold"]
     places = [next(i for i, block in enumerate(blocks) if step in block) for step in steps]
     assert places == sorted(set(places))  # in this order, and never two in one block
-    assert blocks[places[0]][0] == "touch .deploy-hold"  # an answer before it would decide nothing
+    assert blocks[places[0]][0] == PAUSE
     assert blocks[places[0]][-1] == "systemctl is-active beara-self-deploy"
     assert blocks[places[3]][-1] == "ls .deploy-hold deploys.log"
 
 
-@pytest.mark.parametrize("step", ["touch .deploy-hold", RELEASE, "rm .deploy-hold"])
+@pytest.mark.parametrize("step", [PAUSE, RELEASE, "rm .deploy-hold"])
 def test_both_releases_by_hand_have_the_same_blocks(step):
     """They stand in both parts in full, so a change to one must reach the other."""
     fix, back = (next(block for block in _blocks(part) if step in block) for part in (3, 4))
     assert fix == back
+
+
+def test_each_answer_of_the_database_leads_where_it_should():
+    answers = dict(re.findall(r"^- \*\*`(.+?)`:\*\* (.+)$", _part(2).split("\n#### ")[0], re.MULTILINE))
+    assert {answer: re.findall(r"\]\(#(.+?)\)", text) for answer, text in answers.items()} == {
+        "accepting connections": ["the-database-is-back", "it-is-the-site"],
+        "rejecting connections": ["the-database-is-back", "what-stop-means"],
+        "no response": ["start-the-database"],
+    }
+    assert "Don't restart it" in answers["rejecting connections"]
+
+
+def test_the_guide_starts_the_database_by_the_name_that_the_setup_gives_it():
+    text = (Path(__file__).parents[1] / "docs/deployment.md").read_text()
+    setup = text.split("\n## When the site is down\n")[0]
+    start = _part(2).split("\n#### Start the database\n")[1]
+    command = re.findall(r"```bash\n(.*?)\n```", start, re.DOTALL)[0]
+    assert command in re.findall(r"^sudo systemctl restart \S+$", setup, re.MULTILINE)
+    assert f"After=network.target {command.split()[-1]}.service" in setup
+
+
+def test_going_back_goes_to_the_right_version():
+    """The first row that fits counts, so their order matters too."""
+    rows = re.findall(r"^ *\| (.+?) +\| (.+?) +\|$", _part(4), re.MULTILINE)
+    stop = "[stop](#what-stop-means)"
+    wanted = [
+        ("What happened", "GOOD is"),
+        ("---", "---"),
+        ('"I keep being cut off"', f"None: {stop}"),
+        ("You come from part 3, and the football page opened when you began it, whatever its code", "LIVE itself"),
+        ('"Deployed LIVE (was …)"', 'The code after "was"'),
+        ('"Deploying LIVE failed" and "I left LIVE in place"', "The code that the grey box below this table prints"),
+        ('Any other line, such as "Going back to LIVE failed too", or no line', f"answer here: {stop}"),
+    ]
+    assert len(rows) == len(wanted)
+    for (happened, good), (says, version) in zip(rows, wanted, strict=True):
+        assert says in happened
+        assert good.endswith(version)
+
+
+def test_going_back_is_safe_after_these_changes_of_the_database_only():
+    """The old version can work with what was added, not without what was removed or renamed."""
+    lines = _part(4).splitlines()
+    safe = next(i for i, line in enumerate(lines) if "`migrations.AddField`" in line)
+    names = {"migrations.Migration", "migrations.AddField", "migrations.AddIndex", "migrations.CreateModel"}
+    assert set(re.findall(r"migrations\.\w+", lines[safe])) == names
+    assert "nothing else" in lines[safe]
+    assert lines[safe].endswith("Go to step 4.")
+    assert lines[safe + 1].strip().startswith("- Anything else, also when it prints nothing: [stop](#what-stop-means)")
 
 
 def test_going_back_asks_about_the_database_first():
