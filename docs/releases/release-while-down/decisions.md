@@ -82,3 +82,18 @@ The final review looked at these and left them, as outside the design. The lead 
 - The page about the file store release has its "Afterwards" in this change. Undoing this change would remove that record too.
 - The private copy takes its Docker images by name, not by an exact fingerprint. That is enough for a copy that is thrown away. **Done after all: the release check of 26 December asked for the fingerprints.**
 - When the backup of 04:00 really ends isn't known. The project map has it as an open question.
+
+## At the release check
+
+26 December 2026. No reviewer blocked the release. The lead decided this about what they found:
+
+- **Done:** all their conditions for the guide, the tests and the private copy. The largest: a mistyped code in part 4 is no longer a reason to stop; the deployment page points to the guide in its first line; and tests now hold the guide's riskiest rules: every answer that must be a stop, and which changes of the database are safe to go back from.
+- **Not taken:** `stop.sh` without a name goes on removing every copy, as one person uses the computer. The sentence about packages in part 4, step 3 stays, as the plan asks for it.
+
+**Follow-up work, not in this release:**
+
+- **A pause that is forgotten.** Nothing reminds the owner that automatic releases are off, so later security fixes wouldn't go live. A message once a day would do.
+- **A site that is down for another reason that the Pi notices first.** If a new version waits and, for instance, the disk is full, the message is about that, without the restart command and without a link. It was so before.
+- **How far a fault in the site could reach into the Pi.** The guide no longer says that the password rule protects the whole Pi. Somebody who knows Linux servers should look at how the site's programs are kept apart from the rest.
+- **A version that failed before can be tried once more,** if it is still on GitHub when a later trouble makes the owner go back. It should fail again, and the Pi should go back by itself: a second, short outage. Rare, and found by reading only.
+- **A line in the guide about messages:** what the Pi never asks for, so that a false message stands out.
