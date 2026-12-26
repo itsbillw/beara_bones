@@ -1,6 +1,6 @@
 # Fixtures and results on the Overview: design
 
-**Status:** Updated on 26 December 2026 after the trio review. Waiting for the owner's approval. The owner chose the left-right pages from a clickable mock-up, then said yes to all four recommendations from the review. The reports, decisions and reasons are in [the trio review](../../releases/fixtures-widget/trio-review.md). Anything marked "my call" is a proposal the owner hasn't ruled on.
+**Status:** Approved by the owner on 26 December 2026, with the five additions made after the trio review. The build plan is [here](../plans/2026-12-26-fixtures-widget.md). The owner chose the left-right pages from a clickable mock-up, then said yes to all four recommendations from the review. The reports, decisions and reasons are in [the trio review](../../releases/fixtures-widget/trio-review.md). Anything marked "my call" is a proposal the owner hasn't ruled on.
 
 **Lane:** Standard. It adds to a public page and to the football data. Nothing is deleted, and the nightly download doesn't change.
 
@@ -208,7 +208,7 @@ I tried this on all 102 stored seasons that have a next season. The Championship
 | Which play-off games are first or second legs | The labels                          |
 | For each club and season: went up, went down  | The two lines, and step 2's letters |
 
-Three short hand-written lists go beside them: which league is above which, the seven new codes, and notes such as the one on Southampton.
+Three short hand-written lists go beside them: which league is above which, the eight new codes, and notes such as the one on Southampton.
 
 **Nothing new is downloaded or loaded.** All of it comes from games already stored. The review found that adding shoot-out scores in the usual way would have stopped the nightly update for every league. This design doesn't touch that part.
 
@@ -323,8 +323,8 @@ Nothing is removed or rewritten. Press **Revert** on the pull request and merge 
 
 ## What comes after
 
-- **Points deductions.** Step 2 puts letters in the table, so the table has to be right first. It matters today too: press reports say Southampton lose four points this season, and the site's table shows all 39 they won.
-- **Step 2, letters in the table:** C, P and R beside clubs in a finished table, and the right places marked in the Championship table. It reads the facts this step stores.
+- **Step 2, letters and points deductions in the table:** C, P and R beside clubs in a finished table, and the right places marked in the Championship table. It reads the facts this step stores.
+- **Points deductions** go with step 2, because the letters look wrong beside a table in the wrong order. The owner suggested an asterisk on the club's row and a short footnote under the table. My proposal is to take the points off as well, since readers expect an asterisk to mean that. A footnote works on a phone, where there is no mouse to hover with. It needs one more short hand-written list: club, season, points, date and reason. It matters today too: press reports say Southampton lose four points this season, and the site's table shows all 39 they won.
 - **Step 3, Elo:** one shared rating for the two English leagues, so that a club's line carries on when it moves.
 
 Each gets its own design.
