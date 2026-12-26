@@ -153,7 +153,7 @@ It can be done sooner by someone who can sign in to the Pi: follow [part 4 of "W
 2. **Awkward files.** We found cases that show the server-error page: a very long file name, and importing a file that isn't a zip.
 3. **Updating a database that already has real data in it.** Nearly all tests start from an empty one.
 4. **The front web server's settings (NGINX).** They exist only as text in the deployment guide, so nothing checks that the live ones match.
-5. **The steps in [When the site is down](deployment.md#when-the-site-is-down).** Only the Pi's link to them is tested. Nothing warns you if an edit breaks a step, or if new words in the messages of `scripts/self_deploy.py` no longer match the ones that the guide looks for. After either, try the steps on a private copy, never on the Pi. Its scripts are in git: `git checkout 775e8b8 -- docs/releases/release-while-down/private-copy` brings them back.
+5. **The steps in [When the site is down](deployment.md#when-the-site-is-down).** Only the Pi's link to them is tested. Nothing warns you if an edit breaks a step, or if new words in the messages of `scripts/self_deploy.py` no longer match the ones that the guide looks for. After either, try the steps on a private copy, never on the Pi. Its scripts are in git: `git checkout 775e8b8 -- docs/releases/release-while-down/private-copy` brings them back. How to use them is under "How to do it again" in `git show 775e8b8:docs/releases/release-while-down/rehearsal.md`.
 
 ## 6. The ten biggest risks, worst first
 
@@ -246,23 +246,32 @@ There is no `docs/STAKEHOLDERS.md` yet, so we couldn't check any of this against
 
 ## 9. Work that was put off
 
-Moved here on 26 December 2026 from the papers of finished releases. None of it has a date.
+None of this is done, and none of it has a date. The list was moved here on 26 December 2026 from the papers of finished releases.
 
-**Before anyone is invited to the vault**
+**To do before anyone is invited to the vault**
 
-- When the file store is away, a page or PDF that needs a file says so and offers to try again. A failed save keeps the typed text (watch a few people try it). A failed upload or import says so until it is dismissed. An incomplete export is never handed over. "Not deleted" is marked as an alert.
-- A note whose file is missing says so on its page, and can be deleted there. A PDF whose preview can't load shows an icon, not a broken picture.
-- Deleting a note also removes its text from the site's saved copies (risk 3), and hidden pieces of failed uploads are cleared up.
-- Preview pictures no longer hold up other pages when the file store is slow ([ADR-0026](adr/0026-the-site-gives-up-on-the-file-store.md)).
-- A zip with a folder name that is too long, or a note with a very long title, is refused with a clear sentence.
-- The owner hears of a damaged note as soon as it is skipped, not only when somebody opens it. The guide has tried steps to put back a single file.
-- An administrator can no longer type a document's file key by hand, and so attach the wrong file. Members never could.
-- Somebody qualified in data protection looks at what is kept after a delete, what members are told, and whether screenshots of the site's log may be shown to an AI service.
+- Say so when a page or PDF can't get its file, and offer to try again. The PDF reader's message must also work with a screen reader.
+- Keep the typed text when a save fails. Say what didn't happen when a new note, an upload, an import or an export fails, and never hand over an incomplete export. Mark "Not deleted" as an alert.
+- Watch a few people meet these messages. After a failed save, do they think that the text is gone? That matters most. Do they notice "Not deleted", and can they read the one about a refused zip before it goes?
+- Let a note whose file is missing say so on its page, and be deleted there. Show an icon, not a broken picture, for a PDF whose preview can't load.
+- Remove a deleted note's text from the site's saved copies (risk 3), and clear up the hidden pieces of failed uploads.
+- Compare the stored files with the documents, without changing anything. Before 24 December 2026 the vault could say "Document deleted" when the file had stayed.
+- Stop slow preview pictures from holding up other pages ([ADR-0026](adr/0026-the-site-gives-up-on-the-file-store.md)).
+- Refuse a zip with a folder name that is too long, or a note with a very long title, with a clear sentence.
+- Tell the owner of a damaged note as soon as it is skipped, not only when somebody opens it. Write and try the steps to put back a single file.
+- Make a document's two file keys read-only in the admin. An administrator can type one by hand today, and so attach the wrong file. Members can't.
+- Ask somebody qualified in data protection what may be kept after a delete, what members must be told, and whether screenshots of the site's log may be shown to an AI service.
 
-**Keeping the Pi safe and up to date**
+**To do to keep the Pi safe and up to date**
 
-- A message once a day while automatic releases are paused. A forgotten pause also holds back security fixes.
-- Somebody who knows Linux servers looks at how far a fault in the site could reach into the Pi.
-- The guide says what the Pi never asks for, so that a false message stands out.
-- If the Pi first notices another fault, such as a full disk, its message has the restart command and the link to the guide too. The message about the file store says where to look.
-- A version that failed once isn't tried again while going back. Rare, and found by reading only.
+- Send a message once a day while automatic releases are paused. A forgotten pause also holds back security fixes.
+- Ask somebody who knows Linux servers how far a fault in the site could reach into the Pi.
+- Say in the guide what the Pi never asks for, so that a false message stands out.
+- Link to the guide from the messages about a failed release, and say where to look in the message about the file store.
+- Give the restart command and the link also when the Pi first notices another fault, such as a full disk.
+- Stop a version that failed once from being tried again while going back. That can happen today, though rarely. It was found by reading only.
+- Try the guide once on a real phone: do its links open at the right heading, and can you paste a grey box and change a word in it? If you have done this, take the line out.
+
+**To ask football followers**
+
+- Shown a table with 16 initials and 4 badges, do they think that something is broken?
