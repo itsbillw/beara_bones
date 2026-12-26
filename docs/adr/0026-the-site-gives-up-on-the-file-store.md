@@ -4,7 +4,7 @@
 
 ## Context
 
-A football page needs the file store only for its badges. Yet the site waited up to five minutes for each answer, several times over, and it can answer eight requests at once. So a store that took the call and never answered filled the site up, and every page waited behind the badges. In a [rehearsal](../releases/file-store-outage/rehearsal.md), a football page then hadn't come after two minutes. The vault also said "Document deleted" when the store had never answered.
+A football page needs the file store only for its badges. Yet the site waited up to five minutes for each answer, several times over, and it can answer eight requests at once. So a store that took the call and never answered filled the site up, and every page waited behind the badges. In a rehearsal, a football page then hadn't come after two minutes (its record is in git: `git show 775e8b8:docs/releases/file-store-outage/rehearsal.md`). The vault also said "Document deleted" when the store had never answered.
 
 Three ways out were weighed:
 

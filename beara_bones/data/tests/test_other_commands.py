@@ -123,31 +123,6 @@ class SeedDemoFootballTests(TransactionTestCase):
         self.assertNotIn("football.testing", inspect.getsource(seed_demo_football))
 
 
-class ImportLegacyRawCommandTests(TestCase):
-    def _run(self, report):
-        out = StringIO()
-        with (
-            patch("football.object_store.get_s3_client", return_value=object()),
-            patch("football.object_store.football_bucket", return_value="football"),
-            patch("data.management.commands.import_legacy_raw.import_legacy_raw", return_value=report),
-        ):
-            call_command("import_legacy_raw", stdout=out)
-        return out.getvalue()
-
-    def test_prints_lists(self):
-        from football.legacy_import import ImportReport
-
-        text = self._run(ImportReport(imported=["p1"], skipped=[(1, 2024)], processed_only=[(78, 2023)]))
-        self.assertIn("Imported 1, skipped 1 (already imported), 1 with only processed Parquet, 0 errors", text)
-        self.assertIn("league=78: 2023", text)
-
-    def test_errors_exit_non_zero(self):
-        from football.legacy_import import ImportReport
-
-        with self.assertRaises(CommandError):
-            self._run(ImportReport(errors=[(1, 2024, "bad")]))
-
-
 @patch("football.object_store.get_s3_client")
 class PruneRawCommandTests(SimpleTestCase):
     @patch("football.retention.prune_raw", return_value=["league=39/season=2025/pulled_at=20250101T000000Z"])

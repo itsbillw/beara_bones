@@ -801,7 +801,7 @@ The site may stay down until then. Waiting makes nothing worse.
 - **If the Pi's message says "Deploying … failed", show it to Claude in the end, also when all seems well.** A football page that opens can't show that background jobs have stopped.
 - **`sudo` may ask for a password,** except to restart the site. Type it only when it asks. It is the password of the user you signed in as, and nothing shows while you type it. "Sorry, try again" means: type it once more. Don't change this rule: without it, a fault in the site could take over the whole Pi at once. It isn't full protection.
 - **If the message names another service than `beara-web`,** use that name wherever this page says `beara-web`, and type `make deploy SYSTEMCTL_SERVICE=…` with it in place of `make deploy`.
-- **AI testers have tried this page on a private copy,** all five parts though not every answer, and never on the Pi itself: [how it went](releases/release-while-down/rehearsal.md).
+- **AI testers have tried this page on a private copy,** all five parts though not every answer, and never on the Pi itself.
 
 ### 1. Restart the site
 
@@ -1195,16 +1195,12 @@ A key is never written twice. dlt loads each pull into the DuckDB warehouse (`da
 
 **Retention.** `make prune-raw` deletes whole pulls older than `FOOTBALL_RAW_RETENTION_DAYS` (default 90), and always keeps the newest passed pull of every league-season. `make prune-raw DRY_RUN=1` counts what it would delete (`-v 2` on `manage.py prune_raw` lists each pull). `run_football_pipeline` runs retention at the end of every run that is not check-only; a prune failure is logged and alerted but does not fail the run.
 
-The one-off rollout of the raw layer (Project C) is [archived](runbooks/archive/raw-layer-rollout.md).
-
 ## Marts and publishing
 
 dbt builds the football facts as marts on top of the warehouse's `fixtures_current` (`data_modelling/models/marts/`). `football/serving.py` publishes the 12 contracted marts into Postgres `serving.*`: it copies each into `serving.<table>_next`, then swaps all of them in one transaction and adds a row to `serving.publish_log`. A reader sees the whole old set or the whole new set, and a failed publish leaves the old tables serving and sends one alert. The pipeline owns the `serving` schema; no Django migration touches it.
 
 - **Publish:** `run_football_pipeline` and `rebuild_football_from_storage` publish once, at the end of any run that loaded something. `cd beara_bones && uv run --no-dev python manage.py publish_marts` (or `make publish-marts`) rebuilds the marts and publishes on demand. Good: `published 12 tables, N rows in Xs (dbt Ys, copy Zs)`, with X under 90; Y is building and testing the marts, Z is the copy and swap (both are in `publish_log`). A run's publish is logged with the run's batch id as its `run_id`, the `batch_id` its pipeline runs share (each run also keeps its pull id, rows, step timings and gate failures), so `SELECT * FROM data_pipelinerun WHERE batch_id = '<run_id>'` lists the runs behind a publish; `publish_marts` on its own logs a fresh id. At the end of a run, a good publish is part of the run's summary line (`… 0 failed; published 12 tables, …`); a failed one prints `not published: N failure(s): <first failure>` on a line of its own.
 - **What reads them:** the football page, its JSON endpoints, the landing page's teaser and the read-only Fixture admin (on `serving.fct_matches`). Part 2 dropped `data_fixture`; a passed pull reaches the site at the publish that ends its run. The parity check that proved the marts against the old code (part 1) was removed with the old logic.
-
-The one-off rollout of the marts (Project D, part 2) is [archived](runbooks/archive/marts-rollout.md).
 
 ## Operations
 
@@ -1233,11 +1229,6 @@ The one-off rollout of the marts (Project D, part 2) is [archived](runbooks/arch
 
 GitHub, not the Pi, serves the [dbt docs](https://itsbillw.github.io/beara_bones/). The `dbt docs` workflow rebuilds them when `main` changes the models ([ADR-0017](adr/0017-dbt-docs-from-made-up-fixtures.md)). Once per repo, set **Settings → Pages → Source** to **GitHub Actions**; until then the workflow's deploy job fails and the link on the "How this works" page leads nowhere. To rebuild by hand, run the workflow from the Actions tab.
 
-## Archived runbooks
+## Archived runbook
 
-One-off rollouts that have been done, kept as a record in [`docs/runbooks/archive/`](runbooks/archive/):
-
-- [First deploy of the pipeline gates](runbooks/archive/pipeline-gates-first-deploy.md) (Project A)
-- [Rolling out the raw layer](runbooks/archive/raw-layer-rollout.md) (Project C)
-- [Rolling out the marts](runbooks/archive/marts-rollout.md) (Project D, part 2)
-- [Moving from MariaDB to Postgres](runbooks/archive/mariadb-to-postgres.md); its last section, removing MariaDB, still applies if MariaDB runs on the Pi
+[Moving from MariaDB to Postgres](runbooks/archive/mariadb-to-postgres.md) has been done. It is kept for its last section, removing MariaDB, which still applies if MariaDB runs on the Pi.
