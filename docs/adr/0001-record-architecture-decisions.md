@@ -14,4 +14,4 @@ Keep one short Markdown file per decision in `docs/adr/`, numbered, with Status,
 
 - A decision that would surprise a reader of the code gets an ADR in the same pull request.
 - A changed decision gets a new ADR that supersedes the old one; the old one stays, marked superseded.
-- Specs and plans in `docs/superpowers/` stay as written: they are the history of how the work was planned.
+- A design in `docs/superpowers/specs/` stays only while it still helps a reader understand the code. Plans, reviews and test evidence are removed once the work is live; git keeps them. (Changed on 26 December 2026: until then, all of them stayed.)
