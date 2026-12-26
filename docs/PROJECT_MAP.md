@@ -153,7 +153,7 @@ It can be done sooner by someone who can sign in to the Pi: follow [part 4 of "W
 2. **Awkward files.** We found cases that show the server-error page: a very long file name, and importing a file that isn't a zip.
 3. **Updating a database that already has real data in it.** Nearly all tests start from an empty one.
 4. **The front web server's settings (NGINX).** They exist only as text in the deployment guide, so nothing checks that the live ones match.
-5. **The steps in [When the site is down](deployment.md#when-the-site-is-down).** Only the Pi's link to them is tested, so try a step again after changing it.
+5. **The steps in [When the site is down](deployment.md#when-the-site-is-down).** Only the Pi's link to them is tested. Nothing warns you if an edit breaks a step, or if new words in the messages of `scripts/self_deploy.py` no longer match the ones that the guide looks for. After either, try the steps on a private copy, never on the Pi. Its scripts are in git: `git checkout 775e8b8 -- docs/releases/release-while-down/private-copy` brings them back.
 
 ## 6. The ten biggest risks, worst first
 
@@ -243,3 +243,26 @@ Found by using a private copy of the site as each type of user. We have no visit
 16. Do you have a spare machine that could be a staging copy, and can anyone else sign in to the Pi if you're away?
 
 There is no `docs/STAKEHOLDERS.md` yet, so we couldn't check any of this against what people have been promised.
+
+## 9. Work that was put off
+
+Moved here on 26 December 2026 from the papers of finished releases. None of it has a date.
+
+**Before anyone is invited to the vault**
+
+- When the file store is away, a page or PDF that needs a file says so and offers to try again. A failed save keeps the typed text (watch a few people try it). A failed upload or import says so until it is dismissed. An incomplete export is never handed over. "Not deleted" is marked as an alert.
+- A note whose file is missing says so on its page, and can be deleted there. A PDF whose preview can't load shows an icon, not a broken picture.
+- Deleting a note also removes its text from the site's saved copies (risk 3), and hidden pieces of failed uploads are cleared up.
+- Preview pictures no longer hold up other pages when the file store is slow ([ADR-0026](adr/0026-the-site-gives-up-on-the-file-store.md)).
+- A zip with a folder name that is too long, or a note with a very long title, is refused with a clear sentence.
+- The owner hears of a damaged note as soon as it is skipped, not only when somebody opens it. The guide has tried steps to put back a single file.
+- An administrator can no longer type a document's file key by hand, and so attach the wrong file. Members never could.
+- Somebody qualified in data protection looks at what is kept after a delete, what members are told, and whether screenshots of the site's log may be shown to an AI service.
+
+**Keeping the Pi safe and up to date**
+
+- A message once a day while automatic releases are paused. A forgotten pause also holds back security fixes.
+- Somebody who knows Linux servers looks at how far a fault in the site could reach into the Pi.
+- The guide says what the Pi never asks for, so that a false message stands out.
+- If the Pi first notices another fault, such as a full disk, its message has the restart command and the link to the guide too. The message about the file store says where to look.
+- A version that failed once isn't tried again while going back. Rare, and found by reading only.
