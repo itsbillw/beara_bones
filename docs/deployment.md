@@ -790,7 +790,7 @@ You can still [deploy by hand](#3-release-the-new-version-by-hand); put `.deploy
 
 ### What "stop" means
 
-1. Leave the file `.deploy-hold` where it is, if it is there.
+1. Leave the file `.deploy-hold` where it is, if it is there. If the pause is on, set a reminder on your phone.
 2. Change nothing more, on the Pi or on GitHub.
 3. Show Claude a screenshot of the last lines, and the one of the error if you took it. Say which part you were in. Cut out members' details and invite links first. If you can't tell, describe it instead. Delete the screenshots afterwards.
 

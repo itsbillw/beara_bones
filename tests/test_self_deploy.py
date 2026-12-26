@@ -1174,7 +1174,8 @@ def test_every_answer_that_must_stop_still_stops(number):
 def test_a_stop_leaves_the_pause_and_everything_else_as_they_are():
     steps = _part(0).split('\n### What "stop" means\n')[1].split("\n### ")[0].strip().splitlines()
     assert steps[:2] == [
-        "1. Leave the file `.deploy-hold` where it is, if it is there.",
+        "1. Leave the file `.deploy-hold` where it is, if it is there. "
+        "If the pause is on, set a reminder on your phone.",
         "2. Change nothing more, on the Pi or on GitHub.",
     ]
     # Only the last block of parts 3 and 4 takes the pause off.
