@@ -23,15 +23,15 @@ It is the source of [itsbillw.eu](https://itsbillw.eu), a personal website run f
 - **The Learning vault:** an invite-only library of notes and PDFs. Each member sees only their own files.
 - **An admin area** for the owner: leagues, seasons, invites and accounts.
 
-| Part            | What it does                                                                                       | Where it lives                                             |
-| --------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Website         | Shows the pages. It only displays football facts; it doesn't work them out                         | `beara_bones/home`, `beara_bones/data`                     |
-| Vault           | Accounts, notes, PDFs, search, zip import and export                                               | `beara_bones/learning`                                     |
-| Pipeline        | Fetches match data, checks it, works out tables and statistics                                     | `football/`, `data_modelling/`                             |
-| Scheduler       | Starts the nightly football update and records each run (a tool called Dagster, or a simple timer) | `beara_bones/orchestration`, `deploy/`                     |
-| Database        | Accounts, note titles, finished football tables (Postgres)                                         | On the Pi                                                  |
-| File store      | Uploaded files, club crests and the raw football downloads (Garage)                                | On the Pi                                                  |
-| Outside helpers | API-Football supplies the data; Telegram carries alerts; Uptime Kuma watches for silence           | API-Football and Telegram are outside; see risk 7 for Kuma |
+| Part            | What it does                                                                                                            | Where it lives                                             |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Website         | Shows the pages. It only displays football facts; it doesn't work them out                                              | `beara_bones/home`, `beara_bones/data`                     |
+| Vault           | Accounts, notes, PDFs, search, zip import and export                                                                    | `beara_bones/learning`                                     |
+| Pipeline        | Fetches match data, checks it, works out tables and statistics                                                          | `football/`, `data_modelling/`                             |
+| Scheduler       | Starts the nightly football update and records each run (a tool called Dagster; a simple timer is kept as the way back) | `beara_bones/orchestration`, `deploy/`                     |
+| Database        | Accounts, note titles, finished football tables (Postgres)                                                              | On the Pi                                                  |
+| File store      | Uploaded files, club crests and the raw football downloads (Garage)                                                     | On the Pi                                                  |
+| Outside helpers | API-Football supplies the data; Telegram carries alerts; Uptime Kuma watches for silence                                | API-Football and Telegram are outside; see risk 7 for Kuma |
 
 **How a result reaches the screen.** At 23:45 Spain time the pipeline asks API-Football for each league's current season. It saves the raw answer, checks it, recalculates every table, then swaps the new set in all at once. Visitors see results the next day, not live. If a check fails, the site keeps the previous night's data and the owner gets a Telegram message.
 
@@ -239,7 +239,7 @@ Found by using a private copy of the site as each type of user. We have no visit
 
 13. What is the 04:00 backup, where does it copy to, and how long is the site down?
 14. Has a release ever failed on the Pi, and how long does one take there? The file `deploys.log` would show it.
-15. Is Dagster running the nightly update, or the simple timer? Do you want to keep both?
+15. Dagster runs the nightly update. Do you want to keep the simple timer as the way back?
 16. Do you have a spare machine that could be a staging copy, and can anyone else sign in to the Pi if you're away?
 
 There is no `docs/STAKEHOLDERS.md` yet, so we couldn't check any of this against what people have been promised.
