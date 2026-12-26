@@ -166,7 +166,7 @@ I tried this on all 102 stored seasons that have a next season. The Championship
 
 ### Changes elsewhere on the page
 
-- **Club codes.** Seven pairs of clubs share a three-letter code, so a phone would show "SRO 2–0 SRO". One club of each pair gets a new code, everywhere codes are used, the phone league table included. The codes are my call:
+- **Club codes.** Seven pairs of clubs share a three-letter code, so a phone would show "SRO 2–0 SRO". At least one club of each pair gets a new code, everywhere codes are used, the phone league table included. The codes are my call:
 
   | Pair                             | Today | Becomes     |
   | -------------------------------- | ----- | ----------- |
@@ -184,7 +184,7 @@ I tried this on all 102 stored seasons that have a next season. The Championship
 
 - A season with no games, or whose games have no matchweek numbers, doesn't show the card.
 - The card's space is kept while the page loads, so nothing below it jumps.
-- If the new facts aren't in the site's data yet, the page shows without the card, exactly as today.
+- If the new facts aren't in the site's data yet, the page shows without the card, and everything else works as today.
 - If the site's data is late, the card shows what the rest of the page shows.
 
 ### For everyone
@@ -246,7 +246,7 @@ Three short hand-written lists go beside them: which league is above which, the 
 
 ## Releasing it, step by step
 
-1. The owner merges the pull request. The new code goes live within minutes. The page looks as it did, without the card.
+1. The owner merges the pull request. The new code goes live within minutes. The page works as it did, without the card.
 2. The owner opens `/data` to see that it still works. The server's own check after a release doesn't look at that page.
 3. In the daytime, the owner signs in, presses **Refresh pipeline** at the top of the football page and waits for it to finish. The card then appears. There is no need to wait for 23:45.
 4. The owner opens this season, a finished Championship season and a finished Bundesliga season.
