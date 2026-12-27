@@ -26,7 +26,7 @@ There is no new setting, key, service or cost. No table that exists today change
 ## Before
 
 - [ ] All automated checks are green. _They ran on this computer, not yet on GitHub. GitHub runs them when the pull request opens. The check for known faults in packages couldn't run here. No package changes in this release._
-- [ ] Evidence approved by the person releasing
+- [x] Evidence approved by the person releasing. _27 December 2026, as it is._
 - [ ] Tried on staging by the person releasing. _Not possible: there is no staging copy._
 - [ ] Rollback rehearsed on staging. Date: \_\_\_\_ Time taken: \_\_\_\_ _Not rehearsed, neither on a staging copy nor on the Pi. On 27 December 2026 an AI tried it on a private copy on another computer: see "What was tried"._
 - [ ] Backup taken and restore tested (if data changes). Date: \_\_\_\_ _The Pi copies the database by itself before each release. No step here needs that copy. Whether a restore test has ever passed on the Pi isn't known here._

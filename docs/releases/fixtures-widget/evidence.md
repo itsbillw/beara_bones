@@ -4,6 +4,8 @@ Release check of 27 December 2026, on the branch `claude/kind-bohr-iinfi2`, comp
 
 No reviewer blocked the release. Security and UX passed it. QA and platform passed it with conditions, listed below. The product-advisor supports it, with changes.
 
+**The owner approved the release as it is on 27 December 2026,** without the changes that the product-advisor asked for first: "Go for it as-is and we can fine tune later if there are issues". The points left for later are QA's findings 1 to 4 and the UX expert's findings 1 to 7.
+
 ## Tests
 
 Run on `18af3af`, with nothing uncommitted.
@@ -57,7 +59,7 @@ Seen on screen as well: the card with seven leagues' real seasons, from saved co
 
 | Who      | Condition                                                               | State                                                                                                    |
 | -------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| QA       | The owner accepts findings 1 to 3, or has them fixed                    | **Open: the owner decides**                                                                              |
+| QA       | The owner accepts findings 1 to 3, or has them fixed                    | Accepted by the owner, 27 December 2026                                                                  |
 | QA       | Straight after the release, the owner checks play-offs on the live site | A live check in the [deployment plan](deployment-plan.md)                                                |
 | Platform | The guide would have the owner undo a healthy release                   | Done: `docs/deployment.md` now points to the deployment plan. Not looked at again by the reviewer        |
 | Platform | The plan must be reachable after an undo                                | The plan is saved, with a link to it at its top. Its steps go in the pull request's text when that opens |

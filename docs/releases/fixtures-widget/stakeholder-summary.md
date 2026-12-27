@@ -1,6 +1,6 @@
 # Fixtures and results card: summary
 
-**Not on the site yet.** This describes the version tested on 27 December 2026. The owner still has to approve it.
+**Not on the site yet.** This describes the version tested on 27 December 2026, which the owner approved the same day.
 
 ## What changes
 
@@ -37,9 +37,9 @@ There are no visitor numbers, so we don't know yet how many people want this.
 
 ## What happens next
 
-1. The owner decides on the small points that the check found, and approves the release.
+1. The owner reads the source of a note about one club, then releases the new version.
 2. The new version goes live. The card appears after the next update of the football data, and the owner checks it on real seasons. If it is wrong, it can be taken away again. Only the card and the new codes would go.
-3. Three people try the page without help, to see if the card is useful.
+3. Three people try the page without help, to see if the card is useful. The small points that the check found are looked at then.
 4. Later, as separate pieces of work: points deductions and signs for champions and for clubs going up or down in the league table, then ratings that follow a club between the two English leagues.
 
 The full record of what was tested is in [evidence.md](evidence.md).
