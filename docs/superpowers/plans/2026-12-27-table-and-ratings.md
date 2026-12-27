@@ -12,14 +12,15 @@
 
 ## Where the build stands
 
-| Task    | State                           | Commits              |
-| ------- | ------------------------------- | -------------------- |
-| 1       | Done, reviewed and pushed       | `34de566`            |
-| 2       | Done, reviewed and pushed       | `07dcce7`, `7762336` |
-| 3       | Done, reviewed and pushed       | `2bf1f33`, `43388e3` |
-| 4       | Done, reviewed and pushed       | `8ae851e`, `2881516` |
-| 5       | Done, reviewed and pushed       | `43e945b`            |
-| 6 to 12 | Not finished. Start with Task 6 |                      |
+| Task    | State                                  | Commits              |
+| ------- | -------------------------------------- | -------------------- |
+| 1       | Done, reviewed and pushed              | `34de566`            |
+| 2       | Done, reviewed and pushed              | `07dcce7`, `7762336` |
+| 3       | Done, reviewed and pushed              | `2bf1f33`, `43388e3` |
+| 4       | Done, reviewed and pushed              | `8ae851e`, `2881516` |
+| 5       | Done, reviewed and pushed              | `43e945b`            |
+| 6       | Built and pushed, **not reviewed yet** | `f9943a4`, `c04be24` |
+| 7 to 12 | Not finished. Start with Task 7        |                      |
 
 The branch is `claude/kind-bohr-iinfi2`. Nothing is live and no pull request is open. To pick the build up in a new session, follow [the pick-up notes](../../releases/table-and-ratings/resume.md). Every decision made so far is in [`decisions.md`](../../releases/table-and-ratings/decisions.md). Earlier reviews added a few lines to later tasks: each is marked **Carried over**.
 
@@ -622,7 +623,7 @@ Also, each as a test of its own: 78/2024 says "P and R will show once next seaso
 - Consumes: `takenOff`, `deductionText`, `points`, and the browser tests' `dock`.
 - Produces: `changeText(facts, team, k) -> string | null`, the net change at exactly `k`: `"12 points taken off"`, `"4 points given back"`. `gamesPerTeam` leaves `model.js`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
 ```js
 test("the race says what changed at the matchweek it happened", () => {
@@ -666,15 +667,15 @@ In the browser, over 39/2025 (under way), with club 13 (Sunderland) docked so th
 | `test_a_phone_says_the_chances_scroll`             | At 390 pixels "scroll for chances" shows above the projection table, at 1280 it doesn't                                                                                                              |
 | `test_a_tie_at_the_top_names_no_champion`          | On a finished season with facts and no C, the tile says "Top of the table"; with one, "Champions"; **with no facts at all, "Champions" as today**                                                    |
 
-- [ ] **Step 2: See them fail.** Run: `make test-js`, then `E2E=1 uv run pytest beara_bones/e2e/test_table.py -q`.
-- [ ] **Step 3: Build.**
+- [x] **Step 2: See them fail.** Run: `make test-js`, then `E2E=1 uv run pytest beara_bones/e2e/test_table.py -q`.
+- [x] **Step 3: Build.**
   - `goals_model.js`: `simulate` counts totals from the lowest starting points instead of from zero.
   - `race.js`: the points scale starts at the lowest total of any club, rounded down to a ten, never above zero. The grid lines follow, and zero is always one of them, also when they go up in twenties.
   - `projection.js`: the points a club won are `3 × w + d` of its row, wherever xPts is compared. The axis may start below zero. The short headings apply when a zone is labelled "Automatic promotion". On a finished season the line above says "…against the points it won on the pitch."
   - `team.js`: the pace, from the club's own games that aren't cancelled, only while it has games left.
   - No number in these places prints a hyphen for a minus.
-- [ ] **Step 4: Run** `make test-js`, `make test-e2e`, and **`make lighthouse`: record the size of the page's scripts** (90.8 KB before this work, limit 95). Over the limit: tell the lead, who raises it no further than needed, and to 100 at most. Over 100: stop, the owner chooses.
-- [ ] **Step 5: Commit** "Make the race, projection and Team tab agree with deductions", then push.
+- [x] **Step 4: Run** `make test-js`, `make test-e2e`, and **`make lighthouse`: record the size of the page's scripts** (90.8 KB before this work, limit 95). Over the limit: tell the lead, who raises it no further than needed, and to 100 at most. Over 100: stop, the owner chooses.
+- [x] **Step 5: Commit** "Make the race, projection and Team tab agree with deductions", then push.
 
 ---
 
@@ -913,7 +914,7 @@ test("play-off rounds have short names", () => {
 **Carried over from earlier reviews:**
 
 - Bring the scripts' limit in `lighthouserc.cjs` and ADR-0022 down from 100 KB to what the finished build needs, rounded up to a whole kilobyte with about one to spare.
-- The release steps, the deployment plan and the stakeholder summary must say that two small style changes show at once on phones, before the first update: three results under Form up to 380 pixels wide, and a slightly wider table.
+- The release steps, the deployment plan and the stakeholder summary must say what shows at once, before the first update. On phones: three results under Form up to 380 pixels wide, a slightly wider table, and a hint that the projection scrolls. Everywhere: the corrected pace, and a real minus sign in goal difference.
 - `decisions.md` exists already: finish it, don't start it.
 
 **Files:**
