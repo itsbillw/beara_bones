@@ -3,7 +3,7 @@
 import json
 import os
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from io import StringIO
@@ -55,16 +55,26 @@ def _row(fixture_id: int, **overrides) -> dict:
     return row
 
 
+# Lists with no line about any made-up season, for tests that pin what is published. Made-up games can sit under a
+# real league and season, where a new line in a real list would change them.
+NO_NOTES_OR_DEDUCTIONS = {
+    "league_notes": "league,season,kind,note,source\n",
+    "points_deductions": "league,season,team_id,name,points,applies_from,reason,source\n",
+}
+
+
 def _publish(
     cls: Any,
     pages: dict[tuple[int, int], dict | list[dict]],
     *,
     run_id: str,
     pulled_at: datetime = PULLED_AT,
+    lists: Mapping[str, str] | None = None,
 ) -> Path:
     """Build the marts from `pages` (pulled at `pulled_at`) and publish them into the test database's serving
     schema, where they stay until the next publish (the serving tables are the pipeline's, outside the test
-    transaction). Returns the DuckDB path, in a temp directory removed after the class."""
+    transaction). Returns the DuckDB path, in a temp directory removed after the class. `lists` replaces hand-kept
+    lists, as in football.testing.build_marts."""
     import shutil
 
     from data.publishing import serving_conninfo
@@ -72,7 +82,7 @@ def _publish(
 
     tmp = Path(tempfile.mkdtemp())
     cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
-    return publish_pages(tmp, pages, serving_conninfo(), run_id=run_id, pulled_at=pulled_at)
+    return publish_pages(tmp, pages, serving_conninfo(), run_id=run_id, pulled_at=pulled_at, lists=lists)
 
 
 def _unpublish() -> None:

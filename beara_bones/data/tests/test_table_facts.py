@@ -11,11 +11,12 @@ from django.db import connection
 from django.test import TestCase, TransactionTestCase, override_settings
 
 from data.publishing import serving_conninfo
+from data.serving_models import ServingPointsDeduction, ServingSeasonTable
 from data.serving_payload import season_payload
 from football.serving import publish_marts
 from football.testing import build_marts, story_pages
 
-from .helpers import _publish
+from .helpers import NO_NOTES_OR_DEDUCTIONS, _publish
 from .test_fixtures_card import NOW, PATHS
 
 TABLE_TABLES = ("dim_season_table", "fct_points_deductions")
@@ -26,7 +27,7 @@ class TableFactsTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        _publish(cls, {**story_pages(NOW)}, run_id="table-facts-tests", pulled_at=NOW)
+        _publish(cls, {**story_pages(NOW)}, run_id="table-facts-tests", pulled_at=NOW, lists=NO_NOTES_OR_DEDUCTIONS)
 
     def setUp(self) -> None:
         cache.clear()
@@ -79,6 +80,25 @@ class TableFactsTests(TestCase):
         self.assertIsNone(self.facts(39, 1999))
 
 
+class MadeUpListsTests(TestCase):
+    """Lists given to a test hold through the publish, which runs dbt a second time."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        lists = {
+            "league_notes": "league,season,kind,note,source\n40,2024,table,A made-up note,https://example.org\n",
+            "points_deductions": "league,season,team_id,name,points,applies_from,reason,source\n"
+            f"40,2024,20,Club,4,{NOW.year - 2}-01-01,broke rules,https://example.org\n",
+        }
+        _publish(cls, {**story_pages(NOW)}, run_id="table-facts-lists-tests", pulled_at=NOW, lists=lists)
+
+    def test_the_made_up_lines_are_the_published_ones(self) -> None:
+        found = ServingSeasonTable.objects.filter(league=40, season=2024).values_list("table_note", flat=True)
+        self.assertEqual(list(found), ["A made-up note"])
+        rows = ServingPointsDeduction.objects.values_list("league", "season", "team_key", "points")
+        self.assertEqual(list(rows), [(40, 2024, 20, 4)])
+
+
 class TableWithoutItsDataTests(TransactionTestCase):
     """The table's facts absent or broken, and everything else still working.
 
@@ -92,7 +112,7 @@ class TableWithoutItsDataTests(TransactionTestCase):
         super().setUpClass()
         tmp = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        cls.db = build_marts(tmp, story_pages(NOW), pulled_at=NOW)
+        cls.db = build_marts(tmp, story_pages(NOW), pulled_at=NOW, lists=NO_NOTES_OR_DEDUCTIONS)
 
     def setUp(self) -> None:
         self.publish()

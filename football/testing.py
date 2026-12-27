@@ -5,7 +5,8 @@ api_page) live in football.api_pages, for the demo seed; they are re-exported he
 """
 
 import shutil
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -49,6 +50,26 @@ def _project_with(tmp_path: Path, lists: Mapping[str, str]) -> Path:
     return project
 
 
+@contextmanager
+def _lists_in_place(tmp_path: Path, lists: Mapping[str, str] | None) -> Iterator[None]:
+    """Point dbt at the project with `lists` for every run made inside: the build's, and the publish's."""
+    project = _project_with(tmp_path, lists) if lists else DBT_PROJECT_DIR
+    with patch("football.gates.DBT_PROJECT_DIR", project):
+        yield
+
+
+def _build(tmp_path: Path, pages_by_league_season: PagesByLeagueSeason, pulled_at: datetime) -> Path:
+    db = tmp_path / "football.duckdb"
+    for (league, season), pages in pages_by_league_season.items():
+        pull_id = make_pull_id(league, season, pulled_at)
+        failures = load_pull(db, pull_id, league, season, pulled_at, [pages] if isinstance(pages, dict) else pages)
+        assert failures == [], failures
+        record_outcome(db, pull_id, "passed")
+    failures = run_dbt(db, None, select=MARTS_SELECT)
+    assert failures == [], failures
+    return db
+
+
 def build_marts(
     tmp_path: Path,
     pages_by_league_season: PagesByLeagueSeason,
@@ -58,18 +79,10 @@ def build_marts(
 ) -> Path:
     """Load each (league, season)'s page(s) as a pull passed at `pulled_at`, build the marts, return the DuckDB path.
 
-    `lists` replaces hand-kept lists by name with made-up CSV text, so that a test doesn't depend on the real ones."""
-    db = tmp_path / "football.duckdb"
-    for (league, season), pages in pages_by_league_season.items():
-        pull_id = make_pull_id(league, season, pulled_at)
-        failures = load_pull(db, pull_id, league, season, pulled_at, [pages] if isinstance(pages, dict) else pages)
-        assert failures == [], failures
-        record_outcome(db, pull_id, "passed")
-    project = _project_with(tmp_path, lists) if lists else DBT_PROJECT_DIR
-    with patch("football.gates.DBT_PROJECT_DIR", project):
-        failures = run_dbt(db, None, select=MARTS_SELECT)
-    assert failures == [], failures
-    return db
+    `lists` replaces hand-kept lists by name with made-up CSV text, so that a test doesn't depend on the real ones.
+    Publishing runs dbt again, on the real lists: to publish made-up ones, use publish_pages."""
+    with _lists_in_place(tmp_path, lists):
+        return _build(tmp_path, pages_by_league_season, pulled_at)
 
 
 def publish_pages(
@@ -79,10 +92,13 @@ def publish_pages(
     *,
     run_id: str,
     pulled_at: datetime = PULLED_AT,
+    lists: Mapping[str, str] | None = None,
 ) -> Path:
-    """build_marts, then publish them into `conninfo`'s serving schema. Returns the DuckDB path."""
-    db = build_marts(tmp_path, pages_by_league_season, pulled_at=pulled_at)
-    result = publish_marts(db, conninfo, run_id=run_id)
+    """Build the marts as build_marts does, then publish them into `conninfo`'s serving schema, on the same
+    `lists`. Returns the DuckDB path."""
+    with _lists_in_place(tmp_path, lists):
+        db = _build(tmp_path, pages_by_league_season, pulled_at)
+        result = publish_marts(db, conninfo, run_id=run_id)
     assert result.published, result.failures
     return db
 

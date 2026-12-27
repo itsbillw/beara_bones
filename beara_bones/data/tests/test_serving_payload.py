@@ -10,7 +10,7 @@ from django.urls import reverse
 
 from data.models import Fixture, League, Season
 
-from .helpers import MARTS_FIXTURES, _earlier_season, _marts_page, _publish
+from .helpers import MARTS_FIXTURES, NO_NOTES_OR_DEDUCTIONS, _earlier_season, _marts_page, _publish
 
 GOLDEN = MARTS_FIXTURES / "golden"
 
@@ -43,7 +43,7 @@ class ServingPayloadTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        _publish(cls, _marts_pages(), run_id="serving-payload-tests")
+        _publish(cls, _marts_pages(), run_id="serving-payload-tests", lists=NO_NOTES_OR_DEDUCTIONS)
         Season.objects.get_or_create(api_year=2024, defaults={"display": "2024/25"})
         League.objects.get_or_create(id=357, defaults={"name": "Empty League", "order": 9})
         Season.objects.get_or_create(api_year=2010, defaults={"display": "2010/11"})
