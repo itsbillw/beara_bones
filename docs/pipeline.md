@@ -43,7 +43,7 @@ The "Fixtures and results" card on the football page needs a few more facts. All
 
 - **The page the card opens on**, one per league and season (`dim_season_fixtures`).
 - **Which games were rearranged**, and which play-off games are a first or second leg (`fct_fixture_labels`).
-- **Which clubs went up or down** (`fct_team_moves`). This is judged by the league each club plays in next season, so nobody is named until next season's fixtures are all in. A line with the wrong number of clubs on it is left off the page, with a warning: going up, anything but the number in `league_above.csv`; going down, none, or more than four.
+- **Which clubs went up or down** (`fct_team_moves`). This is judged by the league each club plays in next season, so nobody is named until next season's fixtures are all in. A line with the wrong number of clubs on it is left off the page, with a warning: going up, anything but the number in `league_ladder.csv`; going down, none, or more than four.
 
 ### The three hand-written lists
 
@@ -60,14 +60,14 @@ team_id,name,code
 
 List each club once. A club listed twice stops every update.
 
-**`league_above.csv`** says which league is above which. The columns are the league's id, the id of the league above, and how many clubs go up each season. This line says that three clubs go up from the Championship (40) to the Premier League (39):
+**`league_ladder.csv`** says which league is above which. The columns are the league's id, the id of the league above, how many clubs go up each season, and how many points lower the league's Elo ratings start. This line says that three clubs go up from the Championship (40) to the Premier League (39), and that Championship ratings start 225 points lower:
 
 ```
-league,league_above,clubs_up
-40,39,3
+league,league_above,clubs_up,rating_gap
+40,39,3,225
 ```
 
-Only a league listed here has a "Went up" line. Both leagues must be on the site. List each league once, as a repeat stops every update. A new line also changes the lower league's play-offs page: a finished season opens on it, and it no longer says that the games decide who stays.
+Only a league listed here has a "Went up" line. Both leagues must be on the site. List each league once, as a repeat stops every update. A new line also changes the lower league's play-offs page: a finished season opens on it, and it no longer says that the games decide who stays. The two leagues' ratings change as well, in every season: they share one scale from then on, and a club keeps its rating when it moves between them ([ADR-0029](adr/0029-one-rating-scale-for-two-leagues.md)).
 
 **`league_notes.csv`** holds notes on odd seasons and on leagues, so that nobody thinks the site is wrong. The columns are the league's id, the year the season starts in, what the note is about, the note and where the fact comes from:
 

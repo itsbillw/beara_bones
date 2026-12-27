@@ -23,30 +23,44 @@ def _text(line: dict[str, str]) -> str:
     return ", ".join(str(value) for value in line.values())
 
 
-def _whole(line: dict[str, str]) -> bool:
+def _whole(line: dict[str, str], columns: tuple[str, ...]) -> bool:
     """Whether a line has one value for each column. The CSV reader puts None where there are too many or too few."""
-    return None not in line and None not in line.values()
-
-
-def _line_problems(lines: list[dict[str, str]], faults_of: Callable[[dict[str, str]], dict[str, bool]]) -> list[str]:
-    """One message for each fault in each line: the faults any list can have, and those `faults_of` finds.
-
-    A line with the wrong number of columns gets that message alone, as its values are in the wrong places."""
-    problems = []
-    for line in lines:
-        if not _whole(line):
-            problems.append(f"{_text(line)}: too many or too few columns; words with a comma need double quotes")
-            continue
-        faults = faults_of(line) | {
-            "its source isn't an https address": not line["source"].startswith("https://"),
-            "its source has a comma or a space in it": "," in line["source"] or " " in line["source"],
-        }
-        problems += [f"{_text(line)}: {fault}" for fault, found in faults.items() if found]
-    return problems
+    return None not in line and all(line.get(column) is not None for column in columns)
 
 
 def _leagues() -> set[str]:
     return {line["league"] for line in rows("table_places")}
+
+
+def _line_problems(
+    lines: list[dict[str, str]],
+    columns: tuple[str, ...],
+    key: tuple[str, ...],
+    faults_of: Callable[[dict[str, str]], dict[str, bool]],
+) -> list[str]:
+    """One message for each fault in each line: the faults any list can have, and those `faults_of` finds.
+
+    `columns` are the ones the list must have, and no two lines may have the same values under `key`. A list without
+    one of its columns gets that message alone, and so does a line with the wrong number of them, as its values are in
+    the wrong places."""
+    missing = [column for column in columns if lines and column not in lines[0]]
+    if missing:
+        return [f"the list has no column called {column}" for column in missing]
+    leagues = _leagues()
+    problems = []
+    for line in lines:
+        if not _whole(line, columns):
+            problems.append(f"{_text(line)}: too many or too few columns; words with a comma need double quotes")
+            continue
+        faults = {"its league isn't one in table_places": line["league"] not in leagues} | faults_of(line)
+        if "source" in columns:
+            faults |= {
+                "its source isn't an https address": not line["source"].startswith("https://"),
+                "its source has a comma or a space in it": "," in line["source"] or " " in line["source"],
+            }
+        problems += [f"{_text(line)}: {fault}" for fault, found in faults.items() if found]
+    listed = Counter(tuple(line[column] for column in key) for line in lines if _whole(line, columns))
+    return problems + [f"{', '.join(values)}: listed {n} times" for values, n in listed.items() if n > 1]
 
 
 def _overlap(one: tuple[str, str], other: tuple[str, str]) -> bool:
@@ -95,9 +109,14 @@ def _number(text: str) -> int | None:
     return int(text) if re.fullmatch(r"-?[0-9]+", text) else None
 
 
+def _year(text: str) -> int | None:
+    """The year that `text` is, or None."""
+    return int(text) if re.fullmatch(r"20[0-9]{2}", text) else None
+
+
 def _in_season(line: dict[str, str]) -> bool:
     """Whether a line's date is a real one that falls in its season."""
-    year = _number(line["season"])
+    year = _year(line["season"])
     try:
         day = date.fromisoformat(line["applies_from"])
     except ValueError:
@@ -109,29 +128,26 @@ def _in_season(line: dict[str, str]) -> bool:
     return date(year, 6, 1) <= day <= date(year + 1, 8, 31)
 
 
+POINTS_COLUMNS = ("league", "season", "team_id", "name", "points", "applies_from", "reason", "source")
+
+
 def _points_problems(lines: list[dict[str, str]]) -> list[str]:
     """One message for each fault in the list of points deductions."""
-    leagues = _leagues()
-    problems = _line_problems(lines, lambda line: {
-        "its league isn't one in table_places": line["league"] not in leagues,
+    ruling = ("league", "season", "team_id", "applies_from", "points")
+    problems = _line_problems(lines, POINTS_COLUMNS, ruling, lambda line: {
         "its club number isn't a number": _number(line["team_id"]) is None,
         "it has no name": not line["name"].strip(),
         "its points aren't a whole number, or are 0": not _number(line["points"]),
         "its date isn't a real one in that season": not _in_season(line),
         "it has no reason": not line["reason"].strip(),
     })  # fmt: skip
-    lines = [line for line in lines if _whole(line)]
-
-    def ruling(line: dict[str, str]) -> tuple[str, ...]:
-        return tuple(line[key] for key in ("league", "season", "team_id", "applies_from", "points"))
-
-    problems += [f"{', '.join(key)}: listed {n} times" for key, n in Counter(map(ruling, lines)).items() if n > 1]
+    lines = [line for line in lines if _whole(line, POINTS_COLUMNS)]
 
     # In order of date, and off before back on one day, so that points given back too early are caught as well.
     totals: Counter[tuple[str, ...]] = Counter()
     given_back_too_many = set()
     for line in sorted(lines, key=lambda line: (line["applies_from"], -(_number(line["points"]) or 0))):
-        club = ruling(line)[:3]
+        club = (line["league"], line["season"], line["team_id"])
         totals[club] += _number(line["points"]) or 0
         if totals[club] < 0:
             given_back_too_many.add(club)
@@ -156,7 +172,7 @@ def test_a_good_points_line_passes(line):
         {"applies_from": "2020-13-04"}, {"applies_from": "2024-08-04"}, {"points": "0"}, {"points": "twelve"},
         {"points": "-3"}, {"reason": ""}, {"source": "Sky"}, {"source": "http://example.org"}, {"name": ""},
         {"team_id": "Wigan"}, {"league": "4"}, {"reason": "   "}, {"name": " "},
-        {"source": "https://example.org/a,b"}, {"source": "https://example.org a"})),
+        {"source": "https://example.org/a,b"}, {"source": "https://example.org a"}, {"season": "20144"})),
     IRISH | {"applies_from": "2027-03-10"},
 ])  # fmt: skip
 def test_a_slip_in_a_points_line_is_caught(line):
@@ -176,6 +192,12 @@ def _parsed(header: dict[str, str], line: str) -> list[dict[str, str]]:
 def test_a_points_line_with_the_wrong_columns_is_caught(line):
     problems = _points_problems(_parsed(GOOD, line))
     assert len(problems) == 1 and "columns" in problems[0]
+
+
+@pytest.mark.parametrize("column", list(GOOD))
+def test_a_points_list_without_a_column_is_caught(column):
+    line = {name: value for name, value in GOOD.items() if name != column}
+    assert _points_problems([line, line]) == [f"the list has no column called {column}"]
 
 
 def test_a_repeated_points_line_is_caught():
@@ -212,21 +234,18 @@ def test_finished_seasons_keep_their_points():
     assert not changed, f"Finished seasons changed: {changed}. If you meant it, change FINISHED in this file too."
 
 
+NOTE_COLUMNS = ("league", "season", "kind", "note", "source")
 KINDS = ("playoffs", "table", "ties")  # what a note is about; a ties note is about every season
 
 
 def _note_problems(lines: list[dict[str, str]]) -> list[str]:
     """One message for each fault in the list of notes."""
-    leagues = _leagues()
-    problems = _line_problems(lines, lambda line: {
-        "its league isn't one in table_places": line["league"] not in leagues,
+    return _line_problems(lines, NOTE_COLUMNS, ("league", "season", "kind"), lambda line: {
         "its kind isn't playoffs, table or ties": line["kind"] not in KINDS,
         "a ties note is about every season, so it has none": line["kind"] == "ties" and line["season"] != "",
-        "its season isn't a year": line["kind"] != "ties" and _number(line["season"]) is None,
+        "its season isn't a year": line["kind"] != "ties" and _year(line["season"]) is None,
         "it has no note": not line["note"].strip(),
     })  # fmt: skip
-    listed = Counter((line["league"], line["season"], line["kind"]) for line in lines if _whole(line))
-    return problems + [f"{', '.join(key)}: listed {n} times" for key, n in listed.items() if n > 1]
 
 
 NOTE = {"league": "140", "season": "2014", "kind": "table", "note": "A note", "source": "https://example.org"}
@@ -241,7 +260,8 @@ def test_a_good_note_passes(line):
 @pytest.mark.parametrize("line", [
     *(NOTE | slip for slip in (
         {"league": "4"}, {"kind": "play-offs"}, {"season": ""}, {"season": "2014/15"}, {"note": ""}, {"note": "  "},
-        {"source": "Sky"}, {"source": "http://example.org"}, {"source": "https://example.org/a,b"})),
+        {"source": "Sky"}, {"source": "http://example.org"}, {"source": "https://example.org/a,b"},
+        {"season": "14"}, {"season": "20144"})),
     TIES | {"season": "2014"},
 ])  # fmt: skip
 def test_a_slip_in_a_note_is_caught(line):
@@ -257,6 +277,12 @@ def test_a_note_with_the_wrong_columns_is_caught(line):
     assert len(problems) == 1 and "columns" in problems[0]
 
 
+@pytest.mark.parametrize("column", list(NOTE))
+def test_a_list_of_notes_without_a_column_is_caught(column):
+    line = {name: value for name, value in NOTE.items() if name != column}
+    assert _note_problems([line, line]) == [f"the list has no column called {column}"]
+
+
 @pytest.mark.parametrize("line", [NOTE, TIES])
 def test_a_repeated_note_is_caught(line):
     assert len(_note_problems([line, line | {"note": "Another"}])) == 1
@@ -264,3 +290,45 @@ def test_a_repeated_note_is_caught(line):
 
 def test_the_notes_are_sound():
     assert _note_problems(rows("league_notes")) == []
+
+
+LADDER_COLUMNS = ("league", "league_above", "clubs_up", "rating_gap")
+
+
+def _ladder_problems(lines: list[dict[str, str]]) -> list[str]:
+    """One message for each fault in the list of which league is above which."""
+    above = {line.get("league"): line.get("league_above") for line in lines}
+
+    def goes_round(line: dict[str, str]) -> bool:
+        league: str | None = line["league"]
+        for _ in lines:
+            league = above.get(league)
+        return league in above  # still climbing after as many steps as there are lines
+
+    leagues = _leagues()
+    return _line_problems(lines, LADDER_COLUMNS, ("league",), lambda line: {
+        "the league above isn't one in table_places": line["league_above"] not in leagues,
+        "its clubs going up aren't a whole number above 0": (_number(line["clubs_up"]) or 0) < 1,
+        "its rating gap isn't a whole number above 0": (_number(line["rating_gap"]) or 0) < 1,
+        "it is above itself, by way of the other lines": goes_round(line),
+    })  # fmt: skip
+
+
+RUNG = {"league": "40", "league_above": "39", "clubs_up": "3", "rating_gap": "225"}
+
+
+@pytest.mark.parametrize("slip", [
+    {"league": "4"}, {"league_above": "3"}, {"clubs_up": ""}, {"rating_gap": ""}, {"rating_gap": "-225"},
+    {"rating_gap": "a lot"}, {"league_above": "40"},
+])  # fmt: skip
+def test_a_slip_in_a_rung_of_the_ladder_is_caught(slip):
+    assert len(_ladder_problems([RUNG | slip])) == 1
+
+
+def test_a_ladder_that_goes_round_is_caught():
+    assert _ladder_problems([RUNG, RUNG | {"league": "39", "league_above": "78"}]) == []
+    assert len(_ladder_problems([RUNG, RUNG | {"league": "39", "league_above": "40"}])) == 2
+
+
+def test_the_ladder_is_sound():
+    assert _ladder_problems(rows("league_ladder")) == []

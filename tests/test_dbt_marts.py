@@ -11,6 +11,7 @@ import duckdb
 import pytest
 
 from football.api_pages import api_page
+from football.elo import EloGame, rate
 from football.gates import DBT_PROJECT_DIR, SERVING_MARTS, last_build, run_dbt
 from football.team_keys import team_key
 from football.testing import build_marts, league_rows, story_pages
@@ -324,7 +325,6 @@ def test_game_state_has_a_league_row_and_a_row_per_team(tmp_path):
 
 
 def test_elo_marts_equal_the_python_series_with_every_stage_and_negative_keys(tmp_path):
-    from football.elo import EloGame, rate  # noqa: PLC0415
     from tests.test_elo import _series_of  # noqa: PLC0415
 
     db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages"), (39, 2025): _page("league39_six_teams")})
@@ -455,6 +455,22 @@ def _elo_model():
     return module
 
 
+def test_only_leagues_with_games_on_the_same_ladder_are_rated_together():
+    games = {
+        league: [EloGame(season, season * 365, league, 10 * league, 10 * league + 1, 2, 0) for season in (2024, 2025)]
+        for league in (39, 40, 41, 78, 79)
+    }
+    model = _elo_model()
+    starts = lambda rated: {league: (scale, points[0].rating) for league, scale, points, _ in rated}  # noqa: E731
+
+    ladder = {40: (39, 225), 41: (40, 100), 79: (78, 150), 141: (140, 200)}
+    assert starts(model._rate_by_scale(games, ladder)) == {
+        39: (39, 1500), 40: (39, 1275), 41: (39, 1175), 78: (78, 1500), 79: (78, 1350)}  # fmt: skip
+
+    del games[40], games[78]  # with a rung missing, the leagues either side of it have nothing to share
+    assert model._rate_by_scale(games, ladder) == [(league, None, *rate(games[league])) for league in (39, 41, 79)]
+
+
 class _FakeDbt:
     def __init__(self, relations: dict) -> None:
         self.relations = relations
@@ -464,6 +480,12 @@ class _FakeDbt:
 
     def ref(self, name: str):
         return self.relations[name]
+
+
+def _elo_rows(con):
+    """What the model makes of the made-up fct_matches, with no league above another."""
+    con.execute("create table league_ladder (league bigint, league_above bigint, clubs_up integer, rating_gap integer)")
+    return _elo_model().model(_FakeDbt({name: con.table(name) for name in ("fct_matches", "league_ladder")}), con)
 
 
 def _synthetic_matches(con, *, seasons: int, teams: int) -> None:
@@ -488,7 +510,7 @@ def test_elo_model_builds_twenty_thousand_points_in_seconds():
     con = duckdb.connect()
     _synthetic_matches(con, seasons=26, teams=20)
     started = time.perf_counter()
-    relation = _elo_model().model(_FakeDbt({"fct_matches": con.table("fct_matches")}), con)
+    relation = _elo_rows(con)
     count = relation.count("*").fetchone()[0]
     seconds = time.perf_counter() - started
     assert count >= 20_000
@@ -498,7 +520,7 @@ def test_elo_model_builds_twenty_thousand_points_in_seconds():
 def test_elo_model_keeps_types_nulls_and_awkward_names():
     con = duckdb.connect()
     _synthetic_matches(con, seasons=2, teams=4)
-    relation = _elo_model().model(_FakeDbt({"fct_matches": con.table("fct_matches")}), con)
+    relation = _elo_rows(con)
     assert dict(zip(relation.columns, map(str, relation.types), strict=True)) == {
         "league": "BIGINT",
         "kind": "VARCHAR",
@@ -510,6 +532,7 @@ def test_elo_model_keeps_types_nulls_and_awkward_names():
         "rating": "BIGINT",
         "start_day": "BIGINT",
         "end_day": "BIGINT",
+        "rating_scale": "BIGINT",
     }
     names = {row[0] for row in relation.filter("kind = 'point'").project("name").fetchall()}
     assert any(name.endswith(', "the" club') for name in names)  # commas and quotes round-trip
@@ -785,6 +808,38 @@ def test_no_champion_when_spain_would_settle_it_another_way(tmp_path):
     ties = {"league_notes": "league,season,kind,note,source\n140,,ties,A note,https://example.org\n"}
     db = build_marts(tmp_path, {(140, 2013): level(140), (78, 2013): level(78)}, lists=ties)
     assert dict(_query(db, "select league, champion from main.dim_season_table")) == {140: None, 78: 1}
+
+
+def _first_and_last(db, league, season, team):
+    """A club's first and last published rating of a season."""
+    sql = f"select rating from main.fct_elo_ratings where league = {league} and season = {season} and team_key = {team}"
+    ratings = [rating for (rating,) in _query(db, f"{sql} order by seq")]
+    return ratings[0], ratings[-1]
+
+
+def _rating_scales(db):
+    return set(_query(db, "select league, rating_scale from main.dim_season_table"))
+
+
+def test_a_rating_follows_a_club_between_the_english_leagues(story):
+    leeds, leicester = 11, 6
+    _, before_promotion = _first_and_last(story, 40, 2024, leeds)
+    assert _first_and_last(story, 39, 2025, leeds)[0] == pytest.approx(1500 + 0.8 * (before_promotion - 1500), abs=1)
+    _, before_relegation = _first_and_last(story, 39, 2024, leicester)
+    assert _first_and_last(story, 40, 2025, leicester)[0] == pytest.approx(
+        1275 + 0.8 * (before_relegation - 1275), abs=1
+    )
+
+
+def test_the_leagues_that_share_a_rating_scale_say_so(story):
+    # Not the Bundesliga: no league here is above or below it.
+    assert _rating_scales(story) == {(39, 39), (40, 39), (78, None)}
+
+
+def test_a_league_shares_no_scale_until_the_one_above_has_games(tmp_path):
+    db = build_marts(tmp_path, {(40, 2024): story_pages(NOW)[40, 2024]}, pulled_at=NOW)
+    assert _rating_scales(db) == {(40, None)}
+    assert _query(db, "select distinct rating from main.fct_elo_ratings where seq = 0") == [(1500,)]
 
 
 @pytest.mark.parametrize("league", [40, 140])  # with a league above it, and without

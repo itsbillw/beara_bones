@@ -52,13 +52,16 @@ seeds:
       - name: code
         description: The code the site shows for the club
 
-  - name: league_above
-    description: Which league is above which, and how many clubs go up. A league not listed has none above it on the site.
+  - name: league_ladder
+    description: >
+      Which league is above which, how many clubs go up, and how far apart the two are in strength. A league not
+      listed has none above it on the site.
     config:
       column_types:
         league: bigint
         league_above: bigint
         clubs_up: integer
+        rating_gap: integer
     columns:
       - name: league
         description: API-Football league id
@@ -67,6 +70,10 @@ seeds:
         description: API-Football id of the league above
       - name: clubs_up
         description: How many clubs go up to it at the end of a season
+      - name: rating_gap
+        description: >
+          How many points lower this league's Elo ratings start than those of the league above. The two leagues share
+          one rating scale, so a club keeps its rating when it moves between them.
 
   - name: league_notes
     description: Hand-written notes on seasons and leagues, which the site shows so that nobody thinks it is wrong.

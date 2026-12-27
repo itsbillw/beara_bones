@@ -12,6 +12,7 @@ fct_rejoining_of_upstream_concepts,child,dim_season_fixtures,"The page choice ne
 fct_rejoining_of_upstream_concepts,child,fct_points_deductions,"It needs the day of the first game as well as dim_team_season, which lists the clubs from the same games"
 fct_rejoining_of_upstream_concepts,parent_and_child,fct_points_deductions,"The league table needs every game and matchweek as well as the deductions, which are dated from the same ones"
 fct_model_fanout,parent,int_matches,Every fact starts from a match
+fct_model_fanout,parent,int_elo_ratings,"The ratings are worked out once, for the ratings, their season dates and the scale that leagues share"
 fct_model_directories,current_file_path,models/staging/stg_fixtures.sql,One source so no folder per source
 fct_model_directories,current_file_path,models/staging/fixtures_current.sql,One source so no folder per source
 fct_model_directories,current_file_path,models/staging/fixtures_under_test.sql,One source so no folder per source

@@ -55,8 +55,10 @@ models:
   - name: int_elo_ratings
     description: >
       Every Elo figure in one long table (python, so it shares football.elo): kind 'point' rows are a team's rating
-      at the start of a season or after a game, in series order (seq); kind 'season' rows are a season's first and last day. fct_elo_ratings and
-      fct_elo_seasons split it.
+      at the start of a season or after a game, in series order (seq); kind 'season' rows are a season's first and
+      last day, and the rating scale its league shares. fct_elo_ratings and fct_elo_seasons split it, and
+      dim_season_table reads the scale. Leagues that swap clubs are rated together, as league_ladder says: a club
+      keeps its rating when it moves between them.
     data_tests:
       - unique:
           arguments:
@@ -67,6 +69,10 @@ models:
           - accepted_values:
               arguments:
                 values: ["point", "season"]
+      - name: rating_scale
+        description: >
+          On season rows, for a league that shares its rating scale: the id of the top league on it. Null for a league
+          with a scale of its own.
 
   - name: int_fixture_timing
     description: >

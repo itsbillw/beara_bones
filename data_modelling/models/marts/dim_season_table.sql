@@ -1,6 +1,7 @@
 -- Published: what the league table says about a league-season besides its rows. The champion is the club in first
 -- place of the last overall table once the season is finished. It is left empty if the league separates level clubs
 -- by a rule of its own (a ties note) and the first two are level on points, as our first may not be theirs.
+-- The rating scale comes from the rows that hold the ratings, so the two can't disagree (ADR-0029).
 {{ config(materialized='table', contract={'enforced': true}) }}
 
 with last_tables as (
@@ -37,10 +38,10 @@ select
     ) as champion,
     cast(t.note as varchar) as table_note,
     cast(r.note as varchar) as ties_note,
-    -- The rating scale that leagues share: empty until the ratings are joined.
-    cast(null as bigint) as rating_scale
+    cast(e.rating_scale as bigint) as rating_scale
 from {{ ref('int_seasons') }} as s
 left join leaders as l on s.league = l.league and s.season = l.season
 left join notes as t on s.league = t.league and s.season = t.season and t.kind = 'table'
 left join notes as r on s.league = r.league and r.kind = 'ties'
+left join {{ ref('int_elo_ratings') }} as e on s.league = e.league and s.season = e.season and e.kind = 'season'
 order by s.league, s.season

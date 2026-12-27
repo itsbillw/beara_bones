@@ -34,6 +34,7 @@ Format: `NNNN-short-title.md` with **Status** (Accepted, Superseded by ADR-NNNN)
 | [0026](0026-the-site-gives-up-on-the-file-store.md) | The site gives up on the file store in seconds, then leaves it alone   |
 | [0027](0027-fixtures-facts-warn-and-never-block.md) | The fixtures card's facts have their own tables, and only warn         |
 | [0028](0028-points-deductions-kept-by-hand.md)      | Points deductions are a list kept by hand, dated and with sources      |
+| [0029](0029-one-rating-scale-for-two-leagues.md)    | The Premier League and the Championship share one rating scale         |
 
 ## The R-rulings
 

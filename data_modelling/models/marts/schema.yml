@@ -626,6 +626,10 @@ models:
     description: >
       Every team's Elo rating after each game of its league (every played, dated game, any stage), plus each
       season's start point, in series order (seq, from 0). day is days since 1970-01-01 of the UTC date.
+      Clubs start at 1500 in a league's first season here, and each summer a rating moves a fifth of the way back
+      to 1500. A club that joins later starts at the average rating of the clubs that left. The Premier League and
+      the Championship are different, as they share one scale: a club keeps its rating when it moves between them,
+      Championship ratings start at 1275 and move back to that, and a club new to both starts at 1275.
     config:
       tags: [serving]
       access: public
@@ -892,9 +896,9 @@ models:
 
   - name: dim_season_table
     description: >
-      What the league table says about a season besides its rows: who won it, and the notes under it. One row per
-      league-season with matchweek games. The notes come from the project's hand-kept list league_notes, which also
-      has the source of each.
+      What the site says about a season besides its table's rows: who won it, the notes under the table, and the
+      rating scale that its league shares. One row per league-season with matchweek games. The notes come from the
+      project's hand-kept list league_notes, which also has the source of each.
     config:
       tags: [serving]
       access: public
@@ -925,5 +929,8 @@ models:
         description: A hand-written note on how level clubs are ordered, the same in every season of the league
         data_type: varchar
       - name: rating_scale
-        description: Not filled yet; it will say which leagues share one rating scale
+        description: >
+          The id of the top league on the Elo rating scale that this league shares, the same for each league on it, so
+          their ratings can be compared. Null for a league with a scale of its own, and until the season's first game
+          is played.
         data_type: bigint

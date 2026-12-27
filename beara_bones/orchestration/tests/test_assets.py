@@ -41,7 +41,7 @@ class AssetGraphTests(SimpleTestCase):
         self.assertLessEqual({spec.key for spec in checks}, self.graph.asset_check_keys)
         unfed = [spec.key.to_user_string() for spec in models if not self._upstream(spec.key)]
         self.assertEqual(
-            sorted(unfed), ["league_above", "league_notes", "points_deductions", "table_places", "team_codes"]
+            sorted(unfed), ["league_ladder", "league_notes", "points_deductions", "table_places", "team_codes"]
         )  # files
 
     def test_the_cards_warnings_show_on_a_table(self) -> None:

@@ -540,7 +540,7 @@ def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
         "int_elo_ratings",
         "table_places",
         "team_codes",
-        "league_above",
+        "league_ladder",
         "league_notes",
         "points_deductions",
     }

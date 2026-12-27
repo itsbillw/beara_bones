@@ -55,6 +55,6 @@ select
     s.is_finished,
     coalesce(s.is_finished and n.is_in_full and (a.league_above is null or u.is_in_full), false) as moves_known
 from loaded as s
-left join {{ ref('league_above') }} as a on s.league = a.league
+left join {{ ref('league_ladder') }} as a on s.league = a.league
 left join loaded as n on s.league = n.league and s.season + 1 = n.season
 left join loaded as u on a.league_above = u.league and s.season + 1 = u.season

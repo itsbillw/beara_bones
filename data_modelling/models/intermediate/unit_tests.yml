@@ -272,7 +272,7 @@ unit_tests:
           78,2012,34,upcoming,1,2,true,true
           78,2012,35,upcoming,2,1,true,true
           2,2025,900,played,1,2,false,false
-      - input: ref('league_above')
+      - input: ref('league_ladder')
         format: csv
         rows: |
           league,league_above,clubs_up
