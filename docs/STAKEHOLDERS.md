@@ -21,13 +21,13 @@ Nobody else approves anything.
 
 The owner is the main user. Other visitors are occasional.
 
-| Type of user                                   | What they're trying to do                                             | How confident they are with technology                      | What frustrates them today                                                                                                           |
-| ---------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| The owner                                      | Learn, keep notes, follow football, and show the work                 | A product manager, not an engineer                          | Not asked yet                                                                                                                        |
-| Someone looking at the owner's work            | See quickly what was built, why, and what the owner decided (_guess_) | Mixed: some read code, some don't (_guess_)                 | The home page, About page and README show the engineering. None of them says that the owner is a product manager, or shows that work |
-| Someone who wants to learn from it or reuse it | Understand how it works, copy ideas, run it themselves (_guess_)      | Comfortable with code, perhaps new to these tools (_guess_) | Not known                                                                                                                            |
-| A football follower                            | Look up a table, a team or a result (_guess_)                         | Any level, often on a phone (_guess_)                       | See [section 7 of the project map](PROJECT_MAP.md#7-where-people-get-stuck-or-give-up-today)                                         |
-| A member of the learning vault, by invitation  | Keep and read their own notes and PDFs                                | Not known                                                   | See the same section. The vault isn't ready for more members yet                                                                     |
+| Type of user                                        | What they're trying to do                                             | How confident they are with technology                      | What frustrates them today                                                                                                           |
+| --------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| The owner                                           | Learn, follow football, and show the work                             | A product manager, not an engineer                          | Not asked yet                                                                                                                        |
+| Someone looking at the owner's work                 | See quickly what was built, why, and what the owner decided (_guess_) | Mixed: some read code, some don't (_guess_)                 | The home page, About page and README show the engineering. None of them says that the owner is a product manager, or shows that work |
+| Someone who wants to learn from it or reuse it      | Understand how it works, copy ideas, run it themselves (_guess_)      | Comfortable with code, perhaps new to these tools (_guess_) | Not known                                                                                                                            |
+| A football follower                                 | Look up a table, a team or a result (_guess_)                         | Any level, often on a phone (_guess_)                       | See [section 7 of the project map](PROJECT_MAP.md#7-where-people-get-stuck-or-give-up-today)                                         |
+| A member of the learning vault, until it is removed | Get their own notes and PDFs out before it goes (_guess_)             | Not known                                                   | Whether anyone but the owner has files there is not known                                                                            |
 
 ## What we've already promised
 
@@ -36,15 +36,24 @@ No dates and nothing to a named person, as far as the project shows. The site an
 - The site's own code is open, under the MIT licence. The football data and club crests aren't ours to license.
 - Everything on the Pi runs on free and open-source software.
 - If a check on the football data fails, visitors keep seeing the last good data.
-- The vault is by invitation only. Each member sees only their own files.
+- The vault is by invitation only. Each member sees only their own files. This holds until the vault is removed.
 - The owner shares what they learn.
+
+## Where it is heading
+
+Decided by the owner on 27 December 2026, to start once the work already open is finished:
+
+1. **Remove the learning vault.** This deletes stored files and accounts' data, so it follows the high care route in `CLAUDE.md`.
+2. **Add an "About me" page** next to the About page, which stays. It says who the owner is and what they are doing.
+
+**Not decided:** a blog, which might take the vault's place.
 
 ## How open is open
 
 Open is the starting point: code, decisions, how the data is made, and what went wrong. These stay private:
 
 - passwords, keys and anything that would help someone break in
-- members' notes, files and personal details
+- members' notes, files and personal details, for as long as the vault exists
 
 If something else has to stay private, say so and say why.
 
@@ -56,6 +65,6 @@ If something else has to stay private, say so and say why.
 
 ## What we know and what we're guessing
 
-- **Known,** from the owner on 27 December 2026: what the site is for, the causes behind it, who it is mainly for, and that it should be modern, open and follow best practice.
+- **Known,** from the owner on 27 December 2026: what the site is for, the causes behind it, who it is mainly for, where it is heading, and that it should be modern, open and follow best practice.
 - **Read** from the site, the README and the project map: the promises, and the frustrations listed above.
 - **Guessed:** every line marked _guess_, and most of what visitors want. No visitor has been asked, and there are no visitor numbers.
