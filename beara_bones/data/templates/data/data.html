@@ -150,6 +150,28 @@
           <ul class="fd-zones" id="fd-zones" aria-label="Table zones"></ul>
         </section>
 
+        <section class="fd-card fd-fix" id="fd-fixtures" aria-labelledby="fd-fixtures-title"{% if not season_data.fixtures %} hidden{% endif %}>
+          <div class="fd-fix-head">
+            <h2 class="fd-card-title" id="fd-fixtures-title">Fixtures and results</h2>
+            <span class="fd-fix-tag" id="fd-fixtures-tag" hidden></span>
+            <div class="fd-fix-nav">
+              <button type="button" class="fd-fix-turn" id="fd-fixtures-prev" aria-label="Previous matchweek">{% icon "chevron-left" %}<span aria-hidden="true"></span></button>
+              <label class="fd-select">
+                <span class="visually-hidden">Matchweek</span>
+                <select id="fd-fixtures-pick" autocomplete="off"></select>
+              </label>
+              <button type="button" class="fd-fix-turn" id="fd-fixtures-next" aria-label="Next matchweek"><span aria-hidden="true"></span>{% icon "chevron-right" %}</button>
+            </div>
+            <p class="fd-card-sub" id="fd-fixtures-sub">&nbsp;</p>
+            <button type="button" class="fd-fix-jump" id="fd-fixtures-jump" hidden></button>
+          </div>
+          <ul class="fd-fix-list" id="fd-fixtures-list">
+            {% for _ in fixture_rows %}<li class="fd-fix-row fd-fix-row--waiting" aria-hidden="true"></li>{% endfor %}
+          </ul>
+          <div class="fd-fix-after" id="fd-fixtures-after"></div>
+          <p class="visually-hidden" id="fd-fixtures-live" aria-live="polite"></p>
+        </section>
+
         <section class="fd-card" aria-labelledby="fd-proj-title">
           <div class="fd-card-head">
             <div>

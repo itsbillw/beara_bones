@@ -1,14 +1,18 @@
 """Tests of the data app: views."""
 
 import unittest
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
 
 from data.models import League, Season
+from data.serving_payload import season_payload
+from data.views import _opening_games
+from football.testing import story_pages
 
-from .helpers import _pipeline_running
+from .helpers import _pipeline_running, _publish
 
 
 class DataViewTests(TestCase):
@@ -62,6 +66,16 @@ class DataViewTests(TestCase):
                 response = self.client.get(reverse("data:data"))
                 self.assertContains(response, "fd-kpi--waiting", count=boxes)
                 self.assertContains(response, 'id="fd-body">')
+
+    def test_data_page_keeps_no_box_for_a_suspended_game(self) -> None:
+        """The script doesn't count a suspended or interrupted game as being played, so there's no tile to wait for."""
+        played = {"state": "played", "status": "FT", "date": "2025-08-16T14:00:00+00:00"}
+        for status, boxes in (("SUSP", 4), ("INT", 4), ("2H", 5)):
+            stopped = {"state": "live", "status": status, "date": "2025-08-23T14:00:00+00:00"}
+            season = {"matches": [played, stopped]}
+            with self.subTest(status=status), patch("data.views.season_payload", return_value=season):
+                response = self.client.get(reverse("data:data"))
+                self.assertContains(response, "fd-kpi--waiting", count=boxes)
 
     def test_data_page_without_games_says_so_before_the_script_runs(self) -> None:
         with patch("data.views.season_payload", return_value={"matches": []}):
@@ -162,3 +176,31 @@ class DataViewParamTests(TestCase):
         self.client.force_login(user)
         response = self.client.post(reverse("data:data_refresh"))
         self.assertEqual(response.status_code, 409)
+
+
+class FixturesCardSpaceTests(TestCase):
+    """The page keeps a row for each game the fixtures card opens on, so that nothing below it jumps."""
+
+    NOW = datetime(2025, 12, 27, 16, tzinfo=UTC)
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        _publish(cls, {**story_pages(cls.NOW)}, run_id="fixtures-card-space-tests", pulled_at=cls.NOW)
+
+    def setUp(self) -> None:
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def test_a_row_waits_for_each_game_of_the_page_that_opens(self) -> None:
+        for league, season, games in ((39, 2025, 4), (40, 2024, 5), (2, 2025, 0)):
+            with self.subTest(league=league, season=season):
+                self.assertEqual(_opening_games(season_payload(league, season)), games)
+                response = self.client.get(reverse("data:data"), {"league": league, "season": season})
+                self.assertContains(response, "fd-fix-row--waiting", count=games)
+                hidden = "" if games else " hidden"
+                self.assertContains(response, f'id="fd-fixtures" aria-labelledby="fd-fixtures-title"{hidden}>')
+
+    def test_a_season_without_the_card_has_no_rows(self) -> None:
+        self.assertEqual(_opening_games({"matches": []}), 0)
+        self.assertEqual(_opening_games({"matches": [], "fixtures": None}), 0)

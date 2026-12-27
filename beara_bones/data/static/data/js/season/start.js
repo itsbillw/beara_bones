@@ -1,6 +1,7 @@
 import { state } from "./state.js";
 import { pressed, root } from "./dom.js";
 import { buildModel, currentTable, lastIndex } from "./model.js";
+import { hideFixtures, renderFixtures } from "./fixtures.js";
 import { renderKpis } from "./kpis.js";
 import { buildRace } from "./race.js";
 import { clearTable, loadTables, renderTable, renderZones } from "./table.js";
@@ -55,6 +56,12 @@ export function init(data) {
   if (state.team === null) state.team = currentTable()[0].id;
   state.teamSeen = currentView() === "team";
 
+  // First, so that the key figures can tell whether the card shows.
+  try {
+    renderFixtures();
+  } catch (error) {
+    hideFixtures(error);
+  }
   renderKpis();
   setupPlayer();
   buildRace();

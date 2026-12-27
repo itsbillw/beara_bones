@@ -97,7 +97,7 @@ def test_publish_creates_tables_and_log(tmp_path, big_warehouse, pg_conninfo, mo
 
     result = publish_marts(db, pg_conninfo, run_id="run-1")
 
-    assert selects == ["fixtures_current+ league_zones"]
+    assert selects == ["fixtures_current+ league_zones team_codes league_above season_notes"]
     assert result.published, result.failures
     expected = _mart_counts(db)
     assert result.rows == expected

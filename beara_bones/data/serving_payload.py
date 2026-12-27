@@ -45,6 +45,20 @@ is an index into ``matches``.
   has m and a null team, a team record the reverse.
 - ``game_state``: ``{"teams": [...], "league": [...] | null}``; team rows in ``teams`` order with
   columns GAME_STATE_TEAM_COLUMNS, the league row with GAME_STATE_LEAGUE_COLUMNS.
+- ``fixtures``: what the "Fixtures and results" card needs beyond ``matches``. Null, and the page shows
+  no card, for a season without matchweeks, until a publish has brought the card's tables, and when
+  building it fails. Otherwise:
+
+  - ``open``: the matchweek number the card opens on, or "playoffs".
+  - ``results``: the matchweek played most recently, or null.
+  - ``finished``: the league games are over. ``promotes``: there is a league above this one.
+  - ``rearranged``: the rearranged games, as "m".
+  - ``moves``: null while not known, else {up, down, playoffs}: teams in ``table`` order; playoffs
+    lists the moved teams that played in the play-offs.
+  - ``note``: a sentence for the play-offs page, or null.
+  - ``playoffs``: the play-off games, which are never in ``matches``, in date, fixture_id order:
+    [{id, date, name, leg, home, away, hg, ag, hth, hta, state, status, venue}]; leg is 1, 2 or null.
+  - ``clubs``: [{id, name, short, crest}] for the clubs in ``playoffs`` that aren't in ``teams``.
 
 ``season_tables(league, season)`` returns ``{"overall": ..., "home": ..., "away": ..., "form": ...,
 "ht": ...}``: each view's table at every k (index = k), each table laid out as ``table`` (rows in
@@ -56,8 +70,8 @@ within twice today's gzipped size (ADR-0013).
 season, n)`` gives the top n rows of the overall table at the last matchweek, as the landing page's
 teaser reads them.
 
-Everything is cached under "football:serving:<version>" keys; invalidate_football_dashboard_cache (run
-after every publish) drops them.
+Everything is cached under "football:serving:<version>:<release>" keys, so a new release never serves what
+the old code saved; invalidate_football_dashboard_cache (run after every publish) drops them.
 """
 
 import json
@@ -66,11 +80,13 @@ import re
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from beara_bones.release import release_id
 from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
 from django.db.models import Q
 from django.urls import reverse
+from home.error_alerts import page_failed
 
 from football.seasons import CALENDAR, SPLIT, season_label
 
@@ -80,12 +96,16 @@ from .serving_models import (
     Fixture,
     ServingEloRating,
     ServingEloSeason,
+    ServingFixtureLabel,
     ServingGameState,
     ServingHeadToHead,
     ServingLeagueSeason,
     ServingMatchweek,
+    ServingSeasonFixtures,
     ServingSeasonRecord,
     ServingStanding,
+    ServingTeam,
+    ServingTeamMove,
     ServingTeamSeason,
     ServingTeamSeasonStats,
 )
@@ -215,7 +235,8 @@ def short_name(name: str) -> str:
 
 
 def _cache_key(*parts: Any) -> str:
-    return ":".join(["football", "serving", str(football_dashboard_cache_version()), *map(str, parts)])
+    version = str(football_dashboard_cache_version())
+    return ":".join(["football", "serving", version, release_id(), *map(str, parts)])
 
 
 def _cache_set(key: str, value: Any) -> None:
@@ -317,6 +338,7 @@ def _season_payload(league_id: int, season: int) -> dict[str, Any]:
         "records": _records(league_id, season, index),
         "game_state": _game_state(league_id, season, order),
     }
+    payload["fixtures"] = _fixtures_card(league_id, season, index, teams, payload["table"])
     return payload
 
 
@@ -336,6 +358,7 @@ def _empty_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
         "team_stats": [],
         "records": [],
         "game_state": {"teams": [], "league": None},
+        "fixtures": None,
     }
 
 
@@ -410,6 +433,114 @@ def _game_state(league_id: int, season: int, order: dict[int, int]) -> dict[str,
             teams.append([row["team_key"], *(row[c] for c in GAME_STATE_TEAM_COLUMNS[1:])])
     teams.sort(key=lambda row: order[row[0]])
     return {"teams": teams, "league": league}
+
+
+# --- Fixtures card ----------------------------------------------------------------------
+
+
+def _card_is_published() -> bool:
+    """Whether the latest publish brought the card's tables. They arrive in one swap, so one name is enough.
+
+    Looking for the tables themselves would not do: after a revert and a second merge they are still there,
+    with facts older than the games.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT rows ? 'dim_season_fixtures' FROM serving.publish_log ORDER BY id DESC LIMIT 1")
+        found = cursor.fetchone()
+    return bool(found and found[0])
+
+
+def _fixtures_card(
+    league_id: int, season: int, index: dict[int, int], teams: list[dict[str, Any]], table: list[list[Any]]
+) -> dict[str, Any] | None:
+    """The payload's ``fixtures``. A fault hides the card, never the page, and the owner is told.
+
+    No transaction.atomic(): it would hold each table's lock until the last was read (ADR-0008).
+    """
+    try:
+        if not _card_is_published():
+            return None
+        return _build_fixtures_card(league_id, season, index, teams, table)
+    except Exception:
+        logger.exception("Could not build the fixtures card for %s/%s", league_id, season)
+        page_failed()
+        return None
+
+
+def _build_fixtures_card(
+    league_id: int, season: int, index: dict[int, int], teams: list[dict[str, Any]], table: list[list[Any]]
+) -> dict[str, Any] | None:
+    which = _season(league_id, season)
+    facts = ServingSeasonFixtures.objects.filter(**which).values().first()
+    if facts is None:  # no matchweeks: a cup
+        return None
+    labels = {
+        fixture_id: (is_rearranged, leg)
+        for fixture_id, is_rearranged, leg in ServingFixtureLabel.objects.filter(**which).values_list(
+            "fixture_id", "is_rearranged", "leg"
+        )
+    }
+    playoffs = _playoff_games(league_id, season, labels)
+    moves = None
+    if facts["moves_known"]:
+        found = {
+            team: (direction, in_playoffs)
+            for team, direction, in_playoffs in ServingTeamMove.objects.filter(**which).values_list(
+                "team_key", "direction", "in_playoffs"
+            )
+        }
+        ranked = [row[0] for row in table if row[0] in found]
+        moves = {
+            "up": [team for team in ranked if found[team][0] == "up"],
+            "down": [team for team in ranked if found[team][0] == "down"],
+            "playoffs": [team for team in ranked if found[team][1]],
+        }
+    outside = {game[side] for game in playoffs for side in ("home", "away")} - {team["id"] for team in teams}
+    clubs = [
+        {"id": team, "name": name, "short": short, "crest": _crest_url(team) if team > 0 else None}
+        for team, name, short in ServingTeam.objects.filter(team_key__in=outside)
+        .order_by("team_key")
+        .values_list("team_key", "name", "short_name")
+    ]
+    return {
+        "open": "playoffs" if facts["opens_playoffs"] else facts["open_round"],
+        "results": facts["results_round"],
+        "finished": facts["is_finished"],
+        "promotes": facts["has_league_above"],
+        "rearranged": sorted(index[f] for f, (moved, _leg) in labels.items() if moved and f in index),
+        "moves": moves,
+        "note": facts["playoffs_note"],
+        "playoffs": playoffs,
+        "clubs": clubs,
+    }
+
+
+def _playoff_games(league_id: int, season: int, labels: dict[int, tuple[bool, int | None]]) -> list[dict[str, Any]]:
+    rows = (
+        Fixture.objects.filter(**_season(league_id, season), stage=Fixture.Stage.PLAYOFF, in_page=False)
+        .order_by("date", "fixture_id")
+        .values(*_MATCH_COLUMNS, "league_round")
+    )
+    return [
+        {
+            "id": row["fixture_id"],
+            "date": row["date"].isoformat() if row["date"] else None,
+            "name": row["league_round"] or "",
+            "leg": labels.get(row["fixture_id"], (False, None))[1],
+            "home": row["home_key"],
+            "away": row["away_key"],
+            "hg": row["shown_hg"],
+            "ag": row["shown_ag"],
+            "hth": row["shown_hth"],
+            "hta": row["shown_hta"],
+            "state": row["state"],
+            "status": row["status_short"] or "",
+            "venue": row["venue_name"] or "",
+        }
+        for row in rows
+        # A side with neither id nor name has no key: nothing to show, and dbt leaves such a game out too.
+        if row["home_key"] is not None and row["away_key"] is not None
+    ]
 
 
 def season_tables(league_id: int | None, season: int | None) -> dict[str, list[list[Any]]]:

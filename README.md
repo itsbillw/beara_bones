@@ -17,7 +17,7 @@ Every night it downloads the latest results, keeps the raw answers untouched and
 - **The checks can say no.** dbt and Soda, two data-testing tools, both have to pass before a season's results are used. A check that crashes counts as a failure ([why](docs/adr/0004-fail-closed-gates.md)).
 - **Dagster runs the nightly refresh and records how it went.** It lists the downloads, the tables that dbt built with dbt's tests of them, and whether every league passed its checks, so a bad night can be traced to its cause. It wraps the same code as the commands, so the pipeline also runs without it ([why](docs/adr/0024-dagster-runs-the-refresh.md)).
 - **Every download is kept as it arrived.** The whole warehouse can be rebuilt from those files without asking the football API again ([why](docs/adr/0003-write-once-raw-layer.md)).
-- **Visitors never see a half-finished update.** All 12 tables the site reads change over in a single step ([why](docs/adr/0007-atomic-publish.md)).
+- **Visitors never see a half-finished update.** All 15 tables the site reads change over in a single step ([why](docs/adr/0007-atomic-publish.md)).
 - **The race runs without waiting for the server.** The browser gets the whole season at once, in plain JavaScript with no framework and no build step ([why](docs/adr/0019-javascript-modules-without-a-build.md)).
 - **It releases itself.** The Pi picks up each change to `main` once its tests have passed, and goes back to the old version if the new one doesn't start, unless the database has already changed ([why](docs/adr/0023-self-deploying.md)).
 - **The reasoning is written down.** [Short decision records](docs/adr/README.md) say what was chosen, and what it costs.

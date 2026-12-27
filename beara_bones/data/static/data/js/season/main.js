@@ -1,7 +1,7 @@
 /*
  * Football page: an animated season race, a table you can scrub through time, a team
- * spotlight with form, fixtures and head-to-head, plus a results grid, an attack/defence
- * scatter and season records.
+ * spotlight with form, fixtures and head-to-head, plus each matchweek's fixtures and results,
+ * a results grid, an attack/defence scatter and season records.
  *
  * Every football fact arrives precomputed (the dbt marts, served by
  * data/serving_payload.py, whose docstring is the full contract). These modules only reshape
@@ -12,7 +12,10 @@
  *              rows in position order, form as its last five games (indexes into matches);
  *   series     [team, [pos], [pts], [gd]] per team, each list indexed by k;
  *   team_stats TEAM_STATS_COLUMNS per team; records [record, m, team, value] in display
- *              order; game_state {teams: GAME_STATE_TEAM_COLUMNS rows, league: row|null}.
+ *              order; game_state {teams: GAME_STATE_TEAM_COLUMNS rows, league: row|null};
+ *   fixtures   what the fixtures card adds to matches (which page opens, the play-off games,
+ *              who went up and down), or null without a card; fixtures_model.js words it and
+ *              fixtures.js draws it.
  * The tables at earlier matchweeks and the home, away, form and half-time views come from
  * the tables endpoint ({view: [table per k]}), fetched once right after the first render.
  *
@@ -27,10 +30,12 @@ import "./state.js";
 import "./dom.js";
 import "./model.js";
 import "./goals_model.js";
+import "./fixtures_model.js";
 import "./tooltip.js";
 import "./kpis.js";
 import "./race.js";
 import "./table.js";
+import "./fixtures.js";
 import "./player.js";
 import "./tabs.js";
 import "./elo.js";

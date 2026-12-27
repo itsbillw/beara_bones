@@ -174,7 +174,7 @@ models:
         description: The team's most recent name
         data_type: varchar
       - name: short_name
-        description: Three-letter code made from the name
+        description: Three-letter code made from the name, unless the club has its own in team_codes
         data_type: varchar
       - name: has_crest
         description: Whether the team has an API id, and so a crest
@@ -215,7 +215,7 @@ models:
         description: The first name the season's fixtures give the team
         data_type: varchar
       - name: short_name
-        description: Three-letter code made from that name
+        description: Three-letter code made from that name, unless the club has its own in team_codes
         data_type: varchar
       - name: team_order
         description: Position in the list of teams sorted by name, from 1
@@ -725,3 +725,122 @@ models:
       - name: b_goals
         description: Goals team_b scored
         data_type: bigint
+
+  - name: dim_season_fixtures
+    description: >
+      The page the fixtures card opens on, one row per league-season with numbered matchweek games (so a cup has
+      none), and what the card says about the season as a whole.
+    config:
+      tags: [serving]
+      access: public
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        description: The year the season starts in, as the API numbers it
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: opens_playoffs
+        description: The card opens on the play-offs
+        data_type: boolean
+        constraints: [{ type: not_null }]
+      - name: open_round
+        description: The matchweek the card opens on; null when it opens on the play-offs
+        data_type: integer
+      - name: results_round
+        description: The matchweek of the latest result of a game that wasn't rearranged
+        data_type: integer
+      - name: is_finished
+        description: No matchweek game still to come, and at least one played
+        data_type: boolean
+        constraints: [{ type: not_null }]
+      - name: moves_known
+        description: Who went up and down can be told
+        data_type: boolean
+        constraints: [{ type: not_null }]
+      - name: has_league_above
+        description: The site has the league above this one
+        data_type: boolean
+        constraints: [{ type: not_null }]
+      - name: playoffs_note
+        description: A hand-written note on the season's play-offs, from season_notes
+        data_type: varchar
+
+  - name: fct_fixture_labels
+    description: >
+      The games the fixtures card says something extra about: rearranged ones and play-off legs. Other games have
+      no row.
+    config:
+      tags: [serving]
+      access: public
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || fixture_id"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        description: The year the season starts in, as the API numbers it
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: fixture_id
+        description: API-Football fixture id
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: is_rearranged
+        description: Played, or due, more than five days from its matchweek
+        data_type: boolean
+        constraints: [{ type: not_null }]
+      - name: leg
+        description: First or second leg of a two-game play-off round; null otherwise
+        data_type: integer
+
+  - name: fct_team_moves
+    description: >
+      The clubs that went up or down at the end of a season, judged by the league they play in next season. Only
+      clubs that moved have a row. A league-season has no rows until next season is loaded in full. A line is
+      left out when it can't be right: going up, anything but the number of clubs that should go up from that
+      league; going down, none, or more than four.
+    config:
+      tags: [serving]
+      access: public
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || team_key"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id of the league the club left
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        description: The year the season starts in, as the API numbers it
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: team_key
+        description: The club's key, as in dim_team
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: direction
+        description: up if it is in the league above next season, down if it is in neither that one nor its old one
+        data_type: varchar
+        constraints: [{ type: not_null }]
+      - name: in_playoffs
+        description: It played in this league's play-offs that season
+        data_type: boolean
+        constraints: [{ type: not_null }]

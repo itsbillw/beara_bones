@@ -14,6 +14,7 @@ from django.urls import reverse
 from learning.models import LearningDirectory, LearningDocument
 from playwright.sync_api import expect
 
+from .test_fixtures_card import StoryTestCase
 from .test_smoke import GOLDEN_LEAGUE, GOLDEN_SEASON, BrowserTestCase
 
 RULES = {"runOnly": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]}
@@ -37,7 +38,9 @@ def problems(response: dict[str, Any]) -> list[str]:
     return found
 
 
-class AccessibilityTests(BrowserTestCase):
+class AxeTestCase(BrowserTestCase):
+    """Visit a page, and check it as it stands."""
+
     def check(self, name: str) -> None:
         """Run axe on the page as it stands, in the light and dark themes."""
         for theme in ("light", "dark"):
@@ -53,6 +56,8 @@ class AccessibilityTests(BrowserTestCase):
         self.page.goto(self.url(path))
         self.page.wait_for_load_state("networkidle")
 
+
+class AccessibilityTests(AxeTestCase):
     def test_public_pages(self) -> None:
         for path in ("/", "/about", "/data/how-it-works", "/learning/login/"):
             self.visit(path)
@@ -91,3 +96,14 @@ class AccessibilityTests(BrowserTestCase):
         self.page.keyboard.press("?")
         self.page.locator("#shortcutsModal").wait_for()
         self.check("shortcuts dialog")
+
+
+class FixturesCardAccessibilityTests(StoryTestCase, AxeTestCase):
+    def test_the_fixtures_card(self) -> None:
+        """A matchweek under way, and a finished season's play-offs with who went up and down."""
+        for league, season, page in ((39, 2025, "7"), (40, 2024, "playoffs")):
+            for width in (1280, 390):
+                card = self.open(league, season, width=width)
+                expect(card.locator("#fd-fixtures-pick")).to_have_value(page)
+                self.page.wait_for_load_state("networkidle")
+                self.check(f"{league}/{season} at {width}")

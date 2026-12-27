@@ -91,7 +91,7 @@ class SeedDemoFootballTests(TransactionTestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"FOOTBALL_DUCKDB_PATH": f"{tmp}/f.duckdb"}):
             out = StringIO()
             call_command("seed_demo_football", played=10, force=True, stdout=out)
-            self.assertIn("Seeded 760 fixtures for Demo League", out.getvalue())
+            self.assertIn("Seeded 762 fixtures for Demo League", out.getvalue())
             this = season_payload(DEMO_LEAGUE_ID, current_season())
             self.assertEqual(len(this["teams"]), 20)
             self.assertEqual(len(this["matches"]), 380)
@@ -102,9 +102,16 @@ class SeedDemoFootballTests(TransactionTestCase):
             self.assertEqual(
                 sum(row[1] for row in season_tables(DEMO_LEAGUE_ID, current_season() - 1)["overall"][-1]), 760
             )
+            # The fixtures card's cases.
+            card = this["fixtures"]
+            self.assertIn(card["open"], (10, 11))
+            self.assertEqual({m["status"] for m in this["matches"]} & {"SUSP", "PST"}, {"SUSP", "PST"})
+            old = last["fixtures"]
+            self.assertEqual((len(old["moves"]["down"]), old["moves"]["playoffs"]), (3, [990021]))
+            self.assertEqual([(g["status"], g["leg"]) for g in old["playoffs"]], [("FT", 1), ("PEN", 2)])
             with override_settings(DEBUG=True):  # DEBUG alone is enough; no --force needed
                 call_command("seed_demo_football", played=10, stdout=StringIO())  # idempotent: the newer pull wins
-            self.assertEqual(Fixture.objects.filter(league_id=DEMO_LEAGUE_ID).count(), 760)
+            self.assertEqual(Fixture.objects.filter(league_id=DEMO_LEAGUE_ID).count(), 762)
             self.assertIn(DEMO_LEAGUE_ID, League.objects.values_list("id", flat=True))
 
     def test_refuses_without_debug_or_force(self) -> None:

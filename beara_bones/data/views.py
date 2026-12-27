@@ -71,8 +71,22 @@ def _kpi_count(season_data: dict[str, Any]) -> int:
     """How many key figures the page's script will draw (static/data/js/season/kpis.js)."""
     matches = season_data["matches"]
     leader = any(m["state"] == "played" and m["date"] for m in matches)
-    next_up = any(m["state"] == "live" or (m["state"] == "upcoming" and m["date"]) for m in matches)
+    # A suspended or interrupted game is not one being played.
+    next_up = any(
+        (m["state"] == "live" and m.get("status") not in ("SUSP", "INT")) or (m["state"] == "upcoming" and m["date"])
+        for m in matches
+    )
     return 3 + leader + next_up
+
+
+def _opening_games(season_data: dict[str, Any]) -> int:
+    """How many games the fixtures card opens on (static/data/js/season/fixtures.js); 0 without the card."""
+    card = season_data.get("fixtures")
+    if card is None:
+        return 0
+    if card["open"] == "playoffs":
+        return len(card["playoffs"])
+    return sum(m["round"] == card["open"] for m in season_data["matches"])
 
 
 def how_it_works(request: HttpRequest) -> HttpResponse:
@@ -115,8 +129,9 @@ def data_page(request: HttpRequest) -> HttpResponse:
             "selected_team": _int_param(request, "team", None),
             "view": "team" if request.GET.get("view") == "team" else "overview",
             "season_data": season_data,
-            # The page keeps this many empty boxes until its script draws them, so that nothing jumps.
+            # The page keeps this many empty boxes and rows until its script draws them, so that nothing jumps.
             "kpi_boxes": range(_kpi_count(season_data)),
+            "fixture_rows": range(_opening_games(season_data)),
             "pipeline_status": get_pipeline_status() if request.user.is_staff else None,
         },
     )
@@ -179,12 +194,20 @@ def _team_name(team_id: int) -> str:
     )
 
 
+def _team_code(team_id: int, name: str) -> str:
+    """The team's published code, as the page shows it; made from `name` for a team without a row."""
+    code = None
+    if published_version() is not None:
+        code = ServingTeam.objects.filter(team_key=team_id).values_list("short_name", flat=True).first()
+    return code or short_name(name)
+
+
 def _monogram_svg(team_id: int) -> bytes:
     """A round badge with the team's initials, for teams without a stored crest."""
     name = _team_name(team_id)
     hue = zlib.crc32(name.encode()) % 360 / 360
     r, g, b = (round(c * 255) for c in colorsys.hls_to_rgb(hue, 0.42, 0.55))
-    initials = escape(short_name(name)[:3])
+    initials = escape(_team_code(team_id, name)[:3])
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
         f'<circle cx="32" cy="32" r="30" fill="rgb({r},{g},{b})"/>'

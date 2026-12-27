@@ -1,16 +1,19 @@
 """The dbt marts (team identity, league-seasons, matchweeks, tables, team stats, records, game state)
 built from hand-made fixture pages."""
 
+import csv
 import json
 import zlib
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import duckdb
+import pytest
 
-from football.gates import SERVING_MARTS
+from football.api_pages import api_page
+from football.gates import DBT_PROJECT_DIR, SERVING_MARTS, last_build
 from football.team_keys import team_key
-from football.testing import build_marts
+from football.testing import build_marts, league_rows, story_pages
 from tests.test_elo import _fixture_games
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "marts"
@@ -49,6 +52,58 @@ SHORT_NAMES = {
 def test_short_names_match_python(tmp_path):
     db = build_marts(tmp_path, {(996, 2025): _page("names")})
     assert dict(_query(db, "select name, short_name from main.dim_team")) == SHORT_NAMES
+
+
+def _warnings(db: Path) -> set[str]:
+    """The checks that warned in the warehouse's last build."""
+    results = last_build(db, since=datetime(2000, 1, 1, tzinfo=UTC))
+    return {r["unique_id"].split(".")[2] for r in results if r["status"] == "warn"}
+
+
+def _one_game(home: tuple[int, str], away: tuple[int, str]) -> dict:
+    row = {"fixture_id": 1, "date": datetime(2025, 8, 16, 14, tzinfo=UTC), "status_short": "NS"}
+    row |= {"league_name": "L", "league_round": "Regular Season - 1", "home_team_id": home[0]}
+    row |= {"home_team_name": home[1], "away_team_id": away[0], "away_team_name": away[1]}
+    return api_page(40, 2025, [row])
+
+
+NEW_CODES = {
+    (1356, "Blackpool"): "BPL", (3850, "Drogheda United"): "DRO", (535, "Malaga"): "MGA",
+    (82, "Montpellier"): "MTP", (102, "Nancy"): "NCY", (652, "Shamrock Rovers"): "SHA",
+    (3842, "Sligo Rovers"): "SLI", (720, "Valladolid"): "VLD",
+}  # fmt: skip
+
+
+def test_the_code_list_is_the_designs():
+    rows = csv.DictReader((DBT_PROJECT_DIR / "seeds" / "team_codes.csv").open())
+    assert {(int(r["team_id"]), r["name"]): r["code"] for r in rows} == NEW_CODES
+
+
+def test_a_listed_club_has_its_own_code_in_both_team_tables(tmp_path):
+    db = build_marts(tmp_path, {(40, 2025): _one_game((1356, "Blackpool"), (67, "Blackburn"))})
+    for table in ("dim_team", "dim_team_season"):
+        assert dict(_query(db, f"select name, short_name from main.{table}")) == {
+            "Blackpool": "BPL",
+            "Blackburn": "BLA",
+        }
+    assert "warn_shared_team_codes" not in _warnings(db)
+
+
+def test_two_clubs_with_one_code_only_warn(tmp_path):
+    db = build_marts(tmp_path, {(40, 2025): _one_game((1, "Monaco"), (2, "Montrose"))})  # asserts the build passed
+    assert "warn_shared_team_codes" in _warnings(db)
+
+
+def test_a_playoff_only_club_on_a_rivals_code_warns(tmp_path):
+    page = _one_game((1, "Monaco"), (3, "Lens"))
+    row = {"fixture_id": 2, "date": datetime(2026, 5, 16, 14, tzinfo=UTC), "status_short": "NS"}
+    row |= {"league_name": "L", "league_round": "Relegation Round", "home_team_id": 3, "home_team_name": "Lens"}
+    row |= {"away_team_id": 2, "away_team_name": "Montrose"}
+    page["response"] += api_page(40, 2025, [row])["response"]
+    page["results"] = len(page["response"])
+    db = build_marts(tmp_path, {(40, 2025): page})
+    assert _query(db, "select name from main.dim_team_season order by name") == [("Lens",), ("Monaco",)]
+    assert "warn_shared_team_codes" in _warnings(db)
 
 
 def test_zones_seed_and_default(tmp_path):
@@ -94,6 +149,12 @@ def test_empty_only_warehouse_builds_with_no_rows(tmp_path):
         "fct_team_season",
         "fct_season_records",
         "fct_game_state",
+        "int_fixture_timing",
+        "int_seasons",
+        "dim_season_fixtures",
+        "fct_fixture_labels",
+        "int_team_moves",
+        "fct_team_moves",
     ):
         assert _query(db, f"select count(*) from main.{model}") == [(0,)], model
 
@@ -339,7 +400,7 @@ def test_every_serving_mart_has_enforced_contract(tmp_path):
 
 def test_serving_marts_are_in_publish_order():
     assert SERVING_MARTS[:4] == ("fct_matches", "dim_team", "dim_team_season", "dim_league_season")
-    assert len(SERVING_MARTS) == len(set(SERVING_MARTS)) == 12
+    assert len(SERVING_MARTS) == len(set(SERVING_MARTS)) == 15
 
 
 def test_exposure_depends_on_every_serving_mart(tmp_path):
@@ -466,3 +527,99 @@ def test_dim_team_season_breaks_exact_name_ties_by_first_appearance(tmp_path):
     db = build_marts(tmp_path, {(993, 2025): page})
     rows = _query(db, "select team_key, name, team_order from main.dim_team_season order by team_order")
     assert rows == [(9, "Twin", 1), (2, "Twin", 2)]
+
+
+NOW = datetime(2025, 12, 27, 16, tzinfo=UTC)
+
+
+@pytest.fixture(scope="module")
+def story(tmp_path_factory):
+    return build_marts(tmp_path_factory.mktemp("story"), story_pages(NOW), pulled_at=NOW)
+
+
+def test_each_story_season_opens_on_the_right_page(story):
+    found = _query(story, "select league, season, opens_playoffs, open_round, results_round, is_finished, moves_known"
+                          " from main.dim_season_fixtures order by 1, 2")  # fmt: skip
+    assert found == [
+        (39, 2024, False, 14, 14, True, True),
+        (39, 2025, False, 7, 7, False, False),
+        (40, 2024, True, None, 18, True, True),
+        (40, 2025, False, 8, 7, False, False),
+        (78, 2023, False, 6, 6, True, True),
+        (78, 2024, False, 6, 6, True, False),  # next season is only half loaded
+        (78, 2025, False, 1, None, False, False),
+    ]  # and no row for the cup
+
+
+def test_only_games_with_something_to_say_have_labels(story):
+    found = _query(
+        story,
+        "select league, season, is_rearranged, leg, count(*) from main.fct_fixture_labels group by all order by all",
+    )
+    assert found == [(39, 2025, True, None, 2), (40, 2024, False, 1, 2), (40, 2024, False, 2, 2),
+                     (78, 2023, False, 1, 1), (78, 2023, False, 2, 1)]  # fmt: skip
+
+
+def test_the_southampton_note_is_on_its_season(story):
+    notes = _query(
+        story, "select league, season, playoffs_note from main.dim_season_fixtures where playoffs_note is not null"
+    )
+    assert notes == [
+        (40, 2025, "Southampton won their semi-final but were then expelled, so Middlesbrough played in the final.")
+    ]
+
+
+def test_the_story_names_every_club_that_moved(story):
+    found = _query(
+        story, "select league, season, direction, team_key, in_playoffs from main.fct_team_moves order by all"
+    )
+    assert found == [
+        (39, 2024, "down", 6, False),
+        (39, 2024, "down", 7, False),
+        (39, 2024, "down", 8, False),
+        (40, 2024, "down", 18, False),
+        (40, 2024, "down", 19, False),
+        (40, 2024, "down", 20, False),
+        (40, 2024, "up", 11, False),
+        (40, 2024, "up", 12, False),
+        (40, 2024, "up", 13, True),
+        (78, 2023, "down", 33, True),
+        (78, 2023, "down", 34, False),
+    ]  # fmt: skip  (nobody for 78/2024: its next season is only half loaded)
+    assert "warn_odd_team_moves" not in _warnings(story)
+
+
+def test_an_odd_set_of_moves_warns_and_names_nobody(tmp_path):
+    """Five of the Bundesliga's clubs gone at once: the build passes, warns, and that line stays off the page."""
+    first = datetime(2023, 8, 5, 14, tzinfo=UTC)
+    old = {n: f"Old {n}" for n in range(1, 7)}
+    new = {1: "Old 1", **{n: f"New {n}" for n in range(11, 16)}}
+    pages = {}
+    for year, teams in ((2023, old), (2024, new)):
+        rows = league_rows(teams, first=first.replace(year=year), now=NOW, league_name="B", first_id=year * 100)
+        pages[(78, year)] = api_page(78, year, rows)
+    db = build_marts(tmp_path, pages, pulled_at=NOW)
+    assert _query(db, "select * from main.fct_team_moves") == []
+    assert "warn_odd_team_moves" in _warnings(db)
+
+
+def test_an_awkward_season_does_not_stop_the_build(tmp_path):
+    """A matchweek all called off, a game with no round number, a club with no id, and three meetings of two clubs."""
+    first = NOW - timedelta(weeks=20)
+    rows = league_rows({1: "A", 2: "B", 3: "C", 4: "D"}, first=first, now=NOW, league_name="L", first_id=1)
+    rows[0]["status_short"], rows[1]["status_short"] = "PST", "CANC"  # all of matchweek 1
+    rows[2]["league_round"] = "Regular Season"
+    rows[3] |= {"home_team_id": None, "home_team_name": "No Id"}
+    again = {
+        "league_round": "Final",
+        "home_team_id": 1,
+        "home_team_name": "A",
+        "away_team_id": 2,
+        "away_team_name": "B",
+    }
+    rows += [rows[-1] | again | {"fixture_id": 100 + n, "date": NOW - timedelta(days=30 - n)} for n in range(3)]
+    db = build_marts(tmp_path, {(78, 2024): api_page(78, 2024, rows)}, pulled_at=NOW)  # asserts the build passed
+    assert _query(db, "select opens_playoffs, open_round, is_finished from main.dim_season_fixtures") == [
+        (False, 6, True)
+    ]
+    assert _query(db, "select * from main.fct_fixture_labels where leg is not null") == []
