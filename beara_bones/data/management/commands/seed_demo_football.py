@@ -4,7 +4,9 @@
 
 The current season is part-played: results up to last weekend, fixtures to come after that,
 with a couple of postponed games played late. Earlier seasons are complete, so head-to-head
-and the Elo ratings have history. Everything is generated from a fixed seed; nothing touches
+and the Elo ratings have history. So that the fixtures card has its cases to show, the current
+season also has a suspended game and a postponed one, and last season ends with three clubs
+going down and a two-legged play-off against an outside club. Everything is generated from a fixed seed; nothing touches
 the network.
 
 Each season goes into the warehouse as a passed pull (API-shaped pages, as a real pull would
@@ -55,6 +57,23 @@ TEAMS = [
     ("Stonehill Vale", 0.85, 1.30),
     ("Thornbury", 0.80, 1.30),
     ("Westmarsh", 0.75, 1.40),
+]
+# (id, name, attack, defence), this season's and last season's. Last season had three other clubs in
+# place of the last three, which went down; seasons before it take turns between the two.
+CLUBS = [(TEAM_ID_BASE + n, *team) for n, team in enumerate(TEAMS, start=1)]
+LAST_SEASON_CLUBS = [
+    *CLUBS[:17],
+    (TEAM_ID_BASE + 21, "Underhill Town", 0.85, 1.30),
+    (TEAM_ID_BASE + 22, "Vicarsfield", 0.80, 1.35),
+    (TEAM_ID_BASE + 23, "Yarrowdale", 0.75, 1.40),
+]
+# Last season's play-off, a club in the league against one from outside it: (days after the last
+# matchweek, home, away, status, score, half-time score). The second leg went to penalties.
+_PLAYOFF_CLUB = (TEAM_ID_BASE + 21, "Underhill Town")
+_OUTSIDER = (TEAM_ID_BASE + 24, "Zelport")
+PLAYOFF_LEGS = [
+    (11, _PLAYOFF_CLUB, _OUTSIDER, "FT", (1, 0), (0, 0)),
+    (15, _OUTSIDER, _PLAYOFF_CLUB, "PEN", (1, 0), (1, 0)),
 ]
 VENUE_SUFFIX = ["Park", "Road", "Lane", "Ground", "Stadium"]
 HOME_ADVANTAGE = 1.18
@@ -143,12 +162,15 @@ class Command(BaseCommand):
         # last season ran weekly from August and is complete.
         today = timezone.localdate()
         last_saturday = today - timedelta(days=(today.weekday() - 5) % 7 or 7)
-        by_season = {
-            this_season: self._season(rng, this_season, _round_dates(this_season, played, last_saturday), played=played)
-        }
+        dates = _round_dates(this_season, played, last_saturday)
+        by_season = {this_season: self._season(rng, this_season, dates, CLUBS, played=played, unfinished=True)}
         # Older seasons come after this one, so adding some leaves the newer ones unchanged.
         for year in range(this_season - 1, this_season - seasons, -1):
-            by_season[year] = self._season(rng, year, _round_dates(year, 38, None), played=38)
+            dates = _round_dates(year, 38, None)
+            clubs = LAST_SEASON_CLUBS if (this_season - year) % 2 else CLUBS
+            by_season[year] = self._season(rng, year, dates, clubs, played=38)
+            if year == this_season - 1:
+                by_season[year] += self._playoff(year, dates[-1])
         self._load_and_publish(by_season)
         total = sum(len(rows) for rows in by_season.values())
         self.stdout.write(
@@ -179,8 +201,18 @@ class Command(BaseCommand):
             raise CommandError(str(result))
         self.stdout.write(str(result))
 
-    def _season(self, rng: random.Random, year: int, round_dates: list[date], *, played: int) -> list[dict[str, Any]]:
-        form = [rng.uniform(0.9, 1.1) for _ in TEAMS]  # each season plays out a little differently
+    def _season(
+        self,
+        rng: random.Random,
+        year: int,
+        round_dates: list[date],
+        clubs: list[tuple[int, str, float, float]],
+        *,
+        played: int,
+        unfinished: bool = False,
+    ) -> list[dict[str, Any]]:
+        """One season's regular games. An `unfinished` one has a suspended and a postponed game."""
+        form = [rng.uniform(0.9, 1.1) for _ in clubs]  # each season plays out a little differently
         postponed = (
             {(rng.randrange(3, max(4, played - 4)), rng.randrange(10)) for _ in range(2)} if played > 8 else set()
         )
@@ -188,7 +220,9 @@ class Command(BaseCommand):
         # as before half-time scores existed.
         ht_rng = random.Random(year)  # nosec B311 - demo data, not security
         fixtures = []
-        for r, pairs in enumerate(_round_robin(len(TEAMS)), start=1):
+        # A Saturday game of the last matchweek played, and the first game of the next one.
+        called_off = {(played, 6): ("SUSP", "Match Suspended"), (played + 1, 0): ("PST", "Match Postponed")}
+        for r, pairs in enumerate(_round_robin(len(clubs)), start=1):
             saturday = round_dates[r - 1]
             for i, (h, a) in enumerate(pairs):
                 day = saturday + timedelta(days=1 if i >= 7 else 0)
@@ -198,25 +232,28 @@ class Command(BaseCommand):
                     # Rearranged to a midweek a few weeks later; still counted as played if that has passed.
                     kickoff += timedelta(weeks=3, days=-4)
                     is_played = r + 3 <= played
-                home_name, h_att, h_def = TEAMS[h]
-                away_name, a_att, a_def = TEAMS[a]
+                home_id, home_name, h_att, h_def = clubs[h]
+                away_id, away_name, a_att, a_def = clubs[a]
                 hg = ag = hth = hta = None
                 if is_played:
                     hg = _poisson(rng, BASE_GOALS * HOME_ADVANTAGE * h_att * a_def * form[h] / form[a])
                     ag = _poisson(rng, BASE_GOALS * a_att * h_def * form[a] / form[h])
                     hth, hta = _first_half(ht_rng, hg), _first_half(ht_rng, ag)
+                status = ("FT", "Match Finished") if is_played else ("NS", "Not Started")
+                if unfinished:  # nothing more is drawn, so the other results stay as they were
+                    status = called_off.get((r, i), status)
                 fixtures.append(
                     {
                         "fixture_id": int(f"{year % 100}{r:02d}{i:02d}") + 99000000,
                         "date": timezone.make_aware(kickoff),
                         "venue_name": f"{home_name.split()[0]} {VENUE_SUFFIX[h % len(VENUE_SUFFIX)]}",
-                        "status_short": "FT" if is_played else "NS",
-                        "status_long": "Match Finished" if is_played else "Not Started",
+                        "status_short": status[0],
+                        "status_long": status[1],
                         "league_name": DEMO_LEAGUE_NAME,
                         "league_round": f"Regular Season - {r}",
-                        "home_team_id": TEAM_ID_BASE + h + 1,
+                        "home_team_id": home_id,
                         "home_team_name": home_name,
-                        "away_team_id": TEAM_ID_BASE + a + 1,
+                        "away_team_id": away_id,
                         "away_team_name": away_name,
                         "goals_home": hg,
                         "goals_away": ag,
@@ -225,3 +262,29 @@ class Command(BaseCommand):
                     }
                 )
         return fixtures
+
+    def _playoff(self, year: int, last_matchweek: date) -> list[dict[str, Any]]:
+        """The two legs of last season's play-off, with set scores so that the second needs penalties."""
+        rows = []
+        for i, (days, (home_id, home_name), (away_id, away_name), status, score, half_time) in enumerate(PLAYOFF_LEGS):
+            day = last_matchweek + timedelta(days=days)
+            rows.append(
+                {
+                    "fixture_id": int(f"{year % 100}39{i:02d}") + 99000000,
+                    "date": timezone.make_aware(datetime(day.year, day.month, day.day, 15)),
+                    "venue_name": f"{home_name.split()[0]} Park",
+                    "status_short": status,
+                    "status_long": "Match Finished",
+                    "league_name": DEMO_LEAGUE_NAME,
+                    "league_round": "Relegation Round",
+                    "home_team_id": home_id,
+                    "home_team_name": home_name,
+                    "away_team_id": away_id,
+                    "away_team_name": away_name,
+                    "goals_home": score[0],
+                    "goals_away": score[1],
+                    "halftime_home": half_time[0],
+                    "halftime_away": half_time[1],
+                }
+            )
+        return rows

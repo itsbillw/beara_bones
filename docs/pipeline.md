@@ -33,9 +33,50 @@ Steps 1 to 4 go through one function, in `football/stages.py`, for each league-s
 
 ## What the site reads
 
-The marts are matchweeks, the table at every matchweek in five views, form, streaks, records, half-time game state, Elo ratings and head-to-heads. They live in `data_modelling/models/marts/`, each with an enforced contract. The football page, its JSON endpoints (`/data/api/season`, `/data/api/season/tables`, `/data/api/h2h`, `/data/api/elo`), the homepage's football card and the read-only Fixture admin all read them.
+The marts are matchweeks, the table at every matchweek in five views, form, streaks, records, half-time game state, Elo ratings and head-to-heads, and the facts for the fixtures card (below). They live in `data_modelling/models/marts/`, each with an enforced contract. The football page, its JSON endpoints (`/data/api/season`, `/data/api/season/tables`, `/data/api/h2h`, `/data/api/elo`), the homepage's football card and the read-only Fixture admin all read them.
 
 The [data model site](https://itsbillw.github.io/beara_bones/) describes every model and every column the site reads. It is rebuilt from made-up fixtures when `main` changes ([ADR-0017](adr/0017-dbt-docs-from-made-up-fixtures.md)).
+
+## The fixtures card's facts
+
+The "Fixtures and results" card on the football page needs a few more facts. All of them are worked out from games already stored, so nothing new is downloaded ([ADR-0027](adr/0027-fixtures-facts-warn-and-never-block.md)):
+
+- **The page the card opens on**, one per league and season (`dim_season_fixtures`).
+- **Which games were rearranged**, and which play-off games are a first or second leg (`fct_fixture_labels`).
+- **Which clubs went up or down** (`fct_team_moves`). This is judged by the league each club plays in next season, so nobody is named until next season's fixtures are all in. A line with an odd number of clubs on it is left off the page, with a warning.
+
+### The three hand-written lists
+
+They are in `data_modelling/seeds/`. Each is a plain table: the first line names the columns, and each line after it is one entry. To change one, add a line, open a pull request and merge it. The site shows the change after the next update: wait for the night's, or press **Refresh pipeline**.
+
+To find a club's or a league's id, open **Fixtures** in the admin and search for the club. The league's id is in the list. Open a match to see the club's id.
+
+**`team_codes.csv`** gives a club its own three-letter code, where the one made from its name is also a rival's. The columns are the club's id, its name and the code:
+
+```
+team_id,name,code
+1356,Blackpool,BPL
+```
+
+List each club once. A club listed twice stops every update.
+
+**`league_above.csv`** says which league is above which. The columns are the league's id, the id of the league above, and how many clubs go up each season. This line says that three clubs go up from the Championship (40) to the Premier League (39):
+
+```
+league,league_above,clubs_up
+40,39,3
+```
+
+Only a league listed here has a "Went up" line. Both leagues must be on the site. List each league once, as a repeat stops every update. A new line also changes the lower league's play-offs page: a finished season opens on it, and it no longer says that the games decide who stays.
+
+**`season_notes.csv`** holds a note on an odd season, so that nobody thinks the site is wrong. It shows on that season's play-offs page only. The columns are the league's id, the year the season starts in, the note and where the fact comes from:
+
+```
+league,season,note,source
+40,2025,"Southampton won their semi-final but were then expelled, so Middlesbrough played in the final.",https://...
+```
+
+A note needs a source, and is about clubs, not people. It is public. Put double quotes round it if it has a comma, and keep to one note per league and season.
 
 ## Load real data
 

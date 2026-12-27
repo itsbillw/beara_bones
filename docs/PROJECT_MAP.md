@@ -19,7 +19,7 @@ This file is public. Some security details are left out on purpose and were give
 
 It is the source of [itsbillw.eu](https://itsbillw.eu), a personal website run from a Raspberry Pi (a small, cheap computer) at home. It has:
 
-- **Public pages:** a homepage, an About page, a football page with tables, charts and team pages, and a "How this works" page about the football data.
+- **Public pages:** a homepage, an About page, a football page with tables, charts and team pages, and a "How this works" page about the football data. The football page's Overview has a "Fixtures and results" card: a season's games a matchweek at a time, the play-offs, and the clubs that went up and down.
 - **The Learning vault:** an invite-only library of notes and PDFs. Each member sees only their own files.
 - **An admin area** for the owner: leagues, seasons, invites and accounts.
 
