@@ -2357,22 +2357,12 @@ tr.fd-zone--rel .fd-col-pos {
   min-width: 620px;
 }
 
-.fd-proj {
-  container-type: inline-size;
-}
-
-/* Above the columns that start off a narrow screen; gone where the whole table fits. */
+/* Above the columns that start off a narrow screen; hidden where the whole table fits. */
 .fd-proj-scroll {
   margin: 0;
   color: var(--color-text-muted);
   font-size: 0.78rem;
   text-align: right;
-}
-
-@container (min-width: 620px) {
-  .fd-proj-scroll {
-    display: none;
-  }
 }
 
 .fd-proj-table .fd-col-team {

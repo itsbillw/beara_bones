@@ -570,6 +570,29 @@ class PointsTests(TableTestCase):
         expect(hint).to_have_count(0)
         self.assertNoBrowserErrors()
 
+    def test_the_scroll_hint_shows_whenever_the_table_is_cut_off(self) -> None:
+        """Each league's chances have their own headings, so its table has its own width."""
+
+        def one_more_column(payload: dict[str, Any]) -> None:  # as in the Bundesliga
+            payload["zones"].insert(-1, {"from": 7, "to": 7, "label": "Relegation play-off", "kind": "playoff"})
+
+        def as_it_is(_: dict[str, Any]) -> None:
+            pass
+
+        hint = self.page.get_by_text("scroll for chances", exact=True)
+        for change, scrolls_at_720 in ((as_it_is, False), (one_more_column, True)):
+            self.page.set_viewport_size({"width": 1280, "height": 900})
+            self.send(39, 2025, change)
+            expect(self.page.locator(".fd-proj-table")).to_be_visible()
+            for width, scrolls in ((390, True), (720, scrolls_at_720), (1280, False)):
+                with self.subTest(change=change.__name__, width=width):
+                    self.page.set_viewport_size({"width": width, "height": 900})
+                    over = self.page.locator("#fd-proj .fd-table-wrap").evaluate("w => w.scrollWidth > w.clientWidth")
+                    self.assertEqual(over, scrolls)
+                    expect(hint).to_be_visible(visible=scrolls)
+        self.page.unroute_all()
+        self.assertNoBrowserErrors()
+
     def test_a_tie_at_the_top_names_no_champion(self) -> None:
         tile = self.page.locator("#fd-kpis .fd-kpi-label").nth(3)
         for name, change, words in (

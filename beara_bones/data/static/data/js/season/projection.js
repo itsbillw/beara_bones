@@ -262,21 +262,28 @@ function renderProjection() {
           ? " Expected points are compared with the points won on the pitch."
           : ""),
     );
-  append(box, [
+  const table = el(
+    "table",
+    { class: "fd-table fd-proj-table" },
+    el("thead", null, head),
+    body,
+  );
+  const wrap = el("div", { class: "fd-table-wrap" }, table);
+  const hint =
     proj.sim &&
-      el("p", { class: "fd-proj-scroll", text: "scroll for chances" }),
-    el(
-      "div",
-      { class: "fd-table-wrap" },
-      el(
-        "table",
-        { class: "fd-table fd-proj-table" },
-        el("thead", null, head),
-        body,
-      ),
-    ),
+    el("p", { class: "fd-proj-scroll", text: "scroll for chances" });
+  append(box, [
+    hint,
+    wrap,
     notes.map((text) => text && el("p", { class: "fd-proj-note", text: text })),
   ]);
+  if (!hint) return;
+  // How wide the table is depends on the league's headings and on the screen.
+  const sizes = new ResizeObserver(() => {
+    hint.hidden = wrap.scrollWidth <= wrap.clientWidth;
+  });
+  sizes.observe(wrap);
+  sizes.observe(table);
 }
 
 function projectionAxis(proj, ids) {
