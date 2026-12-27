@@ -10,7 +10,7 @@ The site must never show half a publish: some tables from the new build and some
 
 `football/serving.py` copies each serving mart from DuckDB into Postgres `serving.<table>_next` with `COPY`, analyzes it, and swaps every table in within one transaction, recording a `serving.publish_log` row. The swap waits at most 5 s (`lock_timeout`) for readers; past that the publish fails cleanly and the old set stays. The pipeline owns the `serving` schema; Django never migrates it. It publishes once at the end of a run, not per league-season.
 
-- **R6:** the publish writes the 12 serving marts listed in `football.gates.SERVING_MARTS`; the rollout checks "published 12 tables".
+- **R6:** the publish writes the 15 serving marts listed in `football.gates.SERVING_MARTS`; the rollout checks "published 15 tables".
 - **R12:** the whole publish should finish within 90 s on the Pi (first set at 30 s). dbt is about 52 s of the measured 61 s, so a per-league publish fallback would not make it faster and was not built.
 
 ## Consequences

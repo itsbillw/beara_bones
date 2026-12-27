@@ -807,3 +807,39 @@ models:
       - name: leg
         description: First or second leg of a two-game play-off round; null otherwise
         data_type: integer
+
+  - name: fct_team_moves
+    description: >
+      The clubs that went up or down at the end of a season, judged by the league they play in next season. Only
+      clubs that moved have a row. A league-season has no rows until next season is loaded in full, and a line
+      with an odd number of clubs on it is left out.
+    config:
+      tags: [serving]
+      access: public
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || team_key"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id of the league the club left
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        description: The year the season starts in, as the API numbers it
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: team_key
+        description: The club's key, as in dim_team
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: direction
+        description: up or down
+        data_type: varchar
+        constraints: [{ type: not_null }]
+      - name: in_playoffs
+        description: It played in this league's play-offs that season
+        data_type: boolean
+        constraints: [{ type: not_null }]

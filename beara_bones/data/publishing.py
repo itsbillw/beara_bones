@@ -71,5 +71,5 @@ def publish_at_end(command_stdout: OutputWrapper, batch_id: uuid.UUID) -> Publis
 
 
 def published_suffix(result: PublishResult | None) -> str:
-    """'; published 12 tables, ...' for a run's summary line after a good publish, else ''."""
+    """'; published 15 tables, ...' for a run's summary line after a good publish, else ''."""
     return f"; {result}" if result is not None and result.published else ""

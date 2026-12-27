@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 def _call_and_flush(name: str, **options: Any) -> None:
     """Run a management command, then flush stdout. Under systemd the worker's stdout is a pipe, so
-    block-buffered: without the flush the run's summary line ("...; published 12 tables, ...") would
+    block-buffered: without the flush the run's summary line ("...; published 15 tables, ...") would
     sit in the buffer instead of reaching `journalctl -u beara-worker`. Flushed on failure too."""
     from django.core.management import call_command
 

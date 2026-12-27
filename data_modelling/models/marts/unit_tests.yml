@@ -688,3 +688,48 @@ unit_tests:
         10,2025,false,18,,false,false,false,
         11,2025,false,1,,false,false,false,
         12,2025,false,18,17,false,false,false,
+
+  - name: fct_team_moves_leaves_out_an_odd_line
+    description: >
+      The Championship (40) must send exactly three up and one to four down. 2024: both lines are right. 2025: only
+      two went up, so that line goes and "down" stays. The Bundesliga (78) sends five down: none is named.
+    model: fct_team_moves
+    given:
+      - input: ref('int_team_moves')
+        format: csv
+        rows: |
+          league,season,team_key,direction,in_playoffs,clubs_in_line
+          40,2024,11,up,false,3
+          40,2024,12,up,false,3
+          40,2024,13,up,true,3
+          40,2024,18,down,false,3
+          40,2024,19,down,false,3
+          40,2024,20,down,false,3
+          40,2025,14,up,false,2
+          40,2025,15,up,true,2
+          40,2025,21,down,false,3
+          40,2025,22,down,false,3
+          40,2025,23,down,false,3
+          78,2024,31,down,false,5
+          78,2024,32,down,false,5
+          78,2024,33,down,true,5
+          78,2024,34,down,false,5
+          78,2024,35,down,false,5
+      - input: ref('league_above')
+        format: csv
+        rows: |
+          league,league_above,clubs_up
+          40,39,3
+    expect:
+      format: csv
+      rows: |
+        league,season,team_key,direction,in_playoffs
+        40,2024,18,down,false
+        40,2024,19,down,false
+        40,2024,20,down,false
+        40,2024,11,up,false
+        40,2024,12,up,false
+        40,2024,13,up,true
+        40,2025,21,down,false
+        40,2025,22,down,false
+        40,2025,23,down,false

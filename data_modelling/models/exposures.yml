@@ -25,3 +25,4 @@ exposures:
       - ref('fct_head_to_head')
       - ref('dim_season_fixtures')
       - ref('fct_fixture_labels')
+      - ref('fct_team_moves')

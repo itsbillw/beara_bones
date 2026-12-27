@@ -23,7 +23,7 @@ A few words used throughout:
 2. **Load.** dlt adds the pull's fixtures to a DuckDB warehouse, `data/football/football.duckdb`. dbt staging models in `data_modelling/` flatten them.
 3. **Check.** The Soda contract (`football/soda/`) and the dbt tests look at this pull's rows only. Both must pass, and a crash in either counts as a failure ([ADR-0004](adr/0004-fail-closed-gates.md)).
 4. **Record the outcome.** A pull that passes gets a `passed` outcome beside it, team crests are fetched and the warehouse's current view, `fixtures_current`, is rebuilt. If that rebuild fails, the run fails and sends an alert.
-5. **Publish.** At the end of the run, dbt builds the marts once and `football/serving.py` copies all 12 into Postgres in one transaction, so the site sees the whole old set or the whole new one ([ADR-0007](adr/0007-atomic-publish.md)). Each publish is logged in `serving.publish_log`.
+5. **Publish.** At the end of the run, dbt builds the marts once and `football/serving.py` copies all 15 into Postgres in one transaction, so the site sees the whole old set or the whole new one ([ADR-0007](adr/0007-atomic-publish.md)). Each publish is logged in `serving.publish_log`.
 
 Steps 1 to 4 go through one function, in `football/stages.py`, for each league-season ([ADR-0002](adr/0002-one-stage-function.md)). Only one run happens at a time. It holds a lock that the system releases if the run crashes or is killed, and the next run marks anything it left unfinished as failed.
 

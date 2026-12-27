@@ -359,6 +359,21 @@ class ServingFixtureLabel(models.Model):
         db_table = _serving("fct_fixture_labels")
 
 
+class ServingTeamMove(models.Model):
+    """serving.fct_team_moves: the clubs that went up or down at the end of a league-season."""
+
+    pk = models.CompositePrimaryKey("league", "season", "team_key")
+    league = models.BigIntegerField()
+    season = models.BigIntegerField()
+    team_key = models.BigIntegerField()
+    direction = models.TextField()
+    in_playoffs = models.BooleanField()
+
+    class Meta:
+        managed = False
+        db_table = _serving("fct_team_moves")
+
+
 # Mart name -> read model, for every table in football.gates.SERVING_MARTS.
 SERVING_MODELS: dict[str, type[models.Model]] = {
     model._meta.db_table.rsplit('"."', 1)[1]: model
@@ -377,5 +392,6 @@ SERVING_MODELS: dict[str, type[models.Model]] = {
         ServingHeadToHead,
         ServingSeasonFixtures,
         ServingFixtureLabel,
+        ServingTeamMove,
     )
 }

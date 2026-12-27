@@ -61,6 +61,7 @@ SERVING_INDEXES: dict[str, list[tuple[str, ...]]] = {
     "fct_head_to_head": [("team_a", "team_b")],
     "dim_season_fixtures": [_LEAGUE_SEASON],
     "fct_fixture_labels": [_LEAGUE_SEASON],
+    "fct_team_moves": [_LEAGUE_SEASON],
 }
 
 

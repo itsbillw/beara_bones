@@ -46,6 +46,7 @@ class AssetGraphTests(SimpleTestCase):
         _, checks = assets.dbt_specs()
         shown = {(spec.asset_key.to_user_string(), spec.name) for spec in checks}
         self.assertIn(("dim_team_season", "warn_shared_team_codes"), shown)
+        self.assertIn(("int_team_moves", "warn_odd_team_moves"), shown)
 
 
 class ManifestTests(SimpleTestCase):

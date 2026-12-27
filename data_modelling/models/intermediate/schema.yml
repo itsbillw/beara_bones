@@ -129,3 +129,25 @@ models:
         description: No matchweek game still to come, and at least one played
       - name: moves_known
         description: Finished, and next season is loaded in full here and in the league above
+
+  - name: int_team_moves
+    description: >
+      One row per club that went up or down, in the seasons where that can be told, odd lines included.
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || team_key"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id of the league the club left
+      - name: season
+        description: The year the season starts in, as the API numbers it
+      - name: team_key
+        description: The club's key
+      - name: direction
+        description: up if it is in the league above next season, down if it is in neither that one nor its old one
+      - name: in_playoffs
+        description: It played in this league's play-offs that season
+      - name: clubs_in_line
+        description: How many clubs of this league-season moved the same way

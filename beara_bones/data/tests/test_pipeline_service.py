@@ -191,7 +191,7 @@ class PipelineServiceTests(TestCase):
 
     def test_the_tasks_flush_the_run_summary_to_the_worker_log(self) -> None:
         """Under systemd the worker's stdout is a pipe, so block-buffered: without a flush the run's
-        summary line ("...; published 12 tables, ...") sits in the buffer instead of reaching
+        summary line ("...; published 15 tables, ...") sits in the buffer instead of reaching
         journalctl -u beara-worker. It is flushed even when the command fails."""
         from data.tasks import rebuild_football_task, run_football_pipeline_task
 

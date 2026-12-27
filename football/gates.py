@@ -36,6 +36,7 @@ SERVING_MARTS = (
     "fct_head_to_head",
     "dim_season_fixtures",
     "fct_fixture_labels",
+    "fct_team_moves",
 )
 CONTRACT_PATH = Path(__file__).resolve().parent / "soda" / "contracts" / "fixtures.yaml"
 ERROR_DETAIL_LIMIT = 500
