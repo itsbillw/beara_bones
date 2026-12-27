@@ -65,7 +65,7 @@ class ServingPayloadTests(TestCase):
         for league, year in cases:
             with self.subTest(league=league, season=year):
                 payload = serving_payload.season_payload(league, year)
-                self.assertEqual(set(payload), today | facts)
+                self.assertEqual(set(payload), today | facts | {"fixtures"})
                 for m in payload["matches"]:
                     self.assertEqual(
                         set(m),
