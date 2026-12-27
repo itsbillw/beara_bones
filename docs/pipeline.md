@@ -43,7 +43,7 @@ The "Fixtures and results" card on the football page needs a few more facts. All
 
 - **The page the card opens on**, one per league and season (`dim_season_fixtures`).
 - **Which games were rearranged**, and which play-off games are a first or second leg (`fct_fixture_labels`).
-- **Which clubs went up or down** (`fct_team_moves`). This is judged by the league each club plays in next season, so nobody is named until next season's fixtures are all in. A line with an odd number of clubs on it is left off the page, with a warning.
+- **Which clubs went up or down** (`fct_team_moves`). This is judged by the league each club plays in next season, so nobody is named until next season's fixtures are all in. A line with the wrong number of clubs on it is left off the page, with a warning: going up, anything but the number in `league_above.csv`; going down, none, or more than four.
 
 ### The three hand-written lists
 
