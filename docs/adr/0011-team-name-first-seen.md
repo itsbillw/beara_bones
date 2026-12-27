@@ -13,4 +13,4 @@ Within a league-season, a team's name is the first one seen among the page's fix
 ## Consequences
 
 - The marts and the golden files agree byte for byte with the old payloads.
-- The crest monogram uses the first home name, else the first away name, in Fixture's ordering: a separate, older rule kept as it was.
+- The crest monogram's letters are the club's published code in `serving.dim_team`: made from its most recent name, unless the club is listed in `seeds/team_codes.csv`. Its colour, and the letters of a club without a row there, still follow a separate, older rule: the first home name, else the first away name, in Fixture's ordering.
