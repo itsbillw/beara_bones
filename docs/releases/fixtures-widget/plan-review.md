@@ -143,7 +143,7 @@ I changed nothing in the repository; the only change there is the plan edit that
 
 ## The first reports, word for word
 
-Only the heading levels are changed. One section of the security report isn't about this plan and is left out at the reviewer's request.
+Only the heading levels are changed, and parts that aren't about this plan are left out.
 
 ### QA engineer
 

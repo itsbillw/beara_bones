@@ -11,6 +11,16 @@ The four that visitors could notice:
 3. **"Back to matchweek 8" is not quite where "See matchweek 7's results" was** on a phone, when one page's dates take two lines and the other's take one, as over New Year. The design says "in the same place". It sits 22 pixels higher.
 4. **"Season complete" can show too early.** If the supplier hasn't listed the next play-off game yet, nothing tells the site that one is coming.
 
+### Added at the release check
+
+The reviewers found that three notes below say too little. The notes stay as they were written.
+
+- **The 22 pixels aren't only over New Year.** On a 320-pixel phone it happens in ordinary weeks too.
+- **The card does grow while loading on a phone:** by about 50 pixels on real seasons, more on play-offs. "Measured shift is 0" is what the browser reports, because it happens below the screen.
+- **Opening a club by keyboard puts the reader at the top of the page** (ruling 14). So criterion 18, "without losing the reader's place", isn't fully met.
+
+One fault is new. "Also coming up" leaves out a rearranged game that kicks off at the same time as the matchweek's last game.
+
 ## Rulings I made
 
 Each says what was decided, why, and what it costs if it was wrong. In the order they were made.

@@ -1227,21 +1227,9 @@ dbt builds the football facts as marts on top of the warehouse's `fixtures_curre
 
 ### The fixtures card (once, after the release that adds it)
 
-One pull request, after `/release-check` and the owner's approval. The steps below also go in its description, because a revert takes them out of the guide. The platform-engineer turns them into the full deployment plan at `/release-check`.
+Follow [its deployment plan](releases/fixtures-widget/deployment-plan.md): the steps, what you should see, when to go back and how. The same steps are in the pull request's description, because a revert takes the plan out of the project.
 
 **The Pi can't go back by itself this time.** Its automatic way back is off whenever a release has a migration (a recorded database change), and this one has two. They change no existing table, so going back by hand is safe. If the site doesn't open at all, follow [part 4 of "When the site is down"](#4-go-back-to-the-version-before), which mustn't be started between 23:30 and 05:00.
-
-| #   | Do this                                                                                                                                                                                           | You should see                                                                        | If you don't                                                        |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| 1   | Merge in the morning, on a day when you can sign in to the Pi                                                                                                                                     | A green tick on the merge in GitHub's list, usually within 10 minutes                 | A red cross: nothing has gone live. Tell Claude                     |
-| 2   | Reload `itsbillw.eu/data` every few minutes                                                                                                                                                       | The league table as before, and at the very bottom the **Version** code of your merge | The old code after an hour: check Telegram. Don't press Refresh yet |
-| 3   | Sign in and press **Refresh pipeline** at the top of that page. If the page doesn't open, the same button is at `itsbillw.eu/admin/data/pipeline/`. When "Running" goes away, **reload the page** | The card                                                                              | Go to step 4                                                        |
-| 4   | Open `itsbillw.eu/data/how-it-works` and look at the top row of "Recent publishes"                                                                                                                | Published just now, **Tables: 15**                                                    | 12, or an old time: it wasn't published. Go back                    |
-| 5   | Open this season, a finished Championship season and a finished Bundesliga season                                                                                                                 | The card on each                                                                      | Go back                                                             |
-
-**Go back at once if** the football page doesn't open; a section below the league table stays empty; Telegram says "Football publish failed", or "a page of the site failed" with `/data` or "address not known" in it; or step 4 doesn't say 15.
-
-**To go back:** press **Revert** on the pull request and merge the new one when its checks are green. When the page shows the new version code, press **Refresh pipeline**, which brings back the old club codes. The three extra tables stay, unused, and nothing anyone saved is lost. If this is merged again later, the card stays hidden until the next **Refresh pipeline**.
 
 **The server's own check won't tell you.** `/healthz` doesn't notice a broken football page, so look at the page yourself.
 
