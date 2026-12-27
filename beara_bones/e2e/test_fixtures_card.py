@@ -311,6 +311,28 @@ class FixturesCardTests(StoryTestCase):
         expect(after).to_have_text("")
         self.assertNoBrowserErrors()
 
+    def test_a_finished_season_s_last_matchweek_has_no_tag(self) -> None:
+        """The tag never gives up on a game with no result, and no more are coming."""
+
+        def no_result(payload: dict[str, Any]) -> None:
+            last = max(payload["matches"], key=lambda m: (m["round"], m["date"]))
+            last.update(state="upcoming", status="NS", hg=None, ag=None, hth=None, hta=None)
+
+        card = self.stub(39, 2024, no_result)
+        expect(card.locator("#fd-fixtures-pick")).to_have_value("14")
+        expect(card.locator("#fd-fixtures-sub")).to_have_text(re.compile("1 awaiting results$"))
+        expect(card.locator("#fd-fixtures-tag")).to_be_hidden()
+        self.assertNoBrowserErrors()
+
+    def test_a_finished_season_still_tags_a_play_off_to_come(self) -> None:
+        def final_to_come(payload: dict[str, Any]) -> None:
+            payload["fixtures"]["playoffs"][-1].update(state="upcoming", status="NS", date="2025-12-30T15:00:00+00:00")
+
+        card = self.stub(40, 2024, final_to_come)
+        expect(card.locator("#fd-fixtures-pick")).to_have_value("playoffs")
+        expect(card.locator("#fd-fixtures-tag")).to_have_text("Under way")
+        self.assertNoBrowserErrors()
+
     def test_a_relegation_play_off_shows_the_outsider_without_a_link(self) -> None:
         card = self.open(78, 2023)
         expect(card.locator("#fd-fixtures-pick")).to_have_value("6")

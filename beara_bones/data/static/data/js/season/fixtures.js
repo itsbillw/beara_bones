@@ -87,7 +87,9 @@ function show(index) {
   aim("prev", pages[index - 1], "Previous", "No earlier matchweek");
   aim("next", pages[index + 1], "Next", "No later matchweek");
 
-  const tag = index === open ? tagOf(page, now) : null;
+  // A finished season's matchweeks have no more results coming, though a game may still lack one.
+  const over = page.round !== null && state.data.fixtures.finished;
+  const tag = index === open && !over ? tagOf(page, now) : null;
   put("tag", tag);
   put("sub", joined(datesOf(page, "long"), countsText(page.games, now)));
   if (index !== open) put("jump", `Back to ${nameOf(pages[open])}`);
