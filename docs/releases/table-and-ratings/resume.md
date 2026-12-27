@@ -1,6 +1,6 @@
 # Picking the build up in a new session
 
-Written on 27 December 2026, because the session that ran the build was about to reach its usage limit. Delete this file when the build is finished.
+Written on 27 December 2026. The owner paused the build after Task 6 of 12, because the session was close to its usage limit. **Don't start Task 7 until the owner says so;** the message below does. Delete this file when the build is finished.
 
 ## For the owner
 

@@ -22,6 +22,12 @@
 | 6       | Done, reviewed and pushed       | `f9943a4`, `c04be24` |
 | 7 to 12 | Not finished. Start with Task 7 |                      |
 
+**Paused after Task 6 on 27 December 2026, at the owner's request.** Don't start Task 7 until the owner says so. No work on it has been kept: it starts from the beginning.
+
+The league table part (Tasks 1 to 6) is complete. The ratings (7 to 9), the fixtures card's loose ends (10), the supplier comparison (11) and the finishing work (12) are left.
+
+**Last checks:** on Task 6's code (`c04be24`), the JavaScript tests (73), the browser tests (95, with 1 skipped) and the speed limits passed. The whole Python suite last ran at Task 3 (1,340 passed, 83 skipped); since then only the parts each task touched were run. Run `make test` before starting Task 7.
+
 The branch is `claude/kind-bohr-iinfi2`. Nothing is live and no pull request is open. To pick the build up in a new session, follow [the pick-up notes](../../releases/table-and-ratings/resume.md). Every decision made so far is in [`decisions.md`](../../releases/table-and-ratings/decisions.md). Earlier reviews added a few lines to later tasks: each is marked **Carried over**.
 
 ## Global Constraints
