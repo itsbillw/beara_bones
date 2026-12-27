@@ -156,6 +156,7 @@ def test_empty_only_warehouse_builds_with_no_rows(tmp_path):
         "fct_fixture_labels",
         "int_team_moves",
         "fct_team_moves",
+        "fct_points_deductions",
     ):
         assert _query(db, f"select count(*) from main.{model}") == [(0,)], model
 
@@ -401,7 +402,7 @@ def test_every_serving_mart_has_enforced_contract(tmp_path):
 
 def test_serving_marts_are_in_publish_order():
     assert SERVING_MARTS[:4] == ("fct_matches", "dim_team", "dim_team_season", "dim_league_season")
-    assert len(SERVING_MARTS) == len(set(SERVING_MARTS)) == 15
+    assert len(SERVING_MARTS) == len(set(SERVING_MARTS)) == 16
 
 
 def test_exposure_depends_on_every_serving_mart(tmp_path):
@@ -658,3 +659,108 @@ def test_a_list_kept_in_an_old_shape_is_replaced(tmp_path):  # Review Focus 1
     with duckdb.connect(str(db)) as con:
         con.execute("create or replace table main.table_places as select 1::bigint as league")
     assert run_dbt(db, None, select="table_places") == []
+
+
+def _made_up(league, year, clubs, first, now=None):
+    """A made-up season of `clubs`, one matchweek a week from `first`; every game is played unless `now` says not."""
+    now = now or first + timedelta(weeks=60)
+    rows = league_rows(clubs, first=first, now=now, league_name="L", first_id=(league * 10000 + year) * 1000)
+    return api_page(league, year, rows)
+
+
+def _clubs(size, **named):  # clubs with a name by id ("c45"), topped up to `size`
+    known = {int(key[1:]): name for key, name in named.items()}
+    return known | {n: f"Town {n}" for n in range(9001, 9001 + size - len(known))}
+
+
+def _deductions(*lines):  # league, season, club id, name, points, date
+    head = "league,season,team_id,name,points,applies_from,reason,source"
+    return {
+        "points_deductions": "\n".join(
+            [head, *(f"{','.join(map(str, line))},broke rules,https://example.org" for line in lines)]
+        )
+    }
+
+
+WIGAN = (40, 2019, 61, "Wigan", 12, "2020-08-04")
+MADE_UP = _deductions(
+    (39, 2023, 45, "Everton", 10, "2023-11-17"), (39, 2023, 45, "Everton", -4, "2024-02-26"),
+    (39, 2023, 45, "Everton", 2, "2024-04-08"),
+    (135, 2012, 492, "Napoli", 2, "2012-12-18"), (135, 2012, 492, "Napoli", -2, "2013-01-17"),
+    (135, 2012, 499, "Atalanta", 2, "2012-07-01"), WIGAN,
+    (40, 2026, 41, "Southampton", 4, "2026-07-01"), (61, 2026, 81, "Marseille", 1, "2026-12-17"),
+)  # fmt: skip
+MARSEILLE = _clubs(18, c81="Marseille")
+AUGUST_2026 = datetime(2026, 8, 15, 14, tzinfo=UTC)
+
+
+@pytest.fixture(scope="module")
+def docked(tmp_path_factory):
+    return build_marts(tmp_path_factory.mktemp("docked"), {
+        (39, 2023): _made_up(39, 2023, _clubs(20, c45="Everton"), datetime(2023, 8, 13, 14, tzinfo=UTC)),
+        (135, 2012): _made_up(135, 2012, _clubs(20, c492="Napoli", c499="Atalanta"),
+                              datetime(2012, 8, 25, 14, tzinfo=UTC)),
+        (40, 2019): _made_up(40, 2019, _clubs(6, c61="Wigan"), datetime(2019, 8, 3, 14, tzinfo=UTC)),
+        (40, 2026): _made_up(40, 2026, _clubs(6, c41="Southampton"), AUGUST_2026, now=AUGUST_2026 - timedelta(days=1)),
+        (61, 2026): _made_up(61, 2026, MARSEILLE, AUGUST_2026, now=datetime(2026, 12, 16, tzinfo=UTC)),
+    }, lists=MADE_UP)  # fmt: skip
+
+
+def _taken_off(db, league, season, team, view="overall"):
+    """The points taken off, at each matchweek where that changed."""
+    rows = _query(db, "select k, 3 * w + d - pts from main.fct_standings_by_round where view = "
+                      f"'{view}' and (league, season, team_key) = ({league}, {season}, {team}) order by k")  # fmt: skip
+    return {k: off for i, (k, off) in enumerate(rows) if i == 0 or off != rows[i - 1][1]}
+
+
+def test_points_come_off_from_their_date(docked):
+    # Everton: two of the three fall on a matchweek's last day.
+    assert _taken_off(docked, 39, 2023, 45) == {0: 0, 15: 10, 29: 6, 35: 8}
+    assert _taken_off(docked, 135, 2012, 492) == {0: 0, 18: 2, 22: 0}  # Napoli, given back
+    assert _taken_off(docked, 135, 2012, 499) == {0: 2}  # Atalanta, from the start
+    assert _taken_off(docked, 40, 2019, 61) == {0: 0, 10: 12}  # Wigan, after the last game
+    for view in ("home", "away", "form", "ht"):
+        assert _taken_off(docked, 40, 2019, 61, view) == {0: 0}
+
+
+def test_the_published_deductions_are_numbered_by_date(docked):
+    columns = "season, seq, team_key, k, points, reason"
+    query = f"select {columns} from main.fct_points_deductions where league = {{}} order by season, seq"
+    assert _query(docked, query.format(39)) == [
+        (2023, 1, 45, 15, 10, "broke rules"),
+        (2023, 2, 45, 29, -4, "broke rules"),
+        (2023, 3, 45, 35, 2, "broke rules"),
+    ]
+    assert [row[:3] for row in _query(docked, query.format(135))] == [(2012, 1, 499), (2012, 2, 492), (2012, 3, 492)]
+
+
+def test_a_deduction_changes_the_order(docked):
+    places = dict(_query(docked, "select k, pos from main.fct_standings_by_round where league = 40 and season = 2019"
+                                 " and team_key = 61 and view = 'overall' and k >= 9"))  # fmt: skip
+    assert places == {9: 1, 10: 2}  # 30 points less 12: level with the next club, on a better goal difference
+
+
+def test_a_season_not_begun_shows_points_below_zero(docked):  # Review Focus 4
+    assert _query(docked, "select k, pts, pos from main.fct_standings_by_round where league = 40 and season = 2026"
+                          " and team_key = 41 and view = 'overall'") == [(0, -4, 6)]  # fmt: skip
+    # Without the deduction every club is level, and Southampton is first by name.
+
+
+def test_a_new_ruling_counts_at_once_then_finds_its_matchweek(docked, tmp_path):  # Review Focus 3
+    assert _taken_off(docked, 61, 2026, 81) == {0: 0, 18: 1}  # 17 December, with matchweek 19 still to play
+    later = _made_up(61, 2026, MARSEILLE, AUGUST_2026, now=datetime(2026, 12, 22, tzinfo=UTC))
+    assert _taken_off(build_marts(tmp_path, {(61, 2026): later}, lists=MADE_UP), 61, 2026, 81) == {0: 0, 19: 1}
+
+
+def test_a_line_on_the_wrong_club_warns(docked, tmp_path):
+    first, check = datetime(2019, 8, 3, 14, tzinfo=UTC), "warn_deductions_on_the_wrong_club"
+    assert check not in _warnings(docked)
+    for n, club in enumerate(({"c61": "Some Other Club"}, {"c62": "Wigan"})):  # the wrong name; the wrong number
+        folder = tmp_path / str(n)
+        folder.mkdir()
+        pages = {(40, 2019): _made_up(40, 2019, _clubs(6, **club), first)}
+        db = build_marts(folder, pages, lists=_deductions(WIGAN))
+        assert check in _warnings(db)
+        assert (
+            _query(db, "select team_key from main.fct_points_deductions") == [[(61,)], []][n]
+        )  # no such club: left out

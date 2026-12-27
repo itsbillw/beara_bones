@@ -4,15 +4,17 @@ Lives in the package, not tests/, so the Django tests can use it too. The page b
 api_page) live in football.api_pages, for the demo seed; they are re-exported here for the tests.
 """
 
+import shutil
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import psycopg
 
 from football.api_pages import api_item, api_page
-from football.gates import CURRENT_SELECT, run_dbt
+from football.gates import CURRENT_SELECT, DBT_PROJECT_DIR, run_dbt
 from football.raw_store import make_pull_id
 from football.serving import publish_marts
 from football.warehouse import load_pull, record_outcome
@@ -36,17 +38,36 @@ MARTS_SELECT = f"+{CURRENT_SELECT}"  # plus the staging models they read
 PagesByLeagueSeason = Mapping[tuple[int, int], dict[str, Any] | list[dict[str, Any]]]
 
 
+def _project_with(tmp_path: Path, lists: Mapping[str, str]) -> Path:
+    """A copy of the dbt project under `tmp_path`, with these hand-kept lists (name: CSV text) in place of its own."""
+    project = tmp_path / "data_modelling"
+    shutil.copytree(DBT_PROJECT_DIR, project, ignore=shutil.ignore_patterns("target", "logs", "__pycache__"))
+    for name, text in lists.items():
+        path = project / "seeds" / f"{name}.csv"
+        assert path.exists(), f"no hand-kept list called {name}"
+        path.write_text(text)
+    return project
+
+
 def build_marts(
-    tmp_path: Path, pages_by_league_season: PagesByLeagueSeason, *, pulled_at: datetime = PULLED_AT
+    tmp_path: Path,
+    pages_by_league_season: PagesByLeagueSeason,
+    *,
+    pulled_at: datetime = PULLED_AT,
+    lists: Mapping[str, str] | None = None,
 ) -> Path:
-    """Load each (league, season)'s page(s) as a pull passed at `pulled_at`, build the marts, return the DuckDB path."""
+    """Load each (league, season)'s page(s) as a pull passed at `pulled_at`, build the marts, return the DuckDB path.
+
+    `lists` replaces hand-kept lists by name with made-up CSV text, so that a test doesn't depend on the real ones."""
     db = tmp_path / "football.duckdb"
     for (league, season), pages in pages_by_league_season.items():
         pull_id = make_pull_id(league, season, pulled_at)
         failures = load_pull(db, pull_id, league, season, pulled_at, [pages] if isinstance(pages, dict) else pages)
         assert failures == [], failures
         record_outcome(db, pull_id, "passed")
-    failures = run_dbt(db, None, select=MARTS_SELECT)
+    project = _project_with(tmp_path, lists) if lists else DBT_PROJECT_DIR
+    with patch("football.gates.DBT_PROJECT_DIR", project):
+        failures = run_dbt(db, None, select=MARTS_SELECT)
     assert failures == [], failures
     return db
 

@@ -523,7 +523,6 @@ def test_post_load_build_never_builds_the_serving_marts():
     build selects fixtures_current and fct_fixtures; the marts (and their seed) are the publisher's."""
     assert POST_LOAD_SELECT.split() == ["fixtures_current", "fct_fixtures"]
     assert not set(POST_LOAD_SELECT.split()) & set(SERVING_MARTS)
-    assert {"table_places", "team_codes", "league_above", "season_notes"} <= set(CURRENT_SELECT.split())
 
 
 def test_the_update_reloads_every_hand_kept_list():
@@ -543,6 +542,7 @@ def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
         "team_codes",
         "league_above",
         "season_notes",
+        "points_deductions",
     }
 
 

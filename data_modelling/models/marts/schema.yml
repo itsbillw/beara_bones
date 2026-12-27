@@ -369,7 +369,7 @@ models:
         description: Goal difference
         data_type: bigint
       - name: pts
-        description: "Points: 3 for a win, 1 for a draw"
+        description: "3 for a win, 1 for a draw, less any points taken off (overall view only)"
         data_type: bigint
         constraints: [{ type: not_null }]
         data_tests:
@@ -843,4 +843,49 @@ models:
       - name: in_playoffs
         description: It played in this league's play-offs that season
         data_type: boolean
+        constraints: [{ type: not_null }]
+
+  - name: fct_points_deductions
+    description: >
+      Points taken off a club by a ruling, or given back by a later one, and the matchweek each counts from. One row
+      per ruling. They come from the project's hand-kept list points_deductions, which also has the date and the
+      source of each. A ruling dated after the last matchweek played counts in the latest one until its own has been
+      played. A line for a club that isn't in the season is left out.
+    config:
+      tags: [serving]
+      access: public
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || seq"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        description: The year the season starts in, as the API numbers it
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: team_key
+        description: The club's key, as in dim_team
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: seq
+        description: The ruling's number in its league-season, from 1, in order of date
+        data_type: integer
+        constraints: [{ type: not_null }]
+      - name: k
+        description: The matchweek the points come off from, as in fct_matchweeks; 0 means from the start
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: points
+        description: How many points were taken off; below zero when points were given back
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: reason
+        description: Why, in a few plain words about the club
+        data_type: varchar
         constraints: [{ type: not_null }]

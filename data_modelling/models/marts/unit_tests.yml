@@ -230,6 +230,8 @@ unit_tests:
         rows: |
           league,season,k,games
           1,2025,1,5
+      - input: ref('fct_points_deductions')
+        rows: []
     expect:
       format: csv
       rows: |
@@ -297,6 +299,8 @@ unit_tests:
         rows: |
           league,season,k,games
           1,2025,0,0
+      - input: ref('fct_points_deductions')
+        rows: []
     expect:
       format: csv
       rows: |
@@ -342,6 +346,8 @@ unit_tests:
         rows: |
           league,season,k,games
           1,2025,1,2
+      - input: ref('fct_points_deductions')
+        rows: []
     expect:
       format: csv
       rows: |
@@ -398,6 +404,8 @@ unit_tests:
           league,season,k,games
           1,2025,1,4
           1,2025,2,7
+      - input: ref('fct_points_deductions')
+        rows: []
     expect:
       format: csv
       rows: |

@@ -26,3 +26,4 @@ exposures:
       - ref('dim_season_fixtures')
       - ref('fct_fixture_labels')
       - ref('fct_team_moves')
+      - ref('fct_points_deductions')

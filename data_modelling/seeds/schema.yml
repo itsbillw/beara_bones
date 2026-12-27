@@ -85,3 +85,37 @@ seeds:
         description: The words the site shows with the season's play-offs
       - name: source
         description: Where the fact comes from; kept here and not published
+
+  - name: points_deductions
+    description: >
+      Points taken off a club by a ruling, or given back by a later one, one line for each ruling. The supplier's
+      fixtures carry none of them, so the list is kept by hand.
+    config:
+      column_types:
+        league: bigint
+        season: bigint
+        team_id: bigint
+        name: varchar
+        points: integer
+        applies_from: date
+        reason: varchar
+        source: varchar
+    columns:
+      - name: league
+        description: API-Football league id
+      - name: season
+        description: The year the season starts in, as the API numbers it
+      - name: team_id
+        description: The club's API id
+      - name: name
+        description: The API's name for that club, to make the list readable and to catch a wrong id
+      - name: points
+        description: How many points were taken off; below zero when points were given back
+      - name: applies_from
+        description: >
+          The date of the ruling. The points come off from the first matchweek that ends on or after it. A deduction
+          that counts from the start is dated 1 July, before the season begins (1 January in Ireland).
+      - name: reason
+        description: Why, in a few plain words about the club and never about a person; the site shows it
+      - name: source
+        description: Where the fact comes from; kept here and not published

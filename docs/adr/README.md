@@ -33,6 +33,7 @@ Format: `NNNN-short-title.md` with **Status** (Accepted, Superseded by ADR-NNNN)
 | [0025](0025-alerts-for-site-errors.md)              | A failed page sends a Telegram message, without its details            |
 | [0026](0026-the-site-gives-up-on-the-file-store.md) | The site gives up on the file store in seconds, then leaves it alone   |
 | [0027](0027-fixtures-facts-warn-and-never-block.md) | The fixtures card's facts have their own tables, and only warn         |
+| [0028](0028-points-deductions-kept-by-hand.md)      | Points deductions are a list kept by hand, dated and with sources      |
 
 ## The R-rulings
 

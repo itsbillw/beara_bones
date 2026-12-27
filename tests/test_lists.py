@@ -1,7 +1,12 @@
 """The hand-kept lists in the dbt project: their form is checked here, before a merge."""
 
 import csv
+import re
+from collections import Counter
+from datetime import date
 from itertools import combinations
+
+import pytest
 
 from football.gates import DBT_PROJECT_DIR
 
@@ -20,8 +25,14 @@ def _overlap(one: tuple[str, str], other: tuple[str, str]) -> bool:
 
 
 def _place_problems(lines: list[dict[str, str]]) -> list[str]:
-    """One message for each season and place that two lines both colour."""
-    return [
+    """One message for each range that runs backwards, and one for each pair of lines that share a place in a season."""
+    reversed_ranges = [
+        f"league {line['league']}: {start} {line[start]} comes after {end} {line[end]}"
+        for line in lines
+        for start, end in (("pos_from", "pos_to"), ("season_from", "season_to"))
+        if line[start] and line[end] and int(line[start]) > int(line[end])
+    ]
+    return reversed_ranges + [
         f"league {a['league']}: places {a['pos_from']}-{a['pos_to']} and {b['pos_from']}-{b['pos_to']} overlap"
         for a, b in combinations(lines, 2)
         if a["league"] == b["league"]
@@ -36,3 +47,121 @@ def test_no_place_has_two_colours_in_one_season():
     assert len(_place_problems([line, clash])) == 1  # second place, in 2025
     assert _place_problems([line, clash | {"season_from": "2026"}]) == []
     assert _place_problems(rows("table_places")) == []
+
+
+@pytest.mark.parametrize("slip", [{"pos_from": "3"}, {"season_from": "2026"}])
+def test_a_reversed_range_of_places_is_caught(slip):
+    line = {"league": "40", "season_from": "", "season_to": "2025", "pos_from": "1", "pos_to": "2"}
+    assert len(_place_problems([line | slip])) == 1
+
+
+CALENDAR_YEAR = "357"  # the League of Ireland, whose season is one calendar year
+
+
+def _number(text: str) -> int | None:
+    """The whole number that `text` is, or None."""
+    return int(text) if re.fullmatch(r"-?[0-9]+", text) else None
+
+
+def _in_season(line: dict[str, str]) -> bool:
+    """Whether a line's date is a real one that falls in its season."""
+    year = _number(line["season"])
+    try:
+        day = date.fromisoformat(line["applies_from"])
+    except ValueError:
+        return False
+    if year is None or day.isoformat() != line["applies_from"]:  # fromisoformat also takes 20200804
+        return False
+    if line["league"] == CALENDAR_YEAR:
+        return day.year == year
+    return date(year, 6, 1) <= day <= date(year + 1, 8, 31)
+
+
+def _points_problems(lines: list[dict[str, str]]) -> list[str]:
+    """One message for each fault in the list of points deductions."""
+    leagues = {line["league"] for line in rows("table_places")}
+    problems = []
+    for line in lines:
+        faults = {
+            "its league isn't one in table_places": line["league"] not in leagues,
+            "its club number isn't a number": _number(line["team_id"]) is None,
+            "it has no name": not line["name"],
+            "its points aren't a whole number, or are 0": not _number(line["points"]),
+            "its date isn't a real one in that season": not _in_season(line),
+            "it has no reason": not line["reason"],
+            "its source isn't an https address": not line["source"].startswith("https://"),
+        }
+        problems += [f"{', '.join(line.values())}: {fault}" for fault, found in faults.items() if found]
+
+    def ruling(line: dict[str, str]) -> tuple[str, ...]:
+        return tuple(line[key] for key in ("league", "season", "team_id", "applies_from", "points"))
+
+    problems += [f"{', '.join(key)}: listed {n} times" for key, n in Counter(map(ruling, lines)).items() if n > 1]
+
+    # In order of date, and off before back on one day, so that points given back too early are caught as well.
+    totals: Counter[tuple[str, ...]] = Counter()
+    given_back_too_many = set()
+    for line in sorted(lines, key=lambda line: (line["applies_from"], -(_number(line["points"]) or 0))):
+        club = ruling(line)[:3]
+        totals[club] += _number(line["points"]) or 0
+        if totals[club] < 0:
+            given_back_too_many.add(club)
+    return problems + [f"{', '.join(club)}: more given back than taken off" for club in sorted(given_back_too_many)]
+
+
+GOOD = {"league": "40", "season": "2019", "team_id": "61", "name": "Wigan", "points": "12",
+        "applies_from": "2020-08-04", "reason": "went into administration",
+        "source": "https://example.org"}  # fmt: skip
+
+
+IRISH = GOOD | {"league": "357", "season": "2026", "applies_from": "2026-03-10"}  # its season is a calendar year
+
+
+@pytest.mark.parametrize("line", [GOOD, IRISH])
+def test_a_good_points_line_passes(line):
+    assert _points_problems([line]) == []
+
+
+@pytest.mark.parametrize("line", [
+    *(GOOD | slip for slip in (
+        {"applies_from": "2020-13-04"}, {"applies_from": "2024-08-04"}, {"points": "0"}, {"points": "twelve"},
+        {"points": "-3"}, {"reason": ""}, {"source": "Sky"}, {"source": "http://example.org"}, {"name": ""},
+        {"team_id": "Wigan"}, {"league": "4"})),
+    IRISH | {"applies_from": "2027-03-10"},
+])  # fmt: skip
+def test_a_slip_in_a_points_line_is_caught(line):
+    assert len(_points_problems([line])) == 1
+
+
+def test_a_repeated_points_line_is_caught():
+    assert len(_points_problems([GOOD, GOOD])) == 1
+
+
+def test_points_given_back_before_they_were_taken_off_are_caught():
+    back = GOOD | {"points": "-12"}
+    assert _points_problems([GOOD, back | {"applies_from": "2020-08-05"}]) == []
+    assert len(_points_problems([GOOD, back | {"applies_from": "2020-08-03"}])) == 1
+
+
+def test_the_points_list_is_sound():
+    assert _points_problems(rows("points_deductions")) == []
+
+
+# League, season, club id: the points off at the end, for every finished season in the spec's table.
+FINISHED = {
+    (39, 2023, 45): 8, (39, 2023, 65): 4, (40, 2011, 1355): 10, (40, 2018, 54): 9, (40, 2019, 61): 12,
+    (40, 2020, 74): 6, (40, 2021, 69): 21, (40, 2021, 53): 6, (40, 2022, 53): 6, (40, 2022, 61): 6,
+    (40, 2024, 62): 2, (40, 2025, 74): 18, (40, 2025, 46): 6, (40, 2025, 60): 2,
+    (135, 2010, 500): 3, (135, 2011, 499): 6, (135, 2012, 1583): 6, (135, 2012, 499): 2, (135, 2012, 498): 1,
+    (135, 2012, 503): 1, (135, 2012, 492): 0, (135, 2014, 523): 7, (135, 2018, 491): 3, (135, 2020, 492): 0,
+    (135, 2022, 496): 10, (61, 2012, 98): 2, (61, 2016, 112): 0, (61, 2021, 84): 1, (61, 2021, 80): 1,
+    (61, 2023, 82): 1, (140, 2014, 723): 3,
+}  # fmt: skip
+
+
+def test_finished_seasons_keep_their_points():
+    net = Counter()
+    for line in rows("points_deductions"):
+        net[int(line["league"]), int(line["season"]), int(line["team_id"])] += int(line["points"])
+    changed = {club: net[club] for club, points in FINISHED.items() if net[club] != points}
+    assert not changed, f"Finished seasons changed: {changed}. If you meant it, change FINISHED in this file too."
