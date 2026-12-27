@@ -1,14 +1,16 @@
 """The dbt marts (team identity, league-seasons, matchweeks, tables, team stats, records, game state)
 built from hand-made fixture pages."""
 
+import csv
 import json
 import zlib
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import duckdb
 
-from football.gates import SERVING_MARTS
+from football.api_pages import api_page
+from football.gates import DBT_PROJECT_DIR, SERVING_MARTS, last_build
 from football.team_keys import team_key
 from football.testing import build_marts
 from tests.test_elo import _fixture_games
@@ -49,6 +51,58 @@ SHORT_NAMES = {
 def test_short_names_match_python(tmp_path):
     db = build_marts(tmp_path, {(996, 2025): _page("names")})
     assert dict(_query(db, "select name, short_name from main.dim_team")) == SHORT_NAMES
+
+
+def _warnings(db: Path) -> set[str]:
+    """The checks that warned in the warehouse's last build."""
+    results = last_build(db, since=datetime(2000, 1, 1, tzinfo=UTC))
+    return {r["unique_id"].split(".")[2] for r in results if r["status"] == "warn"}
+
+
+def _one_game(home: tuple[int, str], away: tuple[int, str]) -> dict:
+    row = {"fixture_id": 1, "date": datetime(2025, 8, 16, 14, tzinfo=UTC), "status_short": "NS"}
+    row |= {"league_name": "L", "league_round": "Regular Season - 1", "home_team_id": home[0]}
+    row |= {"home_team_name": home[1], "away_team_id": away[0], "away_team_name": away[1]}
+    return api_page(40, 2025, [row])
+
+
+NEW_CODES = {
+    (1356, "Blackpool"): "BPL", (3850, "Drogheda United"): "DRO", (535, "Malaga"): "MGA",
+    (82, "Montpellier"): "MTP", (102, "Nancy"): "NCY", (652, "Shamrock Rovers"): "SHA",
+    (3842, "Sligo Rovers"): "SLI", (720, "Valladolid"): "VLD",
+}  # fmt: skip
+
+
+def test_the_code_list_is_the_designs():
+    rows = csv.DictReader((DBT_PROJECT_DIR / "seeds" / "team_codes.csv").open())
+    assert {(int(r["team_id"]), r["name"]): r["code"] for r in rows} == NEW_CODES
+
+
+def test_a_listed_club_has_its_own_code_in_both_team_tables(tmp_path):
+    db = build_marts(tmp_path, {(40, 2025): _one_game((1356, "Blackpool"), (67, "Blackburn"))})
+    for table in ("dim_team", "dim_team_season"):
+        assert dict(_query(db, f"select name, short_name from main.{table}")) == {
+            "Blackpool": "BPL",
+            "Blackburn": "BLA",
+        }
+    assert "warn_shared_team_codes" not in _warnings(db)
+
+
+def test_two_clubs_with_one_code_only_warn(tmp_path):
+    db = build_marts(tmp_path, {(40, 2025): _one_game((1, "Monaco"), (2, "Montrose"))})  # asserts the build passed
+    assert "warn_shared_team_codes" in _warnings(db)
+
+
+def test_a_playoff_only_club_on_a_rivals_code_warns(tmp_path):
+    page = _one_game((1, "Monaco"), (3, "Lens"))
+    row = {"fixture_id": 2, "date": datetime(2026, 5, 16, 14, tzinfo=UTC), "status_short": "NS"}
+    row |= {"league_name": "L", "league_round": "Relegation Round", "home_team_id": 3, "home_team_name": "Lens"}
+    row |= {"away_team_id": 2, "away_team_name": "Montrose"}
+    page["response"] += api_page(40, 2025, [row])["response"]
+    page["results"] = len(page["response"])
+    db = build_marts(tmp_path, {(40, 2025): page})
+    assert _query(db, "select name from main.dim_team_season order by name") == [("Lens",), ("Monaco",)]
+    assert "warn_shared_team_codes" in _warnings(db)
 
 
 def test_zones_seed_and_default(tmp_path):

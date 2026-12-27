@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 DBT_PROJECT_DIR = REPO_ROOT / "data_modelling"
 # What the publisher builds: fixtures_current, everything downstream (the marts), and the seed the marts read.
-CURRENT_SELECT = "fixtures_current+ league_zones"
+CURRENT_SELECT = "fixtures_current+ league_zones team_codes"
 # What rebuilds after each league-season's load: fixtures_current and fct_fixtures, with their tests; never
 # the serving marts, so a mart failure stops only the publish (spec §3.1), never a league-season's load.
 POST_LOAD_SELECT = "fixtures_current fct_fixtures"

@@ -17,3 +17,21 @@ seeds:
           - accepted_values:
               arguments:
                 values: ["ucl", "uel", "playoff", "rel"]
+
+  - name: team_codes
+    description: >
+      Three-letter codes for clubs whose code from the name is also a rival's. A code listed here wins over the
+      rule. Clubs not listed keep the code made from their name.
+    config:
+      column_types:
+        team_id: bigint
+        name: varchar
+        code: varchar
+    columns:
+      - name: team_id
+        description: The club's API id
+        data_tests: [not_null, unique]
+      - name: name
+        description: The club's name, to make the list readable
+      - name: code
+        description: The code the site shows for the club

@@ -179,12 +179,20 @@ def _team_name(team_id: int) -> str:
     )
 
 
+def _team_code(team_id: int, name: str) -> str:
+    """The team's published code, as the page shows it; made from `name` for a team without a row."""
+    code = None
+    if published_version() is not None:
+        code = ServingTeam.objects.filter(team_key=team_id).values_list("short_name", flat=True).first()
+    return code or short_name(name)
+
+
 def _monogram_svg(team_id: int) -> bytes:
     """A round badge with the team's initials, for teams without a stored crest."""
     name = _team_name(team_id)
     hue = zlib.crc32(name.encode()) % 360 / 360
     r, g, b = (round(c * 255) for c in colorsys.hls_to_rgb(hue, 0.42, 0.55))
-    initials = escape(short_name(name)[:3])
+    initials = escape(_team_code(team_id, name)[:3])
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
         f'<circle cx="32" cy="32" r="30" fill="rgb({r},{g},{b})"/>'

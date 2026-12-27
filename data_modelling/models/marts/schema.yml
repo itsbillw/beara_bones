@@ -174,7 +174,7 @@ models:
         description: The team's most recent name
         data_type: varchar
       - name: short_name
-        description: Three-letter code made from the name
+        description: Three-letter code made from the name, unless the club has its own in team_codes
         data_type: varchar
       - name: has_crest
         description: Whether the team has an API id, and so a crest
@@ -215,7 +215,7 @@ models:
         description: The first name the season's fixtures give the team
         data_type: varchar
       - name: short_name
-        description: Three-letter code made from that name
+        description: Three-letter code made from that name, unless the club has its own in team_codes
         data_type: varchar
       - name: team_order
         description: Position in the list of teams sorted by name, from 1

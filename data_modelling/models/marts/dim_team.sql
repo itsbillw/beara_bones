@@ -1,5 +1,5 @@
 -- One row per team key on any fixture, of any stage (a playoff-only team has a row).
--- Ports team_key and short_name from the old data/season.py.
+-- Ports team_key and short_name from the old data/season.py. A code in seeds/team_codes.csv wins over the rule.
 {{ config(materialized='table') }}
 
 with sides as (
@@ -41,13 +41,14 @@ words as (
 )
 
 select
-    team_key,
-    team_id,
-    name,
-    case
-        when len(ws) = 0 then upper(left(name, 3))
-        when len(ws) = 1 then upper(left(ws[1], 3))
-        else upper(left(ws[1], 1) || left(ws[2], 2))
-    end as short_name,
-    team_key > 0 as has_crest
+    words.team_key,
+    words.team_id,
+    words.name,
+    coalesce(codes.code, case
+        when len(words.ws) = 0 then upper(left(words.name, 3))
+        when len(words.ws) = 1 then upper(left(words.ws[1], 3))
+        else upper(left(words.ws[1], 1) || left(words.ws[2], 2))
+    end) as short_name,
+    words.team_key > 0 as has_crest
 from words
+left join {{ ref('team_codes') }} as codes on words.team_id = codes.team_id

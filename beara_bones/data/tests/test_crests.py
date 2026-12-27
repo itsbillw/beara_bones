@@ -33,9 +33,10 @@ def _png() -> bytes:
 
 
 class MonogramTests(TestCase):
-    """A team without a crest gets a badge with its initials: today's rule, now over serving.fct_matches.
+    """A team without a crest gets a badge with its initials: the code published in serving.dim_team, which
+    follows the team's most recent name.
 
-    The name is the first home_team_name for the id, else the first away_team_name, in Fixture's
+    The colour comes from the first home_team_name for the id, else the first away_team_name, in Fixture's
     ordering (league_id, league_season, date)."""
 
     @classmethod
@@ -74,6 +75,7 @@ class MonogramTests(TestCase):
                         game(3, 2025, (999, "Queens <Park>"), (998, "Other")),
                         game(4, 2025, (997, "New Name"), (998, "Other"), day=17),
                         game(5, 2025, (998, "Other"), (996, "Away New"), day=18),
+                        game(6, 2025, (1356, "Blackpool"), (998, "Other"), day=19),
                     ],
                 ),
             },
@@ -151,8 +153,11 @@ class MonogramTests(TestCase):
     def test_the_first_home_name_wins_over_an_earlier_away_name(self) -> None:
         self.assertIn(">NNA<", self._badge(997))
 
-    def test_a_team_never_at_home_takes_its_first_away_name(self) -> None:
-        self.assertIn(">AOL<", self._badge(996))
+    def test_a_team_never_at_home_takes_the_code_of_its_latest_name(self) -> None:
+        self.assertIn(">ANE<", self._badge(996))
+
+    def test_a_listed_club_is_drawn_with_its_own_code(self) -> None:
+        self.assertIn(">BPL<", self._badge(1356))
 
     def _get(self, team_id: int, size: str = "sm") -> tuple[str, str, bytes]:
         """The badge's content type, its Cache-Control and its bytes."""
@@ -255,6 +260,7 @@ class MonogramTests(TestCase):
         self.assertIsNone(self._kept(999))
 
 
+@patch("data.views._team_code", return_value="QPA")
 @patch("data.views._team_name", return_value="Queens Park")
 @patch("data.views._known_team", return_value=True)
 class BusyPageTests(SimpleTestCase):
