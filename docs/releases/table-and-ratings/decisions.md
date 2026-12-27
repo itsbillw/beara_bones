@@ -29,6 +29,7 @@ Each says what was decided, why, and what it costs if it was wrong. In the order
 14. the scripts' limit goes from 95 to 100 KB once, the first time a task needs it, with the reason in ADR-0022; Task 12 brings it down to what the finished build needs — the owner allowed up to 100 — nothing if wrong, it is a test's number.
 15. a range with an end below zero reads "−8 to −2"; others keep the dash, "30–40" — "−8–−2" is hard to read, and a screen reader may garble it — if wrong, one small function. (The ux-expert was asked.)
 16. on seasons where a club goes below zero, the race also draws and labels its bottom line ("−10") — so that people can read how far below zero a club went — if wrong, one line in race.js. (The ux-expert was asked.)
+17. the space that the browser puts before each comma in a row's spoken name ("Cardiff , relegated") stays — screen readers pause at a comma and don't voice the space, and removing it would mean repeating every word in a second label — if wrong, one label in table.js. Worth a listen on a real screen reader.
 
 ## Deferred minors
 
@@ -38,3 +39,5 @@ Small points from the reviews that nobody has fixed. The final review of the who
 2. Task 3: "the last overall table" is written in two SQL files; give it a model if a third reader appears.
 3. Task 4: when the card leaves out an odd line of moves (ADR-0027) that line gets no P or R and nothing explains it; the brief and the design say so.
 4. Task 4: test_fixtures_card.py still reads the real lists, with the playoffs note for 40/2025 (so since the card); test_table_facts.py's letters use the real places and league_above lists.
+5. Task 6: in the race's Position view, a deduction from the start of the season isn't announced in the hover box, because that view starts at matchweek 1 (Southampton 2026/27, Sheffield United 2024/25). The Points view says it.
+6. Task 6: `PointsTests.send` in e2e/test_table.py doesn't say why it loads another season first.

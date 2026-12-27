@@ -12,15 +12,15 @@
 
 ## Where the build stands
 
-| Task    | State                                  | Commits              |
-| ------- | -------------------------------------- | -------------------- |
-| 1       | Done, reviewed and pushed              | `34de566`            |
-| 2       | Done, reviewed and pushed              | `07dcce7`, `7762336` |
-| 3       | Done, reviewed and pushed              | `2bf1f33`, `43388e3` |
-| 4       | Done, reviewed and pushed              | `8ae851e`, `2881516` |
-| 5       | Done, reviewed and pushed              | `43e945b`            |
-| 6       | Built and pushed, **not reviewed yet** | `f9943a4`, `c04be24` |
-| 7 to 12 | Not finished. Start with Task 7        |                      |
+| Task    | State                           | Commits              |
+| ------- | ------------------------------- | -------------------- |
+| 1       | Done, reviewed and pushed       | `34de566`            |
+| 2       | Done, reviewed and pushed       | `07dcce7`, `7762336` |
+| 3       | Done, reviewed and pushed       | `2bf1f33`, `43388e3` |
+| 4       | Done, reviewed and pushed       | `8ae851e`, `2881516` |
+| 5       | Done, reviewed and pushed       | `43e945b`            |
+| 6       | Done, reviewed and pushed       | `f9943a4`, `c04be24` |
+| 7 to 12 | Not finished. Start with Task 7 |                      |
 
 The branch is `claude/kind-bohr-iinfi2`. Nothing is live and no pull request is open. To pick the build up in a new session, follow [the pick-up notes](../../releases/table-and-ratings/resume.md). Every decision made so far is in [`decisions.md`](../../releases/table-and-ratings/decisions.md). Earlier reviews added a few lines to later tasks: each is marked **Carried over**.
 
@@ -785,7 +785,7 @@ shared: null | {
 
 **Carried over from earlier reviews:**
 
-- The scripts' limit is 100 KB now, as the owner allowed. The page stood at about 95.2 KB during Task 6. Keep it small, and report the size.
+- The scripts' limit is 100 KB now, as the owner allowed. The page stands at 95.18 KB after Task 6. Keep it small, and report the size.
 
 **Files:**
 
