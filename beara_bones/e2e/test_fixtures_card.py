@@ -266,6 +266,9 @@ class FixturesCardTests(StoryTestCase):
     def test_between_matchweeks_it_links_to_the_last_results_and_back(self) -> None:
         card = self.open(40, 2025)
         expect(card.locator("#fd-fixtures-tag")).to_have_text("Up next")
+        # Across New Year, and still no years.
+        expect(card.locator("#fd-fixtures-pick option:checked")).to_have_text("Matchweek 8 · 31 Dec to 1 Jan")
+        expect(card.locator("#fd-fixtures-sub")).to_have_text("31 December to 1 January · 5 to come")
         jump, pick = card.locator("#fd-fixtures-jump"), card.locator("#fd-fixtures-pick")
         expect(card.locator("#fd-fixtures-live")).to_have_text("")
         expect(jump).to_have_text("See matchweek 7's results")

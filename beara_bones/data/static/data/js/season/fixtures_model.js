@@ -304,7 +304,8 @@ export function movesOf(card, teams) {
 // ---------------------------------------------------------------- dates
 
 /**
- * "26 to 27 Dec", in the visitor's own time zone; the years show when they differ.
+ * "26 to 27 Dec", in the visitor's own time zone. It never shows a year: each date comes once in
+ * a season, and on a phone the years would push out the date.
  *
  * @param {Date} from
  * @param {Date} to
@@ -316,10 +317,12 @@ export function dateRange(from, to, month, locale) {
   const format = new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: month,
-    year: from.getFullYear() === to.getFullYear() ? undefined : "numeric",
   });
-  return format
-    .formatRangeToParts(from, to)
+  const parts = format.formatRangeToParts(from, to);
+  // Across New Year the range adds the years by itself; its two ends, one at a time, don't.
+  if (parts.some((part) => part.type === "year"))
+    return `${format.format(from)} to ${format.format(to)}`;
+  return parts
     .map((part) =>
       part.source === "shared"
         ? part.value.replace(/\s*[–-]\s*/, " to ")

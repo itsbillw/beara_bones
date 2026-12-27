@@ -228,11 +228,21 @@ test("date ranges", () => {
     range("2026-04-30T10:00Z", "2026-05-02T10:00Z"),
     "30 Apr to 2 May",
   );
-  assert.equal(
-    range("2026-12-30T10:00Z", "2027-01-02T10:00Z"),
-    "30 Dec 2026 to 2 Jan 2027",
-  );
   assert.equal(range("2026-12-26T10:00Z", "2026-12-26T10:30Z"), "26 Dec");
+});
+
+test("a range across New Year shows no years, in any language", () => {
+  const newYear = (month, locale) =>
+    dateRange(
+      new Date("2026-12-30T10:00Z"),
+      new Date("2027-01-02T10:00Z"),
+      month,
+      locale,
+    );
+  assert.equal(newYear("short", "en-GB"), "30 Dec to 2 Jan");
+  assert.equal(newYear("long", "en-GB"), "30 December to 2 January");
+  assert.equal(newYear("short", "en-US"), "Dec 30 to Jan 2");
+  assert.equal(newYear("long", "fr-FR"), "30 décembre to 2 janvier");
 });
 
 test("dates are the visitor's own", () => {
