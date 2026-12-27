@@ -2612,6 +2612,26 @@ tr.fd-zone--rel .fd-col-pos {
   fill: var(--color-hover-bg);
 }
 
+/* A season in the lower of two leagues that share a scale. The words under the chart name them. */
+.fd-elo-lower {
+  fill: color-mix(in srgb, var(--fd-ucl) 16%, transparent);
+}
+
+.fd-elo-notes {
+  margin-top: 0.5rem;
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+}
+
+.fd-elo-notes p {
+  margin: 0.35rem 0 0;
+}
+
+.fd-elo-key {
+  margin-right: 0.4rem;
+  vertical-align: middle;
+}
+
 .fd-elo-guide {
   stroke: var(--color-text-muted);
   stroke-width: 1;

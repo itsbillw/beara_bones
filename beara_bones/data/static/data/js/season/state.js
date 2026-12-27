@@ -17,4 +17,5 @@ export const state = {
   h2hOpponent: null,
   projection: null, // computeProjection's output for this season, filled after first paint
   elo: null, // {league, data} from the Elo API
+  clubElo: {}, // by "league/team": a club's line through both leagues, "loading" or "failed"
 };

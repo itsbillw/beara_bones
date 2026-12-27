@@ -1,5 +1,7 @@
+import { on } from "./events.js";
 import { state } from "./state.js";
 import { clear, el, pathFor, svg, teamButton, yearDateFmt } from "./dom.js";
+import { currentView } from "./tabs.js";
 import { hideTip, showTip } from "./tooltip.js";
 
 /* Fetch (or reuse) the league's Elo history. Resolves to it, or null if unavailable. */
@@ -19,6 +21,10 @@ export function loadElo() {
     .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
     .then((data) => {
       if (state.data.league.id !== league) return null;
+      const { shared } = data;
+      data.shared = checkedShared(shared);
+      if (shared && !data.shared)
+        console.error("The leagues' shared ratings could not be read:", shared);
       state.elo = { league: league, data: data };
       renderElo();
       renderTeamElo();
@@ -38,6 +44,35 @@ export function loadElo() {
 
 const EPOCH_DAY = 86400000;
 
+const isText = (value) => typeof value === "string";
+
+/* What the league shares with another on its rating scale, or null if it hasn't the shape used here. */
+function checkedShared(raw) {
+  const sound =
+    Array.isArray(raw?.leagues) &&
+    raw.leagues.length === 2 &&
+    [...raw.leagues, raw.other, raw.since, raw.club_url].every(isText) &&
+    Array.isArray(raw.movers);
+  return sound ? raw : null;
+}
+
+/* One club's line through both leagues, or null if it hasn't the shape used here. */
+function checkedClubElo(raw) {
+  const { series, seasons, lower } = raw ?? {};
+  const sound =
+    Array.isArray(series) &&
+    series.length > 0 &&
+    series.every(
+      (p) => Array.isArray(p) && [0, 1, 2].every((i) => Number.isFinite(p[i])),
+    ) &&
+    Array.isArray(seasons) &&
+    seasons.length > 0 &&
+    seasons.every((s) => [s?.year, s?.start, s?.end].every(Number.isFinite)) &&
+    Array.isArray(lower?.years) &&
+    [raw.name, lower.name, lower.text].every(isText);
+  return sound ? raw : null;
+}
+
 /* A team's rating at the end of the shown season, and at its start. */
 export function eloForSeason(series, year) {
   let start = null,
@@ -53,13 +88,13 @@ export function eloForSeason(series, year) {
 function renderElo() {
   const list = clear(document.getElementById("fd-elo"));
   const sub = document.getElementById("fd-elo-sub");
-  sub.textContent =
-    "Team strength from every stored result in this league. 1500 is average.";
+  sub.textContent = "Team strength from every stored result.";
   if (!state.elo) {
     list.appendChild(el("li", { class: "fd-muted", text: "Loading ratings…" }));
     return;
   }
   const data = state.elo.data;
+  const shared = data.shared;
   const year = state.data.season.year;
   const rows = [];
   state.model.ids.forEach((id) => {
@@ -68,6 +103,9 @@ function renderElo() {
     if (r) rows.push({ id: id, end: r.end, change: r.end - r.start });
   });
   if (!rows.length) {
+    if (!shared)
+      sub.textContent =
+        "Team strength from every stored result in this league. 1500 is average.";
     list.appendChild(
       el("li", {
         class: "fd-muted",
@@ -76,10 +114,12 @@ function renderElo() {
     );
     return;
   }
-  sub.textContent =
-    "Team strength from every result in this league since " +
-    data.seasons[0].label +
-    ", weighted by margin and opponent. 1500 is average; change is over this season.";
+  const average = rows.reduce((sum, r) => sum + r.end, 0) / rows.length;
+  sub.textContent = shared
+    ? `Team strength from every stored result in the ${shared.leagues[0]} and ${shared.leagues[1]}, on one scale. The average club in this league is on ${Math.round(average)}. Change is over this season.`
+    : "Team strength from every result in this league since " +
+      data.seasons[0].label +
+      ", weighted by margin and opponent. 1500 is average; change is over this season.";
   rows.sort((a, b) => b.end - a.end);
   const hi = rows[0].end,
     lo = rows[rows.length - 1].end;
@@ -111,16 +151,54 @@ function renderElo() {
   });
 }
 
-/* Team tab: the team's rating across every stored season of this league. */
+/* The line the Team tab wants now: one club's, as asked for from the page's league. */
+const clubKey = () => `${state.data.league.id}/${state.team}`;
+
+/* Fetch the club's line through both leagues, unless it is here or on its way. */
+function loadClubElo(url) {
+  const key = clubKey();
+  const known = state.clubElo[key];
+  if (known && known !== "failed") return;
+  state.clubElo[key] = "loading";
+  fetch(`${url}?league=${state.data.league.id}&team=${state.team}`, {
+    headers: { Accept: "application/json" },
+  })
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((raw) => checkedClubElo(raw) ?? Promise.reject(raw))
+    .catch((error) => {
+      console.error("A club's rating line could not be loaded:", error);
+      return "failed";
+    })
+    .then((found) => {
+      state.clubElo[key] = found;
+      if (key !== clubKey()) return; // another club or league by now
+      hideTip(); // it may be about the chart that this replaces
+      drawTeamElo();
+    });
+}
+
+/* Team tab: the team's rating across every stored season, of both leagues if they share a scale. */
 export function renderTeamElo() {
+  const shared = ratingsHere()?.shared;
+  if (currentView() === "team" && shared?.movers.includes(state.team))
+    loadClubElo(shared.club_url);
+  drawTeamElo();
+}
+
+/* The ratings, once they are the page's league's: just after a change of league they are the last one's. */
+function ratingsHere() {
+  return state.elo?.league === state.data.league.id ? state.elo?.data : null;
+}
+
+function drawTeamElo() {
   const box = document.getElementById("fd-team-elo");
   if (!box) return;
   clear(box);
-  if (!state.elo) {
+  const data = ratingsHere();
+  if (!data) {
     box.appendChild(el("p", { class: "fd-muted", text: "Loading ratings…" }));
     return;
   }
-  const data = state.elo.data;
   const t = data.teams[String(state.team)];
   if (!t?.series.length) {
     box.appendChild(
@@ -131,12 +209,45 @@ export function renderTeamElo() {
     );
     return;
   }
-  box.appendChild(eloChart(data, t));
+  const own = { name: t.name, seasons: data.seasons, series: t.series };
+  const shared = data.shared;
+  if (!shared) {
+    box.appendChild(eloChart(own));
+    return;
+  }
+  const found = state.clubElo[clubKey()];
+  const joined = typeof found === "object" ? found : null;
+  box.appendChild(eloChart(joined ?? own, true));
+  box.appendChild(
+    el(
+      "div",
+      { class: "fd-elo-notes" },
+      el(
+        "p",
+        null,
+        svg(
+          "svg",
+          { class: "fd-elo-key", width: 20, height: 2, "aria-hidden": "true" },
+          svg("line", { class: "fd-elo-avg", x2: 20, y1: 1, y2: 1 }),
+        ),
+        `1500: where ${shared.leagues[0]} clubs started in ${shared.since}`,
+      ),
+      shared.movers.includes(state.team) &&
+        el("p", {
+          text: joined
+            ? `${joined.lower.name} seasons shown: ${joined.lower.text}.`
+            : `${shared.other} seasons ${found === "failed" ? "couldn't be loaded just now" : "are loading"}`,
+        }),
+    ),
+  );
 }
 
-function eloChart(data, t) {
-  const series = t.series;
-  const seasons = data.seasons;
+on("team:shown", renderTeamElo);
+
+/* `line` is {name, seasons, series} and, through two leagues, `lower`. `shared`: its league shares a scale. */
+/** @param {any} line @param {boolean} [shared] */
+function eloChart(line, shared) {
+  const { name, seasons, series, lower } = line;
   const width = 900,
     height = 220,
     pad = { l: 40, r: 14, t: 12, b: 24 };
@@ -158,10 +269,24 @@ function eloChart(data, t) {
     class: "fd-elo-chart",
     viewBox: `0 0 ${width} ${height}`,
     role: "img",
-    "aria-label": `${t.name} Elo rating by date`,
+    "aria-label": `${name} Elo rating by date`,
   });
   const shown = state.data.season.year;
   seasons.forEach((season, i) => {
+    if (lower?.years.includes(season.year)) {
+      // Up to the next season if that is in the lower league too, so that a run of them is one mark.
+      const next = seasons[i + 1];
+      const end = lower.years.includes(next?.year) ? next.start : season.end;
+      s.appendChild(
+        svg("rect", {
+          class: "fd-elo-lower",
+          x: x(season.start),
+          y: pad.t,
+          width: Math.max(x(end) - x(season.start), 2),
+          height: innerH,
+        }),
+      );
+    }
     if (season.year === shown)
       s.appendChild(
         svg("rect", {
@@ -192,7 +317,10 @@ function eloChart(data, t) {
       }),
     );
   });
-  for (let g = lo; g <= hi; g += hi - lo > 300 ? 100 : 50) {
+  const step = hi - lo > 300 ? 100 : 50;
+  // Where the words under the chart explain 1500, the lines start on a multiple of the step, to include it.
+  const first = shared ? Math.ceil(lo / step) * step : lo;
+  for (let g = first; g <= hi; g += step) {
     s.appendChild(
       svg("line", {
         class: g === 1500 ? "fd-elo-avg" : "fd-elo-gridline",

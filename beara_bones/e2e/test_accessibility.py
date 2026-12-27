@@ -125,3 +125,13 @@ class TableAccessibilityTests(StoryTestCase, AxeTestCase):
             expect(self.page.locator(".fd-letters")).to_have_count(6)
             self.page.wait_for_load_state("networkidle")
             self.check(f"the table at {width}")
+
+
+class RatingsAccessibilityTests(StoryTestCase, AxeTestCase):
+    def test_a_club_s_line_through_both_leagues(self) -> None:
+        self._seed_season()
+        for width in (1280, 390):
+            self.page.set_viewport_size({"width": width, "height": 900})
+            self.visit("/data?league=39&season=2025&view=team&team=11")
+            expect(self.page.locator("#fd-team-elo")).to_contain_text("Championship seasons shown: 2024/25.")
+            self.check(f"the Team tab of 39/2025 at {width}")
