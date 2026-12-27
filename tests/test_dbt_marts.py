@@ -756,15 +756,18 @@ def test_a_new_ruling_counts_at_once_then_finds_its_matchweek(docked, tmp_path):
 def test_a_line_on_the_wrong_club_warns(docked, tmp_path):
     first, check = datetime(2019, 8, 3, 14, tzinfo=UTC), "warn_deductions_on_the_wrong_club"
     assert check not in _warnings(docked)
-    for n, club in enumerate(({"c61": "Some Other Club"}, {"c62": "Wigan"})):  # the wrong name; the wrong number
+    cases = (
+        ({"c61": "Some Other Club"}, WIGAN, [(61,)]),  # the wrong name: published all the same
+        ({"c62": "Wigan"}, WIGAN, []),  # the wrong number: no such club, so left out
+        ({"c62": "Wigan"}, (40, 2019, 61, "", 12, "2020-08-04"), []),  # the wrong number and no name
+    )
+    for n, (club, line, published) in enumerate(cases):
         folder = tmp_path / str(n)
         folder.mkdir()
         pages = {(40, 2019): _made_up(40, 2019, _clubs(6, **club), first)}
-        db = build_marts(folder, pages, lists=_deductions(WIGAN))
-        assert check in _warnings(db)
-        assert (
-            _query(db, "select team_key from main.fct_points_deductions") == [[(61,)], []][n]
-        )  # no such club: left out
+        db = build_marts(folder, pages, lists=_deductions(line))
+        assert check in _warnings(db), line
+        assert _query(db, "select team_key from main.fct_points_deductions") == published
 
 
 def test_a_finished_season_has_one_champion(story):
@@ -779,7 +782,8 @@ def test_no_champion_when_spain_would_settle_it_another_way(tmp_path):
         page["response"][1]["goals"] = {"home": 1, "away": 0}
         return page
 
-    db = build_marts(tmp_path, {(140, 2013): level(140), (78, 2013): level(78)})
+    ties = {"league_notes": "league,season,kind,note,source\n140,,ties,A note,https://example.org\n"}
+    db = build_marts(tmp_path, {(140, 2013): level(140), (78, 2013): level(78)}, lists=ties)
     assert dict(_query(db, "select league, champion from main.dim_season_table")) == {140: None, 78: 1}
 
 

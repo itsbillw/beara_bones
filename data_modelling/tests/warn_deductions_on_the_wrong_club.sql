@@ -25,5 +25,6 @@ from {{ ref('points_deductions') }} as d
 inner join loaded as l on d.league = l.league and d.season = l.season
 left join {{ ref('dim_team_season') }} as t
     on d.league = t.league and d.season = t.season and d.team_id = t.team_key
--- A number that isn't in the season has no name there, so it differs too.
-where t.name is distinct from d.name
+-- A number that isn't in the season finds no club. It is asked for by itself: a line with a blank name has no name
+-- to differ from.
+where t.team_key is null or t.name is distinct from d.name
