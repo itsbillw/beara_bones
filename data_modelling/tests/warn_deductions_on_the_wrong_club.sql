@@ -1,21 +1,18 @@
--- A line of seeds/points_deductions.csv on the wrong club: it isn't published, because no club with that number
--- played in that league-season, or the club with that number has another name. A league-season that isn't loaded
--- is left alone. Only a warning (ADR-0027): correct the number or the name in the list.
+-- A line of seeds/points_deductions.csv on the wrong club: no club with that number played in that league-season,
+-- or the club with that number has another name. With no such number the line isn't published. With another name
+-- it is, and the points do come off that club. A league-season that isn't loaded is left alone. Only a warning
+-- (ADR-0027): correct the number or the name in the list.
 {{ config(severity='warn', meta={'dagster': {'ref': {'name': 'fct_points_deductions'}}}) }}
+
+-- Nothing is read from the published table. The line below still makes this check run after it, and lets Dagster
+-- show the warning on it: Dagster only shows a check on a table that the check depends on.
+-- depends_on: {{ ref('fct_points_deductions') }}
 
 with loaded as (
     select distinct
         league,
         season
     from {{ ref('dim_team_season') }}
-),
-
-published as (
-    select distinct
-        league,
-        season,
-        team_key
-    from {{ ref('fct_points_deductions') }}
 )
 
 select
@@ -26,7 +23,7 @@ select
     t.name as name_that_season
 from {{ ref('points_deductions') }} as d
 inner join loaded as l on d.league = l.league and d.season = l.season
-left join published as p on d.league = p.league and d.season = p.season and d.team_id = p.team_key
 left join {{ ref('dim_team_season') }} as t
     on d.league = t.league and d.season = t.season and d.team_id = t.team_key
-where p.team_key is null or t.name is distinct from d.name
+-- A number that isn't in the season has no name there, so it differs too.
+where t.name is distinct from d.name

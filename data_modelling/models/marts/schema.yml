@@ -771,7 +771,7 @@ models:
         data_type: boolean
         constraints: [{ type: not_null }]
       - name: playoffs_note
-        description: A hand-written note on the season's play-offs, from season_notes
+        description: A hand-written note on the season's play-offs, from league_notes
         data_type: varchar
 
   - name: fct_fixture_labels
@@ -889,3 +889,41 @@ models:
         description: Why, in a few plain words about the club
         data_type: varchar
         constraints: [{ type: not_null }]
+
+  - name: dim_season_table
+    description: >
+      What the league table says about a season besides its rows: who won it, and the notes under it. One row per
+      league-season with matchweek games. The notes come from the project's hand-kept list league_notes, which also
+      has the source of each.
+    config:
+      tags: [serving]
+      access: public
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        description: The year the season starts in, as the API numbers it
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: champion
+        description: >
+          The key, as in dim_team, of the club in first place once the season is finished. Null while it is being
+          played, or if the league separates level clubs by its own rule and the first two are level on points.
+        data_type: bigint
+      - name: table_note
+        description: A hand-written note on how this season's table differs from the official one
+        data_type: varchar
+      - name: ties_note
+        description: A hand-written note on how level clubs are ordered, the same in every season of the league
+        data_type: varchar
+      - name: rating_scale
+        description: Not filled yet; it will say which leagues share one rating scale
+        data_type: bigint

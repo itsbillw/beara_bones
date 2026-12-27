@@ -675,11 +675,12 @@ unit_tests:
           10,2025,,false,false
           11,2025,,false,false
           12,2025,,false,false
-      - input: ref('season_notes')
+      - input: ref('league_notes')
         format: csv
         rows: |
-          league,season,note
-          6,2025,A note
+          league,season,kind,note
+          6,2025,playoffs,A note
+          6,2025,table,A note on the table
     expect:
       format: csv
       rows: |
@@ -741,3 +742,36 @@ unit_tests:
         40,2025,21,down,false
         40,2025,22,down,false
         40,2025,23,down,false
+
+  - name: dim_season_table_shows_the_notes_about_the_table
+    description: >
+      A season's champion, its note on the table and its league's note on how level clubs are separated. A play-offs
+      note belongs to the fixtures card, and never shows here.
+    model: dim_season_table
+    given:
+      - input: ref('int_seasons')
+        format: csv
+        rows: |
+          league,season,is_finished
+          6,2025,true
+      - input: ref('fct_standings_by_round')
+        format: csv
+        rows: |
+          league,season,k,view,team_key,pos,pts
+          6,2025,1,overall,11,2,0
+          6,2025,1,overall,12,1,3
+          6,2025,2,overall,11,1,6
+          6,2025,2,overall,12,2,3
+          6,2025,2,home,12,1,3
+      - input: ref('league_notes')
+        format: csv
+        rows: |
+          league,season,kind,note
+          6,2025,playoffs,A note
+          6,2025,table,A note on the table
+          6,,ties,A note on level clubs
+    expect:
+      format: csv
+      rows: |
+        league,season,champion,table_note,ties_note,rating_scale
+        6,2025,11,A note on the table,A note on level clubs,

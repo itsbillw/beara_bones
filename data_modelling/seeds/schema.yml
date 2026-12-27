@@ -68,21 +68,33 @@ seeds:
       - name: clubs_up
         description: How many clubs go up to it at the end of a season
 
-  - name: season_notes
-    description: Hand-written notes on odd seasons, which the site shows so that nobody thinks it is wrong.
+  - name: league_notes
+    description: Hand-written notes on seasons and leagues, which the site shows so that nobody thinks it is wrong.
     config:
       column_types:
         league: bigint
         season: bigint
+        kind: varchar
         note: varchar
         source: varchar
     columns:
       - name: league
         description: API-Football league id
+        data_tests: [not_null]
       - name: season
-        description: The year the season starts in, as the API numbers it
+        description: The year the season starts in, as the API numbers it; empty for a ties note, about every season
+      - name: kind
+        description: >
+          What the note is about. playoffs shows with the season's play-offs; table and ties show under the league
+          table. A table note also explains a relegation that the table alone doesn't, so no warning is raised. A
+          ties note also says that the league separates level clubs by a rule of its own.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["playoffs", "table", "ties"]
       - name: note
-        description: The words the site shows with the season's play-offs
+        description: The words the site shows
       - name: source
         description: Where the fact comes from; kept here and not published
 

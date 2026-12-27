@@ -112,7 +112,7 @@ Every season on the live site, 109 of them, was built twice from the site's own 
 - Sports Mole's 2011/12 table has Portsmouth on 50.
 - Wikipedia's pages about one club's season, or its list of a club's seasons, have Siena on 36, Atalanta on 52 for 2011/12 and 42 for 2012/13, Parma on 26, Chievo on 20, Lyon on 62, Almería on 32 and Marseille on 27. One French page of the whole table also has Marseille on 27. The league pages linked above have the totals above.
 - One database has Ajaccio on 42, and one has Torino on 40.
-- Wigan in 2022/23 are different. Two other Wikipedia pages have them on 42, which counts only the first three points off. The league's page has 39, and so does the club's own site.
+- Wigan in 2022/23 are different. Some other Wikipedia pages have them on 42, which counts only the first three points off. Wikipedia's league table has 39, and so does the club's own site.
 
 ## Who went down from the Championship
 
@@ -130,3 +130,11 @@ The three clubs at the bottom, with their points. In all six seasons they are no
 ## What else moved
 
 Nothing. The league table has 406,230 rows in both versions. 2,388 of them changed, all in the overall view and all in the 23 seasons with a deduction. Only points and places changed. The other 86 seasons are the same, row for row. Every club's name in the list is the supplier's name for that number, so the new nightly warning stays quiet.
+
+## The nightly check for a missing line, and the champions
+
+Each night `warn_unexplained_relegation` compares who went down with who finished at the bottom. It was run on the same 109 seasons, 102 of which have clubs known to have gone down.
+
+- **With the list and the notes as they are, it lists nothing.**
+- **With the three table notes taken out, it lists two clubs:** Elche in La Liga 2014/15 and Mallorca in La Liga 2025/26. Both are explained by a note and not by a deduction. The third table note, on Ligue 1 2019/20, is about places that nobody went down from.
+- **Every one of the 103 finished seasons has one champion.** In three of them the top two were level on points (Premier League 2011/12, Bundesliga 2022/23 and Championship 2024/25). None of those leagues has a note on how it separates level clubs, so goal difference decides, as in our table. No finished season in Spain or Italy had its top two level.

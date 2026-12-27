@@ -23,7 +23,7 @@ A few words used throughout:
 2. **Load.** dlt adds the pull's fixtures to a DuckDB warehouse, `data/football/football.duckdb`. dbt staging models in `data_modelling/` flatten them.
 3. **Check.** The Soda contract (`football/soda/`) and the dbt tests look at this pull's rows only. Both must pass, and a crash in either counts as a failure ([ADR-0004](adr/0004-fail-closed-gates.md)).
 4. **Record the outcome.** A pull that passes gets a `passed` outcome beside it, team crests are fetched and the warehouse's current view, `fixtures_current`, is rebuilt. If that rebuild fails, the run fails and sends an alert.
-5. **Publish.** At the end of the run, dbt builds the marts once and `football/serving.py` copies all 15 into Postgres in one transaction, so the site sees the whole old set or the whole new one ([ADR-0007](adr/0007-atomic-publish.md)). Each publish is logged in `serving.publish_log`.
+5. **Publish.** At the end of the run, dbt builds the marts once and `football/serving.py` copies all 17 into Postgres in one transaction, so the site sees the whole old set or the whole new one ([ADR-0007](adr/0007-atomic-publish.md)). Each publish is logged in `serving.publish_log`.
 
 Steps 1 to 4 go through one function, in `football/stages.py`, for each league-season ([ADR-0002](adr/0002-one-stage-function.md)). Only one run happens at a time. It holds a lock that the system releases if the run crashes or is killed, and the next run marks anything it left unfinished as failed.
 
@@ -69,14 +69,22 @@ league,league_above,clubs_up
 
 Only a league listed here has a "Went up" line. Both leagues must be on the site. List each league once, as a repeat stops every update. A new line also changes the lower league's play-offs page: a finished season opens on it, and it no longer says that the games decide who stays.
 
-**`season_notes.csv`** holds a note on an odd season, so that nobody thinks the site is wrong. It shows on that season's play-offs page only. The columns are the league's id, the year the season starts in, the note and where the fact comes from:
+**`league_notes.csv`** holds notes on odd seasons and on leagues, so that nobody thinks the site is wrong. The columns are the league's id, the year the season starts in, what the note is about, the note and where the fact comes from:
 
 ```
-league,season,note,source
-40,2025,"Southampton won their semi-final but were then expelled, so Middlesbrough played in the final.",https://...
+league,season,kind,note,source
+40,2025,playoffs,"Southampton won their semi-final but were then expelled, so Middlesbrough played in the final.",https://...
 ```
 
-A note needs a source, and is about clubs, not people. It is public. Put double quotes round it if it has a comma, and keep to one note per league and season.
+The kind is one of three:
+
+- `playoffs`: shows on that season's play-offs page.
+- `table`: about that season's league table, which differs from the official one. It also stops the nightly warning about who went down.
+- `ties`: the league separates level clubs by a rule of its own. It is about every season, so the season is left empty. No champion is named if the top two are level on points.
+
+The `table` and `ties` notes are stored for the league table, and the page doesn't show them yet.
+
+A note needs a source, and is about clubs, not people. It is public. Put double quotes round it if it has a comma, and keep to one note per league, season and kind.
 
 ## Load real data
 

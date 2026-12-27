@@ -541,7 +541,7 @@ def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
         "table_places",
         "team_codes",
         "league_above",
-        "season_notes",
+        "league_notes",
         "points_deductions",
     }
 

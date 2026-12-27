@@ -391,6 +391,22 @@ class ServingPointsDeduction(models.Model):
         db_table = _serving("fct_points_deductions")
 
 
+class ServingSeasonTable(models.Model):
+    """serving.dim_season_table: a league-season's champion, its notes and the rating scale it shares."""
+
+    pk = models.CompositePrimaryKey("league", "season")
+    league = models.BigIntegerField()
+    season = models.BigIntegerField()
+    champion = _bigint()
+    table_note = _text()
+    ties_note = _text()
+    rating_scale = _bigint()
+
+    class Meta:
+        managed = False
+        db_table = _serving("dim_season_table")
+
+
 # Mart name -> read model, for every table in football.gates.SERVING_MARTS.
 SERVING_MODELS: dict[str, type[models.Model]] = {
     model._meta.db_table.rsplit('"."', 1)[1]: model
@@ -411,5 +427,6 @@ SERVING_MODELS: dict[str, type[models.Model]] = {
         ServingFixtureLabel,
         ServingTeamMove,
         ServingPointsDeduction,
+        ServingSeasonTable,
     )
 }

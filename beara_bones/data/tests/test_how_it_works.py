@@ -54,7 +54,7 @@ class LineageLayoutTests(SimpleTestCase):
         lists = [p.node for p in drawing.nodes if p.node.kind == "seed"]
         self.assertEqual([(node.id, node.label) for node in lists], [("lists", "hand-kept lists")])
         readers = {edge.child for edge in drawing.edges if edge.parent == "lists"}
-        self.assertLessEqual({"dim_league_season", "dim_team", "fct_points_deductions"}, readers)
+        self.assertLessEqual({"dim_league_season", "dim_season_table", "dim_team", "fct_points_deductions"}, readers)
 
     def test_an_edge_runs_from_the_parents_bottom_to_the_childs_top(self) -> None:
         drawing = layout(_lineage(("a", "b")))

@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 DBT_PROJECT_DIR = REPO_ROOT / "data_modelling"
 # What the publisher builds: fixtures_current, everything downstream (the marts), and the seeds the marts read.
-CURRENT_SELECT = "fixtures_current+ table_places team_codes league_above season_notes points_deductions"
+CURRENT_SELECT = "fixtures_current+ table_places team_codes league_above league_notes points_deductions"
 # What rebuilds after each league-season's load: fixtures_current and fct_fixtures, with their tests; never
 # the serving marts, so a mart failure stops only the publish (spec §3.1), never a league-season's load.
 POST_LOAD_SELECT = "fixtures_current fct_fixtures"
@@ -38,6 +38,7 @@ SERVING_MARTS = (
     "fct_fixture_labels",
     "fct_team_moves",
     "fct_points_deductions",
+    "dim_season_table",
 )
 CONTRACT_PATH = Path(__file__).resolve().parent / "soda" / "contracts" / "fixtures.yaml"
 ERROR_DETAIL_LIMIT = 500

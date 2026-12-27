@@ -157,6 +157,7 @@ def test_empty_only_warehouse_builds_with_no_rows(tmp_path):
         "int_team_moves",
         "fct_team_moves",
         "fct_points_deductions",
+        "dim_season_table",
     ):
         assert _query(db, f"select count(*) from main.{model}") == [(0,)], model
 
@@ -402,7 +403,7 @@ def test_every_serving_mart_has_enforced_contract(tmp_path):
 
 def test_serving_marts_are_in_publish_order():
     assert SERVING_MARTS[:4] == ("fct_matches", "dim_team", "dim_team_season", "dim_league_season")
-    assert len(SERVING_MARTS) == len(set(SERVING_MARTS)) == 16
+    assert len(SERVING_MARTS) == len(set(SERVING_MARTS)) == 17
 
 
 def test_exposure_depends_on_every_serving_mart(tmp_path):
@@ -764,3 +765,41 @@ def test_a_line_on_the_wrong_club_warns(docked, tmp_path):
         assert (
             _query(db, "select team_key from main.fct_points_deductions") == [[(61,)], []][n]
         )  # no such club: left out
+
+
+def test_a_finished_season_has_one_champion(story):
+    assert _query(story, "select league, season, champion from main.dim_season_table order by all") == [
+        (39, 2024, 1), (39, 2025, None), (40, 2024, 11), (40, 2025, None),
+        (78, 2023, 31), (78, 2024, 31), (78, 2025, None)]  # fmt: skip
+
+
+def test_no_champion_when_spain_would_settle_it_another_way(tmp_path):
+    def level(league):  # two clubs, one win each: level on points
+        page = _made_up(league, 2013, {1: "A", 2: "B"}, datetime(2013, 8, 17, 14, tzinfo=UTC))
+        page["response"][1]["goals"] = {"home": 1, "away": 0}
+        return page
+
+    db = build_marts(tmp_path, {(140, 2013): level(140), (78, 2013): level(78)})
+    assert dict(_query(db, "select league, champion from main.dim_season_table")) == {140: None, 78: 1}
+
+
+@pytest.mark.parametrize("league", [40, 140])  # with a league above it, and without
+@pytest.mark.parametrize(("kind", "warns"), [("playoffs", True), ("table", False)])
+def test_an_unexplained_relegation_warns_unless_a_table_note_explains_it(tmp_path, league, kind, warns):
+    """The bottom club stays up and the next one goes down."""
+
+    def season(lg, yr, *ids):
+        return _made_up(lg, yr, {i: f"Club {i}" for i in ids}, datetime(yr, 8, 15, 14, tzinfo=UTC))
+
+    pages = {(league, 2025): season(league, 2025, 1, 2, 3, 4, 5, 6)}
+    if league == 40:
+        pages |= {(40, 2026): season(40, 2026, 4, 6, 7, 8), (39, 2026): season(39, 2026, 1, 2, 3, 9)}
+    else:
+        pages[league, 2026] = season(league, 2026, 1, 2, 3, 4, 6, 7)
+    note = {"league_notes": f"league,season,kind,note,source\n{league},2025,{kind},A note,https://example.org\n"}
+    db = build_marts(tmp_path, pages, lists=note)
+    assert ("warn_unexplained_relegation" in _warnings(db)) is warns
+
+
+def test_a_season_that_adds_up_does_not_warn(story):
+    assert "warn_unexplained_relegation" not in _warnings(story)
