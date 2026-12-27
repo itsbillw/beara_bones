@@ -6,7 +6,7 @@
 
 1. **Read the nine lines** in [`deductions.md`](deductions.md) that say "match-fixing case", "false accounting" and the like about a named club. Napoli in 2012/13 were cleared on appeal, and for three matchweeks the page will still say "match-fixing case", then "later given back".
 2. **France 2019/20.** The page colours 18th place "Relegation play-off", the rule of that season. The play-off was called off when the season stopped, and Nîmes stayed up. One more sentence in that season's note would say so.
-3. **The supplier's tables.** Does the supplier's test page give Wigan 47 points in league 40, season 2019? Only then is Task 11 worth building.
+3. **The supplier's tables: answered.** On 27 December 2026 the owner looked at the supplier's test page. Its standings give Wigan 47 points in league 40, season 2019, so they include deductions, and Task 11 is built.
 4. **Sources.** Nobody could open the articles from here. Every deduction rests on what web searches said about a named page, and most published final tables are Wikipedia's.
 
 ## Rulings I made
@@ -30,6 +30,7 @@ Each says what was decided, why, and what it costs if it was wrong. In the order
 15. a range with an end below zero reads "−8 to −2"; others keep the dash, "30–40" — "−8–−2" is hard to read, and a screen reader may garble it — if wrong, one small function. (The ux-expert was asked.)
 16. on seasons where a club goes below zero, the race also draws and labels its bottom line ("−10") — so that people can read how far below zero a club went — if wrong, one line in race.js. (The ux-expert was asked.)
 17. the space that the browser puts before each comma in a row's spoken name ("Cardiff , relegated") stays — screen readers pause at a comma and don't voice the space, and removing it would mean repeating every word in a second label — if wrong, one label in table.js. Worth a listen on a real screen reader.
+18. the check of the ratings on every real season (Task 7, Step 5) is done after Tasks 8 to 11, not inside Task 7 — the live site can't be reached from this session until the owner allows it, and nothing in those tasks depends on the result — if it finds a fault in the ratings, Task 7 gets a fix and the tests of Tasks 8 and 9 are run again.
 
 ## Deferred minors
 
@@ -41,3 +42,6 @@ Small points from the reviews that nobody has fixed. The final review of the who
 4. Task 4: test_fixtures_card.py still reads the real lists, with the playoffs note for 40/2025 (so since the card); test_table_facts.py's letters use the real places and league_above lists.
 5. Task 6: in the race's Position view, a deduction from the start of the season isn't announced in the hover box, because that view starts at matchweek 1 (Southampton 2026/27, Sheffield United 2024/25). The Points view says it.
 6. Task 6: `PointsTests.send` in e2e/test_table.py doesn't say why it loads another season first.
+7. Task 7: in tests/test_lists.py a column missing from the whole table_places list still gives a bare KeyError, and then the other lists' checks crash too; the notes, deductions and ladder lists give a clear message.
+8. Task 7: the public description of fct_elo_ratings says "a club new to both starts at 1275" without "after the first season", when Premier League clubs start at 1500.
+9. Task 7: the ladder check also says "above itself" about a sound line that only leads into a loop.

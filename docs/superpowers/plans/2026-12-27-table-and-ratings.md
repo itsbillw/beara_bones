@@ -12,21 +12,20 @@
 
 ## Where the build stands
 
-| Task    | State                           | Commits              |
-| ------- | ------------------------------- | -------------------- |
-| 1       | Done, reviewed and pushed       | `34de566`            |
-| 2       | Done, reviewed and pushed       | `07dcce7`, `7762336` |
-| 3       | Done, reviewed and pushed       | `2bf1f33`, `43388e3` |
-| 4       | Done, reviewed and pushed       | `8ae851e`, `2881516` |
-| 5       | Done, reviewed and pushed       | `43e945b`            |
-| 6       | Done, reviewed and pushed       | `f9943a4`, `c04be24` |
-| 7 to 12 | Not finished. Start with Task 7 |                      |
+| Task    | State                             | Commits              |
+| ------- | --------------------------------- | -------------------- |
+| 1       | Done, reviewed and pushed         | `34de566`            |
+| 2       | Done, reviewed and pushed         | `07dcce7`, `7762336` |
+| 3       | Done, reviewed and pushed         | `2bf1f33`, `43388e3` |
+| 4       | Done, reviewed and pushed         | `8ae851e`, `2881516` |
+| 5       | Done, reviewed and pushed         | `43e945b`            |
+| 6       | Done, reviewed and pushed         | `f9943a4`, `c04be24` |
+| 7       | Done and reviewed, but for Step 5 | `79d8978`            |
+| 8 to 12 | Not finished. Start with Task 8   |                      |
 
-**Paused after Task 6 on 27 December 2026, at the owner's request.** Don't start Task 7 until the owner says so. No work on it has been kept: it starts from the beginning.
+**The owner said to carry on, on 27 December 2026,** and Task 11 is confirmed: the supplier's standings give Wigan 47 points. Task 7's check on the real seasons (Step 5) waits until this environment can reach the live site.
 
-The league table part (Tasks 1 to 6) is complete. The ratings (7 to 9), the fixtures card's loose ends (10), the supplier comparison (11) and the finishing work (12) are left.
-
-**Last checks:** on Task 6's code (`c04be24`), the JavaScript tests (73), the browser tests (95, with 1 skipped) and the speed limits passed. The whole Python suite last ran at Task 3 (1,340 passed, 83 skipped); since then only the parts each task touched were run. Run `make test` before starting Task 7.
+**Last checks:** `make test` before Task 7: 1,353 passed, 113 skipped. On Task 7's code (`79d8978`): the data and pipeline tests (965 passed, 17 skipped), the type check and the dbt structure checks.
 
 The branch is `claude/kind-bohr-iinfi2`. Nothing is live and no pull request is open. To pick the build up in a new session, follow [the pick-up notes](../../releases/table-and-ratings/resume.md). Every decision made so far is in [`decisions.md`](../../releases/table-and-ratings/decisions.md). Earlier reviews added a few lines to later tasks: each is marked **Carried over**.
 
@@ -707,7 +706,7 @@ In the browser, over 39/2025 (under way), with club 13 (Sunderland) docked so th
 
 **The rule** is the spec's ("Part 2, the rule"). A club that was in either league the season before keeps its rating, moved a fifth of the way towards the start of the league it is about to play in. **In the first season of all, a club begins at its own league's start:** 1500 for the top league, 1500 less the gap for the one below. **In any later season, a club that was in neither league the season before begins at 1275, the lower start, whichever league it joins.** So Norwich, QPR and Swansea, promoted in 2011 before our Championship games begin, start at 1275. Leagues share a scale only when both have games in the warehouse.
 
-- [ ] **Step 1: Write the failing tests** in `test_elo.py`. `game(season, day, home, away, hg, ag)` builds an `EloGame`; `opening(result, league, team, season)` gives that club's first point of that season.
+- [x] **Step 1: Write the failing tests** in `test_elo.py`. `game(season, day, home, away, hg, ag)` builds an `EloGame`; `opening(result, league, team, season)` gives that club's first point of that season.
 
 ```python
 TOP, BELOW = 39, 40
@@ -741,11 +740,11 @@ def test_each_league_has_its_own_series_and_season_dates():
 
 `near` allows 1 point, because ratings are published whole. In `test_dbt_marts.py`, on the story: the opening rating of Leeds (11) in 39/2025 is within 1 of 1500 + 0.8 × (its last in 40/2024 − 1500), and Leicester's (6) in 40/2025 of 1275 + 0.8 × (its last in 39/2024 − 1275); `rating_scale` is 39 for leagues 39 and 40 and null for 78; with league 40 alone in the warehouse, it is null and ratings start at 1500.
 
-- [ ] **Step 2: See them fail.** Run: `uv run pytest tests/test_elo.py tests/test_dbt_marts.py -k "elo or rating or league" -q`.
-- [ ] **Step 3: Build.** Rename the list everywhere it is read (`int_seasons.sql`, `fct_team_moves.sql`, both unit test files). `int_elo_ratings` rates each group of leagues once and gains the column `rating_scale` on its season rows; its two published tables keep their columns.
-- [ ] **Step 4: Write ADR-0029.** Context: 35 clubs moved between the two leagues, and each line broke. Decision: one scale, the Championship 225 lower, moved towards its own league's start each summer. Consequences: no better at predicting, by a fair test; Championship ratings read about 200 lower; the Premier League's average isn't 1500, so no caption may say so.
+- [x] **Step 2: See them fail.** Run: `uv run pytest tests/test_elo.py tests/test_dbt_marts.py -k "elo or rating or league" -q`.
+- [x] **Step 3: Build.** Rename the list everywhere it is read (`int_seasons.sql`, `fct_team_moves.sql`, both unit test files). `int_elo_ratings` rates each group of leagues once and gains the column `rating_scale` on its season rows; its two published tables keep their columns.
+- [x] **Step 4: Write ADR-0029.** Context: 35 clubs moved between the two leagues, and each line broke. Decision: one scale, the Championship 225 lower, moved towards its own league's start each summer. Consequences: no better at predicting, by a fair test; Championship ratings read about 200 lower; the Premier League's average isn't 1500, so no caption may say so.
 - [ ] **Step 5: Check every real season.** Build the same saved seasons twice, with the live version (`git archive origin/main`) and with this one. Expected: the other five leagues' ratings are the same in both, row for row; Leeds has no gap from 2011/12 to today; every club that changed league opens where the rule says. **Report the biggest change** to any club's projected points and to any of its chances in 2026/27, in both English leagues, old ratings against new. Use the same two builds for that. Write it in `docs/releases/table-and-ratings/ratings.md`, with the seconds that the ratings took in each.
-- [ ] **Step 6: Run** as in Task 2, Step 8: the golden ratings are untouched. **Commit** "Rate the Premier League and Championship on one scale", then push.
+- [x] **Step 6: Run** as in Task 2, Step 8: the golden ratings are untouched. **Commit** "Rate the Premier League and Championship on one scale", then push.
 
 ---
 
