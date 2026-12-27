@@ -725,3 +725,85 @@ models:
       - name: b_goals
         description: Goals team_b scored
         data_type: bigint
+
+  - name: dim_season_fixtures
+    description: >
+      The page the fixtures card opens on, one row per league-season with numbered matchweek games (so a cup has
+      none), and what the card says about the season as a whole.
+    config:
+      tags: [serving]
+      access: public
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        description: The year the season starts in, as the API numbers it
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: opens_playoffs
+        description: The card opens on the play-offs
+        data_type: boolean
+        constraints: [{ type: not_null }]
+      - name: open_round
+        description: The matchweek the card opens on; null when it opens on the play-offs
+        data_type: integer
+      - name: results_round
+        description: The matchweek of the latest result of a game that wasn't rearranged
+        data_type: integer
+      - name: is_finished
+        description: No matchweek game still to come, and at least one played
+        data_type: boolean
+        constraints: [{ type: not_null }]
+      - name: moves_known
+        description: Who went up and down can be told
+        data_type: boolean
+        constraints: [{ type: not_null }]
+      - name: has_league_above
+        description: The site has the league above this one
+        data_type: boolean
+        constraints: [{ type: not_null }]
+      - name: playoffs_note
+        description: A hand-written note on the season's play-offs, from season_notes
+        data_type: varchar
+
+  - name: fct_fixture_labels
+    description: >
+      The games the fixtures card says something extra about: rearranged ones and play-off legs. Other games have
+      no row.
+    config:
+      tags: [serving]
+      access: public
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || fixture_id"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        description: The year the season starts in, as the API numbers it
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: fixture_id
+        description: API-Football fixture id
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: is_rearranged
+        description: Played, or due, more than five days from its matchweek
+        data_type: boolean
+        constraints: [{ type: not_null }]
+      - name: leg
+        description: First or second leg of a two-game play-off round; null otherwise
+        data_type: integer

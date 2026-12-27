@@ -1,0 +1,60 @@
+-- One row per league-season with matchweek games: the league above it, whether it is finished, and whether
+-- the next season is loaded well enough to say who went up and down.
+with games as (
+    select * from {{ ref('int_fixture_timing') }}
+    where is_matchweek_game
+),
+
+clubs as (
+    select
+        league,
+        season,
+        count(distinct team_key) as clubs
+    from (
+        select
+            league,
+            season,
+            home_key as team_key
+        from games
+        union all
+        select
+            league,
+            season,
+            away_key
+        from games
+    )
+    group by league, season
+),
+
+seasons as (
+    select
+        league,
+        season,
+        count(*) as games,
+        not bool_or(is_to_come) and count(*) filter (where state = 'played') > 0 as is_finished
+    from games
+    group by league, season
+),
+
+-- In full: every club can have played every other home and away. A half-loaded season must name nobody.
+loaded as (
+    select
+        s.league,
+        s.season,
+        s.is_finished,
+        s.games >= c.clubs * (c.clubs - 1) as is_in_full
+    from seasons as s
+    inner join clubs as c on s.league = c.league and s.season = c.season
+)
+
+select
+    s.league,
+    s.season,
+    a.league_above,
+    a.clubs_up,
+    s.is_finished,
+    coalesce(s.is_finished and n.is_in_full and (a.league_above is null or u.is_in_full), false) as moves_known
+from loaded as s
+left join {{ ref('league_above') }} as a on s.league = a.league
+left join loaded as n on s.league = n.league and s.season + 1 = n.season
+left join loaded as u on a.league_above = u.league and s.season + 1 = u.season

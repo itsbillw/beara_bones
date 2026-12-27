@@ -325,6 +325,40 @@ class ServingHeadToHead(models.Model):
         db_table = _serving("fct_head_to_head")
 
 
+class ServingSeasonFixtures(models.Model):
+    """serving.dim_season_fixtures: the page the fixtures card opens on in a league-season."""
+
+    pk = models.CompositePrimaryKey("league", "season")
+    league = models.BigIntegerField()
+    season = models.BigIntegerField()
+    opens_playoffs = models.BooleanField()
+    open_round = _int()
+    results_round = _int()
+    is_finished = models.BooleanField()
+    moves_known = models.BooleanField()
+    has_league_above = models.BooleanField()
+    playoffs_note = _text()
+
+    class Meta:
+        managed = False
+        db_table = _serving("dim_season_fixtures")
+
+
+class ServingFixtureLabel(models.Model):
+    """serving.fct_fixture_labels: the games that are rearranged or one leg of a play-off round."""
+
+    pk = models.CompositePrimaryKey("league", "season", "fixture_id")
+    league = models.BigIntegerField()
+    season = models.BigIntegerField()
+    fixture_id = models.BigIntegerField()
+    is_rearranged = models.BooleanField()
+    leg = _int()
+
+    class Meta:
+        managed = False
+        db_table = _serving("fct_fixture_labels")
+
+
 # Mart name -> read model, for every table in football.gates.SERVING_MARTS.
 SERVING_MODELS: dict[str, type[models.Model]] = {
     model._meta.db_table.rsplit('"."', 1)[1]: model
@@ -341,5 +375,7 @@ SERVING_MODELS: dict[str, type[models.Model]] = {
         ServingEloRating,
         ServingEloSeason,
         ServingHeadToHead,
+        ServingSeasonFixtures,
+        ServingFixtureLabel,
     )
 }

@@ -8,11 +8,12 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import duckdb
+import pytest
 
 from football.api_pages import api_page
 from football.gates import DBT_PROJECT_DIR, SERVING_MARTS, last_build
 from football.team_keys import team_key
-from football.testing import build_marts
+from football.testing import build_marts, story_pages
 from tests.test_elo import _fixture_games
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "marts"
@@ -148,6 +149,10 @@ def test_empty_only_warehouse_builds_with_no_rows(tmp_path):
         "fct_team_season",
         "fct_season_records",
         "fct_game_state",
+        "int_fixture_timing",
+        "int_seasons",
+        "dim_season_fixtures",
+        "fct_fixture_labels",
     ):
         assert _query(db, f"select count(*) from main.{model}") == [(0,)], model
 
@@ -393,7 +398,7 @@ def test_every_serving_mart_has_enforced_contract(tmp_path):
 
 def test_serving_marts_are_in_publish_order():
     assert SERVING_MARTS[:4] == ("fct_matches", "dim_team", "dim_team_season", "dim_league_season")
-    assert len(SERVING_MARTS) == len(set(SERVING_MARTS)) == 12
+    assert len(SERVING_MARTS) == len(set(SERVING_MARTS)) == 14
 
 
 def test_exposure_depends_on_every_serving_mart(tmp_path):
@@ -520,3 +525,43 @@ def test_dim_team_season_breaks_exact_name_ties_by_first_appearance(tmp_path):
     db = build_marts(tmp_path, {(993, 2025): page})
     rows = _query(db, "select team_key, name, team_order from main.dim_team_season order by team_order")
     assert rows == [(9, "Twin", 1), (2, "Twin", 2)]
+
+
+NOW = datetime(2025, 12, 27, 16, tzinfo=UTC)
+
+
+@pytest.fixture(scope="module")
+def story(tmp_path_factory):
+    return build_marts(tmp_path_factory.mktemp("story"), story_pages(NOW), pulled_at=NOW)
+
+
+def test_each_story_season_opens_on_the_right_page(story):
+    found = _query(story, "select league, season, opens_playoffs, open_round, results_round, is_finished, moves_known"
+                          " from main.dim_season_fixtures order by 1, 2")  # fmt: skip
+    assert found == [
+        (39, 2024, False, 14, 14, True, True),
+        (39, 2025, False, 7, 7, False, False),
+        (40, 2024, True, None, 18, True, True),
+        (40, 2025, False, 8, 7, False, False),
+        (78, 2023, False, 6, 6, True, True),
+        (78, 2024, False, 6, 6, True, False),  # next season is only half loaded
+        (78, 2025, False, 1, None, False, False),
+    ]  # and no row for the cup
+
+
+def test_only_games_with_something_to_say_have_labels(story):
+    found = _query(
+        story,
+        "select league, season, is_rearranged, leg, count(*) from main.fct_fixture_labels group by all order by all",
+    )
+    assert found == [(39, 2025, True, None, 2), (40, 2024, False, 1, 2), (40, 2024, False, 2, 2),
+                     (78, 2023, False, 1, 1), (78, 2023, False, 2, 1)]  # fmt: skip
+
+
+def test_the_southampton_note_is_on_its_season(story):
+    notes = _query(
+        story, "select league, season, playoffs_note from main.dim_season_fixtures where playoffs_note is not null"
+    )
+    assert notes == [
+        (40, 2025, "Southampton won their semi-final but were then expelled, so Middlesbrough played in the final.")
+    ]

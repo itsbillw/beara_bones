@@ -523,7 +523,7 @@ def test_post_load_build_never_builds_the_serving_marts():
     build selects fixtures_current and fct_fixtures; the marts (and their seed) are the publisher's."""
     assert POST_LOAD_SELECT.split() == ["fixtures_current", "fct_fixtures"]
     assert not set(POST_LOAD_SELECT.split()) & set(SERVING_MARTS)
-    assert {"league_zones", "team_codes"} <= set(CURRENT_SELECT.split())
+    assert {"league_zones", "team_codes", "league_above", "season_notes"} <= set(CURRENT_SELECT.split())
 
 
 def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
@@ -531,7 +531,15 @@ def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
     assert chain.run().loaded
     assert chain.query("SELECT count(*) FROM main.fct_fixtures") == [(2,)]
     built = {name for (name,) in chain.query("SELECT table_name FROM information_schema.tables")}
-    assert not built & {*SERVING_MARTS, "int_matches", "int_elo_ratings", "league_zones", "team_codes"}
+    assert not built & {
+        *SERVING_MARTS,
+        "int_matches",
+        "int_elo_ratings",
+        "league_zones",
+        "team_codes",
+        "league_above",
+        "season_notes",
+    }
 
 
 def test_the_stage_function_takes_check_only_and_no_loader():

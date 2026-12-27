@@ -67,3 +67,65 @@ models:
           - accepted_values:
               arguments:
                 values: ["point", "season"]
+
+  - name: int_fixture_timing
+    description: >
+      One row per current game with both clubs' keys: whether it is still to come at the last download,
+      whether it was rearranged away from its matchweek, and which play-off leg it is.
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || fixture_id"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id
+      - name: season
+        description: The year the season starts in, as the API numbers it
+      - name: fixture_id
+        description: API-Football fixture id
+      - name: round_number
+        description: The number at the end of the round's name, if there is one
+      - name: state
+        description: played, live, cancelled or upcoming, as int_matches has it
+      - name: date
+        description: Kick-off time
+      - name: home_key
+        description: The home club's key
+      - name: away_key
+        description: The away club's key
+      - name: middle_at
+        description: Kick-off of the matchweek's middle game, leaving out postponed and cancelled ones
+      - name: is_matchweek_game
+        description: A numbered game of the regular season that the page shows
+      - name: is_playoff_game
+        description: A play-off game that the table leaves out
+      - name: is_to_come
+        description: Not yet finished, and not more than two days past kick-off at the last download
+      - name: is_rearranged
+        description: More than five days from the middle game of its matchweek
+      - name: leg
+        description: 1 or 2 when the same two clubs meet twice in a play-off round; else null
+
+  - name: int_seasons
+    description: >
+      One row per league-season with matchweek games: the league above, whether it is finished, and whether
+      who went up and down can be told yet.
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id
+      - name: season
+        description: The year the season starts in, as the API numbers it
+      - name: league_above
+        description: API-Football id of the league above; null when there is none
+      - name: clubs_up
+        description: How many clubs go up to it; null when there is no league above
+      - name: is_finished
+        description: No matchweek game still to come, and at least one played
+      - name: moves_known
+        description: Finished, and next season is loaded in full here and in the league above

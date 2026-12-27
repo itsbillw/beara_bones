@@ -40,7 +40,7 @@ class AssetGraphTests(SimpleTestCase):
         self.assertGreaterEqual(len(checks), 40)
         self.assertLessEqual({spec.key for spec in checks}, self.graph.asset_check_keys)
         unfed = [spec.key.to_user_string() for spec in models if not self._upstream(spec.key)]
-        self.assertEqual(sorted(unfed), ["league_zones", "team_codes"])  # files in the project
+        self.assertEqual(sorted(unfed), ["league_above", "league_zones", "season_notes", "team_codes"])  # files
 
     def test_the_cards_warnings_show_on_a_table(self) -> None:
         _, checks = assets.dbt_specs()

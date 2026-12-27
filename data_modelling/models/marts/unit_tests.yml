@@ -608,3 +608,83 @@ unit_tests:
         2,2,0,0,0,0,0,1,0,1,1,0,0,1,3,0,0,4,1,2,,,,,,
         3,2,0,0,0,0,0,1,0,1,0,0,1,1,0,0,0,3,2,2,,,,,,
         4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,,,,,,
+
+  - name: dim_season_fixtures_opens_the_matchweek_to_look_at
+    description: >
+      One league a case. 1: the matchweek in play. 2: the next one. 3 and 4: an old matchweek with a game
+      that has no result, or a rearranged one, does not hold the card. 5: only a rearranged game is left.
+      6: a finished season of a league with one above opens on its play-offs; 7: without one, on the last
+      matchweek, unless (8) a play-off game is to come. 9: no play-off games. 10: the earlier matchweek by
+      date, not by number. 11: nothing to choose. 12: a rearranged game's result is not the latest results.
+      13: a cup has no row.
+    model: dim_season_fixtures
+    given:
+      - input: ref('int_fixture_timing')
+        format: csv
+        rows: |
+          league,season,fixture_id,round_number,state,date,middle_at,is_matchweek_game,is_playoff_game,is_to_come,is_rearranged
+          1,2025,1,17,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          1,2025,2,17,upcoming,2025-12-28 15:00:00+00,2025-12-20 15:00:00+00,true,false,true,false
+          1,2025,3,18,upcoming,2026-01-03 15:00:00+00,2026-01-03 15:00:00+00,true,false,true,false
+          2,2025,4,17,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          2,2025,5,18,upcoming,2026-01-03 15:00:00+00,2026-01-03 15:00:00+00,true,false,true,false
+          3,2025,6,15,upcoming,2025-12-06 15:00:00+00,2025-12-06 15:00:00+00,true,false,false,false
+          3,2025,7,17,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          3,2025,8,18,upcoming,2026-01-03 15:00:00+00,2026-01-03 15:00:00+00,true,false,true,false
+          4,2025,9,15,upcoming,2025-12-28 15:00:00+00,2025-12-06 15:00:00+00,true,false,true,true
+          4,2025,10,17,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          4,2025,11,18,upcoming,2026-01-03 15:00:00+00,2026-01-03 15:00:00+00,true,false,true,false
+          5,2025,12,15,upcoming,2026-04-01 15:00:00+00,2025-12-06 15:00:00+00,true,false,true,true
+          5,2025,13,38,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          6,2025,14,46,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          6,2025,15,,played,2026-05-20 15:00:00+00,,false,true,false,false
+          7,2025,16,34,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          7,2025,17,,played,2026-05-20 15:00:00+00,,false,true,false,false
+          8,2025,18,34,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          8,2025,19,,upcoming,2026-05-20 15:00:00+00,,false,true,true,false
+          9,2025,20,46,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          10,2025,21,17,upcoming,2026-01-10 15:00:00+00,2026-01-10 15:00:00+00,true,false,true,false
+          10,2025,22,18,upcoming,2026-01-03 15:00:00+00,2026-01-03 15:00:00+00,true,false,true,false
+          11,2025,23,1,upcoming,2025-12-06 15:00:00+00,2025-12-06 15:00:00+00,true,false,false,false
+          11,2025,24,2,cancelled,2025-12-13 15:00:00+00,2025-12-13 15:00:00+00,true,false,false,false
+          12,2025,25,15,played,2025-12-28 15:00:00+00,2025-12-06 15:00:00+00,true,false,false,true
+          12,2025,26,17,played,2025-12-26 15:00:00+00,2025-12-26 15:00:00+00,true,false,false,false
+          12,2025,27,18,upcoming,2026-01-03 15:00:00+00,2026-01-03 15:00:00+00,true,false,true,false
+          13,2025,28,,upcoming,2026-01-03 15:00:00+00,,false,false,true,false
+      - input: ref('int_seasons')
+        format: csv
+        rows: |
+          league,season,league_above,is_finished,moves_known
+          1,2025,,false,false
+          2,2025,,false,false
+          3,2025,,false,false
+          4,2025,,false,false
+          5,2025,,false,false
+          6,2025,39,false,false
+          7,2025,,false,false
+          8,2025,,false,false
+          9,2025,39,true,true
+          10,2025,,false,false
+          11,2025,,false,false
+          12,2025,,false,false
+      - input: ref('season_notes')
+        format: csv
+        rows: |
+          league,season,note
+          6,2025,A note
+    expect:
+      format: csv
+      rows: |
+        league,season,opens_playoffs,open_round,results_round,has_league_above,is_finished,moves_known,playoffs_note
+        1,2025,false,17,17,false,false,false,
+        2,2025,false,18,17,false,false,false,
+        3,2025,false,18,17,false,false,false,
+        4,2025,false,18,17,false,false,false,
+        5,2025,false,15,38,false,false,false,
+        6,2025,true,,46,true,false,false,A note
+        7,2025,false,34,34,false,false,false,
+        8,2025,true,,34,false,false,false,
+        9,2025,false,46,46,true,true,true,
+        10,2025,false,18,,false,false,false,
+        11,2025,false,1,,false,false,false,
+        12,2025,false,18,17,false,false,false,

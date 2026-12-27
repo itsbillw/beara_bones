@@ -5,7 +5,7 @@ import os
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC
+from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
 from typing import Any
@@ -18,6 +18,7 @@ from data import publishing
 from football.gates import GateFailure
 from football.locking import LOCK_FILE_ENV, PipelineLock, get_pipeline_lock_file
 from football.stages import Source
+from football.testing import PULLED_AT
 
 
 @contextmanager
@@ -36,8 +37,6 @@ def _pipeline_running(**info) -> Iterator[PipelineLock]:
 
 def _row(fixture_id: int, **overrides) -> dict:
     """A fixtures-table row (every column, as read_under_test gives them) that passes the quality checks."""
-    from datetime import datetime
-
     from football.fixtures_table import COLUMNS
 
     when = datetime(2025, 8, 16, 15, tzinfo=UTC)
@@ -56,10 +55,16 @@ def _row(fixture_id: int, **overrides) -> dict:
     return row
 
 
-def _publish(cls: Any, pages: dict[tuple[int, int], dict | list[dict]], *, run_id: str) -> Path:
-    """Build the marts from `pages` and publish them into the test database's serving schema, where they
-    stay until the next publish (the serving tables are the pipeline's, outside the test transaction).
-    Returns the DuckDB path, in a temp directory removed after the class."""
+def _publish(
+    cls: Any,
+    pages: dict[tuple[int, int], dict | list[dict]],
+    *,
+    run_id: str,
+    pulled_at: datetime = PULLED_AT,
+) -> Path:
+    """Build the marts from `pages` (pulled at `pulled_at`) and publish them into the test database's serving
+    schema, where they stay until the next publish (the serving tables are the pipeline's, outside the test
+    transaction). Returns the DuckDB path, in a temp directory removed after the class."""
     import shutil
 
     from data.publishing import serving_conninfo
@@ -67,7 +72,7 @@ def _publish(cls: Any, pages: dict[tuple[int, int], dict | list[dict]], *, run_i
 
     tmp = Path(tempfile.mkdtemp())
     cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
-    return publish_pages(tmp, pages, serving_conninfo(), run_id=run_id)
+    return publish_pages(tmp, pages, serving_conninfo(), run_id=run_id, pulled_at=pulled_at)
 
 
 def _unpublish() -> None:

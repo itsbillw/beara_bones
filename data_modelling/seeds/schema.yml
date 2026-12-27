@@ -35,3 +35,37 @@ seeds:
         description: The club's name, to make the list readable
       - name: code
         description: The code the site shows for the club
+
+  - name: league_above
+    description: Which league is above which, and how many clubs go up. A league not listed has none above it on the site.
+    config:
+      column_types:
+        league: bigint
+        league_above: bigint
+        clubs_up: integer
+    columns:
+      - name: league
+        description: API-Football league id
+        data_tests: [not_null, unique]
+      - name: league_above
+        description: API-Football id of the league above
+      - name: clubs_up
+        description: How many clubs go up to it at the end of a season
+
+  - name: season_notes
+    description: Hand-written notes on odd seasons, which the site shows so that nobody thinks it is wrong.
+    config:
+      column_types:
+        league: bigint
+        season: bigint
+        note: varchar
+        source: varchar
+    columns:
+      - name: league
+        description: API-Football league id
+      - name: season
+        description: The year the season starts in, as the API numbers it
+      - name: note
+        description: The words the site shows with the season's play-offs
+      - name: source
+        description: Where the fact comes from; kept here and not published
