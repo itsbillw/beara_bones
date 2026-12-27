@@ -21,13 +21,13 @@ Nobody else approves anything.
 
 The owner is the main user. Other visitors are occasional.
 
-| Type of user                                        | What they're trying to do                                             | How confident they are with technology                      | What frustrates them today                                                                                                           |
-| --------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| The owner                                           | Learn, follow football, and show the work                             | A product manager, not an engineer                          | Not asked yet                                                                                                                        |
-| Someone looking at the owner's work                 | See quickly what was built, why, and what the owner decided (_guess_) | Mixed: some read code, some don't (_guess_)                 | The home page, About page and README show the engineering. None of them says that the owner is a product manager, or shows that work |
-| Someone who wants to learn from it or reuse it      | Understand how it works, copy ideas, run it themselves (_guess_)      | Comfortable with code, perhaps new to these tools (_guess_) | Not known                                                                                                                            |
-| A football follower                                 | Look up a table, a team or a result (_guess_)                         | Any level, often on a phone (_guess_)                       | See [section 7 of the project map](PROJECT_MAP.md#7-where-people-get-stuck-or-give-up-today)                                         |
-| A member of the learning vault, until it is removed | Get their own notes and PDFs out before it goes (_guess_)             | Not known                                                   | Whether anyone but the owner has files there is not known                                                                            |
+| Type of user                                                   | What they're trying to do                                             | How confident they are with technology                      | What frustrates them today                                                                                                           |
+| -------------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| The owner                                                      | Learn, follow football, and show the work                             | A product manager, not an engineer                          | Not asked yet                                                                                                                        |
+| Someone looking at the owner's work                            | See quickly what was built, why, and what the owner decided (_guess_) | Mixed: some read code, some don't (_guess_)                 | The home page, About page and README show the engineering. None of them says that the owner is a product manager, or shows that work |
+| Someone who wants to learn from it or reuse it                 | Understand how it works, copy ideas, run it themselves (_guess_)      | Comfortable with code, perhaps new to these tools (_guess_) | Not known                                                                                                                            |
+| A football follower                                            | Look up a table, a team or a result (_guess_)                         | Any level, often on a phone (_guess_)                       | See [section 7 of the project map](PROJECT_MAP.md#7-where-people-get-stuck-or-give-up-today)                                         |
+| The learning vault's only user, the owner, until it is removed | Save anything worth keeping before it goes (_guess_)                  | As above                                                    | Not asked yet                                                                                                                        |
 
 ## What we've already promised
 
@@ -41,12 +41,12 @@ No dates and nothing to a named person, as far as the project shows. The site, t
 
 ## Where it is heading
 
-Decided by the owner on 27 December 2026, to start once the work already open is finished:
+Decided by the owner on 27 December 2026, to start once the league table and ratings work is finished:
 
 1. **Remove the learning vault.**
 2. **Add an "About me" page** next to the About page, which stays. It says who the owner is and what they are doing.
 
-Removing the vault would delete stored files and members' data, so `CLAUDE.md` puts it in the high care lane.
+Only the owner uses the vault. Removing it would delete stored files and data, so `CLAUDE.md` puts it in the high care lane.
 
 **Not decided:** a blog, which might take the vault's place.
 
