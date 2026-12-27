@@ -5,7 +5,7 @@
 **Planned date and time:** \_\_\_\_, between 08:00 and 12:00 Spain time, on a day when you can sign in to the Pi
 **Merged at:** \_\_\_\_ **Live at:** \_\_\_\_ **Data updated at:** \_\_\_\_
 **Person releasing:** the owner, alone. No step rests on asking somebody else.
-**Your link to this page:** \_\_\_\_ (Claude fills it in once this page is saved on GitHub)
+**Your link to this page:** [this page, as saved on GitHub](https://github.com/itsbillw/beara_bones/blob/abbe1591adef208d309bfbf70e8aeb31f8eb01da/docs/releases/fixtures-widget/deployment-plan.md)
 
 Going back takes this page out of the project. The link above goes on working, so save it on your phone. The steps are also in the pull request's text.
 
