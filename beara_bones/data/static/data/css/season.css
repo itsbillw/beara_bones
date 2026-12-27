@@ -929,6 +929,26 @@
   display: none;
 }
 
+/* The marks beside a name keep their size; a long name gives way. */
+.fd-club {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+}
+
+.fd-star,
+.fd-letters {
+  flex: none;
+}
+
+.fd-letters {
+  color: var(--color-text-muted);
+  font-size: 0.8em;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+}
+
 .fd-col-pos {
   border-left: 4px solid transparent;
 }
@@ -1051,6 +1071,16 @@ tr.fd-zone--rel .fd-col-pos {
   background: var(--fd-rel);
 }
 
+.fd-table-notes {
+  margin-top: 0.5rem;
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+}
+
+.fd-table-notes p {
+  margin: 0.35rem 0 0;
+}
+
 @media (max-width: 720px) {
   .fd-col-wide,
   .fd-col-next {
@@ -1074,10 +1104,18 @@ tr.fd-zone--rel .fd-col-pos {
 
 /* Phones: the three-letter code, no Played column, tighter columns and smaller form
    pills, so the table fits without scrolling sideways. The full name stays for screen
-   readers. */
+   readers. The table is a little wider than the card's words, to fit the marks beside a code. */
 @media (max-width: 540px) {
+  .fd-table-card .fd-table-wrap {
+    margin-inline: -0.5rem;
+  }
+
   .fd-table {
     font-size: 0.9rem;
+  }
+
+  .fd-club {
+    gap: 0.3rem;
   }
 
   .fd-table th,
@@ -1128,6 +1166,24 @@ tr.fd-zone--rel .fd-col-pos {
     height: 1.1rem;
     border-radius: 5px;
     font-size: 0.62rem;
+  }
+}
+
+/* The narrowest phones: the last three results, so that a club's marks fit beside its code. */
+@media (max-width: 380px) {
+  .fd-table .fd-pill:nth-last-child(n + 4) {
+    display: none;
+  }
+}
+
+/* There even three results leave too little, so the table takes nearly the whole card. */
+@media (max-width: 340px) {
+  .fd-table-card .fd-table-wrap {
+    margin-inline: -1.1rem;
+  }
+
+  .fd-club {
+    gap: 0.2rem;
   }
 }
 

@@ -70,6 +70,11 @@ export function signed(n) {
   return n > 0 ? `+${n}` : String(n);
 }
 
+/* Points, which can be below zero, with a real minus sign. */
+export function points(n) {
+  return String(n).replace("-", "−");
+}
+
 export function fmt(n, digits) {
   return n.toFixed(digits === undefined ? 2 : digits);
 }

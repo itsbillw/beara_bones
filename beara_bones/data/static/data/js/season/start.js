@@ -5,6 +5,7 @@ import { hideFixtures, renderFixtures } from "./fixtures.js";
 import { renderKpis } from "./kpis.js";
 import { buildRace } from "./race.js";
 import { clearTable, loadTables, renderTable, renderZones } from "./table.js";
+import { checkedFacts } from "./table_model.js";
 import { setupPlayer } from "./player.js";
 import { currentView } from "./tabs.js";
 import { renderTeam, renderTeamPicker, updateTeamTab } from "./team.js";
@@ -17,6 +18,10 @@ import { renderGrid } from "./grid.js";
 
 export function init(data) {
   state.data = data;
+  const facts = data.table_facts;
+  data.table_facts = checkedFacts(facts);
+  if (facts && !data.table_facts)
+    console.error("The league table's facts could not be read:", facts);
   const hasData = data.matches && data.matches.length > 0;
   document.getElementById("fd-empty").hidden = hasData;
   document.getElementById("fd-body").hidden = !hasData;

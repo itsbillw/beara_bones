@@ -82,7 +82,7 @@ The kind is one of three:
 - `table`: about that season's league table, which differs from the official one. It also stops the nightly warning about who went down.
 - `ties`: the league separates level clubs by a rule of its own. It is about every season, so the season is left empty. No champion is named if the top two are level on points.
 
-The `table` and `ties` notes are stored for the league table, and the page doesn't show them yet.
+The `table` and `ties` notes show under the league table, in its Overall view.
 
 A note needs a source, and is about clubs, not people. It is public. Put double quotes round it if it has a comma, and keep to one note per league, season and kind.
 
