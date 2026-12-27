@@ -12,7 +12,7 @@ import pytest
 
 from football import extract, raw_store, stages
 from football.extract import Pull
-from football.gates import CURRENT_SELECT, POST_LOAD_SELECT, SERVING_MARTS, GateFailure
+from football.gates import CURRENT_SELECT, DBT_PROJECT_DIR, POST_LOAD_SELECT, SERVING_MARTS, GateFailure
 from football.stages import GatesFailed, Source, run_league_season, run_or_raise
 from football.warehouse import pull_outcome, record_outcome
 from tests.fakes import FakeMinio
@@ -523,7 +523,11 @@ def test_post_load_build_never_builds_the_serving_marts():
     build selects fixtures_current and fct_fixtures; the marts (and their seed) are the publisher's."""
     assert POST_LOAD_SELECT.split() == ["fixtures_current", "fct_fixtures"]
     assert not set(POST_LOAD_SELECT.split()) & set(SERVING_MARTS)
-    assert {"league_zones", "team_codes", "league_above", "season_notes"} <= set(CURRENT_SELECT.split())
+    assert {"table_places", "team_codes", "league_above", "season_notes"} <= set(CURRENT_SELECT.split())
+
+
+def test_the_update_reloads_every_hand_kept_list():
+    assert {path.stem for path in (DBT_PROJECT_DIR / "seeds").glob("*.csv")} <= set(CURRENT_SELECT.split())
 
 
 def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
@@ -535,7 +539,7 @@ def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
         *SERVING_MARTS,
         "int_matches",
         "int_elo_ratings",
-        "league_zones",
+        "table_places",
         "team_codes",
         "league_above",
         "season_notes",

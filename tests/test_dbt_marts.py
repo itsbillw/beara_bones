@@ -11,7 +11,7 @@ import duckdb
 import pytest
 
 from football.api_pages import api_page
-from football.gates import DBT_PROJECT_DIR, SERVING_MARTS, last_build
+from football.gates import DBT_PROJECT_DIR, SERVING_MARTS, last_build, run_dbt
 from football.team_keys import team_key
 from football.testing import build_marts, league_rows, story_pages
 from tests.test_elo import _fixture_games
@@ -60,11 +60,12 @@ def _warnings(db: Path) -> set[str]:
     return {r["unique_id"].split(".")[2] for r in results if r["status"] == "warn"}
 
 
-def _one_game(home: tuple[int, str], away: tuple[int, str]) -> dict:
-    row = {"fixture_id": 1, "date": datetime(2025, 8, 16, 14, tzinfo=UTC), "status_short": "NS"}
+def _one_game(home: tuple[int, str], away: tuple[int, str], league: int = 40, season: int = 2025) -> dict:
+    # A number of its own for each league-season: the same number in two of them fails a gate.
+    row = {"fixture_id": league * 10_000 + season, "date": datetime(2025, 8, 16, 14, tzinfo=UTC), "status_short": "NS"}
     row |= {"league_name": "L", "league_round": "Regular Season - 1", "home_team_id": home[0]}
     row |= {"home_team_name": home[1], "away_team_id": away[0], "away_team_name": away[1]}
-    return api_page(40, 2025, [row])
+    return api_page(league, season, [row])
 
 
 NEW_CODES = {
@@ -623,3 +624,37 @@ def test_an_awkward_season_does_not_stop_the_build(tmp_path):
         (False, 6, True)
     ]
     assert _query(db, "select * from main.fct_fixture_labels where leg is not null") == []
+
+
+RELEGATION, PLAY_OFF = "Relegation", "Relegation play-off"
+UP = [(1, 2, "Automatic promotion", "ucl")]
+DOWN = [(22, 24, RELEGATION, "rel")]
+EUROPE = [(1, 3, "Champions League", "ucl"), (4, 4, "Champions League qualifying", "ucl")]
+PLACES = {
+    (40, 2011): [*UP, (3, 6, "Promotion play-offs", "uel"), *DOWN],
+    (40, 2025): [*UP, (3, 6, "Promotion play-offs", "uel"), *DOWN],
+    (40, 2026): [*UP, (3, 8, "Promotion play-offs", "uel"), *DOWN],
+    (61, 2010): [*EUROPE, (18, 20, RELEGATION, "rel")],
+    (61, 2015): [*EUROPE, (18, 20, RELEGATION, "rel")],
+    (61, 2016): [*EUROPE, (18, 18, PLAY_OFF, "playoff"), (19, 20, RELEGATION, "rel")],
+    (61, 2021): [*EUROPE, (18, 18, PLAY_OFF, "playoff"), (19, 20, RELEGATION, "rel")],
+    (61, 2022): [*EUROPE, (17, 20, RELEGATION, "rel")],
+    (61, 2023): [*EUROPE, (16, 16, PLAY_OFF, "playoff"), (17, 18, RELEGATION, "rel")],
+    (61, 2026): [*EUROPE, (16, 16, PLAY_OFF, "playoff"), (17, 18, RELEGATION, "rel")],
+    (357, 2019): [(1, 4, "Top four", "ucl"), (9, 9, PLAY_OFF, "playoff"), (10, 10, RELEGATION, "rel")],
+    (357, 2026): [(1, 4, "Top four", "ucl"), (9, 9, PLAY_OFF, "playoff"), (10, 10, RELEGATION, "rel")],
+}  # fmt: skip
+
+
+def test_the_coloured_places_follow_the_season(tmp_path):
+    db = build_marts(tmp_path, {key: _one_game((1, "A"), (2, "B"), *key) for key in PLACES})
+    found = _query(db, "select league, season, zones from main.dim_league_season")
+    assert {(league, season): [(z["from"], z["to"], z["label"], z["kind"]) for z in json.loads(zones)]
+            for league, season, zones in found} == PLACES  # fmt: skip
+
+
+def test_a_list_kept_in_an_old_shape_is_replaced(tmp_path):  # Review Focus 1
+    db = build_marts(tmp_path, {(996, 2025): _page("names")})
+    with duckdb.connect(str(db)) as con:
+        con.execute("create or replace table main.table_places as select 1::bigint as league")
+    assert run_dbt(db, None, select="table_places") == []

@@ -1,0 +1,29 @@
+league,season_from,season_to,pos_from,pos_to,label,kind
+39,,,1,4,Champions League,ucl
+39,,,5,5,Europa League,uel
+39,,,18,20,Relegation,rel
+40,,,1,2,Automatic promotion,ucl
+40,,2025,3,6,Promotion play-offs,uel
+40,2026,,3,8,Promotion play-offs,uel
+40,,,22,24,Relegation,rel
+140,,,1,4,Champions League,ucl
+140,,,5,5,Europa League,uel
+140,,,18,20,Relegation,rel
+135,,,1,4,Champions League,ucl
+135,,,5,5,Europa League,uel
+135,,,18,20,Relegation,rel
+78,,,1,4,Champions League,ucl
+78,,,5,5,Europa League,uel
+78,,,16,16,Relegation play-off,playoff
+78,,,17,18,Relegation,rel
+61,,,1,3,Champions League,ucl
+61,,,4,4,Champions League qualifying,ucl
+61,,2015,18,20,Relegation,rel
+61,2016,2021,18,18,Relegation play-off,playoff
+61,2016,2021,19,20,Relegation,rel
+61,2022,2022,17,20,Relegation,rel
+61,2023,,16,16,Relegation play-off,playoff
+61,2023,,17,18,Relegation,rel
+357,,,1,4,Top four,ucl
+357,,,9,9,Relegation play-off,playoff
+357,,,10,10,Relegation,rel

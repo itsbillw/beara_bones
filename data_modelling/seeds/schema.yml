@@ -1,18 +1,34 @@
 version: 2
 seeds:
-  - name: league_zones
-    description: Usual table zones by league (the stripes on the standings). Leagues not listed use the default rule in dim_league_season.
+  - name: table_places
+    description: >
+      The coloured places in each league's table (the stripes on the standings), by season. A league-season with
+      no line here uses the default rule in dim_league_season.
     config:
       column_types:
         league: bigint
+        season_from: integer
+        season_to: integer
         pos_from: integer
         pos_to: integer
         label: varchar
         kind: varchar
     columns:
       - name: league
+        description: API-Football league id
         data_tests: [not_null]
+      - name: season_from
+        description: The first season the line applies to, as the year it starts in; empty means no limit
+      - name: season_to
+        description: The last season the line applies to; empty means no limit
+      - name: pos_from
+        description: The first coloured place
+      - name: pos_to
+        description: The last coloured place
+      - name: label
+        description: What the key under the table calls these places
       - name: kind
+        description: Which colour the places get
         data_tests:
           - accepted_values:
               arguments:

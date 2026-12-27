@@ -24,3 +24,9 @@ models:
   football:
     intermediate:
       +materialized: table
+
+seeds:
+  football:
+    # The warehouse keeps each hand-kept list as a table. dbt would refill it without changing its columns, so a
+    # list whose columns changed would stop the update; this drops and remakes it each time.
+    +full_refresh: true
