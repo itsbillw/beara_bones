@@ -67,6 +67,16 @@ class DataViewTests(TestCase):
                 self.assertContains(response, "fd-kpi--waiting", count=boxes)
                 self.assertContains(response, 'id="fd-body">')
 
+    def test_data_page_keeps_no_box_for_a_suspended_game(self) -> None:
+        """The script doesn't count a suspended or interrupted game as being played, so there's no tile to wait for."""
+        played = {"state": "played", "status": "FT", "date": "2025-08-16T14:00:00+00:00"}
+        for status, boxes in (("SUSP", 4), ("INT", 4), ("2H", 5)):
+            stopped = {"state": "live", "status": status, "date": "2025-08-23T14:00:00+00:00"}
+            season = {"matches": [played, stopped]}
+            with self.subTest(status=status), patch("data.views.season_payload", return_value=season):
+                response = self.client.get(reverse("data:data"))
+                self.assertContains(response, "fd-kpi--waiting", count=boxes)
+
     def test_data_page_without_games_says_so_before_the_script_runs(self) -> None:
         with patch("data.views.season_payload", return_value={"matches": []}):
             response = self.client.get(reverse("data:data"))

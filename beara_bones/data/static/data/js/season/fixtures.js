@@ -61,6 +61,9 @@ export function renderFixtures() {
 /* A fault in the card hides the card, never the page. */
 export function hideFixtures(error) {
   card.hidden = true;
+  // The top of the page may already link here; its words still hold.
+  const link = document.querySelector("#fd-kpis .fd-kpi-jump");
+  link?.replaceWith(link.textContent);
   console.error("The fixtures card could not be drawn:", error);
 }
 

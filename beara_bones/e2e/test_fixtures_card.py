@@ -418,3 +418,126 @@ class FixturesCardTests(StoryTestCase):
         expect(card.locator("#fd-fixtures-live")).to_have_text("Matchweek 10")
         expect(pick).to_be_focused()
         self.assertNoBrowserErrors()
+
+
+class TopTilesTests(StoryTestCase):
+    """The row of tiles at the top of the page, which must agree with the card below them."""
+
+    def tile(self, label: str) -> Locator:
+        tiles = self.page.locator("#fd-kpis > li")
+        return tiles.filter(has=self.page.locator(".fd-kpi-label", has_text=re.compile(f"^{label}$")))
+
+    def jumped(self) -> None:
+        """The card's title is on screen, clear of the sticky header."""
+        title = self.page.locator("#fd-fixtures-title")
+        expect(title).to_be_in_viewport()
+        header = self.page.locator("#site-header").bounding_box()
+        heading = title.bounding_box()
+        assert header is not None and heading is not None
+        self.assertGreaterEqual(heading["y"], header["y"] + header["height"])
+
+    def test_the_first_tile_jumps_to_the_card(self) -> None:
+        for width in (1280, 390):
+            with self.subTest(width=width):
+                self.open(39, 2025, width=width)
+                # Not matchweek 12, which had a game early.
+                self.page.locator("#fd-kpis").get_by_role("link", name="Matchweek 7").click()
+                self.jumped()
+        self.assertNoBrowserErrors()
+
+    def test_the_whole_first_tile_is_there_to_press(self) -> None:
+        self.open(39, 2025, width=390)
+        tile = self.page.locator("#fd-kpis > li").first
+        box = tile.bounding_box()
+        assert box is not None
+        self.assertGreaterEqual(box["height"], 44)
+        tile.click(position={"x": box["width"] - 8, "y": box["height"] - 8})
+        self.jumped()
+        self.assertNoBrowserErrors()
+
+    def test_the_first_tile_works_by_keyboard(self) -> None:
+        card = self.open(39, 2025)
+        link = self.page.locator("#fd-kpis").get_by_role("link")
+        self.page.locator("#fd-tab-overview").focus()
+        self.page.keyboard.press("Tab")
+        expect(link).to_be_focused()
+        self.assertNotEqual(link.evaluate("e => getComputedStyle(e).outlineStyle"), "none")
+        self.page.keyboard.press("Enter")
+        self.jumped()
+        self.page.keyboard.press("Tab")
+        expect(card.locator("#fd-fixtures-prev")).to_be_focused()
+        self.assertNoBrowserErrors()
+
+    def test_no_tile_contradicts_the_card(self) -> None:
+        """39/2025 has a suspended game: no tile says "Live now" or "In play at the last update", and "Next up" names
+        matchweek 5's rearranged game, which is the next to kick off, not matchweek 3's game that never got a result."""
+        self.open(39, 2025)
+        expect(self.tile("Latest").locator(".fd-kpi-value")).to_have_text("Matchweek 7")
+        expect(self.tile("Live now")).to_have_count(0)
+        expect(self.tile("In play at the last update")).to_have_count(0)
+        expect(self.tile("Next up").locator(".fd-kpi-note")).to_contain_text("ARS v EVE")
+        expect(self.page.locator("#fd-kpis > li")).to_have_count(5)
+        self.assertNoBrowserErrors()
+
+    def test_a_game_in_play_is_said_to_be_as_of_the_last_update(self) -> None:
+        def second_half(payload: dict[str, Any]) -> None:
+            next(m for m in payload["matches"] if m["status"] == "SUSP")["status"] = "2H"
+
+        self.stub(39, 2025, second_half)
+        expect(self.tile("In play at the last update").locator(".fd-kpi-value")).to_have_text("1 game")
+        expect(self.tile("Next up")).to_have_count(0)
+        self.assertNoBrowserErrors()
+
+    def test_a_season_is_complete_only_once_its_play_offs_are(self) -> None:
+        self.open(40, 2024)
+        expect(self.tile("Season complete").get_by_role("link", name="Full time")).to_be_visible()
+        for state, status, date in (
+            ("upcoming", "NS", "2025-12-30T15:00:00+00:00"),
+            ("upcoming", "NS", "2025-05-24T15:00:00+00:00"),  # no result yet
+            ("live", "2H", "2025-12-27T15:00:00+00:00"),
+        ):
+            with self.subTest(state=state, date=date):
+
+                def final(payload: dict[str, Any], state: str = state, status: str = status, date: str = date) -> None:
+                    payload["fixtures"]["playoffs"][-1].update(state=state, status=status, date=date)
+
+                self.pick(39, 2024)
+                self.page.unroute_all()
+                self.stub(40, 2024, final)
+                expect(self.tile("League games complete").locator(".fd-kpi-value")).to_have_text("Full time")
+                expect(self.tile("Season complete")).to_have_count(0)
+        self.assertNoBrowserErrors()
+
+    def test_a_postponed_game_is_never_next_up_while_another_is_to_come(self) -> None:
+        def overdue(payload: dict[str, Any]) -> None:
+            next(m for m in payload["matches"] if m["status"] == "PST")["date"] = "2025-11-01T15:00:00+00:00"
+
+        self.stub(39, 2025, overdue)
+        expect(self.tile("Next up").locator(".fd-kpi-note")).to_contain_text("ARS v EVE")
+        self.assertNoBrowserErrors()
+
+    def test_before_any_result_the_first_tile_says_what_it_did(self) -> None:
+        self.stub(39, 2025, lambda payload: payload["fixtures"].update(results=None))
+        expect(self.tile("Latest").get_by_role("link", name="Matchweek 12")).to_be_visible()
+        self.assertNoBrowserErrors()
+
+    def test_without_a_card_the_tiles_read_as_they_did(self) -> None:
+        def no_card(payload: dict[str, Any]) -> None:
+            payload["fixtures"] = None
+            next(m for m in payload["matches"] if m["status"] == "SUSP")["status"] = "2H"
+
+        self.stub(39, 2025, no_card)
+        expect(self.tile("Latest").locator(".fd-kpi-value")).to_have_text("Matchweek 12")
+        expect(self.tile("Live now")).to_have_count(1)
+        expect(self.page.locator("#fd-kpis a")).to_have_count(0)
+        self.assertNoBrowserErrors()
+
+    def test_a_card_that_breaks_later_takes_the_link_with_it(self) -> None:
+        card = self.stub(78, 2023, lambda payload: payload["fixtures"].update(clubs=[]))  # who is club 35?
+        link = self.page.locator("#fd-kpis").get_by_role("link")
+        expect(link).to_have_text("Full time")
+        card.locator("#fd-fixtures-pick").select_option("playoffs")
+        expect(card).to_be_hidden()
+        expect(link).to_have_count(0)
+        expect(self.tile("Season complete").locator(".fd-kpi-value")).to_have_text("Full time")
+        self.assertEqual(len(self.errors), 1, self.errors)

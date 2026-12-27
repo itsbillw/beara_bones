@@ -8,6 +8,13 @@ import {
   teamButton,
 } from "./dom.js";
 import { currentTable, lastIndex } from "./model.js";
+import { kindOf } from "./fixtures_model.js";
+
+/* The games being played at the last update; a suspended or interrupted one is not. */
+export function inPlay(model) {
+  const now = new Date();
+  return model.live.filter((m) => kindOf(m, now) === "in play");
+}
 
 export function renderKpis() {
   const model = state.model;
@@ -20,15 +27,12 @@ export function renderKpis() {
   const table = currentTable();
   const leader = table[0];
   const finished = !model.upcoming.length && !model.live.length;
+  // With the fixtures card on show, the tiles must not contradict it.
+  const card = document.getElementById("fd-fixtures").hidden
+    ? null
+    : state.data.fixtures;
 
-  const snap = model.snapshots[lastIndex()];
-  box.appendChild(
-    kpi(
-      finished ? "Season complete" : "Latest",
-      finished ? "Full time" : snap.label,
-      `${games.length} of ${model.matches.length} games played`,
-    ),
-  );
+  box.appendChild(latestKpi(card, finished));
   box.appendChild(
     kpi(
       "Goals",
@@ -68,12 +72,17 @@ export function renderKpis() {
     box.appendChild(leaderKpi);
   }
 
-  const next = model.upcoming.find((m) => m.when);
-  if (model.live.length) {
+  const now = new Date();
+  const dated = model.upcoming.filter((m) => m.when);
+  // The card tells a game still to come from one postponed, or waiting for its result.
+  const next =
+    (card && dated.find((m) => kindOf(m, now) === "to come")) || dated[0];
+  const playing = inPlay(model).length;
+  if (playing) {
     box.appendChild(
       kpi(
-        "Live now",
-        model.live.length + (model.live.length === 1 ? " game" : " games"),
+        card ? "In play at the last update" : "Live now",
+        playing + (playing === 1 ? " game" : " games"),
         "Scores update with the pipeline",
         "live",
       ),
@@ -91,6 +100,36 @@ export function renderKpis() {
       ),
     );
   }
+}
+
+/* The first tile: how far the season has got. With the card on show, it jumps there. */
+function latestKpi(card, finished) {
+  const model = state.model;
+  // The league games can be over with play-offs still to be settled.
+  const playoffsLeft = card?.playoffs.some(
+    (g) => g.state === "upcoming" || g.state === "live",
+  );
+  let label = "Latest";
+  // The card's last matchweek: a game played early doesn't move it on.
+  let value = card?.results
+    ? `Matchweek ${card.results}`
+    : model.snapshots[lastIndex()].label;
+  if (finished) {
+    label = playoffsLeft ? "League games complete" : "Season complete";
+    value = "Full time";
+  }
+  const tile = kpi(
+    label,
+    value,
+    `${model.played.length} of ${model.matches.length} games played`,
+  );
+  if (card)
+    tile
+      .querySelector(".fd-kpi-value")
+      .replaceChildren(
+        el("a", { class: "fd-kpi-jump", href: "#fd-fixtures", text: value }),
+      );
+  return tile;
 }
 
 function kpi(label, value, note, variant) {

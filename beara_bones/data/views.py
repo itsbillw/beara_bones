@@ -71,7 +71,11 @@ def _kpi_count(season_data: dict[str, Any]) -> int:
     """How many key figures the page's script will draw (static/data/js/season/kpis.js)."""
     matches = season_data["matches"]
     leader = any(m["state"] == "played" and m["date"] for m in matches)
-    next_up = any(m["state"] == "live" or (m["state"] == "upcoming" and m["date"]) for m in matches)
+    # A suspended or interrupted game is not one being played.
+    next_up = any(
+        (m["state"] == "live" and m.get("status") not in ("SUSP", "INT")) or (m["state"] == "upcoming" and m["date"])
+        for m in matches
+    )
     return 3 + leader + next_up
 
 

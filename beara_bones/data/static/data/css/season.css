@@ -382,6 +382,17 @@
   color: var(--color-text-muted);
 }
 
+/* The whole tile is there to press, not only the link's words. */
+.fd-kpi:has(.fd-kpi-jump) {
+  position: relative;
+}
+
+.fd-kpi-jump::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
 .fd-kpi--live .fd-kpi-value::before {
   content: "";
   display: inline-block;
