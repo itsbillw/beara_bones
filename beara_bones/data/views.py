@@ -75,6 +75,16 @@ def _kpi_count(season_data: dict[str, Any]) -> int:
     return 3 + leader + next_up
 
 
+def _opening_games(season_data: dict[str, Any]) -> int:
+    """How many games the fixtures card opens on (static/data/js/season/fixtures.js); 0 without the card."""
+    card = season_data.get("fixtures")
+    if card is None:
+        return 0
+    if card["open"] == "playoffs":
+        return len(card["playoffs"])
+    return sum(m["round"] == card["open"] for m in season_data["matches"])
+
+
 def how_it_works(request: HttpRequest) -> HttpResponse:
     """GET /data/how-it-works: the pipeline's steps, lineage, latest runs and publishes. Public (ADR-0016)."""
     latest = pipeline_figures.latest_runs()
@@ -115,8 +125,9 @@ def data_page(request: HttpRequest) -> HttpResponse:
             "selected_team": _int_param(request, "team", None),
             "view": "team" if request.GET.get("view") == "team" else "overview",
             "season_data": season_data,
-            # The page keeps this many empty boxes until its script draws them, so that nothing jumps.
+            # The page keeps this many empty boxes and rows until its script draws them, so that nothing jumps.
             "kpi_boxes": range(_kpi_count(season_data)),
+            "fixture_rows": range(_opening_games(season_data)),
             "pipeline_status": get_pipeline_status() if request.user.is_staff else None,
         },
     )
