@@ -4,6 +4,7 @@ import {
   el,
   fmt,
   longDateFmt,
+  points,
   relativeDays,
   teamButton,
 } from "./dom.js";
@@ -61,10 +62,13 @@ export function renderKpis() {
   if (leader?.p) {
     const lead = table[1] ? leader.pts - table[1].pts : 0;
     const leaderTeam = model.teams.get(leader.id);
+    // Level at the top, a league may crown the other club, so then neither has the letter.
+    const facts = state.data.table_facts;
+    const champion = !facts || facts.letters[leader.id]?.includes("C");
     const leaderKpi = kpi(
-      finished ? "Champions" : "Top of the table",
+      finished && champion ? "Champions" : "Top of the table",
       "",
-      `${leader.pts} pts · ${lead ? `${lead} clear` : "level on points"}`,
+      `${points(leader.pts)} pts · ${lead ? `${lead} clear` : "level on points"}`,
     );
     leaderKpi
       .querySelector(".fd-kpi-value")

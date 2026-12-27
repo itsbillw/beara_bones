@@ -67,7 +67,7 @@ export function ordinal(n) {
 }
 
 export function signed(n) {
-  return n > 0 ? `+${n}` : String(n);
+  return n > 0 ? `+${n}` : points(n);
 }
 
 /* Points, which can be below zero, with a real minus sign. */

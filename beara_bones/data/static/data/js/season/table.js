@@ -225,7 +225,6 @@ export function renderTable(animate) {
 
   renderNotes(latest && keyText(facts), footnotes, facts?.notes ?? []);
 
-  const sub = document.getElementById("fd-table-sub");
   const view = {
     overall: "",
     home: "Home games only",
@@ -233,41 +232,47 @@ export function renderTable(animate) {
     form: "Last six games",
     ht: "If every game had ended at half time",
   }[state.tableView];
-  sub.textContent =
-    (latest
-      ? state.data.table_facts?.final
-        ? "Final table"
-        : "As it stands"
-      : `After ${model.snapshots[state.k].label.toLowerCase()}`) +
-    (view ? ` · ${view}` : "") +
-    (latest ? "" : " · drag the slider above to travel in time");
+  // Of a finished season's views, only the overall one is the final table.
+  const when = !latest
+    ? `After ${model.snapshots[state.k].label.toLowerCase()}`
+    : !state.data.table_facts?.final
+      ? "As it stands"
+      : overall && "Final table";
+  document.getElementById("fd-table-sub").textContent = [
+    when,
+    view,
+    !latest && "drag the slider above to travel in time",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
-/* A mark beside a club's name, and the words a screen reader says for it. */
+/* A mark beside a club's name, and the words a screen reader says for it, after a pause. */
 function mark(name, shown, spoken, title) {
   return el(
     "span",
     { class: `fd-${name}`, title: title },
     el("span", { "aria-hidden": "true", text: shown }),
-    el("span", { class: "visually-hidden", text: spoken }),
+    el("span", { class: "visually-hidden", text: `, ${spoken}` }),
   );
 }
 
 /* The lines under the table: the key to its letters, the footnotes, then the season's notes. */
 function renderNotes(key, footnotes, notes) {
   const box = document.getElementById("fd-table-notes");
+  const sources = el("a", {
+    href: box.dataset.sourcesUrl,
+    target: "_blank",
+    rel: "noopener",
+    text: "Sources",
+  });
   // One list holds every source, so its link comes once, after the last footnote.
-  const last = footnotes.length && [
-    footnotes.pop(),
-    " ",
-    el("a", {
-      href: box.dataset.sourcesUrl,
-      target: "_blank",
-      rel: "noopener",
-      text: "Sources",
-    }),
-  ];
-  const lines = [key, ...footnotes, last, ...notes].filter(Boolean);
+  const last = footnotes.length - 1;
+  const lines = [
+    key,
+    ...footnotes.map((line, i) => (i < last ? line : [line, " ", sources])),
+    ...notes,
+  ].filter(Boolean);
   clear(box).append(...lines.map((line) => el("p", null, line)));
   box.hidden = !lines.length;
 }

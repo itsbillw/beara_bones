@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  changeText,
   checkedFacts,
   deductionText,
   keyText,
@@ -65,6 +66,14 @@ test("a footnote leaves out the reason of points that were given back", () => {
     deductionText(rulings, 1, 12),
     "3 points taken off (crowd trouble)",
   );
+});
+
+test("the race says what changed at the matchweek it happened", () => {
+  const changed = (team, k) => changeText(facts, team, k);
+  assert.deepEqual([14, 15, 30, 36].map((k) => changed(1, k)),
+    [null, "10 points taken off", "4 points given back", "2 points taken off"]); // prettier-ignore
+  assert.equal(changed(2, 0), "1 point taken off");
+  assert.equal(changeText(null, 1, 15), null);
 });
 
 test("the key names the letters in use, or says that they are still to come", () => {

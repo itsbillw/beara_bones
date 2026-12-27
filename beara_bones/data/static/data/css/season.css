@@ -684,6 +684,11 @@
   stroke: var(--color-border);
 }
 
+/* Stands out only when the scale goes below it. */
+.fd-race-grid .is-zero {
+  stroke: var(--color-border-strong);
+}
+
 .fd-race-line {
   fill: none;
   stroke-width: 2.25;
@@ -942,7 +947,8 @@
   flex: none;
 }
 
-.fd-letters {
+/* On the letters themselves, not the mark, so that they stand on the same line as the name. */
+.fd-letters span {
   color: var(--color-text-muted);
   font-size: 0.8em;
   font-weight: 800;
@@ -2351,6 +2357,24 @@ tr.fd-zone--rel .fd-col-pos {
   min-width: 620px;
 }
 
+.fd-proj {
+  container-type: inline-size;
+}
+
+/* Above the columns that start off a narrow screen; gone where the whole table fits. */
+.fd-proj-scroll {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+  text-align: right;
+}
+
+@container (min-width: 620px) {
+  .fd-proj-scroll {
+    display: none;
+  }
+}
+
 .fd-proj-table .fd-col-team {
   width: 28%;
   max-width: 0;
@@ -2482,6 +2506,10 @@ tr.fd-zone--rel .fd-col-pos {
   margin: 0.75rem 0 0;
   color: var(--color-text-muted);
   font-size: 0.78rem;
+}
+
+.fd-proj-note + .fd-proj-note {
+  margin-top: 0.35rem;
 }
 
 .fd-proj-team-line {

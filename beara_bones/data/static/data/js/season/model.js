@@ -167,7 +167,6 @@ export function buildModel(data) {
     leagueGameState: leagueGameStateOf(data.game_state.league),
     records: data.records,
     rounds: rounds,
-    gamesPerTeam: ids.length > 1 ? (ids.length - 1) * 2 : rounds,
     zones: data.zones || [],
     hasHt: played.some((m) => m.hth !== null && m.hth !== undefined),
   };

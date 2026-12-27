@@ -17,7 +17,7 @@
  *              who went up and down), or null without a card; fixtures_model.js words it and
  *              fixtures.js draws it;
  *   table_facts  who won, went up and went down, points deductions and notes, or null without;
- *              table_model.js words them and table.js draws them.
+ *              table_model.js words them for the table and wherever else points show.
  * The tables at earlier matchweeks and the home, away, form and half-time views come from
  * the tables endpoint ({view: [table per k]}), fetched once right after the first render.
  *

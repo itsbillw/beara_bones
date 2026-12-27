@@ -133,6 +133,25 @@ test("a simulated season is a proper set of odds, the same on every load", () =>
   assert.deepEqual(run(), odds);
 });
 
+test("a club below zero keeps a believable range", () => {
+  const table = { ...level, 4: { pts: -10, gd: 0, gf: 0 } };
+  const odds = simulate(
+    fitStrengths([], IDS),
+    table,
+    RESULTS.slice(0, 6),
+    IDS,
+    2000,
+    39,
+  );
+  assert.ok(
+    odds[4].lowPts >= -10 && odds[4].highPts <= -4, // two games left, so six points at most
+    JSON.stringify(odds[4]),
+  );
+  assert.ok(
+    odds[4].lowPts <= odds[4].meanPts && odds[4].meanPts <= odds[4].highPts,
+  );
+});
+
 test("with nothing left to play, the table is the answer", () => {
   const table = {
     1: { pts: 4, gd: 1, gf: 3 },

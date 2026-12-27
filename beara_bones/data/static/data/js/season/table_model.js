@@ -43,6 +43,17 @@ export function takenOff(facts, team, k) {
     .reduce((sum, line) => sum + line[2], 0);
 }
 
+/** @param {number} n */
+const pointsOf = (n) => `${n} ${n === 1 ? "point" : "points"}`;
+
+/* What changed at just that matchweek: "12 points taken off", "4 points given back" or null. */
+/** @param {Facts | null} facts @param {number} team @param {number} k */
+export function changeText(facts, team, k) {
+  const off = takenOff(facts, team, k) - takenOff(facts, team, k - 1);
+  if (!off) return null;
+  return `${pointsOf(Math.abs(off))} ${off > 0 ? "taken off" : "given back"}`;
+}
+
 /* "10 points taken off (broke spending rules), 4 later given back"; null when none are off at k. */
 /** @param {Facts | null} facts @param {number} team @param {number} k */
 export function deductionText(facts, team, k) {
@@ -59,7 +70,7 @@ export function deductionText(facts, team, k) {
   const why = [...reasons].filter(([, n]) => n > 0).map(([reason]) => reason);
   const later = back < off ? `, ${back} later` : ", later";
   return (
-    `${off} ${off === 1 ? "point" : "points"} taken off (${why.join("; ")})` +
+    `${pointsOf(off)} taken off (${why.join("; ")})` +
     (back ? `${later} given back` : "")
   );
 }

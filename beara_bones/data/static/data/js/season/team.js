@@ -11,6 +11,7 @@ import {
   opponentOf,
   ordinal,
   pathFor,
+  points,
   relativeDays,
   root,
   signed,
@@ -24,6 +25,7 @@ import { currentView, setView } from "./tabs.js";
 import { halfTimePanel } from "./game_state.js";
 import { renderTeamElo } from "./elo.js";
 import { renderTeamProjection } from "./projection.js";
+import { deductionText, takenOff } from "./table_model.js";
 
 export function renderTeamPicker() {
   const select = clear(document.getElementById("fd-team-select"));
@@ -98,6 +100,17 @@ function difficulty(opponentId) {
   return 5 - Math.min(4, Math.floor(((pos - 1) / n) * 5));
 }
 
+/* "On pace for 74 pts, after 4 taken off", from all the games it has; "" once none are left. */
+function paceText(id, ppg) {
+  const games = state.model.matches.filter(
+    (m) => (m.home === id || m.away === id) && m.state !== "cancelled",
+  );
+  if (games.every((m) => m.state === "played")) return "";
+  const off = takenOff(state.data.table_facts, id, lastIndex());
+  const total = Math.round(ppg * games.length) - off;
+  return `On pace for ${points(total)} pts${off > 0 ? `, after ${off} taken off` : ""}`;
+}
+
 export function renderTeam() {
   const body = clear(document.getElementById("fd-team-body"));
   const model = state.model;
@@ -112,7 +125,7 @@ export function renderTeam() {
   const stats = teamSeason(id);
   const table = currentTable();
   const row = table.find((r) => r.id === id);
-  const pace = Math.round(stats.ppg * model.gamesPerTeam);
+  const taken = deductionText(state.data.table_facts, id, lastIndex());
   root.style.setProperty("--team-color", team.color);
 
   const hero = el(
@@ -132,7 +145,7 @@ export function renderTeam() {
         }),
         el("span", {
           text:
-            row.pts +
+            points(row.pts) +
             " pts · " +
             row.w +
             "W " +
@@ -143,6 +156,7 @@ export function renderTeam() {
             signed(row.gd),
         }),
       ),
+      taken ? el("p", { class: "fd-muted", text: taken }) : null,
       stats.streak
         ? el("span", {
             class: `fd-streak fd-streak--${stats.streak.tone}`,
@@ -159,7 +173,7 @@ export function renderTeam() {
     statTile(
       "Points per game",
       fmt(stats.ppg),
-      row.p ? `On pace for ${pace} pts` : "",
+      row.p ? paceText(id, stats.ppg) : "",
     ),
     statTile(
       "Home",

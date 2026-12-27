@@ -192,7 +192,7 @@ Found by using a private copy of the site as each type of user. We have no visit
 
 **A football follower on a phone**
 
-- In "Projected finish", the title, top-four and relegation chances are off the right-hand edge, with no hint that the table scrolls.
+- In "Projected finish", the title, top-four and relegation chances are off the right-hand edge. A small line above the table says to scroll for them.
 - Some team names are cut to "Ca…" or "P..", and the 1 to 5 difficulty numbers are explained only when you hover with a mouse.
 
 **A vault member**
