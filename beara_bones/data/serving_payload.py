@@ -33,7 +33,7 @@ is an index into ``matches``.
   instant with milliseconds, count is how many games the table has counted by then.
 - ``table``: the overall table at the last k (what the page opens on), rows in position order:
   ``[team, p, w, d, l, gf, ga, pts, [m, ...]]``; the last list is the team's form, its last five
-  counted games, oldest first. Empty with no matchweeks.
+  counted games, oldest first. Empty with no matchweeks. pts has any points deductions taken off.
 - ``series``: the race chart, one row per team in ``teams`` order: ``[team, [pos], [pts], [gd]]``,
   each list indexed by k; pos is null at k = 0 (Start), as the page has it.
 - ``team_stats``: one row per team, in ``teams`` order, columns TEAM_STATS_COLUMNS:
@@ -59,6 +59,20 @@ is an index into ``matches``.
   - ``playoffs``: the play-off games, which are never in ``matches``, in date, fixture_id order:
     [{id, date, name, leg, home, away, hg, ag, hth, hta, state, status, venue}]; leg is 1, 2 or null.
   - ``clubs``: [{id, name, short, crest}] for the clubs in ``playoffs`` that aren't in ``teams``.
+
+- ``table_facts``: what the league table says besides its rows. The points in ``table``, ``series`` and the
+  overall view of ``season_tables`` already have deductions taken off; the other views don't. Null, and the
+  page shows nothing new, for a season without matchweeks, until a publish has brought the facts' tables, and
+  when building it fails. Without a card, ``final`` and ``waiting`` are false and there are no letters. Clubs
+  that aren't in ``teams`` are left out. Otherwise:
+
+  - ``final``: the league games are over.
+  - ``letters``: {team id as a string: letters}: C (champion), then P (promoted) or R (relegated). Empty
+    until ``final``; P and R are the card's ``moves``.
+  - ``waiting``: final, but who went up and down isn't known yet.
+  - ``deductions``: [[team, k, points, reason]] in date order; points are below zero when given back, and
+    count from snapshot k.
+  - ``notes``: sentences for under the table: the season's note, then the league's note on level clubs.
 
 ``season_tables(league, season)`` returns ``{"overall": ..., "home": ..., "away": ..., "form": ...,
 "ht": ...}``: each view's table at every k (index = k), each table laid out as ``table`` (rows in
@@ -101,8 +115,10 @@ from .serving_models import (
     ServingHeadToHead,
     ServingLeagueSeason,
     ServingMatchweek,
+    ServingPointsDeduction,
     ServingSeasonFixtures,
     ServingSeasonRecord,
+    ServingSeasonTable,
     ServingStanding,
     ServingTeam,
     ServingTeamMove,
@@ -339,6 +355,7 @@ def _season_payload(league_id: int, season: int) -> dict[str, Any]:
         "game_state": _game_state(league_id, season, order),
     }
     payload["fixtures"] = _fixtures_card(league_id, season, index, teams, payload["table"])
+    payload["table_facts"] = _table_facts(league_id, season, payload["fixtures"], team_ids)
     return payload
 
 
@@ -359,6 +376,7 @@ def _empty_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
         "records": [],
         "game_state": {"teams": [], "league": None},
         "fixtures": None,
+        "table_facts": None,
     }
 
 
@@ -435,19 +453,22 @@ def _game_state(league_id: int, season: int, order: dict[int, int]) -> dict[str,
     return {"teams": teams, "league": league}
 
 
-# --- Fixtures card ----------------------------------------------------------------------
+# --- Facts that came after the first marts ----------------------------------------------
 
 
-def _card_is_published() -> bool:
-    """Whether the latest publish brought the card's tables. They arrive in one swap, so one name is enough.
+def _is_published(table: str) -> bool:
+    """Whether the latest publish brought `table`. Tables that arrive in one swap need only one name asked.
 
     Looking for the tables themselves would not do: after a revert and a second merge they are still there,
     with facts older than the games.
     """
     with connection.cursor() as cursor:
-        cursor.execute("SELECT rows ? 'dim_season_fixtures' FROM serving.publish_log ORDER BY id DESC LIMIT 1")
+        cursor.execute("SELECT rows ? %s FROM serving.publish_log ORDER BY id DESC LIMIT 1", [table])
         found = cursor.fetchone()
     return bool(found and found[0])
+
+
+# --- Fixtures card ----------------------------------------------------------------------
 
 
 def _fixtures_card(
@@ -458,7 +479,7 @@ def _fixtures_card(
     No transaction.atomic(): it would hold each table's lock until the last was read (ADR-0008).
     """
     try:
-        if not _card_is_published():
+        if not _is_published("dim_season_fixtures"):
             return None
         return _build_fixtures_card(league_id, season, index, teams, table)
     except Exception:
@@ -541,6 +562,59 @@ def _playoff_games(league_id: int, season: int, labels: dict[int, tuple[bool, in
         # A side with neither id nor name has no key: nothing to show, and dbt leaves such a game out too.
         if row["home_key"] is not None and row["away_key"] is not None
     ]
+
+
+# --- Table facts ------------------------------------------------------------------------
+
+
+def _table_facts(
+    league_id: int, season: int, card: dict[str, Any] | None, team_ids: list[int]
+) -> dict[str, Any] | None:
+    """The payload's ``table_facts``. A fault hides them, never the page, and the owner is told.
+
+    No transaction.atomic(), as for the card (ADR-0008).
+    """
+    try:
+        if not _is_published("dim_season_table"):
+            return None
+        return _build_table_facts(league_id, season, card, team_ids)
+    except Exception:
+        logger.exception("Could not build the table's facts for %s/%s", league_id, season)
+        page_failed()
+        return None
+
+
+def _build_table_facts(
+    league_id: int, season: int, card: dict[str, Any] | None, team_ids: list[int]
+) -> dict[str, Any] | None:
+    which = _season(league_id, season)
+    facts = ServingSeasonTable.objects.filter(**which).values("champion", "table_note", "ties_note").first()
+    if facts is None:  # no matchweeks: a cup
+        return None
+    known = set(team_ids)
+    deductions = [
+        [team, k, points, reason]
+        for team, k, points, reason in ServingPointsDeduction.objects.filter(**which)
+        .order_by("seq")
+        .values_list("team_key", "k", "points", "reason")
+        if team in known
+    ]
+    final = bool(card and card["finished"])
+    moves = card["moves"] if card and final else None
+    letters: dict[str, str] = {}
+    if final and facts["champion"] in known:
+        letters[str(facts["champion"])] = "C"
+    if moves:
+        for letter, line in (("P", "up"), ("R", "down")):
+            for team in moves[line]:  # the card takes these from the table, so they are all in ``teams``
+                letters[str(team)] = letters.get(str(team), "") + letter
+    return {
+        "final": final,
+        "letters": letters,
+        "waiting": final and moves is None,
+        "deductions": deductions,
+        "notes": [note for note in (facts["table_note"], facts["ties_note"]) if note],
+    }
 
 
 def season_tables(league_id: int | None, season: int | None) -> dict[str, list[list[Any]]]:

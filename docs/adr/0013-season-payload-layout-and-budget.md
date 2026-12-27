@@ -9,7 +9,7 @@ Moving the table at every matchweek from the browser into the marts made the sea
 ## Decision
 
 - **R10:** the page embeds only the last matchweek's overall table and the race series. Every view's table at every matchweek comes from `/data/api/season/tables`, which the page fetches once after its first render.
-- **R9:** the embedded payload must stay under twice the old payload's gzipped size, measured on seasons of 100 or more games (smaller seasons are dominated by fixed overhead). A test pins the 380-game synthetic season: 5,588 bytes before, 10,163 bytes now (1.82×). The newer figure includes the fixtures card's facts ([ADR-0027](0027-fixtures-facts-warn-and-never-block.md)) for a season with no play-offs; before them it was 10,065 bytes (1.80×).
+- **R9:** the embedded payload must stay under twice the old payload's gzipped size, measured on seasons of 100 or more games (smaller seasons are dominated by fixed overhead). A test pins the 380-game synthetic season: 5,588 bytes before, 10,215 bytes now (1.83×). The newer figure includes the fixtures card's facts ([ADR-0027](0027-fixtures-facts-warn-and-never-block.md)) for a season with no play-offs, and the league table's facts (`table_facts`); before either it was 10,065 bytes (1.80×).
 
 ## Consequences
 
