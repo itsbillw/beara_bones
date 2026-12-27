@@ -8,7 +8,7 @@
 
 **Tech stack:** dbt on DuckDB, Postgres 17, Django, plain JavaScript modules with no build step, pytest, `node --test`, Playwright. Nothing new is installed.
 
-**Spec:** [`docs/superpowers/specs/2026-12-27-table-and-ratings-design.md`](../specs/2026-12-27-table-and-ratings-design.md). Read it before your task: its tables of places and deductions, its exact words and its criteria are part of every task here. Plan status: **reviewed on 27 December 2026 and changed as [the plan review](../../releases/table-and-ratings/plan-review.md) says; waiting for the owner's approval. Don't build yet.**
+**Spec:** [`docs/superpowers/specs/2026-12-27-table-and-ratings-design.md`](../specs/2026-12-27-table-and-ratings-design.md). Read it before your task: its tables of places and deductions, its exact words and its criteria are part of every task here. Plan status: **reviewed on 27 December 2026 and changed as [the plan review](../../releases/table-and-ratings/plan-review.md) says; approved by the owner the same day.**
 
 ## Global Constraints
 
@@ -21,8 +21,8 @@
 - **A new line in a list never needs a test changed.** Tests of a rule use a made-up list of their own. Only the checks of form, and the pinned totals of finished seasons, read the real ones.
 - **No person is named** in the lists, in `deductions.md` or in a source's address, where another source exists.
 - One serving table per SQL statement (ADR-0008). Golden files change only through `UPDATE_MARTS_GOLDEN=1`, and the diff is read.
-- The embedded payload stays under **11,176 bytes** gzipped (ADR-0013). `/data` stays within Lighthouse's limits: 260 KB in total, **95 KB of scripts**, layout shift 0.05, full marks for accessibility, best practices and SEO.
-- The "How this works" diagram stays within **1,150 pixels**. No limit in an existing test is raised.
+- The embedded payload stays under **11,176 bytes** gzipped (ADR-0013). `/data` stays within Lighthouse's limits: 260 KB in total, **95 KB of scripts** (the owner allows raising this one to at most 100, only if the build needs it, with the reason in ADR-0022), layout shift 0.05, full marks for accessibility, best practices and SEO.
+- The "How this works" diagram stays within **1,150 pixels**. No limit in an existing test is raised, apart from the scripts' one above.
 - Text reaches the page only through `textContent` (the `el()` helper), never `innerHTML`.
 - Copy is British English, word for word as in the spec. Ranges use an en dash (`1–2`), negative numbers a minus sign (`−3`).
 - Layout is checked at **1280, 390, 360 and 320** pixels, light and dark. Controls that turn a page are at least 44 pixels high.
@@ -651,7 +651,7 @@ In the browser, over 39/2025 (under way), with club 13 (Sunderland) docked so th
   - `projection.js`: the points a club won are `3 × w + d` of its row, wherever xPts is compared. The axis may start below zero. The short headings apply when a zone is labelled "Automatic promotion". On a finished season the line above says "…against the points it won on the pitch."
   - `team.js`: the pace, from the club's own games that aren't cancelled, only while it has games left.
   - No number in these places prints a hyphen for a minus.
-- [ ] **Step 4: Run** `make test-js`, `make test-e2e`, and **`make lighthouse`: record the size of the page's scripts** (90.8 KB before this work, limit 95). Over the limit: stop and tell the lead. The owner chooses.
+- [ ] **Step 4: Run** `make test-js`, `make test-e2e`, and **`make lighthouse`: record the size of the page's scripts** (90.8 KB before this work, limit 95). Over the limit: tell the lead, who raises it no further than needed, and to 100 at most. Over 100: stop, the owner chooses.
 - [ ] **Step 5: Commit** "Make the race, projection and Team tab agree with deductions", then push.
 
 ---
@@ -836,7 +836,7 @@ test("play-off rounds have short names", () => {
 - [ ] **Step 3: See them fail.** Run: `make test-js`, then `E2E=1 uv run pytest beara_bones/e2e/test_fixtures_card.py -q`.
 - [ ] **Step 4: Build.** `h3.fd-team-name` takes focus with `tabindex="-1"` and no extra scrolling, only when a club is opened from a link. `team.js` remembers the link used; if a redraw has replaced it, the same club's link in the same card is used, and otherwise nothing.
 - [ ] **Step 5: Try Alt+Left once by hand,** in Chromium with its window showing if this computer allows it. If not, put it on the list of things nobody checked.
-- [ ] **Step 6: Run** `make test-js`, `TZ=Pacific/Auckland npm run --silent test`, `make test-e2e`, `uv run pytest beara_bones/data -q -n auto`, and **`make lighthouse`: record the scripts' size**. Over 95 KB: stop and tell the lead.
+- [ ] **Step 6: Run** `make test-js`, `TZ=Pacific/Auckland npm run --silent test`, `make test-e2e`, `uv run pytest beara_bones/data -q -n auto`, and **`make lighthouse`: record the scripts' size**. Over the limit: as in Task 6, Step 4.
 - [ ] **Step 7: Commit** "Tidy the fixtures card's words, dates and keyboard use", then push.
 
 ---

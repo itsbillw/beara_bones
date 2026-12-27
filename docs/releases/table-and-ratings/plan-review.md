@@ -51,7 +51,7 @@ Only a reviewer who blocks the plan sees it again, and nobody did. QA said that 
 
 **1. Should the project's checks guard the numbers of old seasons?** QA wants every club's total pinned, so that a slip such as 10 becoming 1 is caught. The platform engineer wants a new or corrected line to need one change only, because the owner releases alone.
 
-- **In the plan, for the owner to approve:** the totals of finished seasons are pinned. A new line, a line for this season, and a change of words need one change. A change to a finished season's points needs the same change in a second file, and the failing check says which.
+- **In the plan, approved by the owner:** the totals of finished seasons are pinned. A new line, a line for this season, and a change of words need one change. A change to a finished season's points needs the same change in a second file, and the failing check says which.
 - **The other choice:** pin nothing. A correction is then always one change, but a slip in an old season would go live unseen.
 
 **2. Which dates should the list accept?** All three found that Sheffield United's ruling, made in April before its season, would be refused. The architect would accept any date from 1 January. QA would date every "from the start" line 1 July. The plan does what QA says, because the column says when the points come off, not when somebody decided it. The League of Ireland has its own dates, as QA and the platform engineer ask.
@@ -69,6 +69,13 @@ Only a reviewer who blocks the plan sees it again, and nobody did. QA said that 
 - **The nightly update** may go over 90 seconds on the Pi, even if the test before release passes. That does no harm at night, and speeding it up would come next.
 - **The words about clubs.** The security reviewer suggests that someone qualified reads "match-fixing case", "false accounting" and "inflated transfer values", if that can be arranged.
 - **The supplier's terms.** Check that about 110 extra requests are allowed, and whether going over the allowance costs money.
+
+## The owner's decisions
+
+27 December 2026. The owner approved the plan and said yes to both questions:
+
+1. **The limit on the page's scripts** may go from 95 KB to at most 100, if the build needs it.
+2. **Finished seasons' points are pinned,** as in "Where they disagreed", point 1.
 
 ## What nobody could check
 
