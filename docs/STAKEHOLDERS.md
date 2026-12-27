@@ -5,15 +5,15 @@ Who the site is for and what they care about. It is written from the owner's own
 ## What the site is for
 
 1. **Learning.** The owner uses it to learn, by building real things.
-2. **Showing.** The site and the repo should show what the owner can do as a product manager, with data products above all.
+2. **Showing.** The site and the repo should show the owner's (data) product management skills and product mindset.
 
 It is built around things the owner cares about: free and open-source software, lifelong learning, football, and opening up data and information to help others instead of gatekeeping it.
 
 ## Who has a say
 
-| Role      | What they care about most                                                                                                                       | What would make them say no                                                                                                                                                       | What they need to see, and how often                                 |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| The owner | Learning something. A modern site that follows best practice. Being open about how it works and why. Work that shows product thinking and skill | Something hidden without a good reason. A feature with no clear user or purpose (_guess_). Work they couldn't explain (_guess_). More upkeep than one person can manage (_guess_) | Each decision in plain English with a recommendation, as it comes up |
+| Role      | What they care about most                                                                                                                       | What would make them say no                                                                                                                                                                 | What they need to see, and how often                                 |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| The owner | Learning something. A modern site that follows best practice. Being open about how it works and why. Work that shows product thinking and skill | Something hidden without a good reason (_guess_). A feature with no clear user or purpose (_guess_). Work they couldn't explain (_guess_). More upkeep than one person can manage (_guess_) | Each decision in plain English with a recommendation, as it comes up |
 
 Nobody else approves anything.
 
@@ -31,7 +31,7 @@ The owner is the main user. Other visitors are occasional.
 
 ## What we've already promised
 
-No dates and nothing to a named person, as far as the project shows. The site and the README say this in public:
+No dates and nothing to a named person, as far as the project shows. The site, the README or the project map say this in public:
 
 - The site's own code is open, under the MIT licence. The football data and club crests aren't ours to license.
 - Everything on the Pi runs on free and open-source software.
@@ -43,12 +43,16 @@ No dates and nothing to a named person, as far as the project shows. The site an
 
 Decided by the owner on 27 December 2026, to start once the work already open is finished:
 
-1. **Remove the learning vault.** This deletes stored files and accounts' data, so it follows the high care route in `CLAUDE.md`.
+1. **Remove the learning vault.**
 2. **Add an "About me" page** next to the About page, which stays. It says who the owner is and what they are doing.
+
+Removing the vault would delete stored files and members' data, so `CLAUDE.md` puts it in the high care lane.
 
 **Not decided:** a blog, which might take the vault's place.
 
 ## How open is open
+
+_Guess: the owner said "generally fully open". The details below are proposed, not confirmed._
 
 Open is the starting point: code, decisions, how the data is made, and what went wrong. These stay private:
 
@@ -58,6 +62,8 @@ Open is the starting point: code, decisions, how the data is made, and what went
 If something else has to stay private, say so and say why.
 
 ## Words to use and avoid
+
+_Guess: proposed, not confirmed by the owner._
 
 - **Use** plain English that a stranger can follow. Explain a technical term the first time, or link to an explanation. Jargon is a kind of gatekeeping.
 - **Avoid** big claims such as "world-class". Show the evidence instead.
