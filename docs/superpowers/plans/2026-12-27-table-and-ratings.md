@@ -10,6 +10,19 @@
 
 **Spec:** [`docs/superpowers/specs/2026-12-27-table-and-ratings-design.md`](../specs/2026-12-27-table-and-ratings-design.md). Read it before your task: its tables of places and deductions, its exact words and its criteria are part of every task here. Plan status: **reviewed on 27 December 2026 and changed as [the plan review](../../releases/table-and-ratings/plan-review.md) says; approved by the owner the same day.**
 
+## Where the build stands
+
+| Task    | State                           | Commits              |
+| ------- | ------------------------------- | -------------------- |
+| 1       | Done, reviewed and pushed       | `34de566`            |
+| 2       | Done, reviewed and pushed       | `07dcce7`, `7762336` |
+| 3       | Done, reviewed and pushed       | `2bf1f33`, `43388e3` |
+| 4       | Done, reviewed and pushed       | `8ae851e`, `2881516` |
+| 5       | Done, reviewed and pushed       | `43e945b`            |
+| 6 to 12 | Not finished. Start with Task 6 |                      |
+
+The branch is `claude/kind-bohr-iinfi2`. Nothing is live and no pull request is open. To pick the build up in a new session, follow [the pick-up notes](../../releases/table-and-ratings/resume.md). Every decision made so far is in [`decisions.md`](../../releases/table-and-ratings/decisions.md). Earlier reviews added a few lines to later tasks: each is marked **Carried over**.
+
 ## Global Constraints
 
 - **No column is added to, or removed from, a table the site reads today.** New facts go in `fct_points_deductions` and `dim_season_table`.
@@ -94,8 +107,8 @@ Five things the spec implies but doesn't spell out, each with a test in the task
 
 - Produces: `table_places(league, season_from, season_to, pos_from, pos_to, label, kind)`. An empty `season_from` or `season_to` means no limit on that side. `dim_league_season.zones` keeps its shape. `tests/test_lists.py` has `rows(name: str) -> list[dict[str, str]]`, which Tasks 2 and 3 use.
 
-- [ ] **Step 1: Confirm each French and Irish row of the spec's table from a source** (a search summary is enough). If one is wrong, stop and tell the lead: the table is approved.
-- [ ] **Step 2: Write the failing tests.** Give `_one_game` optional `league` and `season` arguments (today's are 40 and 2025), and make the game's number from them: the same number in two seasons fails a gate.
+- [x] **Step 1: Confirm each French and Irish row of the spec's table from a source** (a search summary is enough). If one is wrong, stop and tell the lead: the table is approved.
+- [x] **Step 2: Write the failing tests.** Give `_one_game` optional `league` and `season` arguments (today's are 40 and 2025), and make the game's number from them: the same number in two seasons fails a gate.
 
 ```python
 # tests/test_dbt_marts.py
@@ -148,10 +161,10 @@ def test_the_update_reloads_every_hand_kept_list():
     assert {path.stem for path in (DBT_PROJECT_DIR / "seeds").glob("*.csv")} <= set(CURRENT_SELECT.split())
 ```
 
-- [ ] **Step 3: See them fail.** Run: `uv run pytest tests/test_lists.py tests/test_dbt_marts.py -k "places or colours or old_shape" -q`. Expected: no such file `table_places.csv`, and the first and last places of each league wrong.
-- [ ] **Step 4: Build.** Rename the list, add the two columns and the spec's rows; the rows of leagues 39, 140, 135 and 78, and France's first two, keep their values. In `dim_league_season.sql`, match the list to each league-season instead of each league. Describe the new columns. In `dbt_project.yml` add `seeds: football: +full_refresh: true`, with a comment saying why.
-- [ ] **Step 5: Run.** `uv run pytest tests beara_bones/data beara_bones/orchestration -q -n auto`. Expected: all pass, golden files untouched. A browser or payload test that named the Championship's old "Top four" is updated on purpose.
-- [ ] **Step 6: Commit** "Colour the league table's places by season", then push.
+- [x] **Step 3: See them fail.** Run: `uv run pytest tests/test_lists.py tests/test_dbt_marts.py -k "places or colours or old_shape" -q`. Expected: no such file `table_places.csv`, and the first and last places of each league wrong.
+- [x] **Step 4: Build.** Rename the list, add the two columns and the spec's rows; the rows of leagues 39, 140, 135 and 78, and France's first two, keep their values. In `dim_league_season.sql`, match the list to each league-season instead of each league. Describe the new columns. In `dbt_project.yml` add `seeds: football: +full_refresh: true`, with a comment saying why.
+- [x] **Step 5: Run.** `uv run pytest tests beara_bones/data beara_bones/orchestration -q -n auto`. Expected: all pass, golden files untouched. A browser or payload test that named the Championship's old "Top four" is updated on purpose.
+- [x] **Step 6: Commit** "Colour the league table's places by season", then push.
 
 ---
 
@@ -172,7 +185,7 @@ def test_the_update_reloads_every_hand_kept_list():
 
 **The rule for `k`:** 0 if the date is before the London day of the season's first played game, or if nothing has been played. Otherwise the first matchweek after Start whose `cutoff`, as a London date, is on or after the date. If there is none, the last matchweek there is.
 
-- [ ] **Step 1: Write the failing tests.** They use made-up seasons and a made-up list, so that adding a real line never breaks them. In `league_rows` the lower club id always wins, and matchweek n ends 7 days after the one before.
+- [x] **Step 1: Write the failing tests.** They use made-up seasons and a made-up list, so that adding a real line never breaks them. In `league_rows` the lower club id always wins, and matchweek n ends 7 days after the one before.
 
 ```python
 # tests/test_dbt_marts.py
@@ -330,15 +343,15 @@ def test_finished_seasons_keep_their_points():
 
 In `test_assets.py`, add `("fct_points_deductions", "warn_deductions_on_the_wrong_club")` to `test_the_cards_warnings_show_on_a_table`.
 
-- [ ] **Step 2: See them fail.** Run: `uv run pytest tests/test_lists.py tests/test_dbt_marts.py -k "points or deduction or ruling or wrong_club" -q`.
-- [ ] **Step 3: Build the list.** One line per ruling in the spec's table. "From the start" is dated 1 July (1 January in Ireland), whenever the ruling was made; "after the last game" uses a date after it. A line that gives points back repeats the reason of the line it undoes. Confirm each as the spec says ("How the builder confirms a row"), and record it in `deductions.md`: club and season, points, the words shown, the source's own words, and which published table it matches. **Quote only the words about the club and the points, never a person's name,** and choose a source whose address names nobody, where there is one. Leave out what can't be confirmed, and say so there. List apart **the nine lines the owner reads before release**: the spec's eight, and Southampton's.
-- [ ] **Step 4: Build the models,** the contract, the read model and its migration (`CreateModel` only, `managed = False`), and the warning. Its `meta` names `fct_points_deductions`; it looks only at league-seasons that are loaded, and compares names with `dim_team_season`. Public descriptions: points become "3 for a win, 1 for a draw, less any points taken off (overall view only)".
-- [ ] **Step 5: Keep the diagram within its limit.** In `lineage_layout.py`, `project_layout()` first joins every node of kind `seed` into one, `Node("lists", "hand-kept lists", "seed", "csv", False)`, with their edges. `COLUMN_GAP` becomes 12. Test: `test_real_project_draws_the_hand_kept_lists_as_one_box` finds exactly one node of kind `seed`, and the existing 1,150 test passes unchanged.
-- [ ] **Step 6: Write ADR-0028.** Context: the supplier's fixtures carry no deductions. Decision: a list kept by hand, dated, with a source for every line; its form is checked before a merge, its clubs by a nightly warning. Also: a list that gains a column gets a new name, and why. Consequences: someone must notice each new ruling; the reason is public, about a club and never a person.
-- [ ] **Step 7: Check every real season.** With a throwaway script, build the warehouse from the saved seasons. Add to `deductions.md`: each club's final points and place beside the published ones, and the bottom three of the six Championship seasons (2011/12, 2019/20, 2020/21, 2021/22, 2022/23, 2025/26) beside the clubs that went down. Expected: all match, apart from ties that Spain or Italy settles its own way, each one listed. A season with no deduction has the same table as today. **The eight seasons that the spec says must be right have no exceptions:** if one doesn't match, stop and tell the lead. Not a test in the repo, because it needs 110 real seasons.
-- [ ] **Step 8: Run** `uv run pytest tests beara_bones/data beara_bones/orchestration -q -n auto`, `make typecheck`, and `make dbt-checks` in the scratch copy. Expected: all pass, golden files untouched.
-- [ ] **Step 9: Prove that the owner can add a line.** Add two made-up lines to the real list: 3 points off a second Championship club this season, and Marseille's point given back in February. Run the same tests. Expected: all pass, with nothing else changed. Take the lines out.
-- [ ] **Step 10: Commit** "Take off points deductions from the date they apply", then push.
+- [x] **Step 2: See them fail.** Run: `uv run pytest tests/test_lists.py tests/test_dbt_marts.py -k "points or deduction or ruling or wrong_club" -q`.
+- [x] **Step 3: Build the list.** One line per ruling in the spec's table. "From the start" is dated 1 July (1 January in Ireland), whenever the ruling was made; "after the last game" uses a date after it. A line that gives points back repeats the reason of the line it undoes. Confirm each as the spec says ("How the builder confirms a row"), and record it in `deductions.md`: club and season, points, the words shown, the source's own words, and which published table it matches. **Quote only the words about the club and the points, never a person's name,** and choose a source whose address names nobody, where there is one. Leave out what can't be confirmed, and say so there. List apart **the nine lines the owner reads before release**: the spec's eight, and Southampton's.
+- [x] **Step 4: Build the models,** the contract, the read model and its migration (`CreateModel` only, `managed = False`), and the warning. Its `meta` names `fct_points_deductions`; it looks only at league-seasons that are loaded, and compares names with `dim_team_season`. Public descriptions: points become "3 for a win, 1 for a draw, less any points taken off (overall view only)".
+- [x] **Step 5: Keep the diagram within its limit.** In `lineage_layout.py`, `project_layout()` first joins every node of kind `seed` into one, `Node("lists", "hand-kept lists", "seed", "csv", False)`, with their edges. `COLUMN_GAP` becomes 12. Test: `test_real_project_draws_the_hand_kept_lists_as_one_box` finds exactly one node of kind `seed`, and the existing 1,150 test passes unchanged.
+- [x] **Step 6: Write ADR-0028.** Context: the supplier's fixtures carry no deductions. Decision: a list kept by hand, dated, with a source for every line; its form is checked before a merge, its clubs by a nightly warning. Also: a list that gains a column gets a new name, and why. Consequences: someone must notice each new ruling; the reason is public, about a club and never a person.
+- [x] **Step 7: Check every real season.** With a throwaway script, build the warehouse from the saved seasons. Add to `deductions.md`: each club's final points and place beside the published ones, and the bottom three of the six Championship seasons (2011/12, 2019/20, 2020/21, 2021/22, 2022/23, 2025/26) beside the clubs that went down. Expected: all match, apart from ties that Spain or Italy settles its own way, each one listed. A season with no deduction has the same table as today. **The eight seasons that the spec says must be right have no exceptions:** if one doesn't match, stop and tell the lead. Not a test in the repo, because it needs 110 real seasons.
+- [x] **Step 8: Run** `uv run pytest tests beara_bones/data beara_bones/orchestration -q -n auto`, `make typecheck`, and `make dbt-checks` in the scratch copy. Expected: all pass, golden files untouched.
+- [x] **Step 9: Prove that the owner can add a line.** Add two made-up lines to the real list: 3 points off a second Championship club this season, and Marseille's point given back in February. Run the same tests. Expected: all pass, with nothing else changed. Take the lines out.
+- [x] **Step 10: Commit** "Take off points deductions from the date they apply", then push.
 
 ---
 
@@ -358,7 +371,7 @@ In `test_assets.py`, add `("fct_points_deductions", "warn_deductions_on_the_wron
 
 **The champion:** the club in first place of the last `overall` table, once `is_finished`. Null if the league has a `ties` note and the first two clubs are level on points.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
 ```python
 def test_a_finished_season_has_one_champion(story):
@@ -401,11 +414,11 @@ def test_a_season_that_adds_up_does_not_warn(story):
 
 In `unit_tests.yml`: `dim_season_fixtures` given a `playoffs` note and a `table` note for one season gives one row with the first; `dim_season_table` given the same two and a `ties` note gives one row with the other two. In `test_lists.py`, `_note_problems(lines)`: one note at most per league, season and kind; only a `ties` note has no season; every note has an `https://` source. Feed it one slip of each kind and see it caught, then the real list.
 
-- [ ] **Step 2: See them fail.** Run: `uv run pytest tests/test_lists.py tests/test_dbt_marts.py -k "champion or relegation or note" -q`.
-- [ ] **Step 3: Build.** The list holds today's line as `playoffs`, and the spec's notes word for word: `table` for 140/2014, 140/2025 and 61/2019, `ties` for 140 and 135. Confirm each from a source; if one is wrong, tell the lead. The warning compares, for each season with `moves_known` and a "down" line, that many clubs from the bottom of the last `overall` table with the clubs that went down. It is silent for a season with a `table` note. Its `meta` names `fct_standings_by_round`.
-- [ ] **Step 4: Check every real season,** as in Task 2, Step 7. Expected: the warning lists nothing, and lists exactly 140/2014 and 140/2025 when the `table` notes are taken out. Every finished season has one champion. Add both to `deductions.md`. From dbt's own results, write in the task report how many seconds the new models and checks took over all the seasons.
-- [ ] **Step 5: Change 15 tables to 17** where the number is written: `README.md`, `docs/deployment.md`, `docs/pipeline.md`, `docs/adr/README.md`, `docs/adr/0007-atomic-publish.md`, `publishing.py`, `tasks.py`, `test_pipeline_service.py`. Check with `grep -rnE "\b15 (serving |contracted |published )?(tables|marts)|all 15" README.md docs beara_bones football`: only dated history may be left.
-- [ ] **Step 6: Run** as in Task 2, Step 8. **Commit** "Say who won each season, and warn of a missing deduction", then push.
+- [x] **Step 2: See them fail.** Run: `uv run pytest tests/test_lists.py tests/test_dbt_marts.py -k "champion or relegation or note" -q`.
+- [x] **Step 3: Build.** The list holds today's line as `playoffs`, and the spec's notes word for word: `table` for 140/2014, 140/2025 and 61/2019, `ties` for 140 and 135. Confirm each from a source; if one is wrong, tell the lead. The warning compares, for each season with `moves_known` and a "down" line, that many clubs from the bottom of the last `overall` table with the clubs that went down. It is silent for a season with a `table` note. Its `meta` names `fct_standings_by_round`.
+- [x] **Step 4: Check every real season,** as in Task 2, Step 7. Expected: the warning lists nothing, and lists exactly 140/2014 and 140/2025 when the `table` notes are taken out. Every finished season has one champion. Add both to `deductions.md`. From dbt's own results, write in the task report how many seconds the new models and checks took over all the seasons.
+- [x] **Step 5: Change 15 tables to 17** where the number is written: `README.md`, `docs/deployment.md`, `docs/pipeline.md`, `docs/adr/README.md`, `docs/adr/0007-atomic-publish.md`, `publishing.py`, `tasks.py`, `test_pipeline_service.py`. Check with `grep -rnE "\b15 (serving |contracted |published )?(tables|marts)|all 15" README.md docs beara_bones football`: only dated history may be left.
+- [x] **Step 6: Run** as in Task 2, Step 8. **Commit** "Say who won each season, and warn of a missing deduction", then push.
 
 ---
 
@@ -433,7 +446,7 @@ table_facts: null | {
 
 Null for a season without matchweeks, until an update has brought `dim_season_table`, and when building it fails. Without a card, `final` and `waiting` are false and there are no letters. Clubs that aren't in `teams` are left out.
 
-- [ ] **Step 1: Write the failing tests,** over `story_pages(NOW)` published as in `test_fixtures_card.py`.
+- [x] **Step 1: Write the failing tests,** over `story_pages(NOW)` published as in `test_fixtures_card.py`.
 
 ```python
 def facts(self, league: int, season: int) -> Any:
@@ -473,10 +486,10 @@ def test_deductions_and_notes(self) -> None:  # Review Focus 5: club 999 isn't i
 
 And, as the card's tests do: null for a cup and an empty season; null on an update from before the tables, with them dropped and with them left behind, while every page in `PATHS` answers 200; back with the next publish; a fault in `_build_table_facts` gives null, is logged and reaches `page_failed()`, and the card stays.
 
-- [ ] **Step 2: See them fail.** Run: `uv run pytest beara_bones/data/tests/test_table_facts.py -q`. Expected: `KeyError: 'table_facts'`.
-- [ ] **Step 3: Implement** `_table_facts(league_id, season, card, team_ids) -> dict[str, Any] | None` around `_build_table_facts` with the same arguments, after the card is built. Add the key to `_empty_payload` and to the layout in the module's docstring, whose `table` entry now says that points have deductions taken off.
-- [ ] **Step 4: Update the pinned files on purpose.** `UPDATE_MARTS_GOLDEN=1 uv run pytest beara_bones/data/tests/test_serving_payload.py -k golden_files -q`. The diff may add only `table_facts`. Re-measure the payload's size, set the pin, and correct the figure in ADR-0013. The 11,176 limit stays.
-- [ ] **Step 5: Run** `uv run pytest beara_bones -q -n auto`, `make test-site` and `make typecheck`. **Commit** "Send the table's letters, deductions and notes", then push.
+- [x] **Step 2: See them fail.** Run: `uv run pytest beara_bones/data/tests/test_table_facts.py -q`. Expected: `KeyError: 'table_facts'`.
+- [x] **Step 3: Implement** `_table_facts(league_id, season, card, team_ids) -> dict[str, Any] | None` around `_build_table_facts` with the same arguments, after the card is built. Add the key to `_empty_payload` and to the layout in the module's docstring, whose `table` entry now says that points have deductions taken off.
+- [x] **Step 4: Update the pinned files on purpose.** `UPDATE_MARTS_GOLDEN=1 uv run pytest beara_bones/data/tests/test_serving_payload.py -k golden_files -q`. The diff may add only `table_facts`. Re-measure the payload's size, set the pin, and correct the figure in ADR-0013. The 11,176 limit stays.
+- [x] **Step 5: Run** `uv run pytest beara_bones -q -n auto`, `make test-site` and `make typecheck`. **Commit** "Send the table's letters, deductions and notes", then push.
 
 ---
 
@@ -499,7 +512,7 @@ And, as the card's tests do: null for a cup and an empty season; null on an upda
   - `keyText(facts) -> string`: only the letters in use, then the waiting sentence if any
 - Produces, from `dom.js`: `points(n) -> string`, with a real minus sign.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
 ```js
 const facts = {
@@ -581,15 +594,24 @@ def test_a_deduction_has_an_asterisk_and_a_footnote(self) -> None:
 
 Also, each as a test of its own: 78/2024 says "P and R will show once next season's fixtures are in"; 39/2025 has no letters and says "As it stands"; the key reads "1–2 Automatic promotion" and so on; moving the slider back to before a line's matchweek takes away its asterisk and footnote; moving it back at all on 40/2024 takes away the letters, their key and "Final table"; Home, Away, Last 6 and Half time show no asterisk; with facts of the wrong shape (`{"letters": 7, "deductions": "x"}`) every section of the page still draws, and the error is in the console; two notes show in order; with `table_facts` null there are no letters, notes or "Final table"; a table of clubs on zero or less draws (Review Focus 4); nothing in a note is read as HTML. In `test_views.py`: the file that the "Sources" link names exists in the project, so that a renamed list can't break the link unseen.
 
-- [ ] **Step 2: Write the failing layout test.** At 390, 360 and 320 pixels, and with the letters and an asterisk on one row, the code, asterisk and letters of every row stay inside their cell and don't overlap, and the table doesn't scroll sideways. Below 381 pixels three results show under Form, otherwise five. Extend `test_accessibility.py` to 40/2024 with a deduction, in both themes.
-- [ ] **Step 3: See them fail.** Run: `make test-js`, then `E2E=1 uv run pytest beara_bones/e2e/test_table.py -q`.
-- [ ] **Step 4: Build.** `.fd-star` and `.fd-letters` sit after the club's button in the row's heading, each with its spoken words in a `visually-hidden` span and its marks `aria-hidden`. `#fd-table-notes` goes after `#fd-zones`, one `<p>` per line: the key, the footnotes in table order, the "Sources" link (its address is in the template), the notes. It is hidden outside the Overall view, and when empty. Letters show only at the last matchweek. The shorter Form column is CSS only. Add `table_model.js` to `tsconfig.strict.json`.
-- [ ] **Step 5: Run** `make test-js`, `make test-e2e` and `uv run pytest beara_bones/data -q -n auto`. Take screenshots of 40/2024 with a deduction at the four widths, light and dark, and compare them with the spec's sketch.
-- [ ] **Step 6: Commit** "Show who won, went up and went down in the table", then push.
+- [x] **Step 2: Write the failing layout test.** At 390, 360 and 320 pixels, and with the letters and an asterisk on one row, the code, asterisk and letters of every row stay inside their cell and don't overlap, and the table doesn't scroll sideways. Below 381 pixels three results show under Form, otherwise five. Extend `test_accessibility.py` to 40/2024 with a deduction, in both themes.
+- [x] **Step 3: See them fail.** Run: `make test-js`, then `E2E=1 uv run pytest beara_bones/e2e/test_table.py -q`.
+- [x] **Step 4: Build.** `.fd-star` and `.fd-letters` sit after the club's button in the row's heading, each with its spoken words in a `visually-hidden` span and its marks `aria-hidden`. `#fd-table-notes` goes after `#fd-zones`, one `<p>` per line: the key, the footnotes in table order, the "Sources" link (its address is in the template), the notes. It is hidden outside the Overall view, and when empty. Letters show only at the last matchweek. The shorter Form column is CSS only. Add `table_model.js` to `tsconfig.strict.json`.
+- [x] **Step 5: Run** `make test-js`, `make test-e2e` and `uv run pytest beara_bones/data -q -n auto`. Take screenshots of 40/2024 with a deduction at the four widths, light and dark, and compare them with the spec's sketch.
+- [x] **Step 6: Commit** "Show who won, went up and went down in the table", then push.
 
 ---
 
 ### Task 6: Every number that uses points agrees with the table (frontend-engineer)
+
+**Carried over from earlier reviews:**
+
+- "Final table" shows in the Overall view only. On a finished season the other views show just their own words, such as "Home games only".
+- The words spoken for a row get commas: "Cardiff, points taken off, see the note under the table, relegated" and "Leeds, champion, promoted".
+- A range with an end below zero reads "−8 to −2"; others keep the dash, "30–40".
+- On seasons where a club goes below zero, the race also draws and labels its bottom line ("−10"). Its label and "0" mustn't collide at 390 and 320 pixels.
+- Goal difference in the league table uses the real minus sign too (`signed()` in `dom.js`). `renderNotes` in `table.js` mustn't change the list it is given. The letters line up with the club's name.
+- Scripts passed 95 KB during this task: the limit in `lighthouserc.cjs` goes to 100, with the reason in ADR-0022.
 
 **Files:**
 
@@ -659,6 +681,10 @@ In the browser, over 39/2025 (under way), with club 13 (Sunderland) docked so th
 ## Part 2: the ratings
 
 ### Task 7: One rating scale for two leagues (data-engineer)
+
+**Carried over from earlier reviews:**
+
+- In `tests/test_lists.py`: a column missing from a whole file gives a bare `KeyError` instead of a clear message; a note's season of `14` or `20144` passes and shouldn't; the league check and the "listed n times" message are written twice, so move them into `_line_problems`. A test for each slip.
 
 **Files:**
 
@@ -756,6 +782,10 @@ shared: null | {
 
 ### Task 9: One unbroken line on the page (frontend-engineer)
 
+**Carried over from earlier reviews:**
+
+- The scripts' limit is 100 KB now, as the owner allowed. The page stood at about 95.2 KB during Task 6. Keep it small, and report the size.
+
 **Files:**
 
 - Modify: `season/elo.js`, `state.js`, `data.html:200`, `season.css`
@@ -803,6 +833,10 @@ def test_the_caption_gives_the_league_s_own_average(self) -> None:
 
 ### Task 10: The card's six loose ends (frontend-engineer)
 
+**Carried over from earlier reviews:**
+
+- The same limit on scripts applies: report the size.
+
 **Files:**
 
 - Modify: `season/fixtures_model.js`, `fixtures.js`, `kpis.js`, `team.js`, `tabs.js`, `season.css`, `data.html:5`, `js_tests/fixtures_model.test.js`, `beara_bones/e2e/test_fixtures_card.py`, `beara_bones/data/tests/test_views.py`
@@ -845,6 +879,10 @@ test("play-off rounds have short names", () => {
 
 ### Task 11: Compare our points with the supplier's tables (backend-engineer), only if the trial works
 
+**Carried over from earlier reviews:**
+
+- The owner hasn't given the answer yet: does the supplier's test page say 47 points for Wigan in league 40, season 2019? Ask once more. With no answer, or with 59, leave this task out and record it as a ruling.
+
 **Build this only if the owner has said that the supplier's own table gives Wigan 47 points for the Championship 2019/20.** At 59, or with no answer by now, skip it, record a ruling and say so at `/release-check`. It can come later by itself. The owner sends only Wigan's points, never a picture of the test page: such a page can show the key.
 
 **Files:**
@@ -871,6 +909,12 @@ test("play-off rounds have short names", () => {
 ---
 
 ### Task 12: There and back, the update's speed, and the guides (platform-engineer)
+
+**Carried over from earlier reviews:**
+
+- Bring the scripts' limit in `lighthouserc.cjs` and ADR-0022 down from 100 KB to what the finished build needs, rounded up to a whole kilobyte with about one to spare.
+- The release steps, the deployment plan and the stakeholder summary must say that two small style changes show at once on phones, before the first update: three results under Form up to 380 pixels wide, and a slightly wider table.
+- `decisions.md` exists already: finish it, don't start it.
 
 **Files:**
 

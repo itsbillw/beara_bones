@@ -1,0 +1,40 @@
+# Correct table and shared ratings: decisions made during the build
+
+**The build isn't finished: this file grows until it is.** It follows [the approved plan](../../superpowers/plans/2026-12-27-table-and-ratings.md) from 27 December 2026, on the branch `claude/kind-bohr-iinfi2`. It holds every decision Claude made on the owner's behalf, and every small point left for later. Both lists are word for word from the build's log.
+
+## For the owner, before the release
+
+1. **Read the nine lines** in [`deductions.md`](deductions.md) that say "match-fixing case", "false accounting" and the like about a named club. Napoli in 2012/13 were cleared on appeal, and for three matchweeks the page will still say "match-fixing case", then "later given back".
+2. **France 2019/20.** The page colours 18th place "Relegation play-off", the rule of that season. The play-off was called off when the season stopped, and Nîmes stayed up. One more sentence in that season's note would say so.
+3. **The supplier's tables.** Does the supplier's test page give Wigan 47 points in league 40, season 2019? Only then is Task 11 worth building.
+4. **Sources.** Nobody could open the articles from here. Every deduction rests on what web searches said about a named page, and most published final tables are Wikipedia's.
+
+## Rulings I made
+
+Each says what was decided, why, and what it costs if it was wrong. In the order they were made. "The lead" is the Claude session that runs the build.
+
+1. Task 2 may set a test's or guide's table count to 16 where a test needs it; Task 3 makes it 17 everywhere — the plan changes the wording only in Task 3 — nothing if wrong, Task 3 greps for it.
+2. Task 1's PLACES test may read the real list — it is a check of the list's own rows (criterion 7), and a new row for a later season doesn't change it — if wrong, one more test to edit when places change.
+3. Ligue 1 2019/20 keeps "18 Relegation play-off" as in the approved table, although that play-off was called off when the season stopped — the colours show the rule the season was played under, and changing the table would change criterion 7, which is the owner's — if wrong, one season's 18th place (Nîmes, who stayed up) has a label for a game that never took place. Tell the owner: adding a sentence to that season's note would fix it.
+4. two Minors (line 5's claim; quotes that don't give the reason) are fixed in the same round — they are the same gap, the evidence file must be true to its evidence — nothing if wrong.
+5. Wigan stay on 39 points in 2022/23, as in the approved design and the league's own table — the place, 24th, is the same either way — if wrong, one ruling line comes out and FINISHED is edited. Correction, made later: "the league's page" is Wikipedia's page for that league season, not the football league's own site; the club's own copy of the league's statement also gives 39. The ruling stands.
+6. test_no_champion_when_spain_would_settle_it_another_way gets a made-up notes list, although the plan's code has none — the design's rule "a new line in a list never needs a test changed" binds over the plan's example — nothing if wrong.
+7. Task 3's Minor 1 (the wrong-club warning lost the case of a wrong number with a blank name) goes in the same round — it came from the lead's own instruction to drop a join that did do something — nothing if wrong.
+8. the ties notes' source (a CBS Sports page about how each league separates level clubs) is accepted, though the design doesn't list it — it says what the note says — if wrong, one address changes.
+9. each builder's commits carry the attribution its own session gives (it names the model that did the work); the working rules now say so — nothing if wrong.
+10. the golden test may go on reading the real table_places and league_above lists — a new line there is for a later season or another league, so it doesn't change the pinned 2025/26 page; changing 2025/26's own places is a change to the page, which the pin should show — if wrong, two more made-up lists in one test.
+11. on phones two style changes show before the first update (three results under Form up to 380 pixels, a slightly wider table) — both are plain CSS, and at 320 pixels today's page shows no club codes at all, so it is better at once — if wrong, a few lines of CSS. The deployment plan and the stakeholder summary must mention it.
+12. "Final table" shows in the Overall view only; the other views of a finished season show just their own words ("Home games only", "If every game had ended at half time") — standings from half-time scores aren't the final table, and people may read them as official; it follows the design's intent — if wrong, one condition in table.js. (The ux-expert was asked.)
+13. a row's spoken name has commas: "Cardiff, points taken off, see the note under the table, relegated"; "Leeds, champion, promoted" — the marks ran together in one breath — if wrong, two strings and their tests. Not heard in a real screen reader yet. (The ux-expert was asked.)
+14. the scripts' limit goes from 95 to 100 KB once, the first time a task needs it, with the reason in ADR-0022; Task 12 brings it down to what the finished build needs — the owner allowed up to 100 — nothing if wrong, it is a test's number.
+15. a range with an end below zero reads "−8 to −2"; others keep the dash, "30–40" — "−8–−2" is hard to read, and a screen reader may garble it — if wrong, one small function. (The ux-expert was asked.)
+16. on seasons where a club goes below zero, the race also draws and labels its bottom line ("−10") — so that people can read how far below zero a club went — if wrong, one line in race.js. (The ux-expert was asked.)
+
+## Deferred minors
+
+Small points from the reviews that nobody has fixed. The final review of the whole branch decides which matter.
+
+1. Task 2: two tests were written after the code (reported by the implementer).
+2. Task 3: "the last overall table" is written in two SQL files; give it a model if a third reader appears.
+3. Task 4: when the card leaves out an odd line of moves (ADR-0027) that line gets no P or R and nothing explains it; the brief and the design say so.
+4. Task 4: test_fixtures_card.py still reads the real lists, with the playoffs note for 40/2025 (so since the card); test_table_facts.py's letters use the real places and league_above lists.
