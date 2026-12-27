@@ -12,7 +12,9 @@
  *              rows in position order, form as its last five games (indexes into matches);
  *   series     [team, [pos], [pts], [gd]] per team, each list indexed by k;
  *   team_stats TEAM_STATS_COLUMNS per team; records [record, m, team, value] in display
- *              order; game_state {teams: GAME_STATE_TEAM_COLUMNS rows, league: row|null}.
+ *              order; game_state {teams: GAME_STATE_TEAM_COLUMNS rows, league: row|null};
+ *   fixtures   what the fixtures card adds to matches (which page opens, the play-off games,
+ *              who went up and down), or null without a card; fixtures_model.js words it.
  * The tables at earlier matchweeks and the home, away, form and half-time views come from
  * the tables endpoint ({view: [table per k]}), fetched once right after the first render.
  *
@@ -27,6 +29,7 @@ import "./state.js";
 import "./dom.js";
 import "./model.js";
 import "./goals_model.js";
+import "./fixtures_model.js";
 import "./tooltip.js";
 import "./kpis.js";
 import "./race.js";

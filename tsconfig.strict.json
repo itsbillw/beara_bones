@@ -6,6 +6,7 @@
   "include": [
     "js_tests/site.d.ts",
     "beara_bones/data/static/data/js/season/goals_model.js",
+    "beara_bones/data/static/data/js/season/fixtures_model.js",
     "beara_bones/data/static/data/js/season/events.js"
   ]
 }
