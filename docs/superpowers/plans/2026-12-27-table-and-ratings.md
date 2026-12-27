@@ -8,7 +8,7 @@
 
 **Tech stack:** dbt on DuckDB, Postgres 17, Django, plain JavaScript modules with no build step, pytest, `node --test`, Playwright. Nothing new is installed.
 
-**Spec:** [`docs/superpowers/specs/2026-12-27-table-and-ratings-design.md`](../specs/2026-12-27-table-and-ratings-design.md). Read it before your task: its tables of places and deductions, its exact words and its criteria are part of every task here. Plan status: **waiting for `/plan-review` and the owner's approval. Don't build yet.**
+**Spec:** [`docs/superpowers/specs/2026-12-27-table-and-ratings-design.md`](../specs/2026-12-27-table-and-ratings-design.md). Read it before your task: its tables of places and deductions, its exact words and its criteria are part of every task here. Plan status: **reviewed on 27 December 2026 and changed as [the plan review](../../releases/table-and-ratings/plan-review.md) says; waiting for the owner's approval. Don't build yet.**
 
 ## Global Constraints
 
@@ -18,6 +18,8 @@
 - Deductions, places, letters and ratings are worked out in the data models or on the server, not on the page (ADR-0006).
 - A new check that could fail on real data has `severity: warn` (ADR-0027). The lists' form is checked by pytest, before a merge.
 - **A list never changes its columns under its old name** (see "Two traps").
+- **A new line in a list never needs a test changed.** Tests of a rule use a made-up list of their own. Only the checks of form, and the pinned totals of finished seasons, read the real ones.
+- **No person is named** in the lists, in `deductions.md` or in a source's address, where another source exists.
 - One serving table per SQL statement (ADR-0008). Golden files change only through `UPDATE_MARTS_GOLDEN=1`, and the diff is read.
 - The embedded payload stays under **11,176 bytes** gzipped (ADR-0013). `/data` stays within Lighthouse's limits: 260 KB in total, **95 KB of scripts**, layout shift 0.05, full marks for accessibility, best practices and SEO.
 - The "How this works" diagram stays within **1,150 pixels**. No limit in an existing test is raised.
@@ -45,7 +47,7 @@ Five things the spec implies but doesn't spell out, each with a test in the task
 
 - Tests need Postgres: `service postgresql start`, then `pg_isready`.
 - `make dbt-checks` downloads from `hub.getdbt.com`, which this environment blocks. Run it in a scratch copy of the repo: clone tag `v1.4.1` of `dbt-labs/dbt-project-evaluator` and tag `1.3.0` of `dbt-labs/dbt-utils` from GitHub, point `dbt_checks/packages.yml` at the two folders with `local:`, and set the evaluator's own `packages.yml` to `packages: []`. Never commit those edits.
-- **Real seasons.** Tasks 2, 3 and 7 are checked against every season on the live site. The planning session saved the live site's public `/data/api/season` and `/data/api/elo` answers; the lead passes on their path. If they are gone, fetch them once as polite single requests, not between 23:30 and 05:00 Madrid time. Play-off games are in each answer's `fixtures.playoffs`. None of this data is committed.
+- **Real seasons.** Tasks 2, 3 and 7 are checked against every season on the live site. The planning session saved the live site's public `/data/api/season` and `/data/api/elo` answers; the lead passes on their path. If they are gone, fetch them once as polite single requests, not between 23:30 and 05:00 Madrid time. Play-off games are in `fixtures.playoffs`, but only 43 of the 109 seasons with games have that part: the rest were saved before the card went live. Ratings count play-off games, so **never compare ratings with the live site's**. Build the same files with the live version and with the new one, and compare those. None of this data is committed.
 - Browser tests: `make test-e2e`. To run some: `E2E=1 uv run pytest beara_bones/e2e/<file> -k <word> -q`.
 
 ## File map
@@ -56,13 +58,14 @@ Five things the spec implies but doesn't spell out, each with a test in the task
 | `data_modelling/seeds/points_deductions.csv`                              | Points taken off and given back, with dates, reasons and sources            | 2        |
 | `data_modelling/seeds/league_notes.csv` (was `season_notes.csv`)          | Notes, each about the play-offs, the table or how level clubs are separated | 3        |
 | `data_modelling/seeds/league_ladder.csv` (was `league_above.csv`)         | Which league is above which, and the rating gap between them                | 7        |
-| `tests/test_lists.py`                                                     | The lists' form, checked before a merge                                     | 1, 2, 3  |
+| `tests/test_lists.py`                                                     | The lists' form, and finished seasons' totals, checked before a merge       | 1, 2, 3  |
+| `football/testing.py`                                                     | `build_marts` takes a made-up list in place of a real one                   | 2        |
 | `data_modelling/models/marts/fct_points_deductions.sql`                   | Published: each deduction and the matchweek it counts from                  | 2        |
 | `data_modelling/models/marts/dim_season_table.sql`                        | Published: per season, its champion, notes and shared rating scale          | 3, 7     |
 | `data_modelling/tests/warn_deductions_on_the_wrong_club.sql`              | Warning: a line whose club isn't in that season                             | 2        |
 | `data_modelling/tests/warn_unexplained_relegation.sql`                    | Warning: who went down isn't who finished at the bottom                     | 3        |
 | `beara_bones/data/lineage_layout.py`                                      | The diagram draws the lists as one box                                      | 2        |
-| `beara_bones/data/serving_models.py`, three migrations                    | Read models for the new tables                                              | 2, 3, 7  |
+| `beara_bones/data/serving_models.py`, two migrations                      | Read models for the new tables                                              | 2, 3     |
 | `beara_bones/data/serving_payload.py`                                     | The payload's `table_facts`; the shared ratings and one club's joined line  | 4, 8     |
 | `beara_bones/data/static/data/js/season/table_model.js`                   | What letters, footnotes and keys say, without touching the page             | 5, 6     |
 | `season/table.js`, `data.html`, `season.css`                              | The table's letters, asterisks, key and footnotes                           | 5        |
@@ -131,13 +134,18 @@ def test_a_list_kept_in_an_old_shape_is_replaced(tmp_path):  # Review Focus 1
 ```
 
 ```python
-# tests/test_lists.py
+# tests/test_lists.py: _place_problems(lines) -> list[str], one message for each season and place with two colours
 def test_no_place_has_two_colours_in_one_season():
-    for season in range(2010, 2031):
-        taken = [(r["league"], pos) for r in rows("table_places")
-                 if int(r["season_from"] or 0) <= season <= int(r["season_to"] or 9999)
-                 for pos in range(int(r["pos_from"]), int(r["pos_to"]) + 1)]  # fmt: skip
-        assert len(taken) == len(set(taken)), season
+    line = {"league": "40", "season_from": "", "season_to": "2025", "pos_from": "1", "pos_to": "2"}
+    clash = line | {"season_from": "2025", "season_to": "", "pos_from": "2", "pos_to": "3"}
+    assert len(_place_problems([line, clash])) == 1  # second place, in 2025
+    assert _place_problems([line, clash | {"season_from": "2026"}]) == []
+    assert _place_problems(rows("table_places")) == []
+
+
+# tests/test_stages.py
+def test_the_update_reloads_every_hand_kept_list():
+    assert {path.stem for path in (DBT_PROJECT_DIR / "seeds").glob("*.csv")} <= set(CURRENT_SELECT.split())
 ```
 
 - [ ] **Step 3: See them fail.** Run: `uv run pytest tests/test_lists.py tests/test_dbt_marts.py -k "places or colours or old_shape" -q`. Expected: no such file `table_places.csv`, and the first and last places of each league wrong.
@@ -152,7 +160,7 @@ def test_no_place_has_two_colours_in_one_season():
 **Files:**
 
 - Create: `data_modelling/seeds/points_deductions.csv`, `data_modelling/models/marts/fct_points_deductions.sql`, `data_modelling/tests/warn_deductions_on_the_wrong_club.sql`, `docs/adr/0028-points-deductions-kept-by-hand.md`, `docs/releases/table-and-ratings/deductions.md`, a migration (`-n points_deduction_model`)
-- Modify: `fct_standings_by_round.sql`, `seeds/schema.yml`, `marts/schema.yml`, `models/exposures.yml`, `football/gates.py` (`CURRENT_SELECT`, `SERVING_MARTS`), `football/serving.py` (`SERVING_INDEXES`), `beara_bones/data/serving_models.py`, `beara_bones/data/lineage_layout.py`, `tests/test_lists.py`, `tests/test_dbt_marts.py`, `docs/adr/README.md`
+- Modify: `fct_standings_by_round.sql`, `seeds/schema.yml`, `marts/schema.yml`, `models/exposures.yml`, `football/gates.py` (`CURRENT_SELECT`, `SERVING_MARTS`), `football/serving.py` (`SERVING_INDEXES`), `beara_bones/data/serving_models.py`, `beara_bones/data/lineage_layout.py`, `football/testing.py`, `tests/test_lists.py`, `tests/test_dbt_marts.py`, `docs/adr/README.md`; `marts/unit_tests.yml`, where four tests of the table need the new table as an input; `beara_bones/orchestration/tests/test_assets.py`; and `dbt_checks/seeds/dbt_project_evaluator_exceptions.csv`, if `make dbt-checks` reports that `fct_points_deductions` rejoins what it is built from: one line and a reason for each
 
 **Interfaces:**
 
@@ -160,9 +168,11 @@ def test_no_place_has_two_colours_in_one_season():
 - Produces: the published table `fct_points_deductions(league bigint, season bigint, team_key bigint, seq integer, k bigint, points bigint, reason text)`. `seq` counts a league-season's lines from 1, by date. `k` is the matchweek the line counts from. A line whose club isn't in the season is left out. Read model: `ServingPointsDeduction`, key (league, season, seq).
 - Produces: `fct_standings_by_round.pts` in the `overall` view is 3 per win and 1 per draw, less every line with that club and `k` at or before the row's.
 
+- Produces: `build_marts(..., lists: Mapping[str, str] | None = None)` in `football/testing.py`. Given `{"points_deductions": "<CSV text>"}`, it builds from a copy of the dbt project in `tmp_path` with that list in place of the real one, by patching `football.gates.DBT_PROJECT_DIR`. (Tried while planning: it works, and the copy takes no time.)
+
 **The rule for `k`:** 0 if the date is before the London day of the season's first played game, or if nothing has been played. Otherwise the first matchweek after Start whose `cutoff`, as a London date, is on or after the date. If there is none, the last matchweek there is.
 
-- [ ] **Step 1: Write the failing tests.** Real clubs in made-up seasons, so that the real list applies. In `league_rows` the lower club id always wins, and matchweek n ends 7 days after the one before.
+- [ ] **Step 1: Write the failing tests.** They use made-up seasons and a made-up list, so that adding a real line never breaks them. In `league_rows` the lower club id always wins, and matchweek n ends 7 days after the one before.
 
 ```python
 # tests/test_dbt_marts.py
@@ -172,26 +182,42 @@ def _made_up(league, year, clubs, first, now=None):
     return api_page(league, year, rows)
 
 
-def _clubs(size, **real):  # real clubs by id ("c45"), topped up with made-up ones
-    known = {int(key[1:]): name for key, name in real.items()}
+def _clubs(size, **named):  # clubs with a name by id ("c45"), topped up to `size`
+    known = {int(key[1:]): name for key, name in named.items()}
     return known | {n: f"Town {n}" for n in range(9001, 9001 + size - len(known))}
 
 
+def _deductions(*lines):  # league, season, club id, name, points, date
+    head = "league,season,team_id,name,points,applies_from,reason,source"
+    return {
+        "points_deductions": "\n".join(
+            [head, *(f"{','.join(map(str, line))},broke rules,https://example.org" for line in lines)]
+        )
+    }
+
+
+WIGAN = (40, 2019, 61, "Wigan", 12, "2020-08-04")
+MADE_UP = _deductions(
+    (39, 2023, 45, "Everton", 10, "2023-11-17"), (39, 2023, 45, "Everton", -4, "2024-02-26"),
+    (39, 2023, 45, "Everton", 2, "2024-04-08"),
+    (135, 2012, 492, "Napoli", 2, "2012-12-18"), (135, 2012, 492, "Napoli", -2, "2013-01-17"),
+    (135, 2012, 499, "Atalanta", 2, "2012-07-01"), WIGAN,
+    (40, 2026, 41, "Southampton", 4, "2026-07-01"), (61, 2026, 81, "Marseille", 1, "2026-12-17"),
+)  # fmt: skip
 MARSEILLE = _clubs(18, c81="Marseille")
 AUGUST_2026 = datetime(2026, 8, 15, 14, tzinfo=UTC)
 
 
 @pytest.fixture(scope="module")
 def docked(tmp_path_factory):
-    italy = _clubs(20, c492="Napoli", c499="Atalanta", c1583="Robur Siena", c498="Sampdoria", c503="Torino")
     return build_marts(tmp_path_factory.mktemp("docked"), {
-        (39, 2023): _made_up(39, 2023, _clubs(20, c45="Everton", c65="Nottingham Forest"),
-                             datetime(2023, 8, 12, 14, tzinfo=UTC)),
-        (135, 2012): _made_up(135, 2012, italy, datetime(2012, 8, 25, 14, tzinfo=UTC)),
+        (39, 2023): _made_up(39, 2023, _clubs(20, c45="Everton"), datetime(2023, 8, 13, 14, tzinfo=UTC)),
+        (135, 2012): _made_up(135, 2012, _clubs(20, c492="Napoli", c499="Atalanta"),
+                              datetime(2012, 8, 25, 14, tzinfo=UTC)),
         (40, 2019): _made_up(40, 2019, _clubs(6, c61="Wigan"), datetime(2019, 8, 3, 14, tzinfo=UTC)),
         (40, 2026): _made_up(40, 2026, _clubs(6, c41="Southampton"), AUGUST_2026, now=AUGUST_2026 - timedelta(days=1)),
         (61, 2026): _made_up(61, 2026, MARSEILLE, AUGUST_2026, now=datetime(2026, 12, 16, tzinfo=UTC)),
-    })  # fmt: skip
+    }, lists=MADE_UP)  # fmt: skip
 
 
 def _taken_off(db, league, season, team, view="overall"):
@@ -202,7 +228,12 @@ def _taken_off(db, league, season, team, view="overall"):
 
 
 def test_points_come_off_from_their_date(docked):
-    assert _taken_off(docked, 39, 2023, 45) == {0: 0, 15: 10, 30: 6, 36: 8}  # Everton's three steps
+    assert _taken_off(docked, 39, 2023, 45) == {
+        0: 0,
+        15: 10,
+        29: 6,
+        35: 8,
+    }  # Everton: two fall on a matchweek's last day
     assert _taken_off(docked, 135, 2012, 492) == {0: 0, 18: 2, 22: 0}  # Napoli, given back
     assert _taken_off(docked, 135, 2012, 499) == {0: 2}  # Atalanta, from the start
     assert _taken_off(docked, 40, 2019, 61) == {0: 0, 10: 12}  # Wigan, after the last game
@@ -213,7 +244,7 @@ def test_points_come_off_from_their_date(docked):
 def test_a_deduction_changes_the_order(docked):
     places = dict(_query(docked, "select k, pos from main.fct_standings_by_round where league = 40 and season = 2019"
                                  " and team_key = 61 and view = 'overall' and k >= 9"))  # fmt: skip
-    assert places == {9: 1, 10: 3}  # 30 points less 12: level with the third club, on a better goal difference
+    assert places == {9: 1, 10: 2}  # 30 points less 12: level with the next club, on a better goal difference
 
 
 def test_a_season_not_begun_shows_points_below_zero(docked):  # Review Focus 4
@@ -225,7 +256,7 @@ def test_a_season_not_begun_shows_points_below_zero(docked):  # Review Focus 4
 def test_a_new_ruling_counts_at_once_then_finds_its_matchweek(docked, tmp_path):  # Review Focus 3
     assert _taken_off(docked, 61, 2026, 81) == {0: 0, 18: 1}  # 17 December, with matchweek 19 still to play
     later = _made_up(61, 2026, MARSEILLE, AUGUST_2026, now=datetime(2026, 12, 22, tzinfo=UTC))
-    assert _taken_off(build_marts(tmp_path, {(61, 2026): later}), 61, 2026, 81) == {0: 0, 19: 1}
+    assert _taken_off(build_marts(tmp_path, {(61, 2026): later}, lists=MADE_UP), 61, 2026, 81) == {0: 0, 19: 1}
 
 
 def test_a_line_on_the_wrong_club_warns(docked, tmp_path):
@@ -234,7 +265,8 @@ def test_a_line_on_the_wrong_club_warns(docked, tmp_path):
     for n, club in enumerate(({"c61": "Some Other Club"}, {"c62": "Wigan"})):  # the wrong name; the wrong number
         folder = tmp_path / str(n)
         folder.mkdir()
-        assert check in _warnings(build_marts(folder, {(40, 2019): _made_up(40, 2019, _clubs(6, **club), first)}))
+        pages = {(40, 2019): _made_up(40, 2019, _clubs(6, **club), first)}
+        assert check in _warnings(build_marts(folder, pages, lists=_deductions(WIGAN)))
 ```
 
 ```python
@@ -243,13 +275,23 @@ GOOD = {"league": "40", "season": "2019", "team_id": "61", "name": "Wigan", "poi
         "applies_from": "2020-08-04", "reason": "went into administration", "source": "https://example.org"}  # fmt: skip
 
 
-@pytest.mark.parametrize("slip", [
-    {"applies_from": "2020-13-04"}, {"applies_from": "2024-08-04"}, {"points": "0"}, {"points": "twelve"},
-    {"points": "-3"}, {"reason": ""}, {"source": "Sky"}, {"name": ""}, {"team_id": "Wigan"},
+IRISH = GOOD | {"league": "357", "season": "2026", "applies_from": "2026-03-10"}  # its season is a calendar year
+
+
+@pytest.mark.parametrize("line", [GOOD, IRISH])
+def test_a_good_points_line_passes(line):
+    assert _points_problems([line]) == []
+
+
+@pytest.mark.parametrize("line", [
+    *(GOOD | slip for slip in (
+        {"applies_from": "2020-13-04"}, {"applies_from": "2024-08-04"}, {"points": "0"}, {"points": "twelve"},
+        {"points": "-3"}, {"reason": ""}, {"source": "Sky"}, {"source": "http://example.org"}, {"name": ""},
+        {"team_id": "Wigan"}, {"league": "4"})),
+    IRISH | {"applies_from": "2027-03-10"},
 ])  # fmt: skip
-def test_a_slip_in_a_points_line_is_caught(slip):
-    assert _points_problems([GOOD]) == []
-    assert len(_points_problems([GOOD | slip])) == 1
+def test_a_slip_in_a_points_line_is_caught(line):
+    assert len(_points_problems([line])) == 1
 
 
 def test_a_repeated_points_line_is_caught():
@@ -258,18 +300,45 @@ def test_a_repeated_points_line_is_caught():
 
 def test_the_points_list_is_sound():
     assert _points_problems(rows("points_deductions")) == []
+
+
+# League, season, club id: the points off at the end, for every finished season in the spec's table.
+FINISHED = {
+    (39, 2023, 45): 8, (39, 2023, 65): 4, (40, 2011, 1355): 10, (40, 2018, 54): 9, (40, 2019, 61): 12,
+    (40, 2020, 74): 6, (40, 2021, 69): 21, (40, 2021, 53): 6, (40, 2022, 53): 6, (40, 2022, 61): 6,
+    (40, 2024, 62): 2, (40, 2025, 74): 18, (40, 2025, 46): 6, (40, 2025, 60): 2,
+    (135, 2010, 500): 3, (135, 2011, 499): 6, (135, 2012, 1583): 6, (135, 2012, 499): 2, (135, 2012, 498): 1,
+    (135, 2012, 503): 1, (135, 2012, 492): 0, (135, 2014, 523): 7, (135, 2018, 491): 3, (135, 2020, 492): 0,
+    (135, 2022, 496): 10, (61, 2012, 98): 2, (61, 2016, 112): 0, (61, 2021, 84): 1, (61, 2021, 80): 1,
+    (61, 2023, 82): 1, (140, 2014, 723): 3,
+}  # fmt: skip
+
+
+def test_finished_seasons_keep_their_points():
+    net = Counter()
+    for line in rows("points_deductions"):
+        net[int(line["league"]), int(line["season"]), int(line["team_id"])] += int(line["points"])
+    changed = {club: net[club] for club, points in FINISHED.items() if net[club] != points}
+    assert not changed, f"Finished seasons changed: {changed}. If you meant it, change FINISHED in this file too."
 ```
 
-A line's date must fall between 1 June of its season's year and 31 August of the next. A club's lines in a season never add up to less than zero. A repeat is the same league, season, club, date and points.
+- **Dates.** A line's date falls between 1 June of its season's year and 31 August of the next. For the League of Ireland (357), which plays in a calendar year, it falls between 1 January and 31 December of the season's year.
+- **Leagues.** A line's league is one that `table_places.csv` names.
+- **Totals.** A club's lines in a season never add up to less than zero.
+- **Repeats.** The same league, season, club, date and points.
+- **`FINISHED`** is a second key on the numbers: a slip of the pen in an old season is caught before a merge. New lines, this season's lines, and changes of words don't touch it. Take out any club whose row couldn't be confirmed.
+
+In `test_assets.py`, add `("fct_points_deductions", "warn_deductions_on_the_wrong_club")` to `test_the_cards_warnings_show_on_a_table`.
 
 - [ ] **Step 2: See them fail.** Run: `uv run pytest tests/test_lists.py tests/test_dbt_marts.py -k "points or deduction or ruling or wrong_club" -q`.
-- [ ] **Step 3: Build the list.** One line per ruling in the spec's table. "From the start" uses the ruling's own date when the source gives one, otherwise 1 July. A line that gives points back repeats the reason of the line it undoes. Confirm each as the spec says ("How the builder confirms a row"), and record it in `deductions.md`: club and season, points, the words shown, the source's own words, and which published table it matches. Leave out what can't be confirmed, and say so there. List apart **the eight lines the owner reads before release**.
+- [ ] **Step 3: Build the list.** One line per ruling in the spec's table. "From the start" is dated 1 July (1 January in Ireland), whenever the ruling was made; "after the last game" uses a date after it. A line that gives points back repeats the reason of the line it undoes. Confirm each as the spec says ("How the builder confirms a row"), and record it in `deductions.md`: club and season, points, the words shown, the source's own words, and which published table it matches. **Quote only the words about the club and the points, never a person's name,** and choose a source whose address names nobody, where there is one. Leave out what can't be confirmed, and say so there. List apart **the nine lines the owner reads before release**: the spec's eight, and Southampton's.
 - [ ] **Step 4: Build the models,** the contract, the read model and its migration (`CreateModel` only, `managed = False`), and the warning. Its `meta` names `fct_points_deductions`; it looks only at league-seasons that are loaded, and compares names with `dim_team_season`. Public descriptions: points become "3 for a win, 1 for a draw, less any points taken off (overall view only)".
 - [ ] **Step 5: Keep the diagram within its limit.** In `lineage_layout.py`, `project_layout()` first joins every node of kind `seed` into one, `Node("lists", "hand-kept lists", "seed", "csv", False)`, with their edges. `COLUMN_GAP` becomes 12. Test: `test_real_project_draws_the_hand_kept_lists_as_one_box` finds exactly one node of kind `seed`, and the existing 1,150 test passes unchanged.
 - [ ] **Step 6: Write ADR-0028.** Context: the supplier's fixtures carry no deductions. Decision: a list kept by hand, dated, with a source for every line; its form is checked before a merge, its clubs by a nightly warning. Also: a list that gains a column gets a new name, and why. Consequences: someone must notice each new ruling; the reason is public, about a club and never a person.
 - [ ] **Step 7: Check every real season.** With a throwaway script, build the warehouse from the saved seasons. Add to `deductions.md`: each club's final points and place beside the published ones, and the bottom three of the six Championship seasons (2011/12, 2019/20, 2020/21, 2021/22, 2022/23, 2025/26) beside the clubs that went down. Expected: all match, apart from ties that Spain or Italy settles its own way, each one listed. A season with no deduction has the same table as today. **The eight seasons that the spec says must be right have no exceptions:** if one doesn't match, stop and tell the lead. Not a test in the repo, because it needs 110 real seasons.
 - [ ] **Step 8: Run** `uv run pytest tests beara_bones/data beara_bones/orchestration -q -n auto`, `make typecheck`, and `make dbt-checks` in the scratch copy. Expected: all pass, golden files untouched.
-- [ ] **Step 9: Commit** "Take off points deductions from the date they apply", then push.
+- [ ] **Step 9: Prove that the owner can add a line.** Add two made-up lines to the real list: 3 points off a second Championship club this season, and Marseille's point given back in February. Run the same tests. Expected: all pass, with nothing else changed. Take the lines out.
+- [ ] **Step 10: Commit** "Take off points deductions from the date they apply", then push.
 
 ---
 
@@ -279,13 +348,13 @@ A line's date must fall between 1 June of its season's year and 31 August of the
 
 - Rename: `data_modelling/seeds/season_notes.csv` to `league_notes.csv`
 - Create: `data_modelling/models/marts/dim_season_table.sql`, `data_modelling/tests/warn_unexplained_relegation.sql`, a migration (`-n season_table_model`)
-- Modify: `dim_season_fixtures.sql`, the schema files, `marts/unit_tests.yml`, `exposures.yml`, `football/gates.py`, `football/serving.py`, `serving_models.py`, `tests/test_lists.py`, `tests/test_dbt_marts.py`, and the tests and guides that count or name the tables and lists
+- Modify: `dim_season_fixtures.sql`, the schema files, `marts/unit_tests.yml`, `exposures.yml`, `football/gates.py`, `football/serving.py`, `serving_models.py`, `tests/test_lists.py`, `tests/test_dbt_marts.py`, `test_assets.py` (the new warning, on `fct_standings_by_round`), and the tests and guides that count or name the tables and lists
 
 **Interfaces:**
 
 - Consumes: `fct_standings_by_round`, `fct_team_moves`, `int_seasons`.
 - Produces: `league_notes(league, season, kind, note, source)`, with `kind` one of `playoffs`, `table` and `ties`. A `ties` note has no season, because it is about every season. It also marks a league that separates level clubs by its own rule.
-- Produces: the published table `dim_season_table(league bigint, season bigint, champion bigint null, table_note text null, ties_note text null)`, one row per row of `int_seasons`. Read model: `ServingSeasonTable`, key (league, season).
+- Produces: the published table `dim_season_table(league bigint, season bigint, champion bigint null, table_note text null, ties_note text null, rating_scale bigint null)`, one row per row of `int_seasons`. `rating_scale` is always null until Task 7 fills it. It is here from the start because Django writes no migration for a new column on a table it doesn't own (tried). If part 2 is dropped, take it out before the release. Read model: `ServingSeasonTable`, key (league, season).
 
 **The champion:** the club in first place of the last `overall` table, once `is_finished`. Null if the league has a `ties` note and the first two clubs are level on points.
 
@@ -308,27 +377,33 @@ def test_no_champion_when_spain_would_settle_it_another_way(tmp_path):
     assert dict(_query(db, "select league, champion from main.dim_season_table")) == {140: None, 78: 1}
 
 
-@pytest.mark.parametrize(("league", "year", "warns"), [(40, 2025, True), (140, 2014, False)])
-def test_an_unexplained_relegation_warns_but_a_table_note_explains_it(tmp_path, league, year, warns):
-    """The bottom club stays up and the next one goes down. The Championship's 2025/26 has only a play-off note."""
+@pytest.mark.parametrize("league", [40, 140])  # with a league above it, and without
+@pytest.mark.parametrize(("kind", "warns"), [("playoffs", True), ("table", False)])
+def test_an_unexplained_relegation_warns_unless_a_table_note_explains_it(tmp_path, league, kind, warns):
+    """The bottom club stays up and the next one goes down."""
 
     def season(lg, yr, *ids):
         return _made_up(lg, yr, {i: f"Club {i}" for i in ids}, datetime(yr, 8, 15, 14, tzinfo=UTC))
 
-    pages = {(league, year): season(league, year, 1, 2, 3, 4, 5, 6)}
-    pages[league, year + 1] = season(league, year + 1, 4, 6, 7, 8)
+    pages = {(league, 2025): season(league, 2025, 1, 2, 3, 4, 5, 6)}
     if league == 40:
-        pages[39, year + 1] = season(39, year + 1, 1, 2, 3, 9)
+        pages |= {(40, 2026): season(40, 2026, 4, 6, 7, 8), (39, 2026): season(39, 2026, 1, 2, 3, 9)}
     else:
-        pages[league, year + 1] = season(league, year + 1, 1, 2, 3, 4, 6, 7)
-    assert ("warn_unexplained_relegation" in _warnings(build_marts(tmp_path, pages))) is warns
+        pages[league, 2026] = season(league, 2026, 1, 2, 3, 4, 6, 7)
+    note = {"league_notes": f"league,season,kind,note,source\n{league},2025,{kind},A note,https://example.org\n"}
+    db = build_marts(tmp_path, pages, lists=note)
+    assert ("warn_unexplained_relegation" in _warnings(db)) is warns
+
+
+def test_a_season_that_adds_up_does_not_warn(story):
+    assert "warn_unexplained_relegation" not in _warnings(story)
 ```
 
-In `unit_tests.yml`: `dim_season_fixtures` given a `playoffs` note and a `table` note for one season gives one row with the first; `dim_season_table` given the same two and a `ties` note gives one row with the other two. In `test_lists.py`: one note at most per league, season and kind; only a `ties` note has no season; every note has an `https://` source.
+In `unit_tests.yml`: `dim_season_fixtures` given a `playoffs` note and a `table` note for one season gives one row with the first; `dim_season_table` given the same two and a `ties` note gives one row with the other two. In `test_lists.py`, `_note_problems(lines)`: one note at most per league, season and kind; only a `ties` note has no season; every note has an `https://` source. Feed it one slip of each kind and see it caught, then the real list.
 
 - [ ] **Step 2: See them fail.** Run: `uv run pytest tests/test_lists.py tests/test_dbt_marts.py -k "champion or relegation or note" -q`.
 - [ ] **Step 3: Build.** The list holds today's line as `playoffs`, and the spec's notes word for word: `table` for 140/2014, 140/2025 and 61/2019, `ties` for 140 and 135. Confirm each from a source; if one is wrong, tell the lead. The warning compares, for each season with `moves_known` and a "down" line, that many clubs from the bottom of the last `overall` table with the clubs that went down. It is silent for a season with a `table` note. Its `meta` names `fct_standings_by_round`.
-- [ ] **Step 4: Check every real season,** as in Task 2, Step 7. Expected: the warning lists nothing, and lists exactly 140/2014 and 140/2025 when the `table` notes are taken out. Every finished season has one champion. Add both to `deductions.md`.
+- [ ] **Step 4: Check every real season,** as in Task 2, Step 7. Expected: the warning lists nothing, and lists exactly 140/2014 and 140/2025 when the `table` notes are taken out. Every finished season has one champion. Add both to `deductions.md`. From dbt's own results, write in the task report how many seconds the new models and checks took over all the seasons.
 - [ ] **Step 5: Change 15 tables to 17** where the number is written: `README.md`, `docs/deployment.md`, `docs/pipeline.md`, `docs/adr/README.md`, `docs/adr/0007-atomic-publish.md`, `publishing.py`, `tasks.py`, `test_pipeline_service.py`. Check with `grep -rnE "\b15 (serving |contracted |published )?(tables|marts)|all 15" README.md docs beara_bones football`: only dated history may be left.
 - [ ] **Step 6: Run** as in Task 2, Step 8. **Commit** "Say who won each season, and warn of a missing deduction", then push.
 
@@ -344,7 +419,7 @@ In `unit_tests.yml`: `dim_season_fixtures` given a `playoffs` note and a `table`
 **Interfaces:**
 
 - Consumes: `ServingPointsDeduction`, `ServingSeasonTable`, and the card's `finished` and `moves`.
-- Produces: `_is_published(table: str) -> bool`, in place of `_card_is_published()`, and the payload's new key:
+- Produces: `_is_published(table: str) -> bool`, in place of `_card_is_published()` (the name goes to the database as a value, never pasted into the statement), and the payload's new key:
 
 ```
 table_facts: null | {
@@ -410,12 +485,13 @@ And, as the card's tests do: null for a cup and an empty season; null on an upda
 **Files:**
 
 - Create: `season/table_model.js`, `js_tests/table_model.test.js`, `beara_bones/e2e/test_table.py`
-- Modify: `season/table.js`, `main.js` (its list of scripts and its description of the data), `beara_bones/data/templates/data/data.html`, `season.css`, `dom.js`, `tsconfig.strict.json`, `beara_bones/e2e/test_accessibility.py`
+- Modify: `season/table.js`, `start.js`, `main.js` (its list of scripts and its description of the data), `beara_bones/data/templates/data/data.html`, `season.css`, `dom.js`, `tsconfig.strict.json`, `beara_bones/e2e/test_accessibility.py`
 
 **Interfaces:**
 
 - Consumes: `state.data.table_facts` (Task 4), called `facts` here; every function takes null.
 - Produces, from `table_model.js`, which imports nothing that touches the page:
+  - `checkedFacts(raw) -> facts | null`: the facts if they have the shape in Task 4, otherwise null. `init` in `start.js` calls it once, before anything draws, reports a bad shape with `console.error`, and puts the result back in `state.data.table_facts`
   - `takenOff(facts, team, k) -> number`: the net points off at matchweek `k`
   - `deductionText(facts, team, k) -> string | null`: null when nothing is off at `k`
   - `placesText(zone) -> string`: `"1–2 Automatic promotion"`, `"18 Relegation play-off"`
@@ -503,7 +579,7 @@ def test_a_deduction_has_an_asterisk_and_a_footnote(self) -> None:
     )
 ```
 
-Also, each as a test of its own: 78/2024 says "P and R will show once next season's fixtures are in"; 39/2025 has no letters and says "As it stands"; the key reads "1–2 Automatic promotion" and so on; moving the slider back to before a line's matchweek takes away its asterisk and footnote; two notes show in order; with `table_facts` null there are no letters, notes or "Final table"; a table of clubs on zero or less draws (Review Focus 4); nothing in a note is read as HTML.
+Also, each as a test of its own: 78/2024 says "P and R will show once next season's fixtures are in"; 39/2025 has no letters and says "As it stands"; the key reads "1–2 Automatic promotion" and so on; moving the slider back to before a line's matchweek takes away its asterisk and footnote; moving it back at all on 40/2024 takes away the letters, their key and "Final table"; Home, Away, Last 6 and Half time show no asterisk; with facts of the wrong shape (`{"letters": 7, "deductions": "x"}`) every section of the page still draws, and the error is in the console; two notes show in order; with `table_facts` null there are no letters, notes or "Final table"; a table of clubs on zero or less draws (Review Focus 4); nothing in a note is read as HTML. In `test_views.py`: the file that the "Sources" link names exists in the project, so that a renamed list can't break the link unseen.
 
 - [ ] **Step 2: Write the failing layout test.** At 390, 360 and 320 pixels, and with the letters and an asterisk on one row, the code, asterisk and letters of every row stay inside their cell and don't overlap, and the table doesn't scroll sideways. Below 381 pixels three results show under Form, otherwise five. Extend `test_accessibility.py` to 40/2024 with a deduction, in both themes.
 - [ ] **Step 3: See them fail.** Run: `make test-js`, then `E2E=1 uv run pytest beara_bones/e2e/test_table.py -q`.
@@ -546,7 +622,7 @@ test("a club below zero keeps a believable range", () => {
     39,
   );
   assert.ok(
-    odds[4].lowPts >= -10 && odds[4].highPts <= 8,
+    odds[4].lowPts >= -10 && odds[4].highPts <= -4, // two games left, so six points at most
     JSON.stringify(odds[4]),
   );
   assert.ok(
@@ -559,19 +635,19 @@ In the browser, over 39/2025 (under way), with club 13 (Sunderland) docked so th
 
 | Test                                               | What it asserts                                                                                                                                                                                      |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `test_the_race_reaches_below_zero`                 | In points mode every point of the club's line is inside the drawing, an axis label reads "−10", and the hover box at the line's matchweek says "N points taken off"                                  |
-| `test_the_projection_reaches_below_zero`           | The club's bar and marks are inside its cell, its range is `low–high` with low under high, and "Sunderland: N points taken off (…)" shows under the table                                            |
+| `test_the_race_reaches_below_zero`                 | In points mode every point of the club's line is inside the drawing, the axis has labels "−10" and "0", and the hover box at the line's matchweek says "N points taken off"                          |
+| `test_the_projection_reaches_below_zero`           | The club's bar and marks are inside its cell, its range lies between its points now and those plus three for each game left, and "Sunderland: N points taken off (…)" shows under the table          |
 | `test_expected_points_ignore_a_deduction`          | The gap beside xPts is the same with and without the deduction; the Team tab says "won on the pitch", never "actual"; the note says "Expected points are compared with the points won on the pitch." |
 | `test_the_team_tab_explains_its_points`            | The deduction's words show under the club's points; "Points per game" is unchanged; its tile says "On pace for N pts, after M taken off", with N = ppg × the club's games that aren't cancelled − M  |
 | `test_the_pace_counts_the_games_really_scheduled`  | With each game of the season listed twice, the pace doubles; with every game played, no club has a pace                                                                                              |
 | `test_the_championship_s_chances_have_short_names` | 40/2025's headings are Title, Go up, Play-offs, Go down; 39/2025's are as before                                                                                                                     |
 | `test_a_phone_says_the_chances_scroll`             | At 390 pixels "scroll for chances" shows above the projection table, at 1280 it doesn't                                                                                                              |
-| `test_a_tie_at_the_top_names_no_champion`          | On a finished season with no C, the tile says "Top of the table"; with one, "Champions"                                                                                                              |
+| `test_a_tie_at_the_top_names_no_champion`          | On a finished season with facts and no C, the tile says "Top of the table"; with one, "Champions"; **with no facts at all, "Champions" as today**                                                    |
 
 - [ ] **Step 2: See them fail.** Run: `make test-js`, then `E2E=1 uv run pytest beara_bones/e2e/test_table.py -q`.
 - [ ] **Step 3: Build.**
   - `goals_model.js`: `simulate` counts totals from the lowest starting points instead of from zero.
-  - `race.js`: the points scale starts at the lowest total of any club, rounded down to a ten, never above zero; the grid lines follow.
+  - `race.js`: the points scale starts at the lowest total of any club, rounded down to a ten, never above zero. The grid lines follow, and zero is always one of them, also when they go up in twenties.
   - `projection.js`: the points a club won are `3 × w + d` of its row, wherever xPts is compared. The axis may start below zero. The short headings apply when a zone is labelled "Automatic promotion". On a finished season the line above says "…against the points it won on the pitch."
   - `team.js`: the pace, from the club's own games that aren't cancelled, only while it has games left.
   - No number in these places prints a hyphen for a minus.
@@ -587,16 +663,16 @@ In the browser, over 39/2025 (under way), with club 13 (Sunderland) docked so th
 **Files:**
 
 - Rename: `data_modelling/seeds/league_above.csv` to `league_ladder.csv`
-- Create: `docs/adr/0029-one-rating-scale-for-two-leagues.md`, a migration (`-n rating_scale`)
-- Modify: `football/elo.py`, `int_elo_ratings.py`, `dim_season_table.sql`, the models and unit tests that read `league_above`, the schema files, `football/gates.py`, `serving_models.py`, `tests/test_elo.py`, `tests/test_dbt_marts.py`, `docs/adr/README.md`
+- Create: `docs/adr/0029-one-rating-scale-for-two-leagues.md`
+- Modify: `football/elo.py`, `int_elo_ratings.py`, `dim_season_table.sql`, the models and unit tests that read `league_above`, the schema files, `football/gates.py`, `tests/test_elo.py`, `tests/test_dbt_marts.py`, `docs/adr/README.md`, and `dbt_checks/seeds/dbt_project_evaluator_exceptions.csv` (`int_elo_ratings` now feeds three tables: one line, with the reason)
 
 **Interfaces:**
 
 - Produces: `league_ladder(league, league_above, clubs_up, rating_gap)`, one line: `40,39,3,225`.
 - Produces: `rate_together(leagues: Mapping[int, list[EloGame]], start: Mapping[int, float]) -> dict[int, tuple[list[EloPoint], list[EloSeason]]]` in `football/elo.py`, keyed by league. Each club's `seq` counts from 0 in each league. `rate` stays as it is.
-- Produces: `dim_season_table.rating_scale bigint null`: for leagues that share a scale, the id of the top one, on both. Null for a league with its own. It comes from the rows `int_elo_ratings` writes, so that the two can't disagree. The column is new in a table that isn't released yet.
+- Produces: values in `dim_season_table.rating_scale` (Task 3): for leagues that share a scale, the id of the top one, on both. Null for a league with its own. It comes from the rows `int_elo_ratings` writes, so that the two can't disagree. It is therefore also null for a season with no game played yet.
 
-**The rule** is the spec's ("Part 2, the rule"). A club that was in either league the season before keeps its rating, moved a fifth of the way towards the start of the league it is about to play in. Any other club begins at that start: 1500 for the top league, 1500 less the gap for the one below. Leagues share a scale only when both have games in the warehouse.
+**The rule** is the spec's ("Part 2, the rule"). A club that was in either league the season before keeps its rating, moved a fifth of the way towards the start of the league it is about to play in. **In the first season of all, a club begins at its own league's start:** 1500 for the top league, 1500 less the gap for the one below. **In any later season, a club that was in neither league the season before begins at 1275, the lower start, whichever league it joins.** So Norwich, QPR and Swansea, promoted in 2011 before our Championship games begin, start at 1275. Leagues share a scale only when both have games in the warehouse.
 
 - [ ] **Step 1: Write the failing tests** in `test_elo.py`. `game(season, day, home, away, hg, ag)` builds an `EloGame`; `opening(result, league, team, season)` gives that club's first point of that season.
 
@@ -616,6 +692,7 @@ def test_a_club_keeps_its_rating_when_it_changes_league():
     assert opening(result, BELOW, 2, 2011) == near(1275 + 0.8 * (last[TOP, 2, 2010] - 1275))  # went down
     assert opening(result, TOP, 4, 2012) == near(1500 + 0.8 * (last[BELOW, 4, 2011] - 1500))  # went up
     assert opening(result, BELOW, 4, 2011) == opening(result, BELOW, 5, 2012) == 1275  # new to both
+    assert opening(result, TOP, 3, 2011) == 1275  # new to both, and joins the top one
     assert opening(result, BELOW, 3, 2013) == 1275  # a season in neither
 
 
@@ -634,7 +711,7 @@ def test_each_league_has_its_own_series_and_season_dates():
 - [ ] **Step 2: See them fail.** Run: `uv run pytest tests/test_elo.py tests/test_dbt_marts.py -k "elo or rating or league" -q`.
 - [ ] **Step 3: Build.** Rename the list everywhere it is read (`int_seasons.sql`, `fct_team_moves.sql`, both unit test files). `int_elo_ratings` rates each group of leagues once and gains the column `rating_scale` on its season rows; its two published tables keep their columns.
 - [ ] **Step 4: Write ADR-0029.** Context: 35 clubs moved between the two leagues, and each line broke. Decision: one scale, the Championship 225 lower, moved towards its own league's start each summer. Consequences: no better at predicting, by a fair test; Championship ratings read about 200 lower; the Premier League's average isn't 1500, so no caption may say so.
-- [ ] **Step 5: Check every real season.** Expected: the other five leagues' ratings equal the live site's, to the point; Leeds has no gap from 2011/12 to today; every club that changed league opens where the rule says. **Report the biggest change** to any club's projected points and to any of its chances in 2026/27, in both English leagues, old ratings against new. Write it in `docs/releases/table-and-ratings/ratings.md`.
+- [ ] **Step 5: Check every real season.** Build the same saved seasons twice, with the live version (`git archive origin/main`) and with this one. Expected: the other five leagues' ratings are the same in both, row for row; Leeds has no gap from 2011/12 to today; every club that changed league opens where the rule says. **Report the biggest change** to any club's projected points and to any of its chances in 2026/27, in both English leagues, old ratings against new. Use the same two builds for that. Write it in `docs/releases/table-and-ratings/ratings.md`, with the seconds that the ratings took in each.
 - [ ] **Step 6: Run** as in Task 2, Step 8: the golden ratings are untouched. **Commit** "Rate the Premier League and Championship on one scale", then push.
 
 ---
@@ -648,7 +725,7 @@ def test_each_league_has_its_own_series_and_season_dates():
 
 **Interfaces:**
 
-- Consumes: `ServingSeasonTable.rating_scale`, `_is_published`.
+- Consumes: `ServingSeasonTable.rating_scale`, `_is_published`. A league shares a scale if **any** of its seasons says so, because a season that hasn't kicked off has none yet. Otherwise the joined line would vanish each summer.
 - Produces: `elo_history(league)` gains one key:
 
 ```
@@ -670,7 +747,7 @@ shared: null | {
 
 `seasons` covers every season of either league, from the earlier start to the later end. `series` is in season, then `seq` order. `lower` is about the league below, whichever page asks. For a league that shares no scale, a club without ratings in both, or an update from before the new tables: a 404 with a JSON `error`, and nothing is cached. Missing or bad numbers: 400, as in `elo_api`.
 
-- [ ] **Step 1: Write the failing tests.** On the story: `elo_history(39)["shared"]` has the leagues' names from the admin, `other` "Championship", and exactly the clubs with ratings in both; `elo_history(40)`'s has `other` "Premier League" and the same `movers`; `elo_history(78)["shared"]` is null. Leeds's `series` is the same from either league, has no gap between 2024 and 2025, and `lower["years"]` is `[2024]`. `_season_words(["2011/12", …])` on years 2011 to 2019, 2023 and 2024 gives the text above; one season gives its label; two in a row "2023/24 and 2024/25". Also: the 404 and 400 cases, with nothing in the cache after a 404; a fault while working out `shared` gives null, is logged and reported, and the ratings still show; an update from before the tables gives null.
+- [ ] **Step 1: Write the failing tests.** On the story: `elo_history(39)["shared"]` has the leagues' names from the admin, `other` "Championship", and exactly the clubs with ratings in both; `elo_history(40)`'s has `other` "Premier League" and the same `movers`; `elo_history(78)["shared"]` is null; with `rating_scale` emptied for 39/2025 alone, `elo_history(39)["shared"]` is unchanged. Leeds's `series` is the same from either league, has no gap between 2024 and 2025, and `lower["years"]` is `[2024]`. `_season_words(["2011/12", …])` on years 2011 to 2019, 2023 and 2024 gives the text above; one season gives its label; two in a row "2023/24 and 2024/25". Also: the 404 and 400 cases, with nothing in the cache after a 404; a fault while working out `shared` gives null, is logged and reported, and the ratings still show; an update from before the tables gives null.
 - [ ] **Step 2: See them fail,** then implement. Season labels come from the same place as `_elo_history`'s.
 - [ ] **Step 3: Update the golden ratings on purpose:** the diff may add only `"shared": null`.
 - [ ] **Step 4: Run** as in Task 4, Step 5. Record Leeds's answer in bytes, gzipped (about 4 KB expected). **Commit** "Serve one club's rating across both English leagues", then push.
@@ -686,7 +763,8 @@ shared: null | {
 
 **Interfaces:**
 
-- Consumes: `shared` and the club answer (Task 8), the `team:shown` event.
+- Consumes: `shared` and the club answer (Task 8).
+- **When it asks:** whenever the rating chart is drawn while the Team tab is on show, and when the tab is shown. The `team:shown` event isn't enough: it doesn't fire when the page opens on the Team tab, as after a reload or from a shared link.
 - Produces: nothing that later tasks use.
 
 - [ ] **Step 1: Write the failing browser tests,** over the story.
@@ -703,15 +781,16 @@ def test_the_caption_gives_the_league_s_own_average(self) -> None:
     )
 ```
 
-| Test                                                               | What it asserts                                                                                                                                                                                  |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `test_a_club_that_moved_has_one_line`                              | Leeds's Team tab, from 39/2025 and from 40/2024: one `.fd-elo-line`, one `.fd-elo-lower` band, "Championship seasons shown: 2024/25.", and "1500: where Premier League clubs started in 2024/25" |
-| `test_the_line_loads_only_when_the_team_tab_opens`                 | No request to `/data/api/elo/club` before the tab opens, one after, none when the tab is opened again                                                                                            |
-| `test_today_s_chart_shows_while_it_loads`                          | With the answer held back, this league's line and "Championship seasons are loading" show; from 40/2024 it says "Premier League seasons are loading"                                             |
-| `test_a_line_that_cannot_load_says_so`                             | On a 500, this league's line stays, with "Championship seasons couldn't be loaded just now"                                                                                                      |
-| `test_a_slow_line_never_shows_under_another_club` (Review Focus 2) | Leeds's answer is held back, another club that moved is picked, then Leeds's arrives: the chart is still the second club's. The same after changing league                                       |
-| `test_a_club_from_one_league_asks_for_nothing`                     | A club not in `movers` gets today's chart, no request and neither message                                                                                                                        |
-| `test_other_leagues_and_old_data_are_as_before`                    | 78/2024, and 39/2025 with `shared` null: today's caption once loaded, today's chart, and no line about 1500 or other seasons                                                                     |
+| Test                                                               | What it asserts                                                                                                                                                                                                |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test_a_club_that_moved_has_one_line`                              | Leeds's Team tab, from 39/2025 and from 40/2024: one `.fd-elo-line`, one `.fd-elo-lower` band, "Championship seasons shown: 2024/25.", and "1500: where Premier League clubs started in 2024/25"               |
+| `test_the_line_loads_only_when_the_team_tab_opens`                 | No request to `/data/api/elo/club` before the tab opens, one after, none when the tab is opened again                                                                                                          |
+| `test_the_line_loads_however_the_tab_was_reached`                  | The line shows on opening `/data?league=39&season=2025&view=team&team=11` directly; after a reload; with the league's ratings held back until after the tab opens; and after changing season with the tab open |
+| `test_today_s_chart_shows_while_it_loads`                          | With the answer held back, this league's line and "Championship seasons are loading" show; from 40/2024 it says "Premier League seasons are loading"                                                           |
+| `test_a_line_that_cannot_load_says_so`                             | On a 500, this league's line stays, with "Championship seasons couldn't be loaded just now"                                                                                                                    |
+| `test_a_slow_line_never_shows_under_another_club` (Review Focus 2) | Leeds's answer is held back, another club that moved is picked, then Leeds's arrives: the chart is still the second club's. The same after changing league                                                     |
+| `test_a_club_from_one_league_asks_for_nothing`                     | A club not in `movers` gets today's chart, no request and neither message                                                                                                                                      |
+| `test_other_leagues_and_old_data_are_as_before`                    | 78/2024, and 39/2025 with `shared` null: today's caption once loaded, today's chart, and no line about 1500 or other seasons                                                                                   |
 
 - [ ] **Step 2: See them fail.** Run: `E2E=1 uv run pytest beara_bones/e2e/test_ratings.py -q`.
 - [ ] **Step 3: Build.** Keep answers in `state.clubElo`, by league and club. The mark for the lower league's seasons is a tinted band behind the line. The line about 1500, with a short piece of the dashed line before it, and the sentence about seasons go in the page under the chart, not in the drawing, so that they can be read on a phone (my call). Until the ratings arrive, the caption is only "Team strength from every stored result.", because "1500 is average" would be wrong for a moment in England (my call).
@@ -753,11 +832,12 @@ test("play-off rounds have short names", () => {
   - "Also coming up" reads "…, Tue 12 January, 20:00 (matchweek 5)", and has no time when the status is `TBD`.
   - At 390 pixels a row's day reads "Sat" above "27 Dec", in a column no wider than today's; on a computer nothing changes. The phone dates in `ROWS` are updated on purpose.
   - Under matchweek 18 of 40/2024, "See the play-offs" opens that page and leaves the keyboard on the drop-down. It is at least 44 pixels high on a phone. 39/2024 has none.
-  - `test_opening_a_club_moves_the_keyboard_to_its_name`, by keyboard only: from the table, the card and the ratings list, Enter on a club puts focus on the club's heading on the Team tab. Alt+Left returns focus to that same club in that same list. After the season has been changed, focus isn't forced anywhere. In the Team drop-down, the arrow keys change the club and focus stays on the drop-down.
+  - `test_opening_a_club_moves_the_keyboard_to_its_name`, by keyboard only: from the table, the card and the ratings list, Enter on a club puts focus on the club's heading on the Team tab. The browser's Back (`page.go_back()`: Alt+Left does nothing in the test browser) returns focus to that same club in that same list. A club opened from one of the Team tab's own lists also puts focus on the heading. After the season has been changed, focus isn't forced anywhere. In the Team drop-down, the arrow keys change the club and focus stays on the drop-down.
 - [ ] **Step 3: See them fail.** Run: `make test-js`, then `E2E=1 uv run pytest beara_bones/e2e/test_fixtures_card.py -q`.
 - [ ] **Step 4: Build.** `h3.fd-team-name` takes focus with `tabindex="-1"` and no extra scrolling, only when a club is opened from a link. `team.js` remembers the link used; if a redraw has replaced it, the same club's link in the same card is used, and otherwise nothing.
-- [ ] **Step 5: Run** `make test-js`, `TZ=Pacific/Auckland npm run --silent test`, `make test-e2e`, `uv run pytest beara_bones/data -q -n auto`, and **`make lighthouse`: record the scripts' size**. Over 95 KB: stop and tell the lead.
-- [ ] **Step 6: Commit** "Tidy the fixtures card's words, dates and keyboard use", then push.
+- [ ] **Step 5: Try Alt+Left once by hand,** in Chromium with its window showing if this computer allows it. If not, put it on the list of things nobody checked.
+- [ ] **Step 6: Run** `make test-js`, `TZ=Pacific/Auckland npm run --silent test`, `make test-e2e`, `uv run pytest beara_bones/data -q -n auto`, and **`make lighthouse`: record the scripts' size**. Over 95 KB: stop and tell the lead.
+- [ ] **Step 7: Commit** "Tidy the fixtures card's words, dates and keyboard use", then push.
 
 ---
 
@@ -765,21 +845,27 @@ test("play-off rounds have short names", () => {
 
 ### Task 11: Compare our points with the supplier's tables (backend-engineer), only if the trial works
 
-**Build this only if the owner has said that the supplier's own table gives Wigan 47 points for the Championship 2019/20.** At 59, or with no answer by now, skip it, record a ruling and say so at `/release-check`. It can come later by itself.
+**Build this only if the owner has said that the supplier's own table gives Wigan 47 points for the Championship 2019/20.** At 59, or with no answer by now, skip it, record a ruling and say so at `/release-check`. It can come later by itself. The owner sends only Wigan's points, never a picture of the test page: such a page can show the key.
 
 **Files:**
 
 - Create: `football/official.py`, `beara_bones/data/management/commands/compare_points.py`, their tests
-- Modify: `football/extract.py` (its request and retry code takes the address's last part, `fixtures` by default), `docs/pipeline.md`
+- Modify: `football/extract.py` (`_attempt`, its one-request function, takes the address's last part, `fixtures` by default), `docs/pipeline.md`
 
 **Interfaces:**
 
-- Produces: `official_points(league: int, season: int, *, http: httpx.Client | None = None, sleep=time.sleep) -> dict[int, int]`, from `GET /v3/standings?league=&season=`: club id to points. Several groups are joined; a club in two of them has its highest total.
+- Produces: `official_points(league: int, season: int, *, http: httpx.Client | None = None) -> tuple[dict[int, int], int | None]`, from one `GET /v3/standings?league=&season=`: points by club id, and how many requests the key has left, if the supplier says. **One try, no repeats.** Several groups are joined; a club in two of them has its highest total. It raises `OutOfRequests` when the supplier says "too many requests", and `ExtractError` for any other failure.
 - Produces: `manage.py compare_points [--league N] [--season YYYY] [--current]`.
 
-- [ ] **Step 1: Write the failing tests,** with a stand-in for the supplier (`httpx.MockTransport`). It lists each club whose points differ, with both totals, and each club that only one side has. It says first how many requests it will make, and waits a second between them. A season that can't be fetched is named and the rest go on. The key never appears in what it prints or logs. It writes nothing: no file, no table, no raw pull.
+- [ ] **Step 1: Write the failing tests,** with a stand-in for the supplier (`httpx.MockTransport`).
+  - It lists each club whose points differ, with both totals, and each club that only one side has.
+  - It says first how many requests it will make, never makes more, and waits a second between them.
+  - It holds the pipeline's lock, as `football/ingest.py` does, and refuses to start while another football job has it.
+  - It stops at once when the supplier says "too many requests"; when the first answer shows fewer requests left than it still needs plus 50; and after three failures in a row. It says why, and what it found so far. One failed season is named, and the rest go on.
+  - The key never appears in what it prints or logs, also when a request fails.
+  - It writes nothing: no file, no table, no raw pull.
 - [ ] **Step 2: See them fail, build, run** `uv run pytest tests beara_bones/data -q -n auto`, `make test-site` and `make typecheck`. Our side reads the last `overall` table of each season, one statement per table.
-- [ ] **Step 3: Write in `docs/pipeline.md`** when to run it, what a difference means, and what it can't find: a deduction that was given back.
+- [ ] **Step 3: Write in `docs/pipeline.md`** when to run it (in the morning, never near the nightly update), the command, what a difference means, and what it can't find: a deduction that was given back.
 - [ ] **Step 4: Commit** "Compare our points with the supplier's tables on request", then push.
 
 ---
@@ -792,10 +878,10 @@ test("play-off rounds have short names", () => {
 - Create: `docs/releases/table-and-ratings/decisions.md`
 
 - [ ] **Step 1: Go there and back on one data file** (Review Focus 1). In the scratch folder, unpack `origin/main` with `git archive`. On one DuckDB file and one test database holding the story: publish with the live version, then with this branch, then with the live version, then with this branch again. Expected: every publish succeeds, with 15, 17, 15 and 17 tables. After each, every address in `PATHS` answers 200, with the other version's code as well. Put the output in the task report.
-- [ ] **Step 2: Compare the update's speed.** On this computer, from the same real seasons, time the dbt build and publish three times for each version, taking turns. Expected: the middle time of this branch is at most 5% above the live version's. If not, stop and tell the lead.
+- [ ] **Step 2: Compare the update's speed.** On this computer, **with nothing else running**, from the same real seasons, time the dbt build and publish three times for each version, taking turns. Write down every time, and the seconds that the new models and checks take in dbt's own results. Expected: the middle time of this branch is at most 5% above the live version's. If not, stop and tell the lead. This computer's times swing (19 to 23 seconds for one version, with other work running), and the Pi is about three times slower. So a pass doesn't promise that the Pi stays under 90 seconds: say so at `/release-check`.
 - [ ] **Step 3: Pin the demo league.** Its last season needs no change to have a champion and three clubs going down. In `test_seeds_two_seasons`: `sorted(last["table_facts"]["letters"].values()) == ["C", "R", "R", "R"]`. If the demo doesn't pass as it is, tell the lead.
 - [ ] **Step 4: Update the guides.**
-  - `docs/pipeline.md`: the five hand-kept lists by their new names, what each column means, and how to add a points deduction: change one line, merge it, and the table is right after that night's update. A reason is about a club, in a few plain words, with a source. A list never changes its columns under its old name. The two new warnings, and what to do about each.
+  - `docs/pipeline.md`: the five hand-kept lists by their new names, what each column means, and how to add a points deduction: change one line, merge it, and the table is right after that night's update. To see it the same day, press **Refresh pipeline** once the page shows the new version. A change to a finished season's points also needs the same change in `tests/test_lists.py`; the failing check says so. A reason is about a club, in a few plain words, with a source. A list never changes its columns under its old name. The two new warnings, and what to do about each.
   - `docs/deployment.md`, "Rolling seasons over": ask "Have the play-off or relegation places changed?", and look for the two new warnings beside today's two.
   - `docs/deployment.md`: "The correct table and shared ratings (once, after the release that adds them)", from "Releasing and going back" below.
   - `docs/PROJECT_MAP.md`: what the page now shows, and what it still doesn't: Spain's and Italy's tie-breaks, and a new ruling until somebody adds it.
@@ -806,47 +892,51 @@ test("play-off rounds have short names", () => {
 
 ## Which task proves each criterion
 
-| Criterion | Proved in                                                                                                             |
-| --------- | --------------------------------------------------------------------------------------------------------------------- |
-| 1, 2      | Task 2, Step 7, on the real seasons, written up in `deductions.md`. Not a test in the repo: it needs 110 real seasons |
-| 3         | Task 2: Everton, Napoli and Wigan                                                                                     |
-| 4         | Tasks 5 and 6                                                                                                         |
-| 5         | Tasks 2, 5 and 6                                                                                                      |
-| 6         | Tasks 3, 4 and 5; Task 3, Step 4 on the real seasons                                                                  |
-| 7         | Task 1, for the first and last season of each row; Task 5 for the key                                                 |
-| 8         | Task 3                                                                                                                |
-| 9         | Task 2                                                                                                                |
-| 10        | Task 3 for the data, Task 5 for the page                                                                              |
-| 11        | Golden files in Tasks 1 to 4; Task 2, Step 7                                                                          |
-| 12        | Tasks 8 and 9 on the story; Task 7, Step 5 for the real Leeds                                                         |
-| 13, 14    | Task 7                                                                                                                |
-| 15        | Task 9                                                                                                                |
-| 16        | Task 10                                                                                                               |
-| 17        | Task 6. The real League of Ireland is looked at after the release: Shamrock Rovers' 2026 season shows no pace         |
-| 18        | Tasks 4, 8 and 9 on data from before the release and after an undo; Task 12, Step 1                                   |
-| 19        | Tasks 5 and 9                                                                                                         |
-| 20        | Tasks 4, 6, 9, 10 and 12                                                                                              |
-| 21, 22    | The owner, after the release                                                                                          |
+| Criterion | Proved in                                                                                                                                    |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1, 2      | Task 2, Step 7, on the real seasons, written up in `deductions.md`. Not a test in the repo: it needs 110 real seasons                        |
+| 3         | Task 2: Everton, Napoli and Wigan                                                                                                            |
+| 4         | Tasks 5 and 6                                                                                                                                |
+| 5         | Tasks 2, 5 and 6. "Believable" means between the club's points now and those plus three for each game left                                   |
+| 6         | Tasks 3, 4 and 5; Task 3, Step 4 on the real seasons                                                                                         |
+| 7         | Task 1, for the first and last season of each row; Task 5 for the key                                                                        |
+| 8         | Task 3                                                                                                                                       |
+| 9         | Task 2; a league that we don't hold also fails the checks                                                                                    |
+| 10        | Task 3 for the data, Task 5 for the page                                                                                                     |
+| 11        | Golden files in Tasks 1 to 4; Task 2, Step 7                                                                                                 |
+| 12        | Tasks 8 and 9 on the story, also after a reload and from a shared link; Task 7, Step 5 for the real Leeds                                    |
+| 13, 14    | Task 7                                                                                                                                       |
+| 15        | Task 9                                                                                                                                       |
+| 16        | Task 10                                                                                                                                      |
+| 17        | Task 6. The real League of Ireland is looked at after the release: Shamrock Rovers' 2026 season shows no pace                                |
+| 18        | Tasks 4, 6, 8 and 9 on data from before the release and after an undo, when a finished season's tile still says "Champions"; Task 12, Step 1 |
+| 19        | Tasks 5 and 9                                                                                                                                |
+| 20        | Tasks 4, 6, 9, 10 and 12                                                                                                                     |
+| 21, 22    | The owner, after the release                                                                                                                 |
 
 Not automatic, and said so at `/release-check`: a real phone, a real screen reader, Safari and Firefox, the update's real time on the Pi, and the test with three people.
 
 ## Releasing and going back
 
-One pull request, after `/release-check` and the owner's approval. These steps also go in its description, because an undo takes them out of the guide. The platform-engineer turns them into the full deployment plan at `/release-check`.
+One pull request, after `/release-check` and the owner's approval. These steps also go in its description, because an undo takes them out of the guide. At `/release-check` the platform-engineer turns them into the full deployment plan, from [the last release's](../../releases/fixtures-widget/deployment-plan.md): its tables "If step 7 doesn't say 15" and "Which one?" are reused, with 15 changed to 17 and 12 to 15.
 
-**Before merging,** the owner reads the words and sources of the eight lines listed in `deductions.md`.
+**Before merging,** the owner reads the words and sources of the nine lines listed in `deductions.md`.
 
-**The Pi can't go back by itself this time,** because the release has migrations (recorded database changes). They change no existing table, so going back by hand is safe.
+**The Pi can't go back by itself this time,** because the release has two migrations (recorded database changes). They change no existing table, so going back by hand is safe. **There is no point of no return.**
 
-| #   | Do this                                                                                 | You should see                                                                           | If you don't                                                                  |
-| --- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| 1   | Merge in the morning, on a day when you can sign in to the Pi                           | A green tick on the merge, usually within 10 minutes                                     | A red cross: nothing has gone live. Tell Claude                               |
-| 2   | Reload `itsbillw.eu/data` every few minutes                                             | The page as before, and at the very bottom the **Version** code of your merge            | The old code after an hour: check Telegram                                    |
-| 3   | Press **Refresh pipeline** at the top of that page, and reload when "Running" goes away | A Championship table with "Southampton *" and a footnote                                 | Go to step 4                                                                  |
-| 4   | Open `itsbillw.eu/data/how-it-works`, top row of "Recent publishes"                     | Published just now, **Tables: 17**                                                       | 15, or an old time: it wasn't published. Go back                              |
-| 5   | Open the Championship 2024/25, then Leeds on the Team tab                               | Leeds with C and P; one unbroken rating line, with "Championship seasons shown" under it | Go back                                                                       |
-| 6   | In Dagster, look at that update's time and its warnings                                 | Near 82 seconds, and no warning from the two new checks                                  | Over 90: tell Claude, no need to go back. A warning: read which line it names |
+| #   | Do this                                                                                                                      | You should see                                                                                                                                                                                                                                                 | If you don't                                                                                                                                                                                                                                                    |
+| --- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Merge between 08:00 and 12:00 Spain time, on a day when you can sign in to the Pi                                            | A green tick on the merge, usually within 10 minutes                                                                                                                                                                                                           | A red cross: nothing has gone live. Tell Claude                                                                                                                                                                                                                 |
+| 2   | Reload `itsbillw.eu/data` every few minutes                                                                                  | At the very bottom, the **Version** code of your merge. **New at once:** the card's six small changes, "won on the pitch", and a pace that counts every game. **Not yet:** letters, footnotes, joined ratings. A finished season's tile still says "Champions" | The old code after an hour: check Telegram. Don't press Refresh yet                                                                                                                                                                                             |
+| 3   | Wait 5 minutes. Sign in to the site, press **Refresh pipeline** at the top of that page, and reload when "Running" goes away | A Championship table with "Southampton \*" and a footnote                                                                                                                                                                                                      | Go to step 4                                                                                                                                                                                                                                                    |
+| 4   | Open `itsbillw.eu/data/how-it-works`, top row of "Recent publishes"                                                          | Published after you pressed the button, **Tables: 17**                                                                                                                                                                                                         | Telegram says "Football publish failed": go back. It says "Football pipeline failed": the download didn't work, and going back wouldn't help, so wait 30 minutes and repeat step 3. A new row that says 15: wait 5 minutes and repeat step 3 once, then go back |
+| 5   | Open the Championship 2024/25, then Leeds on the Team tab, then reload that page                                             | Leeds with C and P; one unbroken rating line, with "Championship seasons shown" under it, also after the reload                                                                                                                                                | Go back                                                                                                                                                                                                                                                         |
+| 6   | Open the Championship 2021/22 (Derby) and 2025/26 (Sheffield Wednesday), and move the slider through the season              | Points below zero in the table, a race that draws below zero, and no empty box on the page                                                                                                                                                                     | Go back                                                                                                                                                                                                                                                         |
+| 7   | In Dagster, look at that update's time and its warnings                                                                      | Near 82 seconds, and no warning from the two new checks                                                                                                                                                                                                        | Over 90: tell Claude, no need to go back. A warning: read which line it names                                                                                                                                                                                   |
+| 8   | If Task 11 was built: another morning, run `compare_points` on the Pi, as the guide runs `publish_marts`                     | A list of differences, or none                                                                                                                                                                                                                                 | It stops by itself and says why. Nothing on the site changes                                                                                                                                                                                                    |
 
-**Go back at once if** the football page doesn't open, a section below the league table stays empty, or Telegram says "Football publish failed".
+**Go back at once if** the football page doesn't open, a section below the league table stays empty, or Telegram says "Football publish failed" or "a page of the site failed" with `/data` in it.
 
-**To go back:** press **Revert** on the pull request and merge the new one when its checks are green. When the page shows the new version code, press **Refresh pipeline**. Until then the lower points show with no footnote, and the new ratings with the old caption. The two extra tables and the renamed lists stay behind, unused. Nothing anyone saved is lost.
+**To go back when the page opens:** press **Revert** on the pull request and merge the new one when its checks are green. When the page shows the new version code, press **Refresh pipeline**. Allow 15 to 35 minutes plus the Pi's own time. Until the refresh, the lower points show with no footnote, and the new ratings with the old caption. The two extra tables and the renamed lists stay behind, unused. Nothing anyone saved is lost.
+
+**To go back when the page doesn't open:** follow [part 4 of "When the site is down"](../../deployment.md#4-go-back-to-the-version-before), which is quicker but needs you to sign in to the Pi. Don't start it between 23:30 and 05:00 Spain time.
