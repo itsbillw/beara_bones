@@ -21,11 +21,12 @@
 | 5       | Done, reviewed and pushed         | `43e945b`            |
 | 6       | Done, reviewed and pushed         | `f9943a4`, `c04be24` |
 | 7       | Done and reviewed, but for Step 5 | `79d8978`            |
-| 8 to 12 | Not finished. Start with Task 8   |                      |
+| 8       | Done, reviewed and pushed         | `0309848`            |
+| 9 to 12 | Not finished. Start with Task 9   |                      |
 
 **The owner said to carry on, on 27 December 2026,** and Task 11 is confirmed: the supplier's standings give Wigan 47 points. Task 7's check on the real seasons (Step 5) waits until this environment can reach the live site.
 
-**Last checks:** `make test` before Task 7: 1,353 passed, 113 skipped. On Task 7's code (`79d8978`): the data and pipeline tests (965 passed, 17 skipped), the type check and the dbt structure checks.
+**Last checks:** `make test` before Task 7: 1,353 passed, 113 skipped. On Task 7's code (`79d8978`): the data and pipeline tests (965 passed, 17 skipped), the type check and the dbt structure checks. On Task 8's (`0309848`): all the site's tests (833 passed, 97 skipped), and the site without the pipeline (423 passed).
 
 The branch is `claude/kind-bohr-iinfi2`. Nothing is live and no pull request is open. To pick the build up in a new session, follow [the pick-up notes](../../releases/table-and-ratings/resume.md). Every decision made so far is in [`decisions.md`](../../releases/table-and-ratings/decisions.md). Earlier reviews added a few lines to later tasks: each is marked **Carried over**.
 
@@ -779,10 +780,10 @@ shared: null | {
 
 `seasons` covers every season of either league, from the earlier start to the later end. `series` is in season, then `seq` order. `lower` is about the league below, whichever page asks. For a league that shares no scale, a club without ratings in both, or an update from before the new tables: a 404 with a JSON `error`, and nothing is cached. Missing or bad numbers: 400, as in `elo_api`.
 
-- [ ] **Step 1: Write the failing tests.** On the story: `elo_history(39)["shared"]` has the leagues' names from the admin, `other` "Championship", and exactly the clubs with ratings in both; `elo_history(40)`'s has `other` "Premier League" and the same `movers`; `elo_history(78)["shared"]` is null; with `rating_scale` emptied for 39/2025 alone, `elo_history(39)["shared"]` is unchanged. Leeds's `series` is the same from either league, has no gap between 2024 and 2025, and `lower["years"]` is `[2024]`. `_season_words(["2011/12", …])` on years 2011 to 2019, 2023 and 2024 gives the text above; one season gives its label; two in a row "2023/24 and 2024/25". Also: the 404 and 400 cases, with nothing in the cache after a 404; a fault while working out `shared` gives null, is logged and reported, and the ratings still show; an update from before the tables gives null.
-- [ ] **Step 2: See them fail,** then implement. Season labels come from the same place as `_elo_history`'s.
-- [ ] **Step 3: Update the golden ratings on purpose:** the diff may add only `"shared": null`.
-- [ ] **Step 4: Run** as in Task 4, Step 5. Record Leeds's answer in bytes, gzipped (about 4 KB expected). **Commit** "Serve one club's rating across both English leagues", then push.
+- [x] **Step 1: Write the failing tests.** On the story: `elo_history(39)["shared"]` has the leagues' names from the admin, `other` "Championship", and exactly the clubs with ratings in both; `elo_history(40)`'s has `other` "Premier League" and the same `movers`; `elo_history(78)["shared"]` is null; with `rating_scale` emptied for 39/2025 alone, `elo_history(39)["shared"]` is unchanged. Leeds's `series` is the same from either league, has no gap between 2024 and 2025, and `lower["years"]` is `[2024]`. `_season_words(["2011/12", …])` on years 2011 to 2019, 2023 and 2024 gives the text above; one season gives its label; two in a row "2023/24 and 2024/25". Also: the 404 and 400 cases, with nothing in the cache after a 404; a fault while working out `shared` gives null, is logged and reported, and the ratings still show; an update from before the tables gives null.
+- [x] **Step 2: See them fail,** then implement. Season labels come from the same place as `_elo_history`'s.
+- [x] **Step 3: Update the golden ratings on purpose:** the diff may add only `"shared": null`.
+- [x] **Step 4: Run** as in Task 4, Step 5. Record Leeds's answer in bytes, gzipped (about 4 KB expected). **Commit** "Serve one club's rating across both English leagues", then push.
 
 ---
 
@@ -921,6 +922,8 @@ test("play-off rounds have short names", () => {
 - Bring the scripts' limit in `lighthouserc.cjs` and ADR-0022 down from 100 KB to what the finished build needs, rounded up to a whole kilobyte with about one to spare.
 - The release steps, the deployment plan and the stakeholder summary must say what shows at once, before the first update. On phones: three results under Form up to 380 pixels wide, a slightly wider table, and a hint that the projection scrolls. Everywhere: the corrected pace, and a real minus sign in goal difference.
 - `decisions.md` exists already: finish it, don't start it.
+- `docs/pipeline.md` names the page's data addresses: add `/data/api/elo/club`. Where it describes `league_ladder`, say that at most two leagues can share a rating scale until the page learns about three.
+- Small fixes left from Task 7's review (deferred minors 7, 8 and 9 in `decisions.md`): do them here.
 
 **Files:**
 

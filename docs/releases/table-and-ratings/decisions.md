@@ -45,3 +45,6 @@ Small points from the reviews that nobody has fixed. The final review of the who
 7. Task 7: in tests/test_lists.py a column missing from the whole table_places list still gives a bare KeyError, and then the other lists' checks crash too; the notes, deductions and ladder lists give a clear message.
 8. Task 7: the public description of fct_elo_ratings says "a club new to both starts at 1275" without "after the first season", when Premier League clubs start at 1500.
 9. Task 7: the ladder check also says "above itself" about a sound line that only leads into a loop.
+10. Task 8: if the nightly update keeps publishing during a read, the club address can answer "This team has no ratings in two leagues that share a scale" for a club that has a line. Very rare, logged, never saved.
+11. Task 8: after a passing fault, a browser that already holds `shared: null` can keep it until the next publish, a league save or a deploy. `table_facts` and the fixtures card behave the same way.
+12. Task 8: a third league on one rating scale counts as a fault, because the page has words for two. Task 12 says so where the guide describes the list.
