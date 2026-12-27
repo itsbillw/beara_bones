@@ -96,6 +96,7 @@ class SiteEnvironmentTests(TestCase):
             "data:season_tables_api": season,
             "data:h2h_api": {"league": 39, "a": 1, "b": 2},
             "data:elo_api": {"league": 39},
+            "data:elo_club_api": {"league": 39, "team": 1},
             "data:pipeline_status": {},
             "data:pipeline_activity": {},
             "data:admin_pipeline": {},

@@ -80,9 +80,25 @@ position order, form as indexes into the payload's matches). The page fetches it
 first render; only the last k's overall table and the series are embedded, to keep the payload
 within twice today's gzipped size (ADR-0013).
 
-``head_to_head(a, b)`` and ``elo_history(league)`` return exactly today's JSON. ``teaser(league,
-season, n)`` gives the top n rows of the overall table at the last matchweek, as the landing page's
-teaser reads them.
+``head_to_head(a, b)`` returns exactly today's JSON, and so does ``elo_history(league)`` with one key more:
+
+- ``shared``: null, or what the league shares with the other one on its rating scale (ADR-0029). Null for a
+  league on a scale of its own, until a publish has brought dim_season_table, and when working it out fails.
+  Otherwise:
+
+  - ``leagues``: the names of the two, the top one first. ``other``: the one that isn't this league.
+  - ``since``: the label of the top league's first rated season.
+  - ``movers``: the clubs with ratings in both, by id. ``club_url``: where to ask for the joined line of one.
+
+``club_elo(league, team)`` is that line, the same from either league, or None for a club without one:
+
+- ``name``, and ``seasons``: [{year, label, start, end}] for every season of either league, from the earlier
+  start to the later end.
+- ``series``: [[day, season year, rating]] through both leagues, in the order played.
+- ``lower``: the club's seasons in the lower league: ``{name, years, text}``, the text as a list in words.
+
+``teaser(league, season, n)`` gives the top n rows of the overall table at the last matchweek, as the landing
+page's teaser reads them.
 
 Everything is cached under "football:serving:<version>:<release>" keys, so a new release never serves what
 the old code saved; invalidate_football_dashboard_cache (run after every publish) drops them.
@@ -98,7 +114,7 @@ from beara_bones.release import release_id
 from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
-from django.db.models import Q
+from django.db.models import Max, Min, Q
 from django.urls import reverse
 from home.error_alerts import page_failed
 
@@ -806,7 +822,7 @@ def _flip(result: dict[str, Any]) -> dict[str, Any]:
 def elo_history(league_id: int) -> dict[str, Any]:
     """Every team's rating after each game of every stored season of the league (golden elo_*.json). Cached.
 
-    Returns {"league", "seasons": [{year, label, start, end}], "teams": {id: {name, series}}}, with
+    Returns {"league", "seasons": [{year, label, start, end}], "teams": {id: {name, series}}, "shared"}, with
     days since 1970-01-01 and each series point [day, season year, rating]. Teams are in the order
     they first appear: by their first season, then team key.
     """
@@ -814,19 +830,17 @@ def elo_history(league_id: int) -> dict[str, Any]:
     cached = cache.get(key)
     if cached is not None:
         return dict(cached)
-    result, settled = _read(
-        lambda: _elo_history(league_id), {"league": league_id, "seasons": [], "teams": {}}, f"elo {league_id}"
-    )
+    empty: dict[str, Any] = {"league": league_id, "seasons": [], "teams": {}, "shared": None}
+    result, settled = _read(lambda: _elo_history(league_id), empty, f"elo {league_id}")
     if settled:
         _cache_set(key, result)
     return result
 
 
 def _elo_history(league_id: int) -> dict[str, Any]:
-    calendar = League.objects.filter(id=league_id).values_list("calendar", flat=True).first() or SPLIT
-    labels = dict(Season.objects.values_list("api_year", "display")) if calendar == SPLIT else {}
+    label = _season_labels(league_id)
     seasons = [
-        {"year": year, "label": labels.get(year) or season_label(year, calendar), "start": start, "end": end}
+        {"year": year, "label": label(year), "start": start, "end": end}
         for year, start, end in ServingEloSeason.objects.filter(league=league_id)
         .order_by("season")
         .values_list("season", "start_day", "end_day")
@@ -845,4 +859,140 @@ def _elo_history(league_id: int) -> dict[str, Any]:
         "league": league_id,
         "seasons": seasons,
         "teams": {str(team): {"name": names[team], "series": series[team]} for team in ordered},
+        "shared": _shared_ratings(league_id),
     }
+
+
+def _season_labels(league_id: int) -> Callable[[int], str]:
+    """What the league calls a season, given its year: the Season's own label, or the year in the league's calendar."""
+    calendar = League.objects.filter(id=league_id).values_list("calendar", flat=True).first() or SPLIT
+    labels = dict(Season.objects.values_list("api_year", "display")) if calendar == SPLIT else {}
+    return lambda year: labels.get(year) or season_label(year, calendar)
+
+
+# --- One rating scale for two leagues (ADR-0029) ----------------------------------------
+
+
+def _shared_ratings(league_id: int) -> dict[str, Any] | None:
+    """The ratings' ``shared``. A fault hides it, never the league's own ratings, and the owner is told.
+
+    No transaction.atomic(), as for the card (ADR-0008).
+    """
+    try:
+        return _build_shared_ratings(league_id)
+    except Exception:
+        logger.exception("Could not work out what the ratings of league %s share", league_id)
+        page_failed()
+        return None
+
+
+def _build_shared_ratings(league_id: int) -> dict[str, Any] | None:
+    pair = _leagues_on_one_scale(league_id)
+    if pair is None:
+        return None
+    top, lower = pair
+    names = _league_names(pair)
+    since = ServingEloSeason.objects.filter(league=top).order_by("season").values_list("season", flat=True)[0]
+    clubs: dict[int, set[int]] = {top: set(), lower: set()}
+    # seq starts at 0 in each league, so this is one row for each league a club has ratings in.
+    for league, team in ServingEloRating.objects.filter(league__in=pair, seq=0).values_list("league", "team_key"):
+        clubs[league].add(team)
+    return {
+        "leagues": [names[top], names[lower]],
+        "other": names[lower if league_id == top else top],
+        "since": _season_labels(top)(since),
+        "movers": sorted(clubs[top] & clubs[lower]),
+        "club_url": reverse("data:elo_club_api"),
+    }
+
+
+def _leagues_on_one_scale(league_id: int) -> tuple[int, int] | None:
+    """The league and the one it shares a rating scale with, the top one first; None if it shares none.
+
+    Any season of a league may say so: one that hasn't kicked off has no scale yet.
+    """
+    if not _is_published("dim_season_table"):
+        return None
+    scales = dict(
+        ServingSeasonTable.objects.filter(rating_scale__isnull=False).values_list("league", "rating_scale").distinct()
+    )
+    top = scales.get(league_id)
+    if top is None:
+        return None
+    # A third league on the scale is an error here: the page has words for two.
+    (lower,) = (league for league, scale in scales.items() if scale == top and league != top)
+    return top, lower
+
+
+def _league_names(leagues: Iterable[int]) -> dict[int, str]:
+    """The leagues' names from the admin; the supplier's, as in the season payload, for one that isn't there."""
+    found = dict(
+        ServingLeagueSeason.objects.filter(league__in=leagues).order_by("season").values_list("league", "league_name")
+    )
+    return found | dict(League.objects.filter(id__in=leagues).values_list("id", "name"))
+
+
+def club_elo(league_id: int, team_id: int) -> dict[str, Any] | None:
+    """One club's rating through both leagues on the scale of `league_id`. Cached.
+
+    None, never cached, for a league that shares no scale and for a club without ratings in both leagues.
+    """
+    key = _cache_key("elo-club", league_id, team_id)
+    cached = cache.get(key)
+    if cached is not None:
+        return dict(cached)
+    result, _ = _read(lambda: _club_elo(league_id, team_id), None, f"elo {league_id}, club {team_id}")
+    if result is not None:
+        _cache_set(key, result)
+    return result
+
+
+def _club_elo(league_id: int, team_id: int) -> dict[str, Any] | None:
+    pair = _leagues_on_one_scale(league_id)
+    if pair is None:
+        return None
+    top, lower = pair
+    points = list(
+        ServingEloRating.objects.filter(league__in=pair, team_key=team_id)
+        .order_by("season", "seq")  # seq starts at 0 in each league, so it orders the games of one season only
+        .values_list("league", "name", "day", "season", "rating")
+    )
+    if {league for league, *_ in points} != {top, lower}:
+        return None
+    label = _season_labels(top)
+    seasons = [
+        {"year": year, "label": label(year), "start": start, "end": end}
+        for year, start, end in ServingEloSeason.objects.filter(league__in=pair)
+        .values("season")
+        .annotate(start=Min("start_day"), end=Max("end_day"))
+        .order_by("season")
+        .values_list("season", "start", "end")
+    ]
+    lower_years = sorted({year for league, _name, _day, year, _rating in points if league == lower})
+    return {
+        "name": points[-1][1],  # as the latest league has it
+        "seasons": seasons,
+        "series": [[day, year, rating] for _league, _name, day, year, rating in points],
+        "lower": {
+            "name": _league_names(pair)[lower],
+            "years": lower_years,
+            "text": _season_words({year: label(year) for year in lower_years}),
+        },
+    }
+
+
+def _season_words(seasons: dict[int, str]) -> str:
+    """Seasons, {year: label} in order, as a list in words: "2011/12 to 2019/20, 2023/24 and 2024/25"."""
+    runs: list[list[int]] = []
+    for year in seasons:
+        if runs and year == runs[-1][-1] + 1:
+            runs[-1].append(year)
+        else:
+            runs.append([year])
+    words: list[str] = []
+    for run in runs:
+        if len(run) > 2:
+            words.append(f"{seasons[run[0]]} to {seasons[run[-1]]}")
+        else:
+            words += [seasons[year] for year in run]
+    return f"{', '.join(words[:-1])} and {words[-1]}" if len(words) > 1 else words[0]

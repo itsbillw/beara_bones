@@ -34,6 +34,7 @@ from .pipeline_service import enqueue_pipeline_refresh
 from .pipeline_status import get_pipeline_status
 from .serving_models import ServingTeam
 from .serving_payload import (
+    club_elo,
     elo_history,
     head_to_head,
     latest_season,
@@ -176,6 +177,20 @@ def elo_api(request: HttpRequest) -> HttpResponse:
     if league_id is None:
         return JsonResponse({"error": "Pass a league id as league."}, status=400)
     return JsonResponse(elo_history(league_id))
+
+
+@require_GET
+@cached_api
+def elo_club_api(request: HttpRequest) -> HttpResponse:
+    """GET /data/api/elo/club?league=&team= : one club's Elo rating through both leagues on the league's scale."""
+    league_id = _int_param(request, "league", None)
+    team_id = _int_param(request, "team", None)
+    if league_id is None or team_id is None:
+        return JsonResponse({"error": "Pass a league id as league and a team id as team."}, status=400)
+    club = club_elo(league_id, team_id)
+    if club is None:
+        return JsonResponse({"error": "This team has no ratings in two leagues that share a scale."}, status=404)
+    return JsonResponse(club)
 
 
 def _known_team(team_id: int) -> bool:
