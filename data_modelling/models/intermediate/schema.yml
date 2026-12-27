@@ -132,7 +132,8 @@ models:
 
   - name: int_team_moves
     description: >
-      One row per club that went up or down, in the seasons where that can be told, odd lines included.
+      One row per club that went up or down, in the seasons where that can be told, including lines with the
+      wrong number of clubs.
     data_tests:
       - unique:
           arguments:

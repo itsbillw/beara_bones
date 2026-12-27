@@ -369,6 +369,9 @@ class FixturesCardTests(StoryTestCase):
                 expect(card.locator("#fd-fixtures-pick")).to_have_value("1")
                 expect(prev).to_be_focused()
                 self.assertGreaterEqual(min(box["height"] for box in home), 44)
+                between = self.open(40, 2025, width=width)  # this one has the link to the last results
+                for name in ("pick", "jump"):
+                    self.assertGreaterEqual(self.place(between.locator(f"#fd-fixtures-{name}"))["height"], 44, name)
         self.assertNoBrowserErrors()
 
     def test_codes_show_in_full_on_the_narrowest_phone(self) -> None:

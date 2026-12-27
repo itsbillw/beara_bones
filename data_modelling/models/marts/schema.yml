@@ -811,8 +811,9 @@ models:
   - name: fct_team_moves
     description: >
       The clubs that went up or down at the end of a season, judged by the league they play in next season. Only
-      clubs that moved have a row. A league-season has no rows until next season is loaded in full, and a line
-      with an odd number of clubs on it is left out.
+      clubs that moved have a row. A league-season has no rows until next season is loaded in full. A line is
+      left out when it can't be right: going up, anything but the number of clubs that should go up from that
+      league; going down, none, or more than four.
     config:
       tags: [serving]
       access: public
@@ -836,7 +837,7 @@ models:
         data_type: bigint
         constraints: [{ type: not_null }]
       - name: direction
-        description: up or down
+        description: up if it is in the league above next season, down if it is in neither that one nor its old one
         data_type: varchar
         constraints: [{ type: not_null }]
       - name: in_playoffs

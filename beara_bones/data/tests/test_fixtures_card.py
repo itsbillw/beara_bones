@@ -133,6 +133,12 @@ class FixturesCardTests(TestCase):
         )
         self.assertEqual(final["date"], (NOW - timedelta(weeks=31)).isoformat())
 
+    def test_an_odd_season_carries_its_note(self) -> None:
+        self.assertEqual(
+            self.card(40, 2025)["note"],
+            "Southampton won their semi-final but were then expelled, so Middlesbrough played in the final.",
+        )
+
     def test_a_club_from_another_division_has_a_name_and_a_code(self) -> None:
         card = self.card(78, 2023)
         self.assertEqual([(c["id"], c["name"], c["short"]) for c in card["clubs"]], [(35, "Hamburger SV", "HSV")])

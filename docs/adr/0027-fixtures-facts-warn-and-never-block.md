@@ -18,4 +18,4 @@ The fixtures card on the football page needs new facts: which matchweek to open,
 - A fault in the new tables themselves, such as a broken query or a null in a column that must not be null, can still stop an update, as for any table. The site keeps the old data and Telegram says so.
 - The two warnings, `warn_shared_team_codes` and `warn_odd_team_moves`, show in Dagster, on `dim_team_season` and `int_team_moves`, because each check names its table there.
 - Nobody is sent a message about them, so the guide for rolling a season over has to say when to look.
-- A card that fails on the page is to be hidden and reported, and the rest of the page still shows.
+- A card that fails is hidden and reported, and the rest of the page still shows. A fault on the server is reported to the owner by Telegram; one in the page only in the browser's console.

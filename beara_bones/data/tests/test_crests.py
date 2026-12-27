@@ -151,7 +151,10 @@ class MonogramTests(TestCase):
         self.assertIsNone(cache.get("football:crest:999:sm"))
 
     def test_the_first_home_name_wins_over_an_earlier_away_name(self) -> None:
-        self.assertIn(">NNA<", self._badge(997))
+        body = self._badge(997)
+        self.assertIn(">NNA<", body)
+        # The code follows the latest name either way, so only the colour tells which name was read.
+        self.assertIn('fill="rgb(166,48,148)"', body)  # "New Name", at home; "Old Name" would be 89,48,166
 
     def test_a_team_never_at_home_takes_the_code_of_its_latest_name(self) -> None:
         self.assertIn(">ANE<", self._badge(996))

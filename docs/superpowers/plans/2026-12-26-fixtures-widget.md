@@ -8,7 +8,7 @@
 
 **Tech stack:** dbt on DuckDB, Postgres 17, Django, plain JavaScript modules with no build step, pytest, `node --test`, Playwright. Nothing new is installed.
 
-**Spec:** [`docs/superpowers/specs/2026-12-26-fixtures-widget-design.md`](../specs/2026-12-26-fixtures-widget-design.md). Read it before your task: its tables of labels and its criteria are part of every task here. Status: **waiting for `/plan-review` and the owner's approval. Nothing is built.**
+**Spec:** [`docs/superpowers/specs/2026-12-26-fixtures-widget-design.md`](../specs/2026-12-26-fixtures-widget-design.md). Read it before your task: its tables of labels and its criteria are part of every task here. Plan status: **approved by the owner on 27 December 2026. Points deductions wait for step 2. Built on this branch and not yet released.**
 
 ## Global Constraints
 

@@ -47,7 +47,7 @@ The "Fixtures and results" card on the football page needs a few more facts. All
 
 ### The three hand-written lists
 
-They are in `data_modelling/seeds/`. Each is a plain table: the first line names the columns, and each line after it is one entry. To change one, add a line, open a pull request and merge it. The site shows the change after the next update: wait for the night's, or press **Refresh pipeline**.
+They are in `data_modelling/seeds/`. Each is a plain table: the first line names the columns, and each line after it is one entry. To change one, add a line, open a pull request and merge it. The site shows the change after the next update: wait for the night's or, once the page's **Version** code shows your merge, press **Refresh pipeline**.
 
 To find a club's or a league's id, open **Fixtures** in the admin and search for the club. The league's id is in the list. Open a match to see the club's id.
 
