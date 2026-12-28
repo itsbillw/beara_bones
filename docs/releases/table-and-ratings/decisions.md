@@ -31,6 +31,8 @@ Each says what was decided, why, and what it costs if it was wrong. In the order
 16. on seasons where a club goes below zero, the race also draws and labels its bottom line ("−10") — so that people can read how far below zero a club went — if wrong, one line in race.js. (The ux-expert was asked.)
 17. the space that the browser puts before each comma in a row's spoken name ("Cardiff , relegated") stays — screen readers pause at a comma and don't voice the space, and removing it would mean repeating every word in a second label — if wrong, one label in table.js. Worth a listen on a real screen reader.
 18. the check of the ratings on every real season (Task 7, Step 5) is done after Tasks 8 to 11, not inside Task 7 — the live site can't be reached from this session until the owner allows it, and nothing in those tasks depends on the result — if it finds a fault in the ratings, Task 7 gets a fix and the tests of Tasks 8 and 9 are run again.
+19. a small tinted square, with a thin visible outline, stands before "Championship seasons shown: …", and screen readers skip it — the chart has two shaded bands, blue for those seasons and grey for the season on show, and nothing said which is which — if wrong, one mark and a CSS rule. (The ux-expert was asked.)
+20. the line "1500: where Premier League clubs started in …" shows for every club in the two English leagues, not only for those that moved, and their charts always draw the 1500 line — the design says it without an exception, and the words must not explain a line that isn't there — if wrong, one condition in elo.js.
 
 ## Deferred minors
 
@@ -48,3 +50,8 @@ Small points from the reviews that nobody has fixed. The final review of the who
 10. Task 8: if the nightly update keeps publishing during a read, the club address can answer "This team has no ratings in two leagues that share a scale" for a club that has a line. Very rare, logged, never saved.
 11. Task 8: after a passing fault, a browser that already holds `shared: null` can keep it until the next publish, a league save or a deploy. `table_facts` and the fixtures card behave the same way.
 12. Task 8: a third league on one rating scale counts as a fault, because the page has words for two. Task 12 says so where the guide describes the list.
+13. Task 9: going Back to another club can ask for the line of the club left behind first. One small request is wasted; the page ends up right.
+14. From before this work: head to head can ask about a club against itself after the season or league changes, because `start.js` doesn't reset `state.h2hOpponent`.
+15. From before this work: the Team tab says "Loading ratings…" for ever if the league's own ratings can't be loaded.
+16. From before this work: in the other five leagues, a club's rating chart can lack its 1500 line when the range is wide.
+17. From before this work: the ratings list on a phone cuts club names to a few letters at 390 and 360 pixels, and shows none at 320.

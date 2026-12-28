@@ -12,21 +12,22 @@
 
 ## Where the build stands
 
-| Task    | State                             | Commits              |
-| ------- | --------------------------------- | -------------------- |
-| 1       | Done, reviewed and pushed         | `34de566`            |
-| 2       | Done, reviewed and pushed         | `07dcce7`, `7762336` |
-| 3       | Done, reviewed and pushed         | `2bf1f33`, `43388e3` |
-| 4       | Done, reviewed and pushed         | `8ae851e`, `2881516` |
-| 5       | Done, reviewed and pushed         | `43e945b`            |
-| 6       | Done, reviewed and pushed         | `f9943a4`, `c04be24` |
-| 7       | Done and reviewed, but for Step 5 | `79d8978`            |
-| 8       | Done, reviewed and pushed         | `0309848`            |
-| 9 to 12 | Not finished. Start with Task 9   |                      |
+| Task     | State                             | Commits              |
+| -------- | --------------------------------- | -------------------- |
+| 1        | Done, reviewed and pushed         | `34de566`            |
+| 2        | Done, reviewed and pushed         | `07dcce7`, `7762336` |
+| 3        | Done, reviewed and pushed         | `2bf1f33`, `43388e3` |
+| 4        | Done, reviewed and pushed         | `8ae851e`, `2881516` |
+| 5        | Done, reviewed and pushed         | `43e945b`            |
+| 6        | Done, reviewed and pushed         | `f9943a4`, `c04be24` |
+| 7        | Done and reviewed, but for Step 5 | `79d8978`            |
+| 8        | Done, reviewed and pushed         | `0309848`            |
+| 9        | Done, reviewed and pushed         | `829c1d2`, `0c0e415` |
+| 10 to 12 | Not finished. Start with Task 10  |                      |
 
 **The owner said to carry on, on 27 December 2026,** and Task 11 is confirmed: the supplier's standings give Wigan 47 points. Task 7's check on the real seasons (Step 5) waits until this environment can reach the live site.
 
-**Last checks:** `make test` before Task 7: 1,353 passed, 113 skipped. On Task 7's code (`79d8978`): the data and pipeline tests (965 passed, 17 skipped), the type check and the dbt structure checks. On Task 8's (`0309848`): all the site's tests (833 passed, 97 skipped), and the site without the pipeline (423 passed).
+**Last checks:** `make test` before Task 7: 1,353 passed, 113 skipped. On Task 7's code (`79d8978`): the data and pipeline tests (965 passed, 17 skipped), the type check and the dbt structure checks. On Task 8's (`0309848`): all the site's tests (833 passed, 97 skipped), and the site without the pipeline (423 passed). On Task 9's: the JavaScript tests (73), the browser tests (115 passed, 1 skipped at `829c1d2`; the ratings, accessibility and smoke files again at `0c0e415`) and the speed limits, with 96.86 KB of scripts.
 
 The branch is `claude/kind-bohr-iinfi2`. Nothing is live and no pull request is open. To pick the build up in a new session, follow [the pick-up notes](../../releases/table-and-ratings/resume.md). Every decision made so far is in [`decisions.md`](../../releases/table-and-ratings/decisions.md). Earlier reviews added a few lines to later tasks: each is marked **Carried over**.
 
@@ -804,7 +805,7 @@ shared: null | {
 - **When it asks:** whenever the rating chart is drawn while the Team tab is on show, and when the tab is shown. The `team:shown` event isn't enough: it doesn't fire when the page opens on the Team tab, as after a reload or from a shared link.
 - Produces: nothing that later tasks use.
 
-- [ ] **Step 1: Write the failing browser tests,** over the story.
+- [x] **Step 1: Write the failing browser tests,** over the story.
 
 ```python
 def test_the_caption_gives_the_league_s_own_average(self) -> None:
@@ -829,10 +830,10 @@ def test_the_caption_gives_the_league_s_own_average(self) -> None:
 | `test_a_club_from_one_league_asks_for_nothing`                     | A club not in `movers` gets today's chart, no request and neither message                                                                                                                                      |
 | `test_other_leagues_and_old_data_are_as_before`                    | 78/2024, and 39/2025 with `shared` null: today's caption once loaded, today's chart, and no line about 1500 or other seasons                                                                                   |
 
-- [ ] **Step 2: See them fail.** Run: `E2E=1 uv run pytest beara_bones/e2e/test_ratings.py -q`.
-- [ ] **Step 3: Build.** Keep answers in `state.clubElo`, by league and club. The mark for the lower league's seasons is a tinted band behind the line. The line about 1500, with a short piece of the dashed line before it, and the sentence about seasons go in the page under the chart, not in the drawing, so that they can be read on a phone (my call). Until the ratings arrive, the caption is only "Team strength from every stored result.", because "1500 is average" would be wrong for a moment in England (my call).
-- [ ] **Step 4: Run** `make test-js`, `make test-e2e` and **`make lighthouse`: record the scripts' size**, as in Task 6, Step 4. Add the Team tab of 39/2025 to the accessibility test. Screenshots at 1280 and 390, light and dark.
-- [ ] **Step 5: Commit** "Draw a club's rating as one line across both leagues", then push.
+- [x] **Step 2: See them fail.** Run: `E2E=1 uv run pytest beara_bones/e2e/test_ratings.py -q`.
+- [x] **Step 3: Build.** Keep answers in `state.clubElo`, by league and club. The mark for the lower league's seasons is a tinted band behind the line. The line about 1500, with a short piece of the dashed line before it, and the sentence about seasons go in the page under the chart, not in the drawing, so that they can be read on a phone (my call). Until the ratings arrive, the caption is only "Team strength from every stored result.", because "1500 is average" would be wrong for a moment in England (my call).
+- [x] **Step 4: Run** `make test-js`, `make test-e2e` and **`make lighthouse`: record the scripts' size**, as in Task 6, Step 4. Add the Team tab of 39/2025 to the accessibility test. Screenshots at 1280 and 390, light and dark.
+- [x] **Step 5: Commit** "Draw a club's rating as one line across both leagues", then push.
 
 ---
 
@@ -843,6 +844,7 @@ def test_the_caption_gives_the_league_s_own_average(self) -> None:
 **Carried over from earlier reviews:**
 
 - The same limit on scripts applies: report the size.
+- In `tabs.js`, going Back to another club shows the tab before it picks the club, so the club left behind is asked for first. While you are there, pick the club first.
 
 **Files:**
 
