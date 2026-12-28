@@ -203,7 +203,7 @@ backup-db:  ## Back up the production database to backups/ as gzipped SQL (keeps
 	$(PROD_MANAGE) backup_db
 
 .PHONY: offsite-backup
-offsite-backup:  ## Dump the database, then copy backups/ and both buckets to BACKUP_REMOTE (rclone)
+offsite-backup:  ## Dump the database, then copy backups/ and the football bucket to BACKUP_REMOTE (rclone)
 	$(PROD_MANAGE) offsite_backup
 
 .PHONY: restore-test

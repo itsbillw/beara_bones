@@ -105,7 +105,7 @@ class ErrorAlertTests(SimpleTestCase):
     def test_an_error_sends_what_is_needed_to_find_it(self) -> None:
         before = datetime.now(UTC).replace(microsecond=0)
         with patch("home.error_alerts.release_id", return_value="the-commit"):
-            self.assertEqual(self.client.get("/broken/invite-token/?q=private").status_code, 500)
+            self.assertEqual(self.client.get("/broken/secret-token/?q=private").status_code, 500)
         (text,) = self._texts()
         self.assertIn("KeyError in beara_bones/home/tests/test_error_alerts.py, line ", text)
         self.assertIn("(broken)", text)
@@ -115,10 +115,10 @@ class ErrorAlertTests(SimpleTestCase):
         self.assertLess(abs((datetime.fromisoformat(since + "+00:00") - before).total_seconds()), 5)
 
     def test_nothing_private_is_sent(self) -> None:
-        """Telegram is somebody else's server: no address (an invite's holds its token), query or error text."""
-        self.client.get("/broken/invite-token/?q=private")
+        """Telegram is somebody else's server: no address (it can hold a secret), query or error text."""
+        self.client.get("/broken/secret-token/?q=private")
         (text,) = self._texts()
-        for private in ("invite-token", "private", "secret detail"):
+        for private in ("secret-token", "private", "secret detail"):
             self.assertNotIn(private, text)
 
     def test_the_same_fault_is_sent_once_an_hour(self) -> None:

@@ -1,4 +1,4 @@
-"""Dump the database, then copy the dumps and the object store buckets off-site. See home.offsite."""
+"""Dump the database, then copy the dumps and the football bucket off-site. See home.offsite."""
 
 from pathlib import Path
 from typing import Any
@@ -14,7 +14,7 @@ from home.offsite import RETENTION_DAYS, OffsiteFailed, copy_offsite
 
 
 class Command(BaseCommand):
-    help = "Back up the database, then copy backups/ and both buckets to BACKUP_REMOTE (rclone)"
+    help = "Back up the database, then copy backups/ and the football bucket to BACKUP_REMOTE (rclone)"
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
