@@ -276,6 +276,8 @@
         <a class="back-to-top" href="#top">Back to top {% icon "arrow-right" %}</a>
       </div>
     </footer>
+    {# The footer has all arrived; until this has too, site.css keeps it undrawn. #}
+    <span hidden data-footer-end></span>
 
     {% htmx_script %}
     <script src="{% static 'home/js/theme.js' %}"></script>
