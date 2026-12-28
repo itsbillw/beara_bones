@@ -4,7 +4,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 
@@ -53,16 +53,22 @@ class SiteFilesTests(TestCase):
         self.assertNotIn("/admin/", body)
         self.assertNotIn("/if-", body)  # the poem stays a homepage secret
 
+    @override_settings(CONTACT_EMAIL="hello@example.com")
     def test_security_txt(self) -> None:
         from datetime import timedelta
 
         response = self.client.get("/.well-known/security.txt")
         body = response.content.decode()
-        self.assertIn("Contact: mailto:admin@itsbillw.eu", body)
+        self.assertIn("Contact: mailto:hello@example.com", body)
         self.assertIn("Canonical: http://testserver/.well-known/security.txt", body)
         expires = next(line for line in body.splitlines() if line.startswith("Expires: "))
         when = datetime.fromisoformat(expires.removeprefix("Expires: ").replace("Z", "+00:00"))
         self.assertLess(when - datetime.now(UTC), timedelta(days=365))
+
+    @override_settings(CONTACT_EMAIL="")
+    def test_no_security_txt_without_a_contact(self) -> None:
+        # The standard requires a contact, so without one there is no file.
+        self.assertEqual(self.client.get("/.well-known/security.txt").status_code, 404)
 
     def test_webmanifest(self) -> None:
         response = self.client.get("/site.webmanifest")

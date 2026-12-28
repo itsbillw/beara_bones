@@ -6,8 +6,9 @@ scheme, and static references keep their hashed (cache-busting) names.
 
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.sitemaps import Sitemap
-from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
@@ -16,7 +17,6 @@ from django.views.decorators.http import require_GET
 
 THEME_COLOR = "#306263"
 BACKGROUND_COLOR = "#f0f4f4"
-SECURITY_CONTACT = "mailto:admin@itsbillw.eu"
 
 # Paths that aren't pages: private areas, HTMX fragments and JSON endpoints.
 ROBOTS_DISALLOW = (
@@ -60,10 +60,15 @@ def robots_txt(request: HttpRequest) -> HttpResponse:
 @require_GET
 @cache_control(public=True, max_age=DAY)
 def security_txt(request: HttpRequest) -> HttpResponse:
-    """RFC 9116. Expires is required and must be under a year away, so it rolls forward."""
+    """RFC 9116. Expires is required and must be under a year away, so it rolls forward.
+
+    A contact is required too, so without one in the settings there is no file.
+    """
+    if not settings.CONTACT_EMAIL:
+        raise Http404("No CONTACT_EMAIL in the settings")
     expires = (timezone.now() + timedelta(days=180)).replace(microsecond=0)
     lines = [
-        f"Contact: {SECURITY_CONTACT}",
+        f"Contact: mailto:{settings.CONTACT_EMAIL}",
         f"Expires: {expires.isoformat().replace('+00:00', 'Z')}",
         "Preferred-Languages: en",
         f"Canonical: {request.build_absolute_uri(reverse('home:security_txt'))}",

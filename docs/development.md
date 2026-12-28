@@ -81,6 +81,7 @@ Settings come from environment variables, read from `.env` in the repo root. `.e
 | `S3_REGION`, `S3_SECURE`                                  | Signing region and HTTPS for the object store                                                                                  |
 | `TASK_WORKER`                                             | `true` once a `db_worker` process runs background jobs                                                                         |
 | `DAGSTER_HOME`                                            | Where Dagster keeps its history; set = every refresh is recorded there (`scripts/dagster.sh` sets it)                          |
+| `CONTACT_EMAIL`, `MASTODON_URL`, `INSTAGRAM_URL`          | The owner's public contact links and `security.txt`; one left empty has no link                                                |
 | `UPTIME_KUMA_URL`, `UPTIME_KUMA_STATUS_SLUG`              | Status page for the landing page's service dots                                                                                |
 | `UPTIME_KUMA_PUSH_URL`                                    | Uptime Kuma push monitor the nightly refresh reports to (unset = log only)                                                     |
 | `BACKUP_REMOTE`                                           | rclone remote the nightly off-site backup copies the dumps and the bucket to                                                   |

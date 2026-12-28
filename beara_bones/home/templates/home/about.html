@@ -333,14 +333,16 @@
     <section class="about-cta reveal" aria-labelledby="cta-heading">
       <h2 class="about-cta-title" id="cta-heading">Curious how it all fits together?</h2>
       <p class="about-cta-text">
-        The whole site is open source. Have a poke around the code, or drop me
-        a line.
+        The whole site is open source. Have a poke around the
+        code{% if contact_email %}, or drop me a line{% endif %}.
       </p>
       <div class="hero-actions">
         <a class="pill-btn pill-btn--primary" href="https://github.com/itsbillw/beara_bones" target="_blank" rel="noopener">
           {% icon "github" %} Browse the code
         </a>
-        <a class="pill-btn" href="mailto:admin@itsbillw.eu">{% icon "envelope" %} Say hi</a>
+        {% if contact_email %}
+          <a class="pill-btn" href="mailto:{{ contact_email }}">{% icon "envelope" %} Say hi</a>
+        {% endif %}
       </div>
     </section>
   </div>

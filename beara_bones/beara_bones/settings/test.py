@@ -29,5 +29,10 @@ os.environ.pop("DAGSTER_HOME", None)
 # The real one is slow on purpose; tests sign in often.
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
+# Every contact link is on the page, whatever a developer's own .env says.
+CONTACT_EMAIL = "hello@example.com"
+MASTODON_URL = "https://mastodon.example/@me"
+INSTAGRAM_URL = "https://instagram.example/me"
+
 # No start-up banner from each worker.
 AXES_VERBOSE = False
