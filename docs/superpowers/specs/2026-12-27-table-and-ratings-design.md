@@ -168,43 +168,43 @@ These come from summaries of web search results, because this session's network 
 - **The owner reads the words and sources of eight lines before release,** because they say "match-fixing case", "false accounting" or "inflated transfer values" about a named club: Atalanta (both), Siena, Sampdoria, Torino, Napoli 2012/13, Chievo and Juventus.
 - **Eight seasons must be right before release:** the six Championship ones above, and this season's Championship and Ligue 1.
 
-| Season                 | Club                | Points and dates                                                                | Reason to show                                 |
-| ---------------------- | ------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------- |
-| Premier League 2023/24 | Everton             | 10 off, 17 Nov 2023; 4 back, 26 Feb 2024; 2 off, 8 Apr 2024                     | broke spending rules                           |
-| Premier League 2023/24 | Nottingham Forest   | 4 off, 18 Mar 2024                                                              | broke spending rules                           |
-| Championship 2011/12   | Portsmouth          | 10 off, 17 Feb 2012                                                             | went into administration                       |
-| Championship 2018/19   | Birmingham          | 9 off, 22 Mar 2019                                                              | broke spending rules                           |
-| Championship 2019/20   | Wigan               | 12 off, after the last game                                                     | went into administration                       |
-| Championship 2020/21   | Sheffield Wednesday | 12 off, from the start; 6 back, 4 Nov 2020                                      | broke spending rules                           |
-| Championship 2021/22   | Derby               | 12 off, 22 Sep 2021; 9 off, 16 Nov 2021                                         | went into administration; broke spending rules |
-| Championship 2021/22   | Reading             | 6 off, 17 Nov 2021                                                              | broke spending rules                           |
-| Championship 2022/23   | Reading             | 6 off, 4 Apr 2023                                                               | broke spending rules                           |
-| Championship 2022/23   | Wigan               | 3 off, 20 Mar 2023; 3 off, 19 May 2023, after the last game                     | paid wages late                                |
-| Championship 2024/25   | Sheffield United    | 2 off, from the start                                                           | paid other clubs late                          |
-| Championship 2025/26   | Sheffield Wednesday | 12 off, 24 Oct 2025; 6 off, 1 Dec 2025                                          | went into administration; missed payments      |
-| Championship 2025/26   | Leicester           | 6 off, 5 Feb 2026                                                               | broke spending rules                           |
-| Championship 2025/26   | West Brom           | 2 off, 24 Apr 2026                                                              | broke spending rules                           |
-| Championship 2026/27   | Southampton         | 4 off, from the start                                                           | spied on opponents' training                   |
-| Serie A 2010/11        | Bologna             | 1 off, 2 Dec 2010; 2 off, 13 Jan 2011                                           | missed tax and wage payments                   |
-| Serie A 2011/12        | Atalanta            | 6 off, from the start                                                           | match-fixing case                              |
-| Serie A 2012/13        | Siena               | 6 off, from the start                                                           | match-fixing case                              |
-| Serie A 2012/13        | Atalanta            | 2 off, from the start                                                           | match-fixing case                              |
-| Serie A 2012/13        | Sampdoria           | 1 off, from the start                                                           | match-fixing case                              |
-| Serie A 2012/13        | Torino              | 1 off, from the start                                                           | match-fixing case                              |
-| Serie A 2012/13        | Napoli              | 2 off, 18 Dec 2012; 2 back, 17 Jan 2013, so none in the final table             | match-fixing case, cleared on appeal           |
-| Serie A 2014/15        | Parma               | 1 off, 9 Dec 2014; 2 off, 13 Mar 2015; 4 off, 16 Apr 2015                       | missed tax and wage payments                   |
-| Serie A 2018/19        | Chievo              | 3 off, 13 Sep 2018                                                              | false accounting                               |
-| Serie A 2020/21        | Napoli              | 1 off, 14 Oct 2020; 1 back, 22 Dec 2020, so none in the final table             | didn't turn up for a game at Juventus          |
-| Serie A 2022/23        | Juventus            | 15 off, 20 Jan 2023; 15 back, 20 Apr 2023; 10 off, 22 May 2023                  | inflated transfer values                       |
-| Ligue 1 2012/13        | Ajaccio             | 2 off, from the start. Sources say 1 or 2; only 2 gives their final place, 17th | crowd trouble                                  |
-| Ligue 1 2016/17        | Metz                | 2 off, 5 Jan 2017; 2 back, 3 Mar 2017, so none in the final table               | firecrackers thrown at a player                |
-| Ligue 1 2021/22        | Nice                | 1 off, 8 Sep 2021                                                               | crowd trouble                                  |
-| Ligue 1 2021/22        | Lyon                | 1 off, 8 Dec 2021                                                               | crowd trouble                                  |
-| Ligue 1 2023/24        | Montpellier         | 1 off, 25 Oct 2023                                                              | crowd trouble                                  |
-| Ligue 1 2026/27        | Marseille           | 1 off, 17 Dec 2026                                                              | missed a target for cutting wages              |
-| La Liga 2014/15        | Almería             | 3 off, after the last game                                                      | paid another club late                         |
+| Season                 | Club                | Points and dates                                                                | Reason to show                                           |
+| ---------------------- | ------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Premier League 2023/24 | Everton             | 10 off, 17 Nov 2023; 4 back, 26 Feb 2024; 2 off, 8 Apr 2024                     | broke spending rules                                     |
+| Premier League 2023/24 | Nottingham Forest   | 4 off, 18 Mar 2024                                                              | broke spending rules                                     |
+| Championship 2011/12   | Portsmouth          | 10 off, 17 Feb 2012                                                             | went into administration                                 |
+| Championship 2018/19   | Birmingham          | 9 off, 22 Mar 2019                                                              | broke spending rules                                     |
+| Championship 2019/20   | Wigan               | 12 off, after the last game                                                     | went into administration                                 |
+| Championship 2020/21   | Sheffield Wednesday | 12 off, from the start; 6 back, 4 Nov 2020                                      | broke spending rules                                     |
+| Championship 2021/22   | Derby               | 12 off, 22 Sep 2021; 9 off, 16 Nov 2021                                         | went into administration; broke spending rules           |
+| Championship 2021/22   | Reading             | 6 off, 17 Nov 2021                                                              | broke spending rules                                     |
+| Championship 2022/23   | Reading             | 6 off, 4 Apr 2023                                                               | broke spending rules                                     |
+| Championship 2022/23   | Wigan               | 3 off, 20 Mar 2023; 3 off, 19 May 2023, after the last game                     | paid wages late                                          |
+| Championship 2024/25   | Sheffield United    | 2 off, from the start                                                           | paid other clubs late                                    |
+| Championship 2025/26   | Sheffield Wednesday | 12 off, 24 Oct 2025; 6 off, 1 Dec 2025                                          | went into administration; missed payments                |
+| Championship 2025/26   | Leicester           | 6 off, 5 Feb 2026                                                               | broke spending rules                                     |
+| Championship 2025/26   | West Brom           | 2 off, 24 Apr 2026                                                              | broke spending rules                                     |
+| Championship 2026/27   | Southampton         | 4 off, from the start                                                           | spied on opponents' training                             |
+| Serie A 2010/11        | Bologna             | 1 off, 2 Dec 2010; 2 off, 13 Jan 2011                                           | missed tax and wage payments                             |
+| Serie A 2011/12        | Atalanta            | 6 off, from the start                                                           | match-fixing case                                        |
+| Serie A 2012/13        | Siena               | 6 off, from the start                                                           | match-fixing case                                        |
+| Serie A 2012/13        | Atalanta            | 2 off, from the start                                                           | match-fixing case                                        |
+| Serie A 2012/13        | Sampdoria           | 1 off, from the start                                                           | match-fixing case                                        |
+| Serie A 2012/13        | Torino              | 1 off, from the start                                                           | match-fixing case                                        |
+| Serie A 2012/13        | Napoli              | 2 off, 18 Dec 2012; 2 back, 17 Jan 2013, so none in the final table             | match-fixing case, points deduction overturned on appeal |
+| Serie A 2014/15        | Parma               | 1 off, 9 Dec 2014; 2 off, 13 Mar 2015; 4 off, 16 Apr 2015                       | missed tax and wage payments                             |
+| Serie A 2018/19        | Chievo              | 3 off, 13 Sep 2018                                                              | false accounting                                         |
+| Serie A 2020/21        | Napoli              | 1 off, 14 Oct 2020; 1 back, 22 Dec 2020, so none in the final table             | didn't turn up for a game at Juventus                    |
+| Serie A 2022/23        | Juventus            | 15 off, 20 Jan 2023; 15 back, 20 Apr 2023; 10 off, 22 May 2023                  | inflated transfer values                                 |
+| Ligue 1 2012/13        | Ajaccio             | 2 off, from the start. Sources say 1 or 2; only 2 gives their final place, 17th | crowd trouble                                            |
+| Ligue 1 2016/17        | Metz                | 2 off, 5 Jan 2017; 2 back, 3 Mar 2017, so none in the final table               | firecrackers thrown at a player                          |
+| Ligue 1 2021/22        | Nice                | 1 off, 8 Sep 2021                                                               | crowd trouble                                            |
+| Ligue 1 2021/22        | Lyon                | 1 off, 8 Dec 2021                                                               | crowd trouble                                            |
+| Ligue 1 2023/24        | Montpellier         | 1 off, 25 Oct 2023                                                              | crowd trouble                                            |
+| Ligue 1 2026/27        | Marseille           | 1 off, 17 Dec 2026                                                              | missed a target for cutting wages                        |
+| La Liga 2014/15        | Almería             | 3 off, after the last game                                                      | paid another club late                                   |
 
-The owner added "cleared on appeal" to Napoli 2012/13 on 28 December 2026.
+The owner added "points deduction overturned on appeal" to Napoli 2012/13 on 28 December 2026.
 
 The trio review found the last three to be added: Napoli 2020/21, Metz and Almería. Almería's shows in the Spanish federation's table, but not in every published one. A second search found none for the Bundesliga or the League of Ireland. The list may still not be complete, which is why the comparison above matters.
 

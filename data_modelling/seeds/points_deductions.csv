@@ -27,8 +27,8 @@ league,season,team_id,name,points,applies_from,reason,source
 135,2012,499,Atalanta,2,2012-07-01,match-fixing case,https://archivio.blitzquotidiano.it/sport/calcio-scommesse-penalizzazioni-atalanta-modena-grosseto-1253242
 135,2012,498,Sampdoria,1,2012-07-01,match-fixing case,https://www.aljazeera.com/sports/2012/12/18/napoli-docked-points-for-match-fixing-charges
 135,2012,503,Torino,1,2012-07-01,match-fixing case,https://www.aljazeera.com/sports/2012/12/18/napoli-docked-points-for-match-fixing-charges
-135,2012,492,Napoli,2,2012-12-18,"match-fixing case, cleared on appeal",https://www.aljazeera.com/sports/2012/12/18/napoli-docked-points-for-match-fixing-charges
-135,2012,492,Napoli,-2,2013-01-17,"match-fixing case, cleared on appeal",https://amp.foxsports.com/stories/soccer/napolis-two-point-penalty-overturned
+135,2012,492,Napoli,2,2012-12-18,"match-fixing case, points deduction overturned on appeal",https://www.aljazeera.com/sports/2012/12/18/napoli-docked-points-for-match-fixing-charges
+135,2012,492,Napoli,-2,2013-01-17,"match-fixing case, points deduction overturned on appeal",https://amp.foxsports.com/stories/soccer/napolis-two-point-penalty-overturned
 135,2014,523,Parma,1,2014-12-09,missed tax and wage payments,https://www.nbcsports.com/soccer/news/italian-side-parma-docked-one-point-for-failing-to-pay-players
 135,2014,523,Parma,2,2015-03-13,missed tax and wage payments,https://www.ilpost.it/2015/03/13/il-parma-ha-ricevuto-altri-due-punti-penalizzazione-serie-aver-pagato-i-dipendenti/
 135,2014,523,Parma,4,2015-04-16,missed tax and wage payments,https://www.ilpost.it/2015/04/16/parma-penalizzazione-quattro-punti-serie-a/

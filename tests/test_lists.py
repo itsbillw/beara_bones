@@ -391,10 +391,10 @@ def test_an_agreed_note_keeps_its_words(which):
     )
 
 
-NAPOLI = "match-fixing case, cleared on appeal"
+NAPOLI = "match-fixing case, points deduction overturned on appeal"
 
 
-def test_napolis_points_in_2012_say_that_they_were_cleared():
+def test_napolis_points_in_2012_say_that_the_deduction_was_overturned():
     reasons = [
         line["reason"]
         for line in rows("points_deductions")
