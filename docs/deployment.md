@@ -1253,16 +1253,19 @@ This release gives the league table its points deductions, right places and lett
 
 **The Pi can't go back by itself this time.** Its automatic way back is off whenever a release has a migration (a recorded database change), and this one has two. They change no existing table, so going back by hand is safe. **There is no point of no return.** There is no new setting, key, service or cost.
 
-**Before you merge,** read the words and sources of the nine lines listed in [`deductions.md`](releases/table-and-ratings/deductions.md): the site says them in public about named clubs. Also check that you can [sign in to the Pi](#start-here).
+**Before you merge,** read the words and sources of the nine lines listed in [`deductions.md`](releases/table-and-ratings/deductions.md): the site says them in public about named clubs. Then:
+
+- Write down the code at the very bottom of [itsbillw.eu/data](https://itsbillw.eu/data), after "Version". This section calls it OLD.
+- [Sign in to the Pi and type the block at the start](#start-here). Its last line must be OLD too. If it isn't, or you can't sign in, don't merge, and tell Claude.
 
 1. **Merge the pull request between 08:00 and 12:00 Spain time,** on a day when you can sign in to the Pi. Merge nothing else that day.
 
-   - You should see: a green tick on the merge in [GitHub's list](https://github.com/itsbillw/beara_bones/commits/main), usually within 10 minutes.
+   - You should see: a green tick on the merge in [GitHub's list](https://github.com/itsbillw/beara_bones/commits/main), usually within 10 minutes. Write down the seven-character code beside it. This section calls it NEW.
    - If you see a red cross: nothing has gone live. Tell Claude.
 
 2. **Reload [itsbillw.eu/data](https://itsbillw.eu/data) every few minutes.**
 
-   - You should see: at the very bottom, after "Version", the code of your merge. It usually takes less than 40 minutes.
+   - You should see: at the very bottom, after "Version", the code NEW. It usually takes less than 40 minutes. The page can be away for a minute or two meanwhile.
    - **New at once, everywhere:**
      - A club's "On pace for" counts all the games it really has, and goes away once its season is over.
      - Goal differences below zero have a real minus sign.
@@ -1273,29 +1276,37 @@ This release gives the league table its points deductions, right places and lett
      - With a keyboard, opening a club takes you to its name, and Back returns you to the link you pressed.
    - **New at once, on phones:** the weekday above each date on the card, a slightly wider table, the last three results under Form instead of five on the narrowest phones (up to 380 pixels wide), and "scroll for chances" above the projected finish.
    - **Not yet:** the asterisks, letters, footnotes and notes, the lower points, the new coloured places, "won on the pitch", and the joined ratings with their new caption.
-   - If the old code still shows after an hour: look in Telegram, and tell Claude. Don't press **Refresh pipeline** yet.
+   - **Telegram says "Deploying … failed" and "It needs you": don't wait.** The new version is in place but doesn't work properly. [Go back on the Pi](#going-back-from-this-release), also if the page opens.
+   - Telegram says "Deploying … failed" and "The site is back on …": the site is well again, with OLD. Press **Revert** on the pull request and merge the new one, or the next merge brings this release again. Then tell Claude.
+   - Telegram says "is not deployed": nothing has gone live, and nothing is broken. Tell Claude.
+   - No message, and the code OLD still shows after an hour: tell Claude. Don't press **Refresh pipeline**.
 
 3. **Wait 5 minutes. Sign in to the site, open the football page and press Refresh pipeline** at the top. Reload the page when "Running" goes away.
 
-   - You should see: in [this season's Championship table](https://itsbillw.eu/data?league=40&season=2026), "Southampton \*", and a line under the table that says why.
-   - If you don't: go to step 4, which finds out why.
+   - You should see: in [this season's Championship table](https://itsbillw.eu/data?league=40&season=2026), "Southampton \*", and a line under the table that says why. On a phone, the table shows three-letter codes: "SOU \*".
+   - "Pipeline is already running": wait until "Running" goes away, and press again.
+   - "The refresh hasn't started", or still "Running" after 45 minutes: tell Claude. The site works meanwhile.
+   - Anything else: go to step 4, which finds out why.
 
 4. **Open [itsbillw.eu/data/how-it-works](https://itsbillw.eu/data/how-it-works)** and look at the top row of "Recent publishes".
 
-   - You should see: a time after you pressed the button, and **Tables: 17**.
-   - Telegram says "Football publish failed": [go back](#going-back-from-this-release).
-   - Telegram says "Football pipeline failed": the download didn't work, and going back wouldn't help. Wait 30 minutes and do step 3 again.
-   - The row is new and says 15: the old version made that update. Wait 5 minutes and do step 3 once more. If it says 15 again, [go back](#going-back-from-this-release).
+   - You should see: a new row, with a time after you pressed the button, and **Tables: 17**. **A new row with 17: go on, whatever Telegram says about a league.**
+   - Otherwise, take the first line that fits:
+     - **Telegram says "Football publish failed":** [go back](#going-back-from-this-release). The site still works, with its old data.
+     - **The row is new, and says 15:** the old version made that update. Wait 5 minutes and do steps 3 and 4 once more. 15 again: [go back](#going-back-from-this-release).
+     - **Telegram says "Football pipeline failed", and the top row is the old one:** the download didn't work, and going back wouldn't help. Wait 30 minutes and do steps 3 and 4 once more. If it fails again, tell Claude. The page works without the new parts. The update tries again by itself at 23:45: do step 4 the next morning, and go on from there if it says 17.
+     - **Nothing in Telegram, and the top row is the old one:** wait 10 minutes and look again. Still the old one: tell Claude.
+     - **Anything else:** tell Claude.
 
-5. **Open [the Championship 2024/25](https://itsbillw.eu/data?league=40&season=2024).** Then press Leeds in the table, and reload the page that opens.
+5. **Open [the Championship 2024/25](https://itsbillw.eu/data?league=40&season=2024).** Then press Leeds in the table ("LEE" on a phone), and reload the page that opens.
 
    - You should see: C and P beside Leeds in the table. On Leeds' page, one unbroken rating line, with "Championship seasons shown" under it, also after the reload.
-   - If you don't: [go back](#going-back-from-this-release).
+   - If you don't: wait 10 minutes, reload the page and look once more. Still wrong: [go back](#going-back-from-this-release).
 
-6. **Open [the Championship 2021/22](https://itsbillw.eu/data?league=40&season=2021)** and look at Derby, then [2025/26](https://itsbillw.eu/data?league=40&season=2025) and Sheffield Wednesday. In each, move the slider under the season race through the season.
+6. **Open [the Championship 2021/22](https://itsbillw.eu/data?league=40&season=2021)** and look at Derby ("DER" on a phone), then [2025/26](https://itsbillw.eu/data?league=40&season=2025) and Sheffield Wednesday ("SWE"). In each, move the slider under the season race through the season.
 
    - You should see: points below zero in the table for a part of the season, lines in the race that go below zero, and no empty box on the page.
-   - If you don't: [go back](#going-back-from-this-release).
+   - If you don't: wait 10 minutes, reload the page and look once more. Still wrong: [go back](#going-back-from-this-release).
 
 7. **Look at two more things.** In the row from step 4, look at "Total", the seconds that building and publishing the tables took. Then open [Dagster](#dagster), and look at the tables `fct_points_deductions` and `fct_standings_by_round`.
 
@@ -1313,24 +1324,39 @@ This release gives the league table its points deductions, right places and lett
    - You should see: a last line that begins with "Compared 1 of 1", and no Wigan. [The guide to this command](pipeline.md#compare-our-points-with-the-suppliers) says what each answer means, and how to compare all seasons next.
    - If it stops: it says why. Nothing on the site changes, whatever it says.
 
-**Go back at once if** the football page doesn't open (try twice, 5 minutes apart), a section below the league table stays empty, or Telegram says "Football publish failed", or "a page of the site failed" with `/data` in it. The Pi's own check won't tell you: `/healthz` doesn't notice a broken football page.
+**Go back at once if:**
+
+- Telegram says "Deploying … failed" and "It needs you".
+- The football page doesn't open, twice, 5 minutes apart.
+- A section below the league table is empty, also 10 minutes later.
+- Telegram says "Football publish failed".
+- Telegram says "a page of the site failed" a second time, with "data", "football" or "address not known" in its line "Page:". One such message during an update can be a false alarm: somebody loaded the page just as the tables changed. After the first, do steps 5 and 6. If what they say is there, carry on, and show Claude the message later. If not, go back.
+
+The Pi's own check won't tell you: `/healthz` doesn't notice a broken football page.
 
 #### Going back from this release
 
-**Code, when the football page opens:**
+**Which one?** On the Pi, if the football page doesn't open or Telegram says "It needs you". Otherwise on GitHub.
+
+**Code, on GitHub:**
 
 1. Open the pull request on GitHub, press **Revert**, and create the new pull request that it offers.
 2. Merge that one when its checks are green. Allow 15 to 35 minutes, plus the Pi's own time, and only between 07:00 and 22:45 Spain time.
 3. When the bottom of the football page shows the code of this second merge, do "Data" below.
 
-**Code, when the football page doesn't open:** follow [part 4 of "When the site is down"](#4-go-back-to-the-version-before). It is quicker, but you have to sign in to the Pi. Don't start it between 23:30 and 05:00 Spain time. When it asks whether the database changed, it lists two files, whose names begin with `0014` and `0015`. Its next question prints `migrations.CreateModel` and `migrations.Migration`, and nothing else. That means it is safe to go on. Then do "Data" below.
+**Code, on the Pi** (quicker, but not between 23:30 and 05:00 Spain time):
+
+1. Follow [part 4 of "When the site is down"](#4-go-back-to-the-version-before), from its first line to its last. It also takes the release out on GitHub.
+2. Two codes in it are known already. **LIVE is NEW,** also if the football page still shows OLD. **GOOD must come out as OLD.** If it doesn't, [stop](#what-stop-means).
+3. When it asks whether the database changed, it lists two files, whose names begin with `0014` and `0015`. Its next question prints `migrations.CreateModel` and `migrations.Migration`, and nothing else. That means it is safe to go on. Anything else: [stop](#what-stop-means).
+4. When the bottom of the football page shows OLD, or the code of the merge that took the release out, do "Data" below.
 
 **Settings:** nothing to do. This release has none.
 
 **Data:**
 
 1. Wait 5 minutes, then press **Refresh pipeline**. Until that update has run, the page shows the lower points without a footnote, and the new ratings with the old caption.
-2. Look at the top row of "Recent publishes": it should be new, and say **Tables: 15**.
+2. Look at the top row of "Recent publishes": it should be new, and say **Tables: 15**. If not, wait 10 minutes and look again. Still not: tell Claude.
 3. Leave the rest alone. Two extra tables and the renamed lists stay behind, and nothing reads them. Don't restore a copy of the database: that would lose what members saved since it was made.
 
 **What is lost:** the new table, letters and joined ratings. Nothing that anybody saved, and no football data. If the release is merged again later, its new parts show after the next update.

@@ -67,9 +67,9 @@ Some facts are in no download, so people keep them by hand. The lists are in [`d
 **To change a list, on GitHub:**
 
 1. Open the list (the links above lead to its part of this page, and [this folder](https://github.com/itsbillw/beara_bones/tree/main/data_modelling/seeds) has the files), and press the pencil, "Edit this file".
-2. Add your line under the last one, or change the line that is wrong. Leave the first line as it is.
+2. Add your line under the last one, or change the line that is wrong. Press Enter once at the end of your line, and leave no spaces after it. Leave the first line of the list as it is.
 3. Press **Commit changes**, choose "Create a new branch for this commit and start a pull request", and press **Propose changes**, then **Create pull request**. A pull request is a change that waits for its checks and for you.
-4. Wait for the checks, about 10 minutes. If the one called `check` fails, open it and look for the words of your line: the message beside them says what is wrong. Nothing has gone live.
+4. Wait for the checks, about 10 minutes. If the one called `check` fails, open it and look for the words of your line: the message beside them says what is wrong. If it says "Fixing" and the name of the list, the reason is that line break, or a stray space at the end of a line. Nothing has gone live. Correct the list in the same pull request, and the checks run again.
 5. When all are green, press **Merge pull request**. The site shows the change after that night's update.
 
 **To see it the same day,** wait until the bottom of the football page shows the code of your merge after "Version", usually within 40 minutes in the daytime. Then press **Refresh pipeline** at the top of the page. Pressed earlier, it still uses the old list.
@@ -104,7 +104,9 @@ league,season,team_id,name,points,applies_from,reason,source
 
 **Points given back are a line of their own.** Don't change or remove the first line: the table at an earlier matchweek still needs it. Everton's 2023/24 is three lines: 10 off, 4 back, 2 off.
 
-**If the club's season is over,** the list of `FINISHED` seasons in [`tests/test_lists.py`](../tests/test_lists.py) holds its total, so that nobody changes an old table by accident. When you change one on purpose, the check fails and names the club, with "If you meant it, change FINISHED in this file too". Put the new total there, in the same pull request. If you'd rather not touch that file, ask Claude to do it. A club that isn't in `FINISHED` needs no change there.
+**If the club's season is over,** a second list, `FINISHED` in [`tests/test_lists.py`](../tests/test_lists.py), guards it, so that nobody changes an old table by accident. It holds the points taken off each club in the end, less any given back. They aren't the club's points in the table. The entry `(40, 2019, 61): 12` says: league 40, season 2019, club 61 (Wigan), 12 points off.
+
+When you change one of these on purpose, the check fails and names the club, with "If you meant it, change FINISHED in this file too". Put the new number of points off there, in the same pull request. If you'd rather not touch that file, ask Claude to do it. A club that isn't in `FINISHED` needs no change there.
 
 No check can find a new ruling in the season being played. Somebody has to notice it and add the line. [The comparison with the supplier's tables](#compare-our-points-with-the-suppliers) helps.
 
