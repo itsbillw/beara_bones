@@ -1,8 +1,9 @@
 import { emit } from "./events.js";
 import { state } from "./state.js";
-import { clear, crest, el, ordinal, pathFor, svg } from "./dom.js";
+import { clear, crest, el, ordinal, pathFor, points, svg } from "./dom.js";
 import { lastIndex } from "./model.js";
 import { spread } from "./spread.js";
+import { changeText } from "./table_model.js";
 import { hideTip, matchLine, showTip } from "./tooltip.js";
 
 const race = { svg: null, lines: new Map(), ends: new Map(), dims: null };
@@ -40,14 +41,13 @@ function raceScales() {
     const n = Math.max(model.ids.length, 2);
     y = (pos) => d.m.top + ((pos - 1) / (n - 1)) * innerH;
   } else {
-    let top = 0;
-    model.ids.forEach((id) => {
-      const pts = model.series[id].pts;
-      top = Math.max(top, pts[pts.length - 1]);
-    });
-    const yMax = Math.max(10, Math.ceil((top * 1.08) / 10) * 10);
-    y = (pts) => d.m.top + innerH - (pts / yMax) * innerH;
-    y.max = yMax;
+    const totals = model.ids.flatMap((id) => model.series[id].pts);
+    const max = Math.max(10, Math.ceil((Math.max(...totals) * 1.08) / 10) * 10);
+    // Points taken off can leave a club below zero.
+    const min = Math.min(0, Math.floor(Math.min(...totals) / 10) * 10);
+    y = (pts) => d.m.top + ((max - pts) / (max - min)) * innerH;
+    y.max = max;
+    y.min = min;
   }
   return { x: x, y: y, innerW: innerW, innerH: innerH, maxRound: maxRound };
 }
@@ -125,9 +125,16 @@ export function buildRace() {
       );
     });
   } else {
-    for (let v = 0; v <= sc.y.max; v += sc.y.max > 60 ? 20 : 10) {
+    const { min, max } = sc.y;
+    const step = max > 60 ? 20 : 10;
+    // Zero is always one of them, and so is the lowest, whatever the step.
+    const values = new Set([min]);
+    for (let v = Math.ceil(min / step) * step; v <= max; v += step)
+      values.add(v);
+    values.forEach((v) => {
       grid.appendChild(
         svg("line", {
+          class: v === 0 && min < 0 && "is-zero",
           x1: d.m.left,
           x2: d.m.left + sc.innerW,
           y1: sc.y(v),
@@ -140,10 +147,10 @@ export function buildRace() {
           x: d.m.left - 8,
           y: sc.y(v) + 4,
           "text-anchor": "end",
-          text: v,
+          text: points(v),
         }),
       );
-    }
+    });
   }
   const step = sc.maxRound > 30 ? 5 : sc.maxRound > 12 ? 2 : 1;
   const ticks = [];
@@ -325,6 +332,7 @@ function onRaceHover(event) {
   const team = model.teams.get(best);
   const s = model.series[best];
   const games = s.games[k] || [];
+  const changed = changeText(state.data.table_facts, best, k);
   showTip(
     [
       el(
@@ -338,10 +346,11 @@ function onRaceHover(event) {
         text:
           model.snapshots[k].label +
           " · " +
-          s.pts[k] +
+          points(s.pts[k]) +
           " pts" +
           (s.pos[k] ? ` · ${ordinal(s.pos[k])}` : ""),
       }),
+      changed ? el("div", { text: changed }) : null,
       games.map((m) => matchLine(m, best)),
       k > 0 && !games.length
         ? el("div", { class: "fd-tip-meta", text: "No game this matchweek" })

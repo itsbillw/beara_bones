@@ -1,7 +1,8 @@
 import { state } from "./state.js";
-import { clear, el, fmt, ordinal, svg } from "./dom.js";
-import { currentTable } from "./model.js";
+import { append, clear, el, fmt, ordinal, points, svg } from "./dom.js";
+import { currentTable, lastIndex } from "./model.js";
 import { tableTeamButton } from "./table.js";
+import { deductionText } from "./table_model.js";
 import { eloForSeason } from "./elo.js";
 import * as Models from "./goals_model.js";
 
@@ -83,14 +84,33 @@ function computeProjection(model, elo) {
   };
 }
 
+/* The odds columns of a league that clubs go up from. */
+const SHORT = {
+  "Automatic promotion": "Top two",
+  "Promotion play-offs": "Play-offs",
+  Relegation: "Go down",
+};
+
 /* Odds columns: the title, then each table zone. */
 function oddsColumns() {
   const cols = [{ label: "Title", from: 1, to: 1, kind: "title" }];
-  state.model.zones.forEach((z) => {
+  const { zones } = state.model;
+  const goingUp = zones.some((z) => z.label === "Automatic promotion");
+  zones.forEach((z) => {
     if (z.from === 1 && z.to === 1) return;
-    cols.push({ label: z.label, from: z.from, to: z.to, kind: z.kind });
+    cols.push({ ...z, label: (goingUp && SHORT[z.label]) || z.label });
   });
   return cols;
+}
+
+/* The points won on the pitch: expected points don't know of any taken off. */
+function pointsWon(row) {
+  return 3 * row.w + row.d;
+}
+
+/* "30–40", or "−8 to −2", because a dash beside a minus sign is hard to read. */
+function rangeText(low, high) {
+  return low < 0 ? `${points(low)} to ${points(high)}` : `${low}–${high}`;
 }
 
 function zoneOdds(sim, col) {
@@ -111,6 +131,7 @@ function renderProjection() {
   const model = state.model;
   const box = clear(document.getElementById("fd-proj"));
   const sub = document.getElementById("fd-proj-sub");
+  const facts = state.data.table_facts;
   const ids = model.ids.slice();
   if (proj.sim) {
     sub.textContent =
@@ -127,7 +148,8 @@ function renderProjection() {
     );
   } else {
     sub.textContent =
-      "Season complete. Expected points show what each team's goals for and against were worth, against the points it got.";
+      "Season complete. Expected points show what each team's goals for and against were worth, against the points it " +
+      (facts ? "won on the pitch." : "got.");
     ids.sort((a, b) => proj.table[a].pos - proj.table[b].pos);
   }
   const cols = proj.sim ? oddsColumns() : [];
@@ -179,7 +201,7 @@ function renderProjection() {
   ids.forEach((id, i) => {
     const team = model.teams.get(id);
     const row = proj.table[id];
-    const diff = row.pts - proj.xpts[id];
+    const diff = pointsWon(row) - proj.xpts[id];
     const tr = el(
       "tr",
       { "data-team": id },
@@ -189,7 +211,7 @@ function renderProjection() {
         el("span", { class: "fd-pos", text: i + 1 }),
       ),
       el("td", { class: "fd-col-team" }, tableTeamButton(team)),
-      el("td", { class: "fd-num", text: row.pts }),
+      el("td", { class: "fd-num", text: points(row.pts) }),
       el(
         "td",
         { class: "fd-num fd-proj-xpts" },
@@ -227,28 +249,41 @@ function renderProjection() {
     }
     body.appendChild(tr);
   });
-  box.appendChild(
-    el(
-      "div",
-      { class: "fd-table-wrap" },
-      el(
-        "table",
-        { class: "fd-table fd-proj-table" },
-        el("thead", null, head),
-        body,
-      ),
-    ),
-  );
+  const notes = ids.map((id) => {
+    const taken = deductionText(facts, id, lastIndex());
+    return taken && `${model.teams.get(id).name}: ${taken}.`;
+  });
   if (proj.sim)
-    box.appendChild(
-      el("p", {
-        class: "fd-proj-note",
-        text:
-          "A model, not a crystal ball: it knows only this season's goals" +
-          (proj.fit.eloPrior ? " and each team's pre-season Elo" : "") +
-          ", nothing about injuries, transfers or form swings.",
-      }),
+    notes.push(
+      "A model, not a crystal ball: it knows only this season's goals" +
+        (proj.fit.eloPrior ? " and each team's pre-season Elo" : "") +
+        ", nothing about injuries, transfers or form swings." +
+        (facts
+          ? " Expected points are compared with the points won on the pitch."
+          : ""),
     );
+  const table = el(
+    "table",
+    { class: "fd-table fd-proj-table" },
+    el("thead", null, head),
+    body,
+  );
+  const wrap = el("div", { class: "fd-table-wrap" }, table);
+  const hint =
+    proj.sim &&
+    el("p", { class: "fd-proj-scroll", text: "scroll for chances" });
+  append(box, [
+    hint,
+    wrap,
+    notes.map((text) => text && el("p", { class: "fd-proj-note", text: text })),
+  ]);
+  if (!hint) return;
+  // How wide the table is depends on the league's headings and on the screen.
+  const sizes = new ResizeObserver(() => {
+    hint.hidden = wrap.scrollWidth <= wrap.clientWidth;
+  });
+  sizes.observe(wrap);
+  sizes.observe(table);
 }
 
 function projectionAxis(proj, ids) {
@@ -262,7 +297,7 @@ function projectionAxis(proj, ids) {
     lo = Math.min(lo, proj.table[id].pts);
     hi = Math.max(hi, proj.table[id].pts);
   });
-  return { lo: Math.max(0, lo - 2), hi: hi + 2 };
+  return { lo: lo < 0 ? lo - 2 : Math.max(0, lo - 2), hi: hi + 2 };
 }
 
 function rangeBar(s, now, axis) {
@@ -275,13 +310,11 @@ function rangeBar(s, now, axis) {
       class: "fd-range",
       title:
         "Now " +
-        now +
+        points(now) +
         " · projected " +
-        mean +
+        points(mean) +
         " (" +
-        s.lowPts +
-        "–" +
-        s.highPts +
+        rangeText(s.lowPts, s.highPts) +
         " in 8 of 10 runs)",
     },
     el("span", { class: "fd-range-now", style: { left: at(now) } }),
@@ -293,7 +326,7 @@ function rangeBar(s, now, axis) {
       },
     }),
     el("span", { class: "fd-range-mean", style: { left: at(s.meanPts) } }),
-    el("span", { class: "fd-range-label", text: mean }),
+    el("span", { class: "fd-range-label", text: points(mean) }),
   );
 }
 
@@ -316,8 +349,8 @@ export function renderTeamProjection() {
     );
     return;
   }
-  const row = proj.table[id];
-  const diff = row.pts - proj.xpts[id];
+  const won = pointsWon(proj.table[id]);
+  const diff = won - proj.xpts[id];
   const lines = [];
   if (proj.sim) {
     const s = proj.sim[id];
@@ -326,13 +359,11 @@ export function renderTeamProjection() {
       el(
         "p",
         { class: "fd-proj-team-line" },
-        el("strong", { text: `${Math.round(s.meanPts)} pts` }),
+        el("strong", { text: `${points(Math.round(s.meanPts))} pts` }),
         el("span", {
           text:
             " projected (" +
-            s.lowPts +
-            "–" +
-            s.highPts +
+            rangeText(s.lowPts, s.highPts) +
             "). Most likely " +
             ordinal(likely) +
             ", " +
@@ -349,8 +380,8 @@ export function renderTeamProjection() {
         "Expected points so far " +
         fmt(proj.xpts[id], 1) +
         " against " +
-        row.pts +
-        " actual (" +
+        won +
+        (state.data.table_facts ? " won on the pitch (" : " actual (") +
         (diff >= 0 ? "+" : "−") +
         fmt(Math.abs(diff), 1) +
         ").",

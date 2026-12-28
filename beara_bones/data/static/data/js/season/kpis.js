@@ -4,6 +4,7 @@ import {
   el,
   fmt,
   longDateFmt,
+  points,
   relativeDays,
   teamButton,
 } from "./dom.js";
@@ -61,10 +62,16 @@ export function renderKpis() {
   if (leader?.p) {
     const lead = table[1] ? leader.pts - table[1].pts : 0;
     const leaderTeam = model.teams.get(leader.id);
+    // The C comes only once the season is final. Level at the top, a league may crown the other club, so then
+    // neither has it.
+    const facts = state.data.table_facts;
+    const champion = facts
+      ? facts.final && facts.letters[leader.id]?.includes("C")
+      : finished;
     const leaderKpi = kpi(
-      finished ? "Champions" : "Top of the table",
+      champion ? "Champions" : "Top of the table",
       "",
-      `${leader.pts} pts · ${lead ? `${lead} clear` : "level on points"}`,
+      `${points(leader.pts)} pts · ${lead ? `${lead} clear` : "level on points"}`,
     );
     leaderKpi
       .querySelector(".fd-kpi-value")
@@ -83,7 +90,7 @@ export function renderKpis() {
       kpi(
         card ? "In play at the last update" : "Live now",
         playing + (playing === 1 ? " game" : " games"),
-        "Scores update with the pipeline",
+        "Scores update once a night",
         "live",
       ),
     );

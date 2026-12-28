@@ -67,7 +67,12 @@ export function ordinal(n) {
 }
 
 export function signed(n) {
-  return n > 0 ? `+${n}` : String(n);
+  return n > 0 ? `+${n}` : points(n);
+}
+
+/* Points, which can be below zero, with a real minus sign. */
+export function points(n) {
+  return String(n).replace("-", "−");
 }
 
 export function fmt(n, digits) {

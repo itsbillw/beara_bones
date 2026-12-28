@@ -369,7 +369,7 @@ models:
         description: Goal difference
         data_type: bigint
       - name: pts
-        description: "Points: 3 for a win, 1 for a draw"
+        description: "3 for a win, 1 for a draw, less any points taken off (overall view only)"
         data_type: bigint
         constraints: [{ type: not_null }]
         data_tests:
@@ -626,6 +626,11 @@ models:
     description: >
       Every team's Elo rating after each game of its league (every played, dated game, any stage), plus each
       season's start point, in series order (seq, from 0). day is days since 1970-01-01 of the UTC date.
+      Clubs start at 1500 in a league's first season here, and each summer a rating moves a fifth of the way back
+      to 1500. A club that joins later starts at the average rating of the clubs that left. The Premier League and
+      the Championship are different, as they share one scale: a club keeps its rating when it moves between them,
+      Championship ratings start at 1275 and move back to that, and a club that joins either league after the first
+      season, without having played in one of them the season before, starts at 1275 too.
     config:
       tags: [serving]
       access: public
@@ -771,7 +776,7 @@ models:
         data_type: boolean
         constraints: [{ type: not_null }]
       - name: playoffs_note
-        description: A hand-written note on the season's play-offs, from season_notes
+        description: A hand-written note on the season's play-offs, from league_notes
         data_type: varchar
 
   - name: fct_fixture_labels
@@ -844,3 +849,96 @@ models:
         description: It played in this league's play-offs that season
         data_type: boolean
         constraints: [{ type: not_null }]
+
+  - name: fct_points_deductions
+    description: >
+      Points taken off a club by a ruling, or given back by a later one, and the matchweek each counts from. One row
+      per ruling. They come from the project's hand-kept list points_deductions, which also has the date and the
+      source of each. A ruling dated after the last matchweek played counts in the latest one until its own has been
+      played. A line for a club that isn't in the season is left out.
+    config:
+      tags: [serving]
+      access: public
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || seq"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        description: The year the season starts in, as the API numbers it
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: team_key
+        description: The club's key, as in dim_team
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: seq
+        description: The ruling's number in its league-season, from 1, in order of date
+        data_type: integer
+        constraints: [{ type: not_null }]
+      - name: k
+        description: The matchweek the points come off from, as in fct_matchweeks; 0 means from the start
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: points
+        description: How many points were taken off; below zero when points were given back
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: reason
+        description: Why, in a few plain words about the club
+        data_type: varchar
+        constraints: [{ type: not_null }]
+
+  - name: dim_season_table
+    description: >
+      What the site says about a season besides its table's rows: who won it, the notes under the table, and the
+      rating scale that its league shares. One row per league-season with matchweek games. The notes come from the
+      project's hand-kept list league_notes, which also has the source of each.
+    config:
+      tags: [serving]
+      access: public
+      contract: { enforced: true }
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: season
+        description: The year the season starts in, as the API numbers it
+        data_type: bigint
+        constraints: [{ type: not_null }]
+      - name: is_over
+        description: >
+          True once a matchweek game was played and either none is left or the league's next season is loaded, as some
+          results never come. A game that was postponed or stopped, or has no result yet, is still left; a cancelled
+          one isn't. Play-offs don't count.
+        data_type: boolean
+        constraints: [{ type: not_null }]
+      - name: champion
+        description: >
+          The key, as in dim_team, of the club in first place once the season is over. Null until then, or if the
+          league separates level clubs by its own rule and the first two are level on points.
+        data_type: bigint
+      - name: table_note
+        description: A hand-written note on how this season's table differs from the official one
+        data_type: varchar
+      - name: ties_note
+        description: A hand-written note on how level clubs are ordered, the same in every season of the league
+        data_type: varchar
+      - name: rating_scale
+        description: >
+          The id of the top league on the Elo rating scale that this league shares, the same for each league on it, so
+          their ratings can be compared. Null for a league with a scale of its own, and until the season's first game
+          is played.
+        data_type: bigint

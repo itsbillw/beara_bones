@@ -33,6 +33,8 @@ Format: `NNNN-short-title.md` with **Status** (Accepted, Superseded by ADR-NNNN)
 | [0025](0025-alerts-for-site-errors.md)              | A failed page sends a Telegram message, without its details            |
 | [0026](0026-the-site-gives-up-on-the-file-store.md) | The site gives up on the file store in seconds, then leaves it alone   |
 | [0027](0027-fixtures-facts-warn-and-never-block.md) | The fixtures card's facts have their own tables, and only warn         |
+| [0028](0028-points-deductions-kept-by-hand.md)      | Points deductions are a list kept by hand, dated and with sources      |
+| [0029](0029-one-rating-scale-for-two-leagues.md)    | The Premier League and the Championship share one rating scale         |
 
 ## The R-rulings
 
@@ -41,7 +43,7 @@ Code and the Project D specs used to cite "ruling R4", "ruling R7" and so on. Th
 | Ruling  | Now                                                               |
 | ------- | ----------------------------------------------------------------- |
 | R4      | [ADR-0011](0011-team-name-first-seen.md)                          |
-| R6      | [ADR-0007](0007-atomic-publish.md) (the publish writes 15 tables) |
+| R6      | [ADR-0007](0007-atomic-publish.md) (the publish writes 17 tables) |
 | R7      | [ADR-0008](0008-one-serving-table-per-statement.md)               |
 | R8      | [ADR-0012](0012-head-to-head-order.md)                            |
 | R9, R10 | [ADR-0013](0013-season-payload-layout-and-budget.md)              |

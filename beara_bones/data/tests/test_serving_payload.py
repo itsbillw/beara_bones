@@ -9,6 +9,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from data.models import Fixture, League, Season
+from football.testing import FIXED_LISTS
 
 from .helpers import MARTS_FIXTURES, _earlier_season, _marts_page, _publish
 
@@ -43,7 +44,7 @@ class ServingPayloadTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        _publish(cls, _marts_pages(), run_id="serving-payload-tests")
+        _publish(cls, _marts_pages(), run_id="serving-payload-tests", lists=FIXED_LISTS)
         Season.objects.get_or_create(api_year=2024, defaults={"display": "2024/25"})
         League.objects.get_or_create(id=357, defaults={"name": "Empty League", "order": 9})
         Season.objects.get_or_create(api_year=2010, defaults={"display": "2010/11"})
@@ -65,7 +66,7 @@ class ServingPayloadTests(TestCase):
         for league, year in cases:
             with self.subTest(league=league, season=year):
                 payload = serving_payload.season_payload(league, year)
-                self.assertEqual(set(payload), today | facts | {"fixtures"})
+                self.assertEqual(set(payload), today | facts | {"fixtures", "table_facts"})
                 for m in payload["matches"]:
                     self.assertEqual(
                         set(m),
@@ -397,10 +398,10 @@ class ServingPayloadTests(TestCase):
     # The payload budget (spec Global Constraint: under 2x the pre-marts payload, gzipped; ADR-0013
     # gates seasons of 100+ games). D1's parity check measured synthetic_380 (league 980, 2024) with the
     # old builder, data.season.season_payload, as 5,588 bytes gzipped (task-10 report), the ADR-0013 layout as
-    # 1.80x. The embedded payload is 10,163 bytes today (1.82x), the fixtures card's facts included, pinned
-    # below (2% slack for zlib versions).
+    # 1.80x. The embedded payload is 10,215 bytes today (1.83x), the fixtures card's and the league table's
+    # facts included, pinned below (2% slack for zlib versions).
     OLD_PAYLOAD_GZIP_980_2024 = 5_588
-    PAYLOAD_GZIP_980_2024 = 10_163
+    PAYLOAD_GZIP_980_2024 = 10_215
     MAX_PAYLOAD_RATIO = 2.0
 
     def test_the_embedded_payload_stays_within_the_budget(self) -> None:

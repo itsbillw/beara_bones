@@ -20,7 +20,7 @@ from data import serving_payload
 from data.publishing import serving_conninfo
 from data.serving_payload import season_payload
 from football.serving import publish_marts
-from football.testing import api_page, build_marts, story_pages
+from football.testing import FIXED_LISTS, api_page, build_marts, story_pages
 
 from .helpers import _marts_page, _publish
 
@@ -82,7 +82,9 @@ class FixturesCardTests(TestCase):
     def setUpTestData(cls) -> None:
         pages: dict[tuple[int, int], dict | list[dict]] = {**story_pages(NOW)}
         pages[(980, 2024)] = _synthetic_with_play_offs()
-        _publish(cls, pages, run_id="fixtures-card-tests", pulled_at=NOW)
+        note = '40,2025,playoffs,"One club was expelled, so another took its place.",https://example.org\n'
+        lists = FIXED_LISTS | {"league_notes": FIXED_LISTS["league_notes"] + note}
+        _publish(cls, pages, run_id="fixtures-card-tests", pulled_at=NOW, lists=lists)
 
     def setUp(self) -> None:
         cache.clear()
@@ -134,10 +136,7 @@ class FixturesCardTests(TestCase):
         self.assertEqual(final["date"], (NOW - timedelta(weeks=31)).isoformat())
 
     def test_an_odd_season_carries_its_note(self) -> None:
-        self.assertEqual(
-            self.card(40, 2025)["note"],
-            "Southampton won their semi-final but were then expelled, so Middlesbrough played in the final.",
-        )
+        self.assertEqual(self.card(40, 2025)["note"], "One club was expelled, so another took its place.")
 
     def test_a_club_from_another_division_has_a_name_and_a_code(self) -> None:
         card = self.card(78, 2023)

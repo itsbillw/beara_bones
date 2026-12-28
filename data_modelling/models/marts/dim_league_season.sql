@@ -38,13 +38,21 @@ summary as (
     group by league, season
 ),
 
+-- A place's colour can change from one season to the next. An empty season_from or season_to means no limit.
 seeded as (
     select
-        league,
-        to_json(list({ 'from': pos_from, 'to': pos_to, 'label': label, 'kind': kind } order by pos_from))::varchar
-            as zones
-    from {{ ref('league_zones') }}
-    group by league
+        s.league,
+        s.season,
+        to_json(list(
+            { 'from': p.pos_from, 'to': p.pos_to, 'label': p.label, 'kind': p.kind } order by p.pos_from
+        ))::varchar as zones
+    from summary as s
+    inner join {{ ref('table_places') }} as p
+        on
+            s.league = p.league
+            and s.season >= coalesce(p.season_from, s.season)
+            and s.season <= coalesce(p.season_to, s.season)
+    group by s.league, s.season
 )
 
 select
@@ -68,4 +76,4 @@ select
     ) as zones
 from summary as s
 inner join teams as t using (league, season)
-left join seeded as z on s.league = z.league
+left join seeded as z on s.league = z.league and s.season = z.season

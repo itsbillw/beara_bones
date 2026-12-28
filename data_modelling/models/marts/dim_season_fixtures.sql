@@ -111,5 +111,5 @@ from chosen as c
 left join first_rounds as f on c.league = f.league and c.season = f.season
 left join latest_results as r on c.league = r.league and c.season = r.season
 left join last_rounds as w on c.league = w.league and c.season = w.season
-left join {{ ref('season_notes') }} as n on c.league = n.league and c.season = n.season
+left join {{ ref('league_notes') }} as n on c.league = n.league and c.season = n.season and n.kind = 'playoffs'
 order by c.league, c.season

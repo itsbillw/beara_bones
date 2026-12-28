@@ -4,15 +4,18 @@ Lives in the package, not tests/, so the Django tests can use it too. The page b
 api_page) live in football.api_pages, for the demo seed; they are re-exported here for the tests.
 """
 
-from collections.abc import Mapping
+import shutil
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import psycopg
 
 from football.api_pages import api_item, api_page
-from football.gates import CURRENT_SELECT, run_dbt
+from football.gates import CURRENT_SELECT, DBT_PROJECT_DIR, run_dbt
 from football.raw_store import make_pull_id
 from football.serving import publish_marts
 from football.warehouse import load_pull, record_outcome
@@ -20,6 +23,7 @@ from football.warehouse import load_pull, record_outcome
 __all__ = [
     "PULLED_AT",
     "MARTS_SELECT",
+    "FIXED_LISTS",
     "api_item",
     "api_page",
     "build_marts",
@@ -32,14 +36,51 @@ __all__ = [
 PULLED_AT = datetime(2025, 8, 18, 6, 0, tzinfo=UTC)
 MARTS_SELECT = f"+{CURRENT_SELECT}"  # plus the staging models they read
 
+# The hand-kept lists as they stay for the tests, for `lists` below. A test that pins what is published uses these, or
+# a list of its own, because a new line in a real list must never need a test changed. No notes and no points.
+FIXED_LISTS = {
+    "table_places": """league,season_from,season_to,pos_from,pos_to,label,kind
+39,,,1,4,Champions League,ucl
+39,,,5,5,Europa League,uel
+39,,,18,20,Relegation,rel
+40,,,1,2,Automatic promotion,ucl
+40,,2025,3,6,Promotion play-offs,uel
+40,2026,,3,8,Promotion play-offs,uel
+40,,,22,24,Relegation,rel
+78,,,1,4,Champions League,ucl
+78,,,5,5,Europa League,uel
+78,,,16,16,Relegation play-off,playoff
+78,,,17,18,Relegation,rel
+""",
+    "league_ladder": "league,league_above,clubs_up,rating_gap\n40,39,3,225\n",
+    "league_notes": "league,season,kind,note,source\n",
+    "points_deductions": "league,season,team_id,name,points,applies_from,reason,source\n",
+    "team_codes": "team_id,name,code\n82,Montpellier,MTP\n1356,Blackpool,BPL\n",
+}
 
 PagesByLeagueSeason = Mapping[tuple[int, int], dict[str, Any] | list[dict[str, Any]]]
 
 
-def build_marts(
-    tmp_path: Path, pages_by_league_season: PagesByLeagueSeason, *, pulled_at: datetime = PULLED_AT
-) -> Path:
-    """Load each (league, season)'s page(s) as a pull passed at `pulled_at`, build the marts, return the DuckDB path."""
+def _project_with(tmp_path: Path, lists: Mapping[str, str]) -> Path:
+    """A copy of the dbt project under `tmp_path`, with these hand-kept lists (name: CSV text) in place of its own."""
+    project = tmp_path / "data_modelling"
+    shutil.copytree(DBT_PROJECT_DIR, project, ignore=shutil.ignore_patterns("target", "logs", "__pycache__"))
+    for name, text in lists.items():
+        path = project / "seeds" / f"{name}.csv"
+        assert path.exists(), f"no hand-kept list called {name}"
+        path.write_text(text)
+    return project
+
+
+@contextmanager
+def _lists_in_place(tmp_path: Path, lists: Mapping[str, str] | None) -> Iterator[None]:
+    """Point dbt at the project with `lists` for every run made inside: the build's, and the publish's."""
+    project = _project_with(tmp_path, lists) if lists else DBT_PROJECT_DIR
+    with patch("football.gates.DBT_PROJECT_DIR", project):
+        yield
+
+
+def _build(tmp_path: Path, pages_by_league_season: PagesByLeagueSeason, pulled_at: datetime) -> Path:
     db = tmp_path / "football.duckdb"
     for (league, season), pages in pages_by_league_season.items():
         pull_id = make_pull_id(league, season, pulled_at)
@@ -51,6 +92,21 @@ def build_marts(
     return db
 
 
+def build_marts(
+    tmp_path: Path,
+    pages_by_league_season: PagesByLeagueSeason,
+    *,
+    pulled_at: datetime = PULLED_AT,
+    lists: Mapping[str, str] | None = None,
+) -> Path:
+    """Load each (league, season)'s page(s) as a pull passed at `pulled_at`, build the marts, return the DuckDB path.
+
+    `lists` replaces hand-kept lists by name with made-up CSV text, so that a test doesn't depend on the real ones.
+    Publishing runs dbt again, on the real lists: to publish made-up ones, use publish_pages."""
+    with _lists_in_place(tmp_path, lists):
+        return _build(tmp_path, pages_by_league_season, pulled_at)
+
+
 def publish_pages(
     tmp_path: Path,
     pages_by_league_season: PagesByLeagueSeason,
@@ -58,10 +114,13 @@ def publish_pages(
     *,
     run_id: str,
     pulled_at: datetime = PULLED_AT,
+    lists: Mapping[str, str] | None = None,
 ) -> Path:
-    """build_marts, then publish them into `conninfo`'s serving schema. Returns the DuckDB path."""
-    db = build_marts(tmp_path, pages_by_league_season, pulled_at=pulled_at)
-    result = publish_marts(db, conninfo, run_id=run_id)
+    """Build the marts as build_marts does, then publish them into `conninfo`'s serving schema, on the same
+    `lists`. Returns the DuckDB path."""
+    with _lists_in_place(tmp_path, lists):
+        db = _build(tmp_path, pages_by_league_season, pulled_at)
+        result = publish_marts(db, conninfo, run_id=run_id)
     assert result.published, result.failures
     return db
 

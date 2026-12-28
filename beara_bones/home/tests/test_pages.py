@@ -332,8 +332,11 @@ class FootballTeaserTests(TestCase):
     def setUpTestData(cls) -> None:
         from data.serving_payload import league_season_defaults
 
-        from football.testing import api_page, publish_pages
+        from football.testing import api_page, drop_serving, publish_pages
 
+        # A read of another class's publish would hold its lock to the end of this class, and the publish below, on
+        # a connection of its own, would wait for it for ever. With no tables there is nothing to lock.
+        drop_serving(_serving_conninfo())
         cache.clear()
         league_id, season = league_season_defaults()
         assert league_id is not None and season is not None

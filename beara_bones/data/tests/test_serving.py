@@ -136,7 +136,9 @@ class NothingPublishedTests(TestCase):
         self.assertEqual(self.client.get(reverse("data:data")).status_code, 200)
         self.assertEqual(self.client.get(reverse("data:season_tables_api"), {"league": 39}).status_code, 200)
         self.assertEqual(self.client.get(reverse("data:h2h_api"), {"a": 1, "b": 2}).json()["played"], 0)
-        self.assertEqual(self.client.get(reverse("data:elo_api"), {"league": 39}).json()["teams"], {})
+        ratings = self.client.get(reverse("data:elo_api"), {"league": 39}).json()
+        self.assertEqual((ratings["teams"], ratings["shared"]), ({}, None))
+        self.assertEqual(self.client.get(reverse("data:elo_club_api"), {"league": 39, "team": 1}).status_code, 404)
         self.assertEqual(self.client.get(reverse("data:crest", kwargs={"team_id": 5})).status_code, 404)
 
 

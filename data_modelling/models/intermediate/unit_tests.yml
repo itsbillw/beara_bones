@@ -272,7 +272,7 @@ unit_tests:
           78,2012,34,upcoming,1,2,true,true
           78,2012,35,upcoming,2,1,true,true
           2,2025,900,played,1,2,false,false
-      - input: ref('league_above')
+      - input: ref('league_ladder')
         format: csv
         rows: |
           league,league_above,clubs_up
@@ -280,23 +280,76 @@ unit_tests:
     expect:
       format: csv
       rows: |
-        league,season,league_above,clubs_up,is_finished,moves_known
-        40,2001,39,3,true,true
-        40,2002,39,3,false,false
-        39,2001,,,true,true
-        39,2002,,,false,false
-        40,2011,39,3,true,false
-        40,2012,39,3,false,false
-        39,2012,,,false,false
-        40,2021,39,3,true,false
-        39,2022,,,false,false
-        40,2031,39,3,false,false
-        40,2032,39,3,false,false
-        39,2032,,,false,false
-        40,2041,39,3,true,false
-        40,2042,39,3,false,false
-        39,2042,,,false,false
-        78,2001,,,true,false
-        78,2002,,,false,false
-        78,2011,,,false,false
-        78,2012,,,false,false
+        league,season,league_above,clubs_up,is_finished,is_over,moves_known
+        40,2001,39,3,true,true,true
+        40,2002,39,3,false,false,false
+        39,2001,,,true,true,true
+        39,2002,,,false,false,false
+        40,2011,39,3,true,true,false
+        40,2012,39,3,false,false,false
+        39,2012,,,false,false,false
+        40,2021,39,3,true,true,false
+        39,2022,,,false,false,false
+        40,2031,39,3,false,false,false
+        40,2032,39,3,false,false,false
+        39,2032,,,false,false,false
+        40,2041,39,3,true,true,false
+        40,2042,39,3,false,false,false
+        39,2042,,,false,false,false
+        78,2001,,,true,true,false
+        78,2002,,,false,false,false
+        78,2011,,,false,false,false
+        78,2012,,,false,false,false
+
+  - name: int_seasons_over_only_when_no_game_is_left_or_the_next_season_is_loaded
+    description: >
+      Each league plays one game of its two in 2001, and the other is left in a different way. The game that is
+      postponed, stopped or without a result leaves the season finished for the fixtures card, but not over. One
+      that is cancelled leaves nothing to play. The next season being loaded ends a season that has begun, however
+      its last game stands. A season with no game played is never over.
+    model: int_seasons
+    given:
+      - input: ref('int_fixture_timing')
+        format: csv
+        rows: |
+          league,season,fixture_id,state,home_key,away_key,is_matchweek_game,is_to_come
+          1,2001,1,played,1,2,true,false
+          1,2001,2,upcoming,2,1,true,false
+          2,2001,3,played,1,2,true,false
+          2,2001,4,live,2,1,true,false
+          3,2001,5,played,1,2,true,false
+          3,2001,6,cancelled,2,1,true,false
+          4,2001,7,played,1,2,true,false
+          4,2001,8,upcoming,2,1,true,true
+          5,2001,9,played,1,2,true,false
+          5,2001,10,upcoming,2,1,true,false
+          5,2002,11,upcoming,1,2,true,true
+          6,2001,12,played,1,2,true,false
+          6,2001,13,upcoming,2,1,true,true
+          6,2002,14,upcoming,1,2,true,true
+          7,2001,15,cancelled,1,2,true,false
+          7,2001,16,cancelled,2,1,true,false
+          7,2002,17,upcoming,1,2,true,true
+          8,2001,18,played,1,2,true,false
+          8,2001,19,played,2,1,true,false
+          8,2001,20,upcoming,2,1,false,true
+      - input: ref('league_ladder')
+        format: csv
+        rows: |
+          league,league_above,clubs_up
+          40,39,3
+    expect:
+      format: csv
+      rows: |
+        league,season,league_above,clubs_up,is_finished,is_over,moves_known
+        1,2001,,,true,false,false
+        2,2001,,,true,false,false
+        3,2001,,,true,true,false
+        4,2001,,,false,false,false
+        5,2001,,,true,true,false
+        5,2002,,,false,false,false
+        6,2001,,,false,true,false
+        6,2002,,,false,false,false
+        7,2001,,,false,false,false
+        7,2002,,,false,false,false
+        8,2001,,,true,true,false

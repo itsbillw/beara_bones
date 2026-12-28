@@ -1,18 +1,23 @@
-"""Elo ratings for one league, across every season: pure maths, no Django, no dbt.
+"""Elo ratings across every season, for one league or for leagues that share a scale: pure maths, no Django, no dbt.
 
 A World Football Elo style system, ported exactly from the retired data/elo.py: every team
 starts at 1500; after each game the winner takes points from the loser, more for a surprise
 and more for a bigger margin, with home advantage worth HOME_ADVANTAGE points. Between seasons
 ratings drift back toward the average, and a team new to the league starts from the average
 rating of the teams that left it.
+
+That is `rate`, for a league on a scale of its own. `rate_together` has the same sums after a game, but
+other starts: a club keeps its rating when it moves between the leagues, and the lower ones start lower (ADR-0029).
 """
 
+from collections import Counter
+from collections.abc import Mapping
 from typing import NamedTuple
 
 START = 1500.0
 K = 20.0
 HOME_ADVANTAGE = 60.0
-SEASON_CARRY = 0.8  # share of a rating's distance from 1500 kept over the summer
+SEASON_CARRY = 0.8  # share of a rating's distance from its league's start kept over the summer
 
 
 class EloGame(NamedTuple):
@@ -101,3 +106,44 @@ def rate(games: list[EloGame]) -> tuple[list[EloPoint], list[EloSeason]]:
         seasons.append(EloSeason(year, start_day, season_games[-1].day))
         previous = teams
     return points, seasons
+
+
+def rate_together(
+    leagues: Mapping[int, list[EloGame]], start: Mapping[int, float]
+) -> dict[int, tuple[list[EloPoint], list[EloSeason]]]:
+    """Rate leagues that swap clubs on one scale (ADR-0029): what `rate` gives, for each league by its id.
+
+    A club keeps its rating when it changes league. `leagues` has each league's games as `rate` takes them, and
+    `start` where each league's ratings start, and drift back to over the summer. A club in none of the leagues the
+    season before starts at the lowest of those, except in the first season of all: then it starts at its league's.
+    """
+    ratings: dict[int, float] = {}
+    counts: Counter[tuple[int, int]] = Counter()  # points so far, by league and club
+    rated: dict[int, tuple[list[EloPoint], list[EloSeason]]] = {league: ([], []) for league in leagues}
+    previous: set[int] = set()
+
+    def add(league: int, season: int, day: int, team: int) -> None:
+        rated[league][0].append(EloPoint(season, day, team, round(ratings[team]), counts[league, team]))
+        counts[league, team] += 1
+
+    for year in sorted({g.season for games in leagues.values() for g in games}):
+        current: set[int] = set()
+        # League by league, not in order of date: a club plays in one of them a season, so the order changes nothing.
+        for league, games in leagues.items():
+            season_games = [g for g in games if g.season == year]
+            if not season_games:
+                continue
+            for team in sorted({g.home for g in season_games} | {g.away for g in season_games}):
+                if team in previous:
+                    ratings[team] = start[league] + SEASON_CARRY * (ratings[team] - start[league])
+                else:
+                    ratings[team] = min(start.values()) if previous else start[league]
+                add(league, year, season_games[0].day, team)
+                current.add(team)
+            for g in season_games:
+                ratings[g.home], ratings[g.away] = update(ratings[g.home], ratings[g.away], g.home_goals, g.away_goals)
+                add(league, year, g.day, g.home)
+                add(league, year, g.day, g.away)
+            rated[league][1].append(EloSeason(year, season_games[0].day, season_games[-1].day))
+        previous = current
+    return rated

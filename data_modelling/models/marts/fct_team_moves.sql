@@ -9,7 +9,7 @@ select
     cast(m.direction as varchar) as direction,
     coalesce(m.in_playoffs, false) as in_playoffs
 from {{ ref('int_team_moves') }} as m
-left join {{ ref('league_above') }} as a on m.league = a.league
+left join {{ ref('league_ladder') }} as a on m.league = a.league
 where
     (m.direction = 'up' and m.clubs_in_line = a.clubs_up)
     or (m.direction = 'down' and m.clubs_in_line between 1 and 4)

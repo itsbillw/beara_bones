@@ -374,6 +374,40 @@ class ServingTeamMove(models.Model):
         db_table = _serving("fct_team_moves")
 
 
+class ServingPointsDeduction(models.Model):
+    """serving.fct_points_deductions: points taken off a club, or given back, and the matchweek k they count from."""
+
+    pk = models.CompositePrimaryKey("league", "season", "seq")
+    league = models.BigIntegerField()
+    season = models.BigIntegerField()
+    team_key = models.BigIntegerField()
+    seq = models.IntegerField()
+    k = models.BigIntegerField()
+    points = models.BigIntegerField()
+    reason = models.TextField()
+
+    class Meta:
+        managed = False
+        db_table = _serving("fct_points_deductions")
+
+
+class ServingSeasonTable(models.Model):
+    """serving.dim_season_table: whether a league-season is over, its champion, notes and rating scale."""
+
+    pk = models.CompositePrimaryKey("league", "season")
+    league = models.BigIntegerField()
+    season = models.BigIntegerField()
+    is_over = models.BooleanField()
+    champion = _bigint()
+    table_note = _text()
+    ties_note = _text()
+    rating_scale = _bigint()
+
+    class Meta:
+        managed = False
+        db_table = _serving("dim_season_table")
+
+
 # Mart name -> read model, for every table in football.gates.SERVING_MARTS.
 SERVING_MODELS: dict[str, type[models.Model]] = {
     model._meta.db_table.rsplit('"."', 1)[1]: model
@@ -393,5 +427,7 @@ SERVING_MODELS: dict[str, type[models.Model]] = {
         ServingSeasonFixtures,
         ServingFixtureLabel,
         ServingTeamMove,
+        ServingPointsDeduction,
+        ServingSeasonTable,
     )
 }

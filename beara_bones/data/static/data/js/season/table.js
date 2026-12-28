@@ -8,12 +8,19 @@ import {
   el,
   longDateFmt,
   opponentOf,
+  points,
   root,
   signed,
   teamButton,
 } from "./dom.js";
 import { lastIndex, resultOf, standings, zoneFor } from "./model.js";
 import { setFocus } from "./race.js";
+import {
+  deductionText,
+  keyText,
+  lettersText,
+  placesText,
+} from "./table_model.js";
 
 /*
  * Fetch every view's table at every k, once per season (a call while they are in or on
@@ -72,12 +79,17 @@ export function renderTable(animate) {
     return;
   }
   model.tablesWanted = false;
+  const latest = state.k === lastIndex();
+  const overall = state.tableView === "overall";
   const prevPos = new Map();
-  if (state.k > 1 && state.tableView === "overall")
+  if (state.k > 1 && overall)
     model.ids.forEach((id) => {
       prevPos.set(id, model.series[id].pos[state.k - 1]);
     });
-  const showNext = state.k === lastIndex() && state.tableView === "overall";
+  const showNext = latest && overall;
+  // Only the overall table has points taken off, and only its last one has letters.
+  const facts = overall ? state.data.table_facts : null;
+  const footnotes = [];
   const nextGame = nextFixtures();
   const maxPts = Math.max.apply(null, rows.map((r) => r.pts).concat([1]));
 
@@ -101,9 +113,12 @@ export function renderTable(animate) {
       });
       rowNodes.set(r.id, tr);
     }
+    const taken = deductionText(facts, r.id, state.k);
+    if (taken) footnotes.push(`* ${team.name}: ${taken}.`);
+    const letters = latest && facts?.letters[r.id];
     const oldPts = tr.dataset.pts;
     clear(tr);
-    const zone = state.tableView === "overall" ? zoneFor(r.pos) : null;
+    const zone = overall ? zoneFor(r.pos) : null;
     tr.className = zone ? `fd-zone--${zone.kind}` : "";
     if (state.picked && state.team === r.id) tr.classList.add("is-selected");
     const moved = prevPos.has(r.id) ? prevPos.get(r.id) - r.pos : 0;
@@ -124,7 +139,21 @@ export function renderTable(animate) {
       ),
     );
     tr.appendChild(
-      el("th", { scope: "row", class: "fd-col-team" }, tableTeamButton(team)),
+      el(
+        "th",
+        { scope: "row", class: "fd-col-team" },
+        el("span", { class: "fd-club" }, [
+          tableTeamButton(team),
+          taken &&
+            mark(
+              "star",
+              "*",
+              "points taken off, see the note under the table",
+              taken,
+            ),
+          letters && mark("letters", letters, lettersText(letters)),
+        ]),
+      ),
     );
     tr.appendChild(el("td", { class: "fd-col-played", text: r.p }));
     tr.appendChild(el("td", { class: "fd-col-wide", text: r.w }));
@@ -143,10 +172,10 @@ export function renderTable(animate) {
       { class: "fd-col-pts" },
       el("span", {
         class: "fd-pts-bar",
-        style: { width: `${(r.pts / maxPts) * 100}%` },
+        style: { width: `${(Math.max(r.pts, 0) / maxPts) * 100}%` },
         "aria-hidden": "true",
       }),
-      el("strong", { text: r.pts }),
+      el("strong", { text: points(r.pts) }),
     );
     if (oldPts !== undefined && Number(oldPts) !== r.pts && animate)
       ptsCell.classList.add("is-bumped");
@@ -194,7 +223,8 @@ export function renderTable(animate) {
     });
   }
 
-  const sub = document.getElementById("fd-table-sub");
+  renderNotes(latest && keyText(facts), footnotes, facts?.notes ?? []);
+
   const view = {
     overall: "",
     home: "Home games only",
@@ -202,14 +232,49 @@ export function renderTable(animate) {
     form: "Last six games",
     ht: "If every game had ended at half time",
   }[state.tableView];
-  sub.textContent =
-    (state.k === lastIndex()
+  // Of a finished season's views, only the overall one is the final table.
+  const when = !latest
+    ? `After ${model.snapshots[state.k].label.toLowerCase()}`
+    : !state.data.table_facts?.final
       ? "As it stands"
-      : `After ${model.snapshots[state.k].label.toLowerCase()}`) +
-    (view ? ` · ${view}` : "") +
-    (state.k !== lastIndex()
-      ? " · drag the slider above to travel in time"
-      : "");
+      : overall && "Final table";
+  document.getElementById("fd-table-sub").textContent = [
+    when,
+    view,
+    !latest && "drag the slider above to travel in time",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/* A mark beside a club's name, and the words a screen reader says for it, after a pause. */
+function mark(name, shown, spoken, title) {
+  return el(
+    "span",
+    { class: `fd-${name}`, title: title },
+    el("span", { "aria-hidden": "true", text: shown }),
+    el("span", { class: "visually-hidden", text: `, ${spoken}` }),
+  );
+}
+
+/* The lines under the table: the key to its letters, the footnotes, then the season's notes. */
+function renderNotes(key, footnotes, notes) {
+  const box = document.getElementById("fd-table-notes");
+  const sources = el("a", {
+    href: box.dataset.sourcesUrl,
+    target: "_blank",
+    rel: "noopener",
+    text: "Sources",
+  });
+  // One list holds every source, so its link comes once, after the last footnote.
+  const last = footnotes.length - 1;
+  const lines = [
+    key,
+    ...footnotes.map((line, i) => (i < last ? line : [line, " ", sources])),
+    ...notes,
+  ].filter(Boolean);
+  clear(box).append(...lines.map((line) => el("p", null, line)));
+  box.hidden = !lines.length;
 }
 
 // Phones show the three-letter code; the full name stays for screen readers (season.css).
@@ -265,7 +330,10 @@ export function renderZones() {
   const list = clear(document.getElementById("fd-zones"));
   state.model.zones.forEach((z) => {
     list.appendChild(
-      el("li", { class: `fd-zone fd-zone-key--${z.kind}`, text: z.label }),
+      el("li", {
+        class: `fd-zone fd-zone-key--${z.kind}`,
+        text: state.data.table_facts ? placesText(z) : z.label,
+      }),
     );
   });
 }

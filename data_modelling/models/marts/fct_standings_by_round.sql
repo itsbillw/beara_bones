@@ -5,6 +5,8 @@
 --   overall: every counted game; home / away: only the team's home / away games;
 --   form: only each team's last six counted games; ht: only games with both half-time
 --   values, counted at the half-time score.
+-- Points: 3 for a win and 1 for a draw. The overall view alone also takes off the points a club was docked by
+-- that matchweek (fct_points_deductions, ADR-0028), so it can go below zero; a club's record stays as played.
 -- Order: points, goal difference, goals scored, then the name in locale order (ICU), as
 -- compareTotals. The name is the one the season payload gives the team: its first in
 -- date, fixture_id order on the page. form is the last five counted fixture ids, oldest first.
@@ -203,12 +205,28 @@ rows as (
     left join totals as t using (league, season, k, view, team_key)
 ),
 
+docked as (
+    -- The points off a club at each matchweek: every line that counts from that matchweek or an earlier one.
+    select
+        w.league,
+        w.season,
+        w.k,
+        'overall' as view,
+        l.team_key,
+        sum(l.points)::bigint as points_off
+    from weeks as w
+    inner join {{ ref('fct_points_deductions') }} as l
+        on w.league = l.league and w.season = l.season and w.k >= l.k
+    group by w.league, w.season, w.k, l.team_key
+),
+
 scored as (
     select
-        *,
-        gf - ga as gd,
-        3 * w + d as pts
-    from rows
+        r.*,
+        r.gf - r.ga as gd,
+        3 * r.w + r.d - coalesce(o.points_off, 0) as pts
+    from rows as r
+    left join docked as o using (league, season, k, view, team_key)
 )
 
 select

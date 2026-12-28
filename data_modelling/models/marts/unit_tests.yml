@@ -230,6 +230,8 @@ unit_tests:
         rows: |
           league,season,k,games
           1,2025,1,5
+      - input: ref('fct_points_deductions')
+        rows: []
     expect:
       format: csv
       rows: |
@@ -297,6 +299,8 @@ unit_tests:
         rows: |
           league,season,k,games
           1,2025,0,0
+      - input: ref('fct_points_deductions')
+        rows: []
     expect:
       format: csv
       rows: |
@@ -342,6 +346,8 @@ unit_tests:
         rows: |
           league,season,k,games
           1,2025,1,2
+      - input: ref('fct_points_deductions')
+        rows: []
     expect:
       format: csv
       rows: |
@@ -398,6 +404,8 @@ unit_tests:
           league,season,k,games
           1,2025,1,4
           1,2025,2,7
+      - input: ref('fct_points_deductions')
+        rows: []
     expect:
       format: csv
       rows: |
@@ -667,11 +675,12 @@ unit_tests:
           10,2025,,false,false
           11,2025,,false,false
           12,2025,,false,false
-      - input: ref('season_notes')
+      - input: ref('league_notes')
         format: csv
         rows: |
-          league,season,note
-          6,2025,A note
+          league,season,kind,note
+          6,2025,playoffs,A note
+          6,2025,table,A note on the table
     expect:
       format: csv
       rows: |
@@ -715,7 +724,7 @@ unit_tests:
           78,2024,33,down,true,5
           78,2024,34,down,false,5
           78,2024,35,down,false,5
-      - input: ref('league_above')
+      - input: ref('league_ladder')
         format: csv
         rows: |
           league,league_above,clubs_up
@@ -733,3 +742,46 @@ unit_tests:
         40,2025,21,down,false
         40,2025,22,down,false
         40,2025,23,down,false
+
+  - name: dim_season_table_shows_the_notes_about_the_table
+    description: >
+      A season's champion, its note on the table, its league's note on how level clubs are separated and the rating
+      scale it shares. A play-offs note belongs to the fixtures card, and never shows here. A season with no game
+      played has no ratings yet, so no scale.
+    model: dim_season_table
+    given:
+      - input: ref('int_seasons')
+        format: csv
+        rows: |
+          league,season,is_over
+          6,2025,true
+          6,2026,false
+      - input: ref('fct_standings_by_round')
+        format: csv
+        rows: |
+          league,season,k,view,team_key,pos,pts
+          6,2025,1,overall,11,2,0
+          6,2025,1,overall,12,1,3
+          6,2025,2,overall,11,1,6
+          6,2025,2,overall,12,2,3
+          6,2025,2,home,12,1,3
+      - input: ref('league_notes')
+        format: csv
+        rows: |
+          league,season,kind,note
+          6,2025,playoffs,A note
+          6,2025,table,A note on the table
+          6,,ties,A note on level clubs
+      - input: ref('int_elo_ratings')
+        format: csv
+        rows: |
+          league,kind,season,team_key,rating_scale
+          6,point,2025,11,
+          6,point,2025,12,
+          6,season,2025,,5
+    expect:
+      format: csv
+      rows: |
+        league,season,is_over,champion,table_note,ties_note,rating_scale
+        6,2025,true,11,A note on the table,A note on level clubs,5
+        6,2026,false,,,A note on level clubs,

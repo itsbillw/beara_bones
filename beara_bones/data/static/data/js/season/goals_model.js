@@ -202,7 +202,7 @@ export function matchProbs(fit, home, away) {
 
 /*
  * Expected points: for each game played, the points a side with the team's season-long
- * attack and defence would average in that fixture. Above actual points = results have
+ * attack and defence would average in that fixture. Above the points won = results have
  * run below performance (and the other way round).
  */
 /** @param {Fit} fit @param {Result[]} played @param {Id[]} ids */
@@ -312,9 +312,9 @@ export function simulate(fit, table, remaining, ids, runs, seed) {
     baseGd[i] = row.gd;
     baseGf[i] = row.gf;
   });
-  let maxPts = 0;
-  for (let b = 0; b < n; b++) maxPts = Math.max(maxPts, basePts[b]);
-  const ptsSize = maxPts + fixtures.length * 3 + 1;
+  // Counted from the lowest total now, which can be below zero.
+  const least = Math.min(...basePts);
+  const ptsSize = Math.max(...basePts) - least + fixtures.length * 3 + 1;
   /** @type {Float64Array[]} */
   const posCount = [];
   /** @type {Float64Array[]} */
@@ -365,7 +365,7 @@ export function simulate(fit, table, remaining, ids, runs, seed) {
     for (let i = 0; i < n; i++) jitter[i] = random();
     order.sort(cmp);
     for (let pos = 0; pos < n; pos++) posCount[order[pos]][pos]++;
-    for (let i = 0; i < n; i++) ptsHist[i][pts[i]]++;
+    for (let i = 0; i < n; i++) ptsHist[i][pts[i] - least]++;
   }
   /** @type {Record<Id, Outlook>} */
   const out = {};
@@ -375,9 +375,9 @@ export function simulate(fit, table, remaining, ids, runs, seed) {
     for (let p = 0; p < ptsSize; p++) mean += p * hist[p];
     out[id] = {
       posProb: Array.from(posCount[idx], (c) => c / runs),
-      meanPts: mean / runs,
-      lowPts: percentile(hist, runs, 0.1),
-      highPts: percentile(hist, runs, 0.9),
+      meanPts: least + mean / runs,
+      lowPts: least + percentile(hist, runs, 0.1),
+      highPts: least + percentile(hist, runs, 0.9),
     };
   });
   return out;

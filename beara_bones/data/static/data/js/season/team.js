@@ -11,6 +11,7 @@ import {
   opponentOf,
   ordinal,
   pathFor,
+  points,
   relativeDays,
   root,
   signed,
@@ -24,6 +25,7 @@ import { currentView, setView } from "./tabs.js";
 import { halfTimePanel } from "./game_state.js";
 import { renderTeamElo } from "./elo.js";
 import { renderTeamProjection } from "./projection.js";
+import { deductionText, takenOff } from "./table_model.js";
 
 export function renderTeamPicker() {
   const select = clear(document.getElementById("fd-team-select"));
@@ -35,7 +37,8 @@ export function renderTeamPicker() {
   if (state.team !== null) select.value = String(state.team);
 }
 
-export function selectTeam(id, scroll) {
+/* Show a club. `open`: go to its name on the Team tab too, from `link` if one was pressed. */
+export function selectTeam(id, open, link) {
   if (!state.model.teams.has(id)) return;
   state.team = id;
   state.picked = true;
@@ -52,15 +55,33 @@ export function selectTeam(id, scroll) {
   document.querySelectorAll("#fd-table tbody tr").forEach((tr) => {
     tr.classList.toggle("is-selected", Number(tr.dataset.team) === id);
   });
-  if (scroll) {
+  if (open) {
     // A team picked anywhere in the Overview opens it on the Team tab.
     const switching = currentView() !== "team";
-    if (switching) setView("team", true);
+    if (switching) {
+      setView("team", true);
+      const card = link?.closest("section, .fd-kpis");
+      state.opened = link && { link, card, id, data: state.data };
+    }
     document.querySelector(".fd-tabs").scrollIntoView({
       behavior: REDUCED_MOTION || switching ? "auto" : "smooth",
       block: "start",
     });
+    /** @type {HTMLElement} */ (document.querySelector(".fd-team-name")).focus({
+      preventScroll: true,
+    });
   }
+}
+
+/* The keyboard goes back to the link that opened the club, or to the club's link in the same card if that
+   was redrawn. After a change of season, or on the way past another club, it stays where it is. */
+function returnToLink() {
+  const { link, card, id, data } = state.opened ?? {};
+  if (!link || data !== state.data || id !== state.team) return;
+  const again = link.isConnected
+    ? link
+    : card.querySelector(`.fd-team-link[data-team="${id}"]`);
+  again?.focus();
 }
 
 export function updateTeamTab() {
@@ -85,7 +106,7 @@ root.addEventListener("click", (event) => {
     ".fd-team-link, [data-pick-team]",
   );
   if (!link || !root.contains(link)) return;
-  selectTeam(Number(link.dataset.team || link.dataset.pickTeam), true);
+  selectTeam(Number(link.dataset.team || link.dataset.pickTeam), true, link);
 });
 
 function difficulty(opponentId) {
@@ -96,6 +117,19 @@ function difficulty(opponentId) {
     Math.ceil(model.ids.length / 2);
   const n = model.ids.length || 20;
   return 5 - Math.min(4, Math.floor(((pos - 1) / n) * 5));
+}
+
+/* "On pace for 74 pts, after 4 taken off", from all the games it has; "" once none are left, or the
+   season is final without them. */
+function paceText(id, ppg) {
+  const games = state.model.matches.filter(
+    (m) => (m.home === id || m.away === id) && m.state !== "cancelled",
+  );
+  if (state.data.table_facts?.final || games.every((m) => m.state === "played"))
+    return "";
+  const off = takenOff(state.data.table_facts, id, lastIndex());
+  const total = Math.round(ppg * games.length) - off;
+  return `On pace for ${points(total)} pts${off > 0 ? `, after ${off} taken off` : ""}`;
 }
 
 export function renderTeam() {
@@ -112,7 +146,7 @@ export function renderTeam() {
   const stats = teamSeason(id);
   const table = currentTable();
   const row = table.find((r) => r.id === id);
-  const pace = Math.round(stats.ppg * model.gamesPerTeam);
+  const taken = deductionText(state.data.table_facts, id, lastIndex());
   root.style.setProperty("--team-color", team.color);
 
   const hero = el(
@@ -122,7 +156,7 @@ export function renderTeam() {
     el(
       "div",
       { class: "fd-team-id" },
-      el("h3", { class: "fd-team-name", text: team.name }),
+      el("h3", { class: "fd-team-name", tabindex: -1, text: team.name }),
       el(
         "p",
         { class: "fd-team-line" },
@@ -132,7 +166,7 @@ export function renderTeam() {
         }),
         el("span", {
           text:
-            row.pts +
+            points(row.pts) +
             " pts · " +
             row.w +
             "W " +
@@ -143,6 +177,7 @@ export function renderTeam() {
             signed(row.gd),
         }),
       ),
+      taken ? el("p", { class: "fd-muted", text: taken }) : null,
       stats.streak
         ? el("span", {
             class: `fd-streak fd-streak--${stats.streak.tone}`,
@@ -159,7 +194,7 @@ export function renderTeam() {
     statTile(
       "Points per game",
       fmt(stats.ppg),
-      row.p ? `On pace for ${pace} pts` : "",
+      row.p ? paceText(id, stats.ppg) : "",
     ),
     statTile(
       "Home",
@@ -692,3 +727,4 @@ function renderH2h(body, data) {
 
 on("team:pick", selectTeam);
 on("team:shown", updateTeamTab);
+on("overview:back", returnToLink);

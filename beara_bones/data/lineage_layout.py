@@ -16,7 +16,7 @@ CHARACTER_WIDTH = 7.3  # of the 12px monospace labels in how.css
 LABEL_PADDING = 24
 NODE_HEIGHT = 30
 LANE_WIDTH = 12
-COLUMN_GAP = 18
+COLUMN_GAP = 12
 ROW_GAP = 46
 MARGIN = 4
 ORDERING_SWEEPS = 12
@@ -179,7 +179,17 @@ def layout(lineage: Lineage) -> Layout:
     )
 
 
+def _lists_as_one(lineage: Lineage) -> Lineage:
+    """The lineage with every hand-kept list (dbt seed) joined into one node, so that a new list doesn't widen it."""
+    lists = Node("lists", "hand-kept lists", "seed", "csv", False)
+    joined = {name: lists.id if node.kind == lists.kind else name for name, node in lineage.nodes.items()}
+    return Lineage(
+        nodes={joined[name]: lists if node.kind == lists.kind else node for name, node in lineage.nodes.items()},
+        edges={(joined[parent], joined[child]) for parent, child in lineage.edges},
+    )
+
+
 @functools.cache
 def project_layout() -> Layout:
     """The real project's drawing. Its files only change with a deploy, so once per process is enough."""
-    return layout(read_lineage(DBT_PROJECT_DIR))
+    return layout(_lists_as_one(read_lineage(DBT_PROJECT_DIR)))

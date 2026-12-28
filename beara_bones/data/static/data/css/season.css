@@ -15,6 +15,7 @@
   --fd-font-display:
     ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", var(--font-sans);
   --team-color: var(--color-accent);
+  --fd-elo-lower: color-mix(in srgb, var(--fd-ucl) 16%, transparent);
 
   position: relative;
   isolation: isolate;
@@ -684,6 +685,11 @@
   stroke: var(--color-border);
 }
 
+/* Stands out only when the scale goes below it. */
+.fd-race-grid .is-zero {
+  stroke: var(--color-border-strong);
+}
+
 .fd-race-line {
   fill: none;
   stroke-width: 2.25;
@@ -929,6 +935,27 @@
   display: none;
 }
 
+/* The marks beside a name keep their size; a long name gives way. */
+.fd-club {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+}
+
+.fd-star,
+.fd-letters {
+  flex: none;
+}
+
+/* On the letters themselves, not the mark, so that they stand on the same line as the name. */
+.fd-letters span {
+  color: var(--color-text-muted);
+  font-size: 0.8em;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+}
+
 .fd-col-pos {
   border-left: 4px solid transparent;
 }
@@ -1051,6 +1078,16 @@ tr.fd-zone--rel .fd-col-pos {
   background: var(--fd-rel);
 }
 
+.fd-table-notes {
+  margin-top: 0.5rem;
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+}
+
+.fd-table-notes p {
+  margin: 0.35rem 0 0;
+}
+
 @media (max-width: 720px) {
   .fd-col-wide,
   .fd-col-next {
@@ -1074,10 +1111,69 @@ tr.fd-zone--rel .fd-col-pos {
 
 /* Phones: the three-letter code, no Played column, tighter columns and smaller form
    pills, so the table fits without scrolling sideways. The full name stays for screen
-   readers. */
+   readers. The table is a little wider than the card's words, to fit the marks beside a code. */
 @media (max-width: 540px) {
+  .fd-table-card .fd-table-wrap {
+    margin-inline: -0.5rem;
+  }
+
   .fd-table {
     font-size: 0.9rem;
+  }
+
+  /* A browser's own font can be much wider than most, and then the space beside the code
+     gives way, never the code: the gap after the crest, the gaps before the marks, and the
+     cell's right-hand padding. Each gap is an item of its own here, because flex layout
+     shrinks items and leaves `gap` as it is. The shrink factors share the squeeze about evenly. */
+  .fd-club {
+    --fd-mark-gap: 0.3rem;
+    gap: 0;
+    max-width: calc(100% + 0.25rem);
+    margin-right: -0.25rem;
+  }
+
+  .fd-table .fd-club .fd-team-link {
+    gap: 0;
+    max-width: none;
+  }
+
+  .fd-club .fd-team-link::before {
+    content: "";
+    flex: 0 1 auto;
+    width: 0.35rem;
+    order: 1;
+  }
+
+  .fd-club:has(.fd-star)::before,
+  .fd-club:has(.fd-letters)::after {
+    content: "";
+    flex: 0 12 auto;
+    width: var(--fd-mark-gap);
+  }
+
+  .fd-club .fd-crest,
+  .fd-club .fd-team-short {
+    flex: none;
+  }
+
+  .fd-club .fd-team-short {
+    order: 2;
+  }
+
+  .fd-club:has(.fd-star)::before {
+    order: 1;
+  }
+
+  .fd-club .fd-star {
+    order: 2;
+  }
+
+  .fd-club:has(.fd-letters)::after {
+    order: 3;
+  }
+
+  .fd-club .fd-letters {
+    order: 4;
   }
 
   .fd-table th,
@@ -1128,6 +1224,24 @@ tr.fd-zone--rel .fd-col-pos {
     height: 1.1rem;
     border-radius: 5px;
     font-size: 0.62rem;
+  }
+}
+
+/* The narrowest phones: the last three results, so that a club's marks fit beside its code. */
+@media (max-width: 380px) {
+  .fd-table .fd-pill:nth-last-child(n + 4) {
+    display: none;
+  }
+}
+
+/* There even three results leave too little, so the table takes nearly the whole card. */
+@media (max-width: 340px) {
+  .fd-table-card .fd-table-wrap {
+    margin-inline: -1.1rem;
+  }
+
+  .fd-club {
+    --fd-mark-gap: 0.2rem;
   }
 }
 
@@ -1185,6 +1299,8 @@ tr.fd-zone--rel .fd-col-pos {
 }
 
 .fd-fix-nav select {
+  /* When the keyboard is sent here, it isn't left behind the sticky site header. */
+  scroll-margin-top: calc(var(--header-h, 64px) + 1rem);
   width: 100%;
   min-width: 0;
   height: 2.75rem;
@@ -1402,9 +1518,12 @@ tr.fd-zone--rel .fd-col-pos {
     column-gap: 0.4rem;
   }
 
+  /* The weekday above the date. */
   .fd-fix-day-short {
     display: block;
     font-size: 0.8rem;
+    line-height: 1.25;
+    white-space: pre-line;
   }
 
   .fd-fix-side {
@@ -1471,6 +1590,7 @@ tr.fd-zone--rel .fd-col-pos {
 
 .fd-team-name {
   margin: 0;
+  outline-offset: 0; /* clear of the line below, when the keyboard is on it */
   font-family: var(--fd-font-display);
   font-size: clamp(1.5rem, 3.5vw, 2.1rem);
   font-weight: 800;
@@ -2295,6 +2415,14 @@ tr.fd-zone--rel .fd-col-pos {
   min-width: 620px;
 }
 
+/* Above the columns that start off a narrow screen; hidden where the whole table fits. */
+.fd-proj-scroll {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+  text-align: right;
+}
+
 .fd-proj-table .fd-col-team {
   width: 28%;
   max-width: 0;
@@ -2428,6 +2556,10 @@ tr.fd-zone--rel .fd-col-pos {
   font-size: 0.78rem;
 }
 
+.fd-proj-note + .fd-proj-note {
+  margin-top: 0.35rem;
+}
+
 .fd-proj-team-line {
   margin: 0 0 0.35rem;
   font-size: 0.9rem;
@@ -2536,6 +2668,43 @@ tr.fd-zone--rel .fd-col-pos {
 
 .fd-elo-current {
   fill: var(--color-hover-bg);
+}
+
+/* A season in the lower of two leagues that share a scale. The words under the chart name them. */
+.fd-elo-lower {
+  fill: var(--fd-elo-lower);
+}
+
+.fd-elo-note {
+  margin: 0.35rem 0 0;
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+}
+
+.fd-elo-chart + .fd-elo-note {
+  margin-top: 0.5rem;
+}
+
+.fd-elo-note:empty {
+  margin: 0;
+}
+
+/* The mark's colour, outlined because it is pale. */
+.fd-elo-note.has-key::before {
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-right: 0.4rem;
+  border: 1px solid currentColor;
+  background: var(--fd-elo-lower);
+  vertical-align: -0.1rem;
+}
+
+.fd-elo-key {
+  margin-right: 0.4rem;
+  vertical-align: middle;
 }
 
 .fd-elo-guide {

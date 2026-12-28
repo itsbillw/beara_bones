@@ -49,6 +49,13 @@ class LineageLayoutTests(SimpleTestCase):
     def test_real_project_fits_the_page_without_scrolling(self) -> None:
         self.assertLessEqual(project_layout().width, 1150)
 
+    def test_real_project_draws_the_hand_kept_lists_as_one_box(self) -> None:
+        drawing = project_layout()
+        lists = [p.node for p in drawing.nodes if p.node.kind == "seed"]
+        self.assertEqual([(node.id, node.label) for node in lists], [("lists", "hand-kept lists")])
+        readers = {edge.child for edge in drawing.edges if edge.parent == "lists"}
+        self.assertLessEqual({"dim_league_season", "dim_season_table", "dim_team", "fct_points_deductions"}, readers)
+
     def test_an_edge_runs_from_the_parents_bottom_to_the_childs_top(self) -> None:
         drawing = layout(_lineage(("a", "b")))
         placed = {p.node.id: p for p in drawing.nodes}

@@ -19,7 +19,7 @@ This file is public. Some security details are left out on purpose and were give
 
 It is the source of [itsbillw.eu](https://itsbillw.eu), a personal website run from a Raspberry Pi (a small, cheap computer) at home. It has:
 
-- **Public pages:** a homepage, an About page, a football page with tables, charts and team pages, and a "How this works" page about the football data. The football page's Overview has a "Fixtures and results" card: a season's games a matchweek at a time, the play-offs, and the clubs that went up and down.
+- **Public pages:** a homepage, an About page, a football page with tables, charts and team pages, and a "How this works" page about the football data. The league table takes off the points that a league took off a club, with a footnote that says why, and marks who won, went up and went down. Each club has a strength rating, on one scale for the Premier League and the Championship, so its line goes on when it moves between them. A "Fixtures and results" card shows a season's games a matchweek at a time, the play-offs, and the clubs that went up and down.
 - **The Learning vault:** an invite-only library of notes and PDFs. Each member sees only their own files.
 - **An admin area** for the owner: leagues, seasons, invites and accounts.
 
@@ -132,20 +132,20 @@ It can be done sooner by someone who can sign in to the Pi: follow [part 4 of "W
 
 **Well overall, and very well for the football data. The vault was the weak spot. Since 25 December 2026, tests keep members' files apart and hold the limits on uploads.**
 
-- There are about 1,200 automated tests. None failed, here or on GitHub.
+- There are about 1,700 automated tests, 130 of them in a real browser. None failed here on 28 December 2026.
 - We broke two important things on purpose, to see if the tests would notice. Letting bad football data through was caught by nine tests. Letting one member delete another member's notes was not caught at all. It is now: we took out each check that keeps members apart, one at a time, and each time a test failed (tried on 25 December).
 - A plain `make test` can skip 11 backup tests without saying so loudly, if the machine's database tool is older than version 17. GitHub has the right version and runs them.
 
-| Area                                        | How well tested                                      |
-| ------------------------------------------- | ---------------------------------------------------- |
-| Football data checks, tables and publishing | Strong                                               |
-| Automatic releases                          | Strong, but on stand-ins, never a real server        |
-| Sign-in, lockout and invites                | Good                                                 |
-| Backups and restore                         | Good for the database; nothing opens a restored file |
-| Football page in the browser                | Fair                                                 |
-| PDF reader                                  | Fair                                                 |
-| Keeping members' files apart                | Strong                                               |
-| Upload, import and export in the vault      | Good for the limits, weak in the browser             |
+| Area                                        | How well tested                                                         |
+| ------------------------------------------- | ----------------------------------------------------------------------- |
+| Football data checks, tables and publishing | Strong                                                                  |
+| Automatic releases                          | Strong, but on stand-ins, never a real server                           |
+| Sign-in, lockout and invites                | Good                                                                    |
+| Backups and restore                         | Good for the database; nothing opens a restored file                    |
+| Football page in the browser                | Good for the league table, ratings and fixtures card; fair for the rest |
+| PDF reader                                  | Fair                                                                    |
+| Keeping members' files apart                | Strong                                                                  |
+| Upload, import and export in the vault      | Good for the limits, weak in the browser                                |
 
 **Important areas with no tests:**
 
@@ -180,7 +180,10 @@ It can be done sooner by someone who can sign in to the Pi: follow [part 4 of "W
 
 10. **The tool that makes notes safe to display is no longer maintained.** Its makers (the package is called `bleach`) stopped on 5 June 2026, so new flaws won't be fixed. It removed every hostile sample we tried. The daily package check looks for known faults, so it won't warn about this. _For users:_ nothing today; over time, a growing chance that a hostile note could act as the person reading it.
 
-**Just outside the ten:** every league is ranked by points, goal difference, then goals scored, and points deductions aren't handled. Spain and Italy, for example, use results between the tied teams first, so some positions may differ from the official table.
+**Just outside the ten:** the league table can still differ from the official one, in two ways.
+
+- **Clubs level on points in Spain and Italy.** Every league is ranked by points, goal difference, then goals scored. Spain and Italy use the games between the level clubs first, so a few places may be wrong. A line under their tables says so.
+- **A new points deduction, until somebody adds it.** The points come from [a list kept by hand](pipeline.md#points-taken-off-a-club). Nothing notices a new ruling in the season being played, so the table is wrong until somebody notices and adds a line. [A command](pipeline.md#compare-our-points-with-the-suppliers) compares our points with the supplier's when somebody runs it. When this was written, it had never read a real answer from the supplier.
 
 ## 7. Where people get stuck or give up today
 
@@ -192,7 +195,7 @@ Found by using a private copy of the site as each type of user. We have no visit
 
 **A football follower on a phone**
 
-- In "Projected finish", the title, top-four and relegation chances are off the right-hand edge, with no hint that the table scrolls.
+- In "Projected finish", the title, top-four and relegation chances are off the right-hand edge. A small line above the table says to scroll for them.
 - Some team names are cut to "Ca…" or "P..", and the 1 to 5 difficulty numbers are explained only when you hover with a mouse.
 
 **A vault member**

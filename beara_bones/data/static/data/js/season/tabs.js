@@ -35,6 +35,7 @@ function showView(view) {
 
 export function setView(view, push) {
   if (view === currentView()) return;
+  state.opened = null;
   showView(view);
   const url = new URL(window.location.href);
   if (view === "team") url.searchParams.set("view", "team");
@@ -64,8 +65,14 @@ tabs.forEach((tab, i) => {
 
 window.addEventListener("popstate", () => {
   const params = new URL(window.location.href).searchParams;
-  showView(params.get("view") === "team" ? "team" : "overview");
+  const view = params.get("view") === "team" ? "team" : "overview";
+  // A jump to a part of the Overview comes here too, but is no way back to it.
+  const back = view === "overview" && currentView() === "team";
+  // The club changes while the Team tab is hidden, so that only one on show has its ratings fetched.
+  if (back) showView(view);
   const team = Number(params.get("team"));
   if (state.model && team && team !== state.team)
     emit("team:pick", team, false);
+  if (back) emit("overview:back");
+  else showView(view);
 });

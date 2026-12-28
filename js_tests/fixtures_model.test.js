@@ -10,7 +10,9 @@ import {
   dateRange,
   kindOf,
   movesOf,
+  roundName,
   rowOf,
+  scoresAreOld,
   tagOf,
 } from "../beara_bones/data/static/data/js/season/fixtures_model.js";
 
@@ -173,7 +175,7 @@ const ROWS = [
     },
     "played",
     "2–1",
-    "Semi-finals, second leg, after extra time",
+    "Semi-final, second leg, after extra time",
     "",
     1,
   ],
@@ -193,6 +195,22 @@ for (const [what, overrides, kind, middle, label, extra, winner] of ROWS)
     assert.equal(kindOf(g, NOW), kind);
     assert.deepEqual(rowOf(g, NOW), { middle, label, extra, winner });
   });
+
+test("play-off rounds have short names", () => {
+  const names = {
+    "Promotion Play-offs - Semi-finals": "Semi-final",
+    "Promotion Play-offs - Semi Final": "Semi-final",
+    "Semi-finals": "Semi-final",
+    "Promotion Play-offs - Final": "Final",
+    Finals: "Final",
+    Final: "Final",
+    "Relegation Round": "Relegation Round",
+    "Play-offs - Eliminator A": "Eliminator A",
+    "": "",
+  };
+  for (const [name, short] of Object.entries(names))
+    assert.equal(roundName(name), short);
+});
 
 test("after penalties neither club is the winner, whatever the game's score", () => {
   const g = game({ state: "played", status: "PEN", hg: 1, ag: 0 });
@@ -523,6 +541,47 @@ test("nothing is also coming up when the opening page has no dates", () => {
     game({ when: null }),
   ];
   assert.deepEqual(alsoComing(build(games, { open: 17 }), NOW), []);
+});
+
+test("the whole of the opening page's last day counts, in the visitor's time zone", () => {
+  // The dates here have no "Z", so they are in the time zone in force.
+  const due = () => {
+    const at = (when, overrides) =>
+      game({ when: new Date(when), ...overrides });
+    const moved = (when) => at(when, { round: 5, rearranged: true });
+    const games = [
+      moved("2026-01-11T21:00"),
+      moved("2026-01-12T00:30"),
+      at("2026-01-10T15:00", { round: 9 }),
+      at("2026-01-11T15:00", { round: 9 }),
+    ];
+    return alsoComing(build(games, { open: 9 }), NOW).map((g) => g.when);
+  };
+  const before = process.env.TZ;
+  try {
+    for (const zone of [
+      "Europe/London",
+      "Pacific/Auckland",
+      "America/New_York",
+    ]) {
+      process.env.TZ = zone;
+      assert.deepEqual(due(), [new Date("2026-01-11T21:00")], zone);
+    }
+  } finally {
+    if (before === undefined) delete process.env.TZ;
+    else process.env.TZ = before;
+  }
+});
+
+test("a page says its scores are old while one is still to come in", () => {
+  const old = (...games) => scoresAreOld(build(games).pages[0], NOW);
+  const done = played(1, "2025-12-27");
+  const next = toCome(1, "2025-12-28");
+  assert.equal(old(done, toCome(1, "2025-12-27")), true); // waiting for its result
+  assert.equal(old(next, toCome(1, "2025-12-27", { state: "live" })), true);
+  assert.equal(old(done), false);
+  assert.equal(old(done, next), false);
+  assert.equal(old(next), false);
 });
 
 const TEAMS = new Map(

@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import Locator, Route, expect
 
-from football.testing import story_pages
+from football.testing import FIXED_LISTS, story_pages
 
 from .test_smoke import BrowserTestCase
 
@@ -33,6 +33,8 @@ ROWS = [
     ((39, 2025), "10", 0, "Sat 17 Jan", ("Leeds", "LEE"), ("Arsenal", "ARS"), "TBC", "", "Leeds Ground", None),
     ((39, 2025), "12", 0, "Fri 19 Dec", ("Everton", "EVE"), ("Arsenal", "ARS"),
      "0–2", "Rearranged", "", ("Arsenal", "ARS")),
+    ((40, 2024), "playoffs", 0, "Sat 10 May", ("Coventry", "COV"), ("Sunderland", "SUN"),
+     "0–2", "Semi-final, first leg", "", ("Sunderland", "SUN")),
     ((40, 2024), "playoffs", 4, "Sat 24 May", ("Sunderland", "SUN"), ("Bristol City", "BCI"),
      "1–1", "Final, decided on penalties", "", None),
 ]  # fmt: skip
@@ -53,7 +55,7 @@ class StoryTestCase(BrowserTestCase):
     def _publish_season(self) -> None:
         from data.tests.helpers import _publish
 
-        _publish(type(self), {**story_pages(NOW)}, run_id="e2e-fixtures-card", pulled_at=NOW)
+        _publish(type(self), {**story_pages(NOW)}, run_id="e2e-fixtures-card", pulled_at=NOW, lists=FIXED_LISTS)
 
     def _new_context(self, **options):
         # An hour ahead of the stored times, so a card that showed those would be caught.
@@ -100,6 +102,14 @@ class StoryTestCase(BrowserTestCase):
         self.pick(league, season)
         return self.page.locator("#fd-fixtures")
 
+    def on_screen(self, thing: Locator) -> None:
+        """It is on the screen, clear of the sticky header."""
+        expect(thing).to_be_in_viewport()
+        header = self.page.locator("#site-header").bounding_box()
+        box = thing.bounding_box()
+        assert header is not None and box is not None
+        self.assertGreaterEqual(box["y"], header["y"] + header["height"])
+
     def place(self, control: Locator) -> dict[str, float]:
         """Where a control is and how big, in pixels from the card's own corner."""
         box: dict[str, float] = control.evaluate(
@@ -142,7 +152,7 @@ class FixturesCardTests(StoryTestCase):
                     card.locator("#fd-fixtures-pick").select_option(page)
                     row = card.locator("#fd-fixtures-list > li").nth(n)
                     day = row.locator(".fd-fix-day-short" if phone else ".fd-fix-day")
-                    expect(day).to_have_text(date.split(" ", 1)[1] if phone else date)
+                    expect(day).to_have_text(date.replace(" ", "\n", 1) if phone else date, use_inner_text=True)
                     expect(day).to_be_visible()
                     expect(row.locator(name)).to_have_text([home[phone], away[phone]])  # home first
                     expect(row.locator(".fd-fix-mid")).to_have_text(middle)
@@ -156,6 +166,101 @@ class FixturesCardTests(StoryTestCase):
                     expect(won).to_have_text([winner[phone]] if winner else [])
                     if winner:
                         self.assertGreaterEqual(int(won.evaluate("e => getComputedStyle(e).fontWeight")), 600)
+        self.assertNoBrowserErrors()
+
+    def test_a_phone_s_day_and_date_share_the_narrow_column(self) -> None:
+        for width in (390, 360, 320):
+            with self.subTest(width=width):
+                row = self.open(39, 2025, width=width).locator("#fd-fixtures-list > li").first
+                day = row.locator(".fd-fix-day-short")
+                size = day.evaluate(
+                    """e => {
+                        const words = document.createRange();
+                        words.selectNodeContents(e);
+                        const lines = new Set([...words.getClientRects()].map(r => r.top)).size;
+                        return [lines, e.getBoundingClientRect().width, e.scrollWidth - e.clientWidth];
+                    }"""
+                )
+                self.assertEqual(size[0], 2)
+                self.assertLessEqual(size[1], 49.7)  # 3.1rem, as it was with the date alone
+                self.assertLessEqual(size[2], 0)
+                self.assertLessEqual(self.place(row)["height"], 46)  # as high as a row without a label was
+        self.assertNoBrowserErrors()
+
+    def test_a_page_with_a_score_to_come_says_how_often_it_updates(self) -> None:
+        words = "Scores aren't live. This page updates once a night."
+
+        def second_half(payload: dict[str, Any]) -> None:
+            next(m for m in payload["matches"] if m["status"] == "SUSP")["status"] = "2H"
+
+        card = self.stub(39, 2025, second_half)
+        lines = card.locator("#fd-fixtures-after p")
+        for page, why, shown in (
+            ("4", "in play", True),
+            ("3", "waiting for its result", True),
+            ("2", "all played", False),
+            ("7", "played and to come", False),
+            ("8", "all to come", False),
+        ):
+            with self.subTest(why):
+                card.locator("#fd-fixtures-pick").select_option(page)
+                expect(card.locator("#fd-fixtures-live")).to_have_text(f"Matchweek {page}")
+                expect(lines.filter(has_text=words)).to_have_count(int(shown))
+                if shown:
+                    expect(lines.first).to_have_text(words)
+        self.assertNoBrowserErrors()
+
+    def test_also_coming_up_gives_the_kick_off_unless_it_isn_t_fixed(self) -> None:
+        after = self.open(39, 2025).locator("#fd-fixtures-after")
+        expect(after.locator("p")).to_have_text(
+            "Also coming up: Arsenal v Everton, Sat 27 December, 19:00 (matchweek 5)"
+        )
+
+        def not_fixed(payload: dict[str, Any]) -> None:
+            game = next(m for m in payload["matches"] if m["round"] == 5 and m["state"] == "upcoming")
+            game["status"] = "TBD"
+
+        self.pick(39, 2024)
+        self.stub(39, 2025, not_fixed)
+        expect(after.locator("p")).to_have_text("Also coming up: Arsenal v Everton, Sat 27 December (matchweek 5)")
+        self.assertNoBrowserErrors()
+
+    def test_the_last_matchweek_links_to_the_play_offs(self) -> None:
+        for width in (1280, 390, 360, 320):
+            with self.subTest(width=width):
+                card = self.open(40, 2024, width=width)
+                pick, link = card.locator("#fd-fixtures-pick"), card.get_by_role("button", name="See the play-offs")
+                expect(link).to_have_count(0)  # it opens on them
+                pick.select_option("17")
+                expect(link).to_have_count(0)
+                pick.select_option("18")
+                self.assertGreaterEqual(self.place(link)["height"], 44)
+                link.focus()
+                # As far down as someone may have read: the drop-down is behind the sticky header.
+                pick.evaluate("e => window.scrollBy(0, e.getBoundingClientRect().top - 10)")
+                self.page.keyboard.press("Enter")
+                expect(pick).to_have_value("playoffs")
+                expect(pick).to_be_focused()
+                expect(card.locator("#fd-fixtures-live")).to_have_text("Play-offs")
+                self.on_screen(pick)
+        card = self.open(39, 2024)
+        expect(card.locator("#fd-fixtures-pick")).to_have_value("14")
+        expect(card.get_by_role("button", name="See the play-offs")).to_have_count(0)
+        self.assertNoBrowserErrors()
+
+    def test_a_double_click_on_see_the_play_offs_opens_no_club(self) -> None:
+        """The play-offs' games and lines take the link's place, and most of their words are links to clubs."""
+        for width in (1280, 390):
+            card = self.open(40, 2024, width=width)
+            link = card.get_by_role("button", name="See the play-offs")
+            card.locator("#fd-fixtures-pick").select_option("18")
+            for part in (0.1, 0.5, 0.7, 0.9):
+                with self.subTest(width=width, part=part):
+                    box = self.place(link)
+                    link.dblclick(position={"x": box["width"] * part, "y": box["height"] / 2})
+                    expect(card.locator("#fd-fixtures-pick")).to_have_value("playoffs")
+                    expect(card).to_be_visible()  # still on the Overview
+                    card.locator("#fd-fixtures-prev").click()
         self.assertNoBrowserErrors()
 
     def test_the_list_names_every_page_with_its_dates(self) -> None:
@@ -445,6 +550,207 @@ class FixturesCardTests(StoryTestCase):
         self.assertNoBrowserErrors()
 
 
+class OpeningAClubTests(StoryTestCase):
+    """Where the keyboard is after a club is opened, and after the browser's Back button."""
+
+    @property
+    def heading(self) -> Locator:
+        return self.page.locator("#fd-team-body h3.fd-team-name")
+
+    def tab_to(self, thing: Locator) -> None:
+        """Press Tab until the keyboard is on it."""
+        for _ in range(150):
+            self.page.keyboard.press("Tab")
+            if thing.evaluate("e => e === document.activeElement"):
+                return
+        self.fail(f"Tab never reached {thing}")
+
+    def assert_opened(self, club: str) -> None:
+        expect(self.page.locator("#fd-panel-team")).to_be_visible()
+        expect(self.heading).to_have_text(club)
+        expect(self.heading).to_be_focused()
+        self.on_screen(self.heading)
+
+    def assert_back_on(self, link: Locator) -> None:
+        expect(self.page.locator("#fd-panel-overview")).to_be_visible()
+        expect(link).to_be_focused()
+        self.on_screen(link)
+
+    def test_opening_a_club_moves_the_keyboard_to_its_name(self) -> None:
+        for width in (1280, 390):
+            self.open(39, 2025, width=width)
+            expect(self.page.locator("#fd-elo .fd-elo-row")).to_have_count(8)
+            expect(self.page.locator(".fd-proj-table tbody tr")).to_have_count(8)
+            for place in ("#fd-table", "#fd-fixtures-list", "#fd-elo"):
+                with self.subTest(place=place, width=width):
+                    link = self.page.locator(place).get_by_role("button", name="Leeds")
+                    self.tab_to(link)
+                    self.page.keyboard.press("Enter")
+                    self.assert_opened("Leeds")
+                    self.page.go_back()
+                    self.assert_back_on(link)
+        self.assertNoBrowserErrors()
+
+    def test_every_other_link_to_a_club_does_the_same(self) -> None:
+        self.open(39, 2025)
+        expect(self.page.locator("#fd-elo .fd-elo-row")).to_have_count(8)
+        expect(self.page.locator(".fd-proj-table tbody tr")).to_have_count(8)
+        for place, key in (
+            ("#fd-kpis .fd-team-link", "Enter"),
+            ("#fd-fixtures-after .fd-team-link", "Enter"),
+            ("#fd-proj .fd-team-link", "Space"),
+            ("#fd-scatter .fd-dot", "Enter"),
+            ("#fd-scatter .fd-dot", "Space"),
+            ("#fd-records .fd-team-link", "Enter"),
+            ("#fd-grid .fd-team-link", "Enter"),
+        ):
+            with self.subTest(place=place, key=key):
+                link = self.page.locator(place).nth(1 if place != "#fd-kpis .fd-team-link" else 0)
+                team = link.evaluate("e => Number(e.dataset.team || e.dataset.pickTeam)")
+                link.focus()
+                self.page.keyboard.press(key)
+                self.assert_opened(self.page.locator(f'#fd-team-select option[value="{team}"]').inner_text())
+                self.page.go_back()
+                self.assert_back_on(link)
+        self.assertNoBrowserErrors()
+
+    def test_a_line_of_the_race_chart_does_too_but_has_no_link_to_go_back_to(self) -> None:
+        self.open(39, 2025)
+        chart = self.page.locator("#fd-race-chart .fd-race-hit")
+        chart.hover()
+        self.page.locator("#fd-race-chart .is-focus").first.wait_for(state="attached")
+        chart.click()
+        expect(self.heading).to_be_focused()
+        self.page.go_back()
+        expect(self.page.locator("#fd-panel-overview")).to_be_visible()
+        expect(self.page.locator(".fd-team-link:focus")).to_have_count(0)
+        self.assertNoBrowserErrors()
+
+    def test_a_club_opened_from_the_team_tab_s_own_lists(self) -> None:
+        self.open(39, 2025)
+        leeds = self.page.locator("#fd-table").get_by_role("button", name="Leeds")
+        leeds.focus()
+        self.page.keyboard.press("Enter")
+        self.assert_opened("Leeds")
+        for title in ("All results", "Coming up"):
+            with self.subTest(title):
+                heading = self.page.locator("#fd-team-body h4", has_text=title)
+                link = heading.locator("xpath=following-sibling::ul[1]").locator(".fd-team-link").first
+                club = link.inner_text()
+                link.focus()
+                self.page.keyboard.press("Enter")
+                self.assert_opened(club)
+        self.page.go_back()  # one step, to where the first club was opened
+        self.assert_back_on(leeds)
+        self.assertNoBrowserErrors()
+
+    def test_a_list_redrawn_meanwhile_still_gets_the_keyboard_back(self) -> None:
+        held: list[Route] = []
+        self.page.route("**/data/api/season/tables?*", held.append)
+        self.open(39, 2025)
+        self.page.locator('[data-table-view="home"]').click()  # drawn when the tables land
+        leeds = self.page.locator("#fd-table").get_by_role("button", name="Leeds")
+        leeds.evaluate("e => { e.dataset.old = 1; }")
+        leeds.focus()
+        self.page.keyboard.press("Enter")
+        self.assert_opened("Leeds")
+        held[0].continue_()
+        expect(self.page.locator("#fd-table [data-old]")).to_have_count(0)
+        self.page.go_back()
+        self.assert_back_on(leeds)
+        self.assertNoBrowserErrors()
+
+    def test_after_a_change_of_season_the_keyboard_stays_put(self) -> None:
+        self.open(39, 2025)
+        leeds = self.page.locator("#fd-table").get_by_role("button", name="Leeds")
+        leeds.focus()
+        self.page.keyboard.press("Enter")
+        self.assert_opened("Leeds")
+        self.page.locator("#fd-league").focus()
+        self.pick(40, 2024)  # Leeds were in this one too
+        expect(self.heading).to_have_text("Leeds")
+        self.page.locator("#fd-league").focus()
+        self.page.go_back()
+        expect(leeds).to_be_visible()
+        expect(self.page.locator("#fd-league")).to_be_focused()
+        self.assertNoBrowserErrors()
+
+    def test_only_the_way_back_to_the_list_moves_the_keyboard(self) -> None:
+        self.open(39, 2025)
+        leeds = self.page.locator("#fd-table").get_by_role("button", name="Leeds")
+        leeds.focus()
+        self.page.keyboard.press("Enter")
+        self.assert_opened("Leeds")
+        self.page.go_back()
+        self.assert_back_on(leeds)
+        with self.subTest("a jump within the Overview, which browsers report as they do Back"):
+            self.page.locator("#fd-kpis").get_by_role("link").focus()
+            self.page.keyboard.press("Enter")
+            self.on_screen(self.page.locator("#fd-fixtures-title"))
+            expect(leeds).not_to_be_focused()
+            self.page.go_back()
+            expect(self.page).not_to_have_url(re.compile("#"))
+            expect(leeds).not_to_be_focused()
+        with self.subTest("forward, and back again"):
+            self.page.go_forward()
+            self.page.go_back()
+            leeds.focus()
+            self.page.keyboard.press("Enter")
+            self.assert_opened("Leeds")
+            self.page.go_back()
+            self.assert_back_on(leeds)
+            self.page.go_forward()
+            expect(self.heading).to_be_visible()
+            self.page.go_back()
+            self.assert_back_on(leeds)
+        with self.subTest("the Team tab opened by its own button"):
+            self.page.locator("#fd-tab-team").focus()
+            self.page.keyboard.press("Enter")
+            expect(self.heading).to_be_visible()
+            expect(self.page.locator("#fd-tab-team")).to_be_focused()
+            self.page.go_back()
+            expect(leeds).to_be_visible()
+            expect(self.page.locator("#fd-tab-team")).to_be_focused()
+        self.assertNoBrowserErrors()
+
+    def test_back_past_another_club_forces_nothing(self) -> None:
+        """Only the last link is remembered, so an earlier club's place in the history has none."""
+        self.open(39, 2025)
+        leeds = self.page.locator("#fd-table").get_by_role("button", name="Leeds")
+        everton = self.page.locator("#fd-elo").get_by_role("button", name="Everton")
+        leeds.focus()
+        self.page.keyboard.press("Enter")
+        self.page.locator("#fd-tab-overview").click()
+        everton.focus()
+        self.page.keyboard.press("Enter")
+        self.assert_opened("Everton")
+        self.page.go_back()
+        self.assert_back_on(everton)
+        self.page.go_back()
+        expect(self.heading).to_have_text("Leeds")
+        # The browser takes a moment to move off a link that is now hidden.
+        expect(self.page.locator(".fd-team-link:focus")).to_have_count(0)
+        self.page.go_back()
+        expect(leeds).to_be_visible()
+        expect(self.page.locator(".fd-team-link:focus")).to_have_count(0)
+        self.assertNoBrowserErrors()
+
+    def test_the_team_drop_down_keeps_the_keyboard(self) -> None:
+        self.open(39, 2025)
+        choice = self.page.locator("#fd-team-select")
+        self.page.locator("#fd-tab-team").focus()
+        self.page.keyboard.press("Enter")
+        self.tab_to(choice)
+        before = self.heading.inner_text()
+        for _ in range(3):
+            self.page.keyboard.press("ArrowDown")
+            expect(self.heading).not_to_have_text(before)
+            before = self.heading.inner_text()
+            self.assertEqual(choice.locator("option:checked").inner_text(), before)
+            expect(choice).to_be_focused()
+        self.assertNoBrowserErrors()
+
+
 class TopTilesTests(StoryTestCase):
     """The row of tiles at the top of the page, which must agree with the card below them."""
 
@@ -454,12 +760,7 @@ class TopTilesTests(StoryTestCase):
 
     def jumped(self) -> None:
         """The card's title is on screen, clear of the sticky header."""
-        title = self.page.locator("#fd-fixtures-title")
-        expect(title).to_be_in_viewport()
-        header = self.page.locator("#site-header").bounding_box()
-        heading = title.bounding_box()
-        assert header is not None and heading is not None
-        self.assertGreaterEqual(heading["y"], header["y"] + header["height"])
+        self.on_screen(self.page.locator("#fd-fixtures-title"))
 
     def test_the_first_tile_jumps_to_the_card(self) -> None:
         for width in (1280, 390):
@@ -510,6 +811,9 @@ class TopTilesTests(StoryTestCase):
 
         self.stub(39, 2025, second_half)
         expect(self.tile("In play at the last update").locator(".fd-kpi-value")).to_have_text("1 game")
+        expect(self.tile("In play at the last update").locator(".fd-kpi-note")).to_have_text(
+            "Scores update once a night"
+        )
         expect(self.tile("Next up")).to_have_count(0)
         self.assertNoBrowserErrors()
 

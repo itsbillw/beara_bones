@@ -1,9 +1,11 @@
 """Tests of the data app: views."""
 
+import re
 import unittest
 from datetime import UTC, datetime
 from unittest.mock import patch
 
+from django.conf import settings
 from django.test import TestCase
 from django.urls import reverse
 
@@ -37,6 +39,12 @@ class DataViewTests(TestCase):
         self.assertNotIn("season_facts.js", html)  # the facts come precomputed in the payload
         self.assertIn(f'data-tables-url="{reverse("data:season_tables_api")}"', html)
         self.assertNotContains(response, "plotly")
+
+    def test_the_page_s_description_doesn_t_promise_live_scores(self) -> None:
+        """Search engines show it, and the page updates once a night."""
+        response = self.client.get("/data")
+        self.assertContains(response, 'content="An animated season race, league table, team form,')
+        self.assertNotRegex(response.content.decode(), r'<meta[^>]*content="[^"]*\blive\b')
 
     def test_data_page_opens_on_overview_tab(self) -> None:
         html = self.client.get(reverse("data:data")).content.decode()
@@ -76,6 +84,13 @@ class DataViewTests(TestCase):
             with self.subTest(status=status), patch("data.views.season_payload", return_value=season):
                 response = self.client.get(reverse("data:data"))
                 self.assertContains(response, "fd-kpi--waiting", count=boxes)
+
+    def test_the_table_s_sources_link_names_a_file_that_is_there(self) -> None:
+        """The script links the footnotes to the list; a renamed list would break the link unseen."""
+        html = self.client.get(reverse("data:data")).content.decode()
+        found = re.findall(r'data-sources-url="https://github\.com/itsbillw/beara_bones/blob/main/([^"]+)"', html)
+        self.assertEqual(len(found), 1)
+        self.assertTrue((settings.REPO_ROOT / found[0]).is_file(), found[0])
 
     def test_data_page_without_games_says_so_before_the_script_runs(self) -> None:
         with patch("data.views.season_payload", return_value={"matches": []}):

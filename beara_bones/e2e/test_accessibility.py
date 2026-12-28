@@ -16,6 +16,7 @@ from playwright.sync_api import expect
 
 from .test_fixtures_card import StoryTestCase
 from .test_smoke import GOLDEN_LEAGUE, GOLDEN_SEASON, BrowserTestCase
+from .test_table import dock
 
 RULES = {"runOnly": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]}
 DATA_VIEWS = ("overview", "team")
@@ -107,3 +108,30 @@ class FixturesCardAccessibilityTests(StoryTestCase, AxeTestCase):
                 expect(card.locator("#fd-fixtures-pick")).to_have_value(page)
                 self.page.wait_for_load_state("networkidle")
                 self.check(f"{league}/{season} at {width}")
+
+
+class TableAccessibilityTests(StoryTestCase, AxeTestCase):
+    def test_the_table_s_letters_and_footnotes(self) -> None:
+        """A finished season, with points off the champion and a club below zero."""
+
+        def change(payload: dict[str, Any]) -> None:
+            dock(payload, 11, [0, 1, "paid wages late"])
+            dock(payload, 20, [0, 12, "went into administration"])
+
+        self.stub(40, 2024, change)
+        for width in (1280, 390):
+            self.page.set_viewport_size({"width": width, "height": 900})
+            expect(self.page.locator(".fd-star")).to_have_count(2)
+            expect(self.page.locator(".fd-letters")).to_have_count(6)
+            self.page.wait_for_load_state("networkidle")
+            self.check(f"the table at {width}")
+
+
+class RatingsAccessibilityTests(StoryTestCase, AxeTestCase):
+    def test_a_club_s_line_through_both_leagues(self) -> None:
+        self._seed_season()
+        for width in (1280, 390):
+            self.page.set_viewport_size({"width": width, "height": 900})
+            self.visit("/data?league=39&season=2025&view=team&team=11")
+            expect(self.page.locator("#fd-elo-seasons")).to_have_text("Championship seasons shown: 2024/25.")
+            self.check(f"the Team tab of 39/2025 at {width}")
