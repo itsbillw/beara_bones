@@ -10,6 +10,22 @@
 
 **Spec:** [`docs/superpowers/specs/2026-12-28-remove-learning-vault-design.md`](../specs/2026-12-28-remove-learning-vault-design.md), approved by the owner on 28 December 2026, together with building it without `/trio-review` and `/plan-review`. Read it before your task.
 
+## Progress
+
+Kept up to date, so that another session can carry on from here. Branch `claude/kind-bohr-iinfi2`. The decisions made on the way are in [`docs/releases/remove-learning-vault/decisions.md`](../../releases/remove-learning-vault/decisions.md).
+
+| Task                               | State on 28 December 2026                                                                                                                      |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Sign-in, and no links           | **Done and reviewed:** `0fb1451`, `ed3578f`. Reviewer: approved.                                                                               |
+| 2. The vault and its tables        | **Being built,** from `ed3578f`. See the newest commit on the branch: a subject that begins "Work in progress" isn't finished or reviewed yet. |
+| 3. Scripts and styles              | Not started. Also give the `click` listener on "Owner sign-in" in `ui.js` a test (`dispatch_event("click")`).                                  |
+| 4. File store and off-site copy    | Not started.                                                                                                                                   |
+| 5. Guides, clean-up list, last run | Not started.                                                                                                                                   |
+
+Then: a review of the whole branch, and the owner runs `/release-check`. No pull request before that.
+
+**To carry on:** each task goes to the specialist it names, and then to a fresh reviewer who gets the task, the constraints above and the difference since the commit before it. `make test-store` works in a cloud session after `apt-get install rclone` and starting `dockerd`.
+
 ## Global Constraints
 
 - **A test goes only when what it tests goes.** A test of something shared that happens to use the vault is pointed at what stays. The report lists every test removed, with the reason, and every test moved.
