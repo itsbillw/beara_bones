@@ -26,13 +26,13 @@ There is no new setting, key, service or cost. No table that members use changes
 ## Before
 
 - [ ] All automated checks are green. _They passed on another computer on 28 December 2026, on version `d5526f8`: see [the evidence](evidence.md). Only papers have changed since. The test against a real file store and the check for known faults in packages weren't run there. No package changes in this release. GitHub's own checks run on the final version when the pull request opens: step 3._
-- [ ] Evidence approved by the person releasing
+- [x] Evidence approved by the person releasing
 - [ ] Tried on staging by the person releasing. _Not possible: there is no staging copy._
 - [ ] Rollback rehearsed on staging. Date: \_\_\_\_ Time taken: \_\_\_\_ _Not rehearsed, neither on a staging copy nor on the Pi. On 28 December 2026 an AI tried it on a private copy on another computer: see "What was tried"._
 - [ ] Backup taken and restore tested (if data changes). Date: \_\_\_\_ _The Pi copies the database by itself during each release. No step here needs that copy. Whether a restore test has ever passed on the Pi isn't known here._
 - [ ] New settings and keys added to live. _None._
 - [ ] Anyone affected has been told, using stakeholder-summary.md. _There is no list of people to tell._
-- [ ] You have read the words and sources of [the nine lines about named clubs](deductions.md#nine-lines-for-the-owner-to-read-before-release), such as "match-fixing case", and you are happy that the site says them in public.
+- [x] You have read the words and sources of [the nine lines about named clubs](deductions.md#nine-lines-for-the-owner-to-read-before-release), such as "match-fixing case", and you are happy that the site says them in public.
 - [ ] You have saved two links on your phone: the lasting one to this page, and [the guide "When the site is down"](https://github.com/itsbillw/beara_bones/blob/main/docs/deployment.md#when-the-site-is-down).
 
 ## Release steps

@@ -4,12 +4,14 @@ Release check of 28 December 2026, on the branch `claude/kind-bohr-iinfi2`, comp
 
 **No reviewer blocked the release.** UX passes it. QA, security and platform pass it with conditions, listed below. The product-advisor supports it.
 
-## What is still open before the merge
+**The owner approved this evidence on 28 December 2026** and asked for the pull request.
+
+## The conditions, and where each stands
 
 | Condition                                                                                                                        | Who raised it          | Where it stands                                                                                                              |
 | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| The owner reads the nine lines about named clubs in [`deductions.md`](deductions.md), opens their sources, and accepts the words | Security, platform, QA | **Open. Only the owner can do it**                                                                                           |
-| The owner is happy with how far some projected chances move: [`ratings.md`](ratings.md)                                          | Product-advisor        | **Open. Only the owner can decide it**                                                                                       |
+| The owner reads the nine lines about named clubs in [`deductions.md`](deductions.md), opens their sources, and accepts the words | Security, platform, QA | Done. The owner said yes on 28 December 2026                                                                                 |
+| The owner is happy with how far some projected chances move: [`ratings.md`](ratings.md)                                          | Product-advisor        | Done. The owner said yes on 28 December 2026                                                                                 |
 | GitHub's checks are green on the pull request, and its text holds the plan's steps and a lasting link to the plan                | Platform               | Open until the pull request exists                                                                                           |
 | A stakeholder summary exists                                                                                                     | QA                     | Done after its report: [`stakeholder-summary.md`](stakeholder-summary.md)                                                    |
 | The deployment plan names the version that was checked last                                                                      | QA                     | Done after its report                                                                                                        |

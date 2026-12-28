@@ -1,6 +1,6 @@
 # A correct league table, and ratings that follow a club: summary
 
-**Not on the site yet.** This describes the version tested on 28 December 2026.
+**Not on the site yet.** This describes the version tested on 28 December 2026, which the owner approved the same day.
 
 ## What changes
 
@@ -39,7 +39,7 @@ No visitor has been asked yet, and there are no visitor numbers. So we don't kno
 
 ## What happens next
 
-1. The owner reads the nine lines that link a named club to match-fixing, false accounting or similar, with their sources. The owner also decides whether the changed chances are acceptable, and then whether to release.
+1. The owner has read the nine lines that link a named club to match-fixing, false accounting or similar, and has accepted the changed chances. Next, the owner releases it.
 2. After the release, most of this appears with the next update of the football data. The owner then checks it on real seasons. If it is wrong, it can be taken away again, and nothing that anyone saved is lost.
 3. The owner can then compare our points with those of the company that supplies the data, starting with one season, to look for punishments that the list has missed.
 4. About two weeks later, three people try three questions without help: which clubs went up from the Championship in 2025, why Wigan went down in 2020, and when Leeds were at their strongest.
