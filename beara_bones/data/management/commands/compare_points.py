@@ -27,11 +27,19 @@ PAUSE = 1  # seconds between requests
 SPARE_REQUESTS = 50  # left for the nightly update
 MAX_FAILURES_IN_A_ROW = 3
 
-Tables = dict[tuple[int, int], dict[int, int]]  # (league, season) -> each club's points
+Pair = tuple[int, int]  # league, season
+Tables = dict[Pair, dict[int, int]]  # each club's points
 
 
 def _count(number: int, noun: str) -> str:
     return f"{number} {noun}{'' if number == 1 else 's'}"
+
+
+def _label(pair: Pair, leagues: dict[int, League]) -> str:
+    league, season = pair
+    known = leagues.get(league)
+    name = f"{known.name} {known.season_label(season)}" if known else season_label(season)
+    return f"{name} (league {league}, season {season})"
 
 
 class Command(BaseCommand):
@@ -48,10 +56,10 @@ class Command(BaseCommand):
         if not lock.acquire():
             raise CommandError("Another pipeline run is in progress; try again when it finishes.")
         with lock:
-            self._compare(self._our_tables(options))
+            self._compare(*self._our_tables(options))
 
-    def _our_tables(self, options: dict[str, Any]) -> Tables:
-        """The last overall table of each league-season asked for."""
+    def _our_tables(self, options: dict[str, Any]) -> tuple[Tables, list[Pair]]:
+        """The last overall table of each league-season asked for, and the current seasons that have none."""
         tables: Tables = {}
         if published_version() is not None:  # before the first publish there is no table to read
             rows = ServingStanding.objects.filter(view="overall")
@@ -67,34 +75,37 @@ class Command(BaseCommand):
                 .values_list("league", "season", "team_key", "pts")
             ):
                 tables.setdefault((league, season), {})[club] = points
+        missing: list[Pair] = []
         if options["current"]:
-            current = {
+            current = [
                 (known.id, now.api_year)
                 for known in League.objects.all()
-                if (now := Season.objects.current(known.calendar))
-            }
+                if options["league"] in (None, known.id) and (now := Season.objects.current(known.calendar))
+            ]
+            missing = [pair for pair in current if pair not in tables]
             tables = {pair: table for pair, table in tables.items() if pair in current}
+        return tables, missing
+
+    def _compare(self, tables: Tables, missing: list[Pair]) -> None:
+        leagues = {league.id: league for league in League.objects.all()}
+        if tables:
+            self.stdout.write(f"This will make {_count(len(tables), 'request')} to the supplier, a second apart.")
+        for pair in missing:
+            self.stdout.write(f"{_label(pair, leagues)}: not compared, the site has no table for it")
         if not tables:
             raise CommandError("The site has no league table for that, so there is nothing to compare.")
-        return tables
 
-    def _compare(self, tables: Tables) -> None:
         clubs = dict(ServingTeam.objects.values_list("team_key", "name"))
-        leagues = {league.id: league for league in League.objects.all()}
-        self.stdout.write(f"This will make {_count(len(tables), 'request')} to the supplier, a second apart.")
-
         compared = differing = failed = in_a_row = 0
         waiting = len(tables)
         stopped = ""
-        for (league, season), ours in tables.items():
+        for pair, ours in tables.items():
             if waiting < len(tables):
                 time.sleep(PAUSE)
             waiting -= 1
-            known = leagues.get(league)
-            label = f"{known.name} {known.season_label(season)}" if known else season_label(season)
-            label = f"{label} (league {league}, season {season})"
+            label = _label(pair, leagues)
             try:
-                theirs, left = official_points(league, season)
+                theirs, left = official_points(*pair)
             except ExtractError as exc:
                 self.stdout.write(f"{label}: not compared, {exc}")
                 failed += 1
@@ -115,7 +126,11 @@ class Command(BaseCommand):
             if stopped:
                 break
 
-        self.stdout.write(f"Compared {compared} of {_count(len(tables), 'season')}: {differing} with differences.")
+        total = len(tables) + len(missing)
+        self.stdout.write(
+            f"Compared {compared} of {_count(total, 'season')}:"
+            f" {differing} with differences, {total - compared} not compared."
+        )
         if stopped:
             raise CommandError(f"Stopped early, because {stopped}. {_count(waiting, 'season')} not asked for.")
         if failed:

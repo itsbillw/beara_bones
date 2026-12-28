@@ -5,6 +5,7 @@ The answers have the shape that the supplier's documentation gives; no real one 
 
 import json
 import logging
+import socket
 import traceback
 from typing import Any
 
@@ -174,12 +175,35 @@ def test_the_key_is_in_no_error_and_no_log(reply, caplog):
     assert error.__context__ is None
 
 
-def test_a_key_that_cannot_be_sent_is_an_error_without_the_key(monkeypatch):
-    monkeypatch.setenv("RAPIDAPI_KEY", f"{KEY}\u2019")
+UNSENDABLE = pytest.mark.parametrize(
+    "key",
+    [f"{KEY} ", f" {KEY}", f"{KEY}\n", f"{KEY}\r\nx: y", f"{KEY}\u2019", f"{KEY}\x7f"],
+    ids=["space after", "space before", "line end", "two lines", "curly quote", "control character"],
+)
+
+
+@UNSENDABLE
+def test_a_key_that_cannot_be_sent_is_an_error_before_any_request(key, monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setenv("RAPIDAPI_KEY", key)
     error, supplier = fail(answer([]))
-    assert KEY not in repr(error)
+    assert "RAPIDAPI_KEY" in str(error)
+    assert KEY not in "".join(traceback.format_exception(error)) + repr(error) + caplog.text
     assert error.__context__ is None
     assert supplier.requests == []
+
+
+@UNSENDABLE
+def test_a_key_that_cannot_be_sent_is_not_logged_by_the_real_connection_either(key, monkeypatch, caplog):
+    """httpcore, which the stand-in replaces, logs a bad header's value at DEBUG. So this one opens a real connection,
+    to this computer."""
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setenv("RAPIDAPI_KEY", key)
+    with socket.create_server(("127.0.0.1", 0)) as server, httpx.Client(trust_env=False, timeout=2) as http:
+        monkeypatch.setattr("football.extract.RAPIDAPI_BASE", f"http://127.0.0.1:{server.getsockname()[1]}/v3")
+        with pytest.raises(ExtractError):
+            official_points(40, 2019, http=http)
+    assert KEY not in caplog.text
 
 
 def test_no_key_is_an_error_before_any_request(monkeypatch):

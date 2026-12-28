@@ -24,6 +24,9 @@ def official_points(league: int, season: int, *, http: httpx.Client | None = Non
     key = os.environ.get("RAPIDAPI_KEY")
     if not key:
         raise ExtractError("RAPIDAPI_KEY not set in environment")
+    # Refused here because httpcore, below httpx, logs a header it can't send with its value (at DEBUG).
+    if key != key.strip() or not (key.isascii() and key.isprintable()):
+        raise ExtractError("RAPIDAPI_KEY can't be sent: it has a space at one end, or a character that isn't allowed")
     headers = {"x-rapidapi-key": key, "x-rapidapi-host": RAPIDAPI_HOST}
     session = http if http is not None else httpx.Client(timeout=_TIMEOUT)
     failure: ExtractError
@@ -34,7 +37,7 @@ def official_points(league: int, season: int, *, http: httpx.Client | None = Non
         failure = OutOfRequests("the supplier says there were too many requests")
     except (_Retry, ExtractError) as exc:
         failure = ExtractError(str(exc).removeprefix("Page 1: ").replace(key, "[key]"))
-    except (httpx.HTTPError, ValueError, AttributeError) as exc:  # an answer, or a key, that httpx can't handle
+    except (httpx.HTTPError, ValueError, AttributeError) as exc:  # an answer that httpx or _attempt can't handle
         failure = ExtractError(type(exc).__name__)
     finally:
         if http is None:

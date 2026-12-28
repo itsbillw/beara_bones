@@ -16,6 +16,7 @@ from django.test.utils import CaptureQueriesContext
 
 from data.models import League, Season
 from data.serving_models import ServingStanding
+from football.locking import is_locked
 from football.official import official_points
 from football.testing import story_pages
 
@@ -114,7 +115,7 @@ class ComparePointsTests(TestCase):
         self.assertEqual(run.events, [event for pair in STORY for event in (pair, 1)][:-1])
         self.assertIn("8 requests", run.printed_before_asking)
         self.assertEqual(run.error, "")
-        self.assertIn("Compared 8 of 8 seasons: 0 with differences.", run.out)
+        self.assertIn("Compared 8 of 8 seasons: 0 with differences, 0 not compared.", run.out)
 
     def test_clubs_that_differ_are_listed_with_both_totals(self) -> None:
         ours = self.ours[40, 2024]
@@ -127,7 +128,7 @@ class ComparePointsTests(TestCase):
         self.assertIn(f" (club 11): {ours[11]} points in ours, {ours[11] - 12} in the supplier's\n", run.out)
         self.assertIn(f" (club 12): {ours[12]} points in ours, not in the supplier's\n", run.out)
         self.assertIn("  Unknown name (club 999): not in ours, 5 points in the supplier's\n", run.out)
-        self.assertIn("Compared 8 of 8 seasons: 1 with differences.", run.out)
+        self.assertIn("Compared 8 of 8 seasons: 1 with differences, 0 not compared.", run.out)
         self.assertEqual(run.error, "")
 
     def test_our_points_have_the_deductions_taken_off(self) -> None:
@@ -157,6 +158,25 @@ class ComparePointsTests(TestCase):
         season.save()  # which takes the flag off any other
         self.assertEqual(Run(self.agrees, "--current").asked, [(39, 2025), (40, 2025), (78, 2024)])
 
+    def test_current_names_a_league_whose_season_has_no_table_on_the_site(self) -> None:
+        League.objects.exclude(id__in=(39, 40, 78)).delete()
+        League.objects.create(id=999, name="Made-up League")
+        line = "Made-up League 2025/26 (league 999, season 2025): not compared, the site has no table for it\n"
+        run = Run(self.agrees, "--current")
+        self.assertEqual(run.asked, [(39, 2025), (40, 2025), (78, 2025)])
+        self.assertIn("3 requests", run.printed_before_asking)
+        self.assertIn(line, run.out)
+        self.assertIn("Compared 3 of 4 seasons: 0 with differences, 1 not compared.", run.out)
+        self.assertEqual(run.error, "")
+
+        self.assertNotIn("Made-up League", Run(self.agrees, "--current", "--league", "39").out)
+        self.assertNotIn("Made-up League", Run(self.agrees, "--league", "39").out)
+
+        alone = Run(self.agrees, "--current", "--league", "999")
+        self.assertEqual(alone.asked, [])
+        self.assertIn(line, alone.out)
+        self.assertIn("no league table", alone.error)
+
     def test_season_and_current_exclude_each_other(self) -> None:
         run = Run(self.agrees, "--current", "--season", "2024")
         self.assertIn("not allowed with", run.error)
@@ -174,7 +194,7 @@ class ComparePointsTests(TestCase):
         run = Run(self.agrees_but({pair: no_table() for pair in STORY[:5]}))
         self.assertEqual(run.asked, STORY)
         self.assertIn("Championship 2024/25 (league 40, season 2024): not compared, the supplier has no table", run.out)
-        self.assertIn("Compared 3 of 8 seasons: 0 with differences.", run.out)
+        self.assertIn("Compared 3 of 8 seasons: 0 with differences, 5 not compared.", run.out)
         self.assertEqual(run.error, "")
 
     def test_one_failed_season_is_named_and_the_rest_go_on(self) -> None:
@@ -182,13 +202,13 @@ class ComparePointsTests(TestCase):
         self.assertEqual(run.asked, STORY)  # one try each
         self.assertIn("Championship 2024/25 (league 40, season 2024): not compared, HTTP 500\n", run.out)
         self.assertIn("Premier League 2024/25 (league 39, season 2024): not compared, ReadTimeout\n", run.out)
-        self.assertIn("Compared 6 of 8 seasons", run.out)
+        self.assertIn("Compared 6 of 8 seasons: 0 with differences, 2 not compared.", run.out)
         self.assertIn("2 seasons failed", run.error)
 
     def test_a_surprising_answer_is_a_failure_not_a_match(self) -> None:
         odd = httpx.Response(200, json={"paging": {"current": 1}, "response": [{"league": {"standings": None}}]})
         run = Run(self.agrees_but({(40, 2024): odd}), "--league", "40", "--season", "2024")
-        self.assertIn("Compared 0 of 1 season", run.out)
+        self.assertIn("Compared 0 of 1 season: 0 with differences, 1 not compared.", run.out)
         self.assertIn("1 season failed", run.error)
 
     def test_three_failures_in_a_row_stop_it(self) -> None:
@@ -198,14 +218,14 @@ class ComparePointsTests(TestCase):
         changed = {club: points + 1 for club, points in self.ours[40, 2024].items()}
         run = Run(self.agrees_but(replies | {(40, 2024): table(changed)}))
         self.assertEqual(run.asked, STORY[:-1])
-        self.assertIn("Compared 2 of 8 seasons: 1 with differences.", run.out)  # what it found so far
+        self.assertIn("Compared 2 of 8 seasons: 1 with differences, 6 not compared.", run.out)  # what it found so far
         self.assertIn("Stopped early", run.error)
         self.assertIn("three failures in a row", run.error)
 
     def test_too_many_requests_stops_it_at_once(self) -> None:
         run = Run(self.agrees_but({(39, 2025): httpx.Response(429)}))
         self.assertEqual(run.asked, STORY[:3])
-        self.assertIn("Compared 2 of 8 seasons", run.out)
+        self.assertIn("Compared 2 of 8 seasons: 0 with differences, 6 not compared.", run.out)
         self.assertIn("Stopped early", run.error)
         self.assertIn("too many requests", run.error)
 
@@ -241,8 +261,6 @@ class ComparePointsTests(TestCase):
         self.assertEqual(run.asked, [])
 
     def test_it_holds_the_lock_while_it_asks(self) -> None:
-        from football.locking import is_locked
-
         held = []
 
         def reply(league: int, season: int) -> httpx.Response:
@@ -251,6 +269,14 @@ class ComparePointsTests(TestCase):
 
         Run(reply, "--league", "40")
         self.assertEqual(held, [True, True])
+        self.assertFalse(is_locked())
+
+    def test_the_lock_is_free_after_a_run_that_ends_badly(self) -> None:
+        stopped = Run(lambda *_: httpx.Response(429))
+        self.assertIn("Stopped early", stopped.error)
+        self.assertFalse(is_locked())
+        no_table_of_ours = Run(self.agrees, "--league", "999")
+        self.assertIn("no league table", no_table_of_ours.error)
         self.assertFalse(is_locked())
 
     def test_it_writes_nothing(self) -> None:

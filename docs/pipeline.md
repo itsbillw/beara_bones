@@ -150,12 +150,14 @@ It first says how many requests it will make: one for each league and season on 
 - `--league 40`: only one league, here the Championship.
 - `--season 2019`: only one season, by the year it starts in. It can't be used with `--current`.
 
+**The first run ever** should be one season, with `--league 40 --season 2019` at the end. That is one request, for the Championship 2019/20, when Wigan had 12 points taken off. The deduction is in our list and in the supplier's table, so Wigan shouldn't be listed. If it is, or the season isn't compared, find out why before you ask for all of them.
+
 **What it prints.** A season is listed only if something differs or it couldn't be compared. This made-up answer means that one club has 12 points too many on our site, or too few in the supplier's table:
 
 ```
 Championship 2019/20 (league 40, season 2019): 1 difference
   Example Town (club 999): 59 points in ours, 47 in the supplier's
-Compared 110 of 110 seasons: 1 with differences.
+Compared 110 of 110 seasons: 1 with differences, 0 not compared.
 ```
 
 - **The supplier has fewer points:** a deduction is probably missing from our list. Look for a news report or the league's own statement that gives the amount, the date and the reason, then add a line. The supplier's table alone isn't enough.
@@ -163,7 +165,7 @@ Compared 110 of 110 seasons: 1 with differences.
 - **A club is in only one of the tables,** or many clubs differ: the two don't cover the same games, so a deduction isn't the likely reason.
 - **A season in play:** a game that ended after our last update counts in the supplier's table but not yet in ours. Run it again the next morning.
 
-**"Not compared"** means just that: nothing is known about that season. Either the supplier has no table for it, or the request failed, and the line says why. Run the command again for that league and season.
+**"Not compared"** means just that: nothing is known about that season. The line says why. If the request failed, run the command again later for that league and season. If the supplier has no table for it, or our site has none, running it again won't help.
 
 **It can stop early,** and says why: the supplier says there were too many requests, the key has too few left for the seasons still to come plus 50 spare, or three requests in a row failed. What it had found by then is still listed.
 
