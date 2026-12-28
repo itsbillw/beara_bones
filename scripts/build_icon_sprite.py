@@ -5,9 +5,8 @@ Icons come from Bootstrap Icons (MIT). Run this after using a new icon:
     npm pack bootstrap-icons@1.11.3 && tar -xzf bootstrap-icons-1.11.3.tgz
     uv run python scripts/build_icon_sprite.py package/icons
 
-Names are collected from ``{% icon "name" %}`` in templates, ``UI.icon("name")`` /
-``UI.setIcon(el, "name")`` in JS (including ``cond ? "a" : "b"`` arguments), and the
-icon field of ``SELF_HOSTED_SERVICES``. ``home/tests/test_pages.py`` checks the sprite stays in step.
+Names are collected from ``{% icon "name" %}`` in templates and the icon field of
+``SELF_HOSTED_SERVICES``. ``home/tests/test_pages.py`` checks the sprite stays in step.
 """
 
 import argparse
@@ -21,8 +20,6 @@ APP_ROOT = REPO / "beara_bones"
 SPRITE = APP_ROOT / "home" / "static" / "home" / "icons" / "sprite.svg"
 
 TEMPLATE_ICON = re.compile(r'\{%\s*icon\s+"([a-z0-9-]+)"')
-JS_ICON_CALL = re.compile(r"UI\.(?:icon|setIcon)\(((?:[^()]|\([^()]*\))*)\)")
-JS_STRING = re.compile(r'"([a-z0-9-]+)"')
 SERVICE_ICON = re.compile(r'Service\(\s*"[^"]*",\s*"[^"]*",\s*"([a-z0-9-]+)"')
 
 SVG_NS = "http://www.w3.org/2000/svg"
@@ -32,11 +29,6 @@ def used_icon_names(root: Path = APP_ROOT) -> set[str]:
     names: set[str] = set()
     for path in root.rglob("*.html"):
         names |= set(TEMPLATE_ICON.findall(path.read_text()))
-    for path in root.rglob("*.js"):
-        if "vendor" in path.parts or path.name.endswith(".min.js"):
-            continue
-        for call in JS_ICON_CALL.findall(path.read_text()):
-            names |= set(JS_STRING.findall(call))
     names |= set(SERVICE_ICON.findall((root / "home" / "services.py").read_text()))
     return names
 

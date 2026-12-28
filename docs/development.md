@@ -57,7 +57,7 @@ They also check every page but the admin against the WCAG 2.2 A and AA accessibi
 
 - **JavaScript:** ES modules, served as written. There is no build step, and the server needs no Node ([ADR-0019](adr/0019-javascript-modules-without-a-build.md)). Modules never import each other in a circle.
 - **Self-hosted files:** every script, style and icon comes from the site itself. The only outside library kept in the repo is pdf.js.
-- **Icons:** write `{% icon "name" %}` in templates or `UI.icon("name")` in JavaScript, using Bootstrap Icons names. Then rebuild the sprite with `uv run python scripts/build_icon_sprite.py <bootstrap-icons>/icons`. A test fails if an icon is missing.
+- **Icons:** write `{% icon "name" %}` in templates, using Bootstrap Icons names. Then rebuild the sprite with `uv run python scripts/build_icon_sprite.py <bootstrap-icons>/icons`. A test fails if an icon is missing from the sprite, or if the sprite holds one nothing uses.
 - **Content Security Policy:** no inline event handlers or `eval`. An inline `<script>` needs `nonce="{{ csp_nonce }}"`.
 - **Themes:** light and dark are set on `<html data-theme>` before the page first paints. Use the CSS variables, and styles and charts follow the theme by themselves.
 

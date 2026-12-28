@@ -64,21 +64,7 @@
     return div.innerHTML;
   }
 
-  function showAlert(container, message, variant) {
-    if (!container) return null;
-    variant = variant || "info";
-    const alert = document.createElement("div");
-    alert.className = `alert alert-${variant} alert-dismissible`;
-    alert.setAttribute("role", "alert");
-    alert.innerHTML =
-      escapeHtml(message) +
-      '<button type="button" class="btn-close" data-dismiss="alert" aria-label="Close"></button>';
-    container.appendChild(alert);
-    return alert;
-  }
-
   window.Feedback = {
     toast: showToast,
-    alert: showAlert,
   };
 })();

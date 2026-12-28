@@ -10,21 +10,10 @@ interface ToastOptions {
 
 declare const Feedback: {
   toast(message: string, options?: ToastOptions): HTMLElement;
-  alert(
-    container: HTMLElement | null,
-    message: string,
-    variant?: string,
-  ): HTMLElement | null;
-};
-
-declare const UI: {
-  icon(name: string, className?: string): string;
-  setIcon(svg: Element | null, name: string): void;
 };
 
 interface Window {
   Feedback: typeof Feedback;
-  UI: typeof UI;
   itsbillwTheme: Record<string, unknown>;
 }
 

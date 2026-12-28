@@ -453,10 +453,14 @@ class IconTests(TestCase):
     def test_sprite_has_every_icon_the_site_uses(self) -> None:
         builder = _load_sprite_builder()
         used = builder.used_icon_names()
-        self.assertIn("layout-sidebar", used, "icons set from JS should be found too")
         self.assertIn(SELF_HOSTED_SERVICES[0].icon, used)
         missing = used - builder.sprite_symbol_ids()
         self.assertFalse(
             missing,
             f"Icons missing from the sprite: {sorted(missing)}. Run scripts/build_icon_sprite.py.",
         )
+
+    def test_sprite_has_no_icon_the_site_does_not_use(self) -> None:
+        builder = _load_sprite_builder()
+        spare = builder.sprite_symbol_ids() - builder.used_icon_names()
+        self.assertFalse(spare, f"Icons nothing uses: {sorted(spare)}. Run scripts/build_icon_sprite.py.")
