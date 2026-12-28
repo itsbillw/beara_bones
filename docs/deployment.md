@@ -1205,7 +1205,11 @@ dbt builds the football facts as marts on top of the warehouse's `fixtures_curre
 ## Operations
 
 - **League calendars (once, after the deploy that adds them):** every league starts on August–May. In the admin, under Data → Leagues, set the League of Ireland's calendar to **Calendar year** and save. Refreshes fetch the same season as before; its labels change from `2026/27` to `2026`.
-- **Rolling seasons over:** in the admin, under Data → Seasons, add the new season if it isn't listed yet, then select it and run **Make current for August–May leagues** each summer once its fixtures are published, and **Make current for calendar-year leagues** each winter (the League of Ireland). Until then the nightly refresh keeps fetching the old season. The staff header on the football page shows what a refresh fetches, e.g. `· 2026/27 and 2026 only`. Then, once both English leagues have their new fixtures, check who went up and down. Open last season on the football page and read the "Went up" and "Went down" lines on the fixtures card. Next, look in [Dagster](#dagster) for a warning on `int_team_moves` (a line with the wrong number of clubs, left off the page) or `dim_team_season` (two clubs with one code; [the list of codes](pipeline.md#the-three-hand-written-lists) fixes it). Nothing sends you a message about either. With the simple timer in place of Dagster, neither warning shows.
+- **Rolling seasons over:** in the admin, under Data → Seasons, add the new season if it isn't listed yet, then select it and run **Make current for August–May leagues** each summer once its fixtures are published, and **Make current for calendar-year leagues** each winter (the League of Ireland). Until then the nightly refresh keeps fetching the old season. The staff header on the football page shows what a refresh fetches, e.g. `· 2026/27 and 2026 only`. Then, once both English leagues have their new fixtures, check who went up and down. Open last season on the football page and read the "Went up" and "Went down" lines on the fixtures card. Next, ask: **have the play-off or relegation places changed?** If they have, change [the list of coloured places](pipeline.md#the-coloured-places). Then look in [Dagster](#dagster) for a warning on any of these four tables. Nothing sends you a message about them, and with the simple timer in place of Dagster they don't show at all. [What each one means, and what to do](pipeline.md#the-nightly-warnings-about-the-lists):
+  - `int_team_moves`: a "Went up" or "Went down" line with the wrong number of clubs, left off the page.
+  - `dim_team_season`: two clubs with one code.
+  - `fct_standings_by_round`: a club went down without finishing at the bottom, so a points deduction may be missing from our list.
+  - `fct_points_deductions`: a deduction with the wrong club id or name.
 - **Cache:** Django's file-based cache in `beara_bones/cache/` holds season data and service statuses, up to 1,000 entries for 10 minutes each. Crests have their own cache in `beara_bones/cache/crests/` (2,000 entries), so serving crests can't push the season data out; only teams in `serving.dim_team` get one, other ids get a 404. It keeps real crests for good, so that they show even when the object store is away, and the initials of a team without a crest for a day. The third cache, `beara_bones/cache/file_store_notes/`, holds the site's notes about an object store in trouble (see [Alerts](#alerts)). Deleting `beara_bones/cache/` clears all three; deleting only `crests/` leaves the other two alone. The football JSON APIs send an `ETag` (the latest publish, the cache version, the deployed commit and the query) and `Cache-Control: public, no-cache`, so browsers check on every load and get a cheap `304` when nothing changed. Clearing the cache resets the cache version, so if you clear it after changing a league's calendar, also save that league again: otherwise a browser could be told an older copy is still current. The commit comes from `git rev-parse HEAD` in the checkout; set `RELEASE_ID` in `.env` if the site ever runs without one.
 - **Replacing a crest by hand:** the site never looks for a newer one, so its copies must go too. In the `football` bucket, replace `crests/team_<id>.png` and delete its small copies, `crests/team_<id>_64.webp` and `crests/team_<id>_160.webp`. Then clear the site's own copies with `rm -r beara_bones/cache/crests`; they come back as people visit. Browsers keep the old crest for up to a day.
 - **Logs:** `journalctl -u beara-web` and `journalctl -u beara-worker`. Server errors appear there with their tracebacks; `LOG_LEVEL` in `.env` (default `INFO`) sets how much else does.
@@ -1240,6 +1244,100 @@ rm /srv/beara_bones/data/football/dbt/target/partial_parse.msgpack
 ```
 
 This has only been seen with two copies of the project sharing that file, never with one folder updated in place, as on the Pi.
+
+### The correct table and shared ratings (once, after the release that adds them)
+
+This release gives the league table its points deductions, right places and letters, and puts the Premier League's and the Championship's ratings on one scale. The steps are also in the pull request's description, because going back takes them out of this guide.
+
+**Two parts, minutes or hours apart.** The new version goes live by itself after the merge. Most of what is new shows only after the next football update, which you start at step 3.
+
+**The Pi can't go back by itself this time.** Its automatic way back is off whenever a release has a migration (a recorded database change), and this one has two. They change no existing table, so going back by hand is safe. **There is no point of no return.** There is no new setting, key, service or cost.
+
+**Before you merge,** read the words and sources of the nine lines listed in [`deductions.md`](releases/table-and-ratings/deductions.md): the site says them in public about named clubs. Also check that you can [sign in to the Pi](#start-here).
+
+1. **Merge the pull request between 08:00 and 12:00 Spain time,** on a day when you can sign in to the Pi. Merge nothing else that day.
+
+   - You should see: a green tick on the merge in [GitHub's list](https://github.com/itsbillw/beara_bones/commits/main), usually within 10 minutes.
+   - If you see a red cross: nothing has gone live. Tell Claude.
+
+2. **Reload [itsbillw.eu/data](https://itsbillw.eu/data) every few minutes.**
+
+   - You should see: at the very bottom, after "Version", the code of your merge. It usually takes less than 40 minutes.
+   - **New at once, everywhere:**
+     - A club's "On pace for" counts all the games it really has, and goes away once its season is over.
+     - Goal differences below zero have a real minus sign.
+     - When a score on the fixtures card may be out of date, the card says "Scores aren't live. This page updates once a night." The tile at the top says "Scores update once a night".
+     - "Also coming up" gives the kick-off time.
+     - Play-off rounds have short names, such as "Semi-final".
+     - There is a "See the play-offs" link under the last matchweek.
+     - With a keyboard, opening a club takes you to its name, and Back returns you to the link you pressed.
+   - **New at once, on phones:** the weekday above each date on the card, a slightly wider table, the last three results under Form instead of five on the narrowest phones (up to 380 pixels wide), and "scroll for chances" above the projected finish.
+   - **Not yet:** the asterisks, letters, footnotes and notes, the lower points, the new coloured places, "won on the pitch", and the joined ratings with their new caption.
+   - If the old code still shows after an hour: look in Telegram, and tell Claude. Don't press **Refresh pipeline** yet.
+
+3. **Wait 5 minutes. Sign in to the site, open the football page and press Refresh pipeline** at the top. Reload the page when "Running" goes away.
+
+   - You should see: in [this season's Championship table](https://itsbillw.eu/data?league=40&season=2026), "Southampton \*", and a line under the table that says why.
+   - If you don't: go to step 4, which finds out why.
+
+4. **Open [itsbillw.eu/data/how-it-works](https://itsbillw.eu/data/how-it-works)** and look at the top row of "Recent publishes".
+
+   - You should see: a time after you pressed the button, and **Tables: 17**.
+   - Telegram says "Football publish failed": [go back](#going-back-from-this-release).
+   - Telegram says "Football pipeline failed": the download didn't work, and going back wouldn't help. Wait 30 minutes and do step 3 again.
+   - The row is new and says 15: the old version made that update. Wait 5 minutes and do step 3 once more. If it says 15 again, [go back](#going-back-from-this-release).
+
+5. **Open [the Championship 2024/25](https://itsbillw.eu/data?league=40&season=2024).** Then press Leeds in the table, and reload the page that opens.
+
+   - You should see: C and P beside Leeds in the table. On Leeds' page, one unbroken rating line, with "Championship seasons shown" under it, also after the reload.
+   - If you don't: [go back](#going-back-from-this-release).
+
+6. **Open [the Championship 2021/22](https://itsbillw.eu/data?league=40&season=2021)** and look at Derby, then [2025/26](https://itsbillw.eu/data?league=40&season=2025) and Sheffield Wednesday. In each, move the slider under the season race through the season.
+
+   - You should see: points below zero in the table for a part of the season, lines in the race that go below zero, and no empty box on the page.
+   - If you don't: [go back](#going-back-from-this-release).
+
+7. **Look at two more things.** In the row from step 4, look at "Total", the seconds that building and publishing the tables took. Then open [Dagster](#dagster), and look at the tables `fct_points_deductions` and `fct_standings_by_round`.
+
+   - You should see: a total near 82 seconds, which is what it was on 27 December 2026, and no warning on either table.
+   - Over 90 seconds: tell Claude. It is no reason to go back.
+   - A warning: [this table](pipeline.md#the-nightly-warnings-about-the-lists) says what to do. It is no reason to go back.
+
+8. **On another morning, after a nightly update, compare our points with the supplier's.** Never between 23:30 and 05:00 Spain time. Sign in to the Pi and type this, for one season only:
+
+   ```bash
+   cd "$(systemctl show -p WorkingDirectory --value beara-self-deploy)/beara_bones"
+   uv run --no-dev python manage.py compare_points --league 40 --season 2019
+   ```
+
+   - You should see: a last line that begins with "Compared 1 of 1", and no Wigan. [The guide to this command](pipeline.md#compare-our-points-with-the-suppliers) says what each answer means, and how to compare all seasons next.
+   - If it stops: it says why. Nothing on the site changes, whatever it says.
+
+**Go back at once if** the football page doesn't open (try twice, 5 minutes apart), a section below the league table stays empty, or Telegram says "Football publish failed", or "a page of the site failed" with `/data` in it. The Pi's own check won't tell you: `/healthz` doesn't notice a broken football page.
+
+#### Going back from this release
+
+**Code, when the football page opens:**
+
+1. Open the pull request on GitHub, press **Revert**, and create the new pull request that it offers.
+2. Merge that one when its checks are green. Allow 15 to 35 minutes, plus the Pi's own time, and only between 07:00 and 22:45 Spain time.
+3. When the bottom of the football page shows the code of this second merge, do "Data" below.
+
+**Code, when the football page doesn't open:** follow [part 4 of "When the site is down"](#4-go-back-to-the-version-before). It is quicker, but you have to sign in to the Pi. Don't start it between 23:30 and 05:00 Spain time. When it asks whether the database changed, it lists two files, whose names begin with `0014` and `0015`. Its next question prints `migrations.CreateModel` and `migrations.Migration`, and nothing else. That means it is safe to go on. Then do "Data" below.
+
+**Settings:** nothing to do. This release has none.
+
+**Data:**
+
+1. Wait 5 minutes, then press **Refresh pipeline**. Until that update has run, the page shows the lower points without a footnote, and the new ratings with the old caption.
+2. Look at the top row of "Recent publishes": it should be new, and say **Tables: 15**.
+3. Leave the rest alone. Two extra tables and the renamed lists stay behind, and nothing reads them. Don't restore a copy of the database: that would lose what members saved since it was made.
+
+**What is lost:** the new table, letters and joined ratings. Nothing that anybody saved, and no football data. If the release is merged again later, its new parts show after the next update.
+
+**One wrong deduction is no reason to go back.** Change its line in [the list](pipeline.md#points-taken-off-a-club) and merge that.
+
+**What was tried.** On 28 December 2026 an AI went from the version before to this one, back, and forward again, on a private copy with made-up seasons: once with one project folder updated in place, as on the Pi, and once with two folders on one data file. Every update worked, with 15, 17, 15 and 17 tables, and every address tried opened at each step, before the update and after it. After going back and updating, the page's data was exactly as before the release. **Nobody has done it on the Pi, or with the Revert button.**
 
 ## dbt docs on GitHub Pages
 

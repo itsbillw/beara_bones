@@ -33,7 +33,7 @@ Steps 1 to 4 go through one function, in `football/stages.py`, for each league-s
 
 ## What the site reads
 
-The marts are matchweeks, the table at every matchweek in five views, form, streaks, records, half-time game state, Elo ratings and head-to-heads, and the facts for the fixtures card (below). They live in `data_modelling/models/marts/`, each with an enforced contract. The football page, its JSON endpoints (`/data/api/season`, `/data/api/season/tables`, `/data/api/h2h`, `/data/api/elo`), the homepage's football card and the read-only Fixture admin all read them.
+The marts are matchweeks, the table at every matchweek in five views, form, streaks, records, half-time game state, Elo ratings and head-to-heads, and the facts for the league table and for the fixtures card (both below). They live in `data_modelling/models/marts/`, each with an enforced contract. The football page, its JSON endpoints (`/data/api/season`, `/data/api/season/tables`, `/data/api/h2h`, `/data/api/elo`, `/data/api/elo/club`), the homepage's football card and the read-only Fixture admin all read them.
 
 The [data model site](https://itsbillw.github.io/beara_bones/) describes every model and every column the site reads. It is rebuilt from made-up fixtures when `main` changes ([ADR-0017](adr/0017-dbt-docs-from-made-up-fixtures.md)).
 
@@ -45,31 +45,91 @@ The "Fixtures and results" card on the football page needs a few more facts. All
 - **Which games were rearranged**, and which play-off games are a first or second leg (`fct_fixture_labels`).
 - **Which clubs went up or down** (`fct_team_moves`). This is judged by the league each club plays in next season, so nobody is named until next season's fixtures are all in. A line with the wrong number of clubs on it is left off the page, with a warning: going up, anything but the number in `league_ladder.csv`; going down, none, or more than four.
 
-### The three hand-written lists
+## The league table's facts
 
-They are in `data_modelling/seeds/`. Each is a plain table: the first line names the columns, and each line after it is one entry. To change one, add a line, open a pull request and merge it. The site shows the change after the next update: wait for the night's or, once the page's **Version** code shows your merge, press **Refresh pipeline**.
+Results alone don't make a right table, so two more marts say what the results can't. The page shows what is in them only after an update that brought them ([ADR-0028](adr/0028-points-deductions-kept-by-hand.md)):
+
+- **Points taken off, or given back** (`fct_points_deductions`): one row for each ruling, with the matchweek it counts from. The points and places in the overall table already include them. The home, away, last-six and half-time tables stay as played.
+- **What each season's table says besides its rows** (`dim_season_table`): the champion, the notes under the table, and which leagues share one scale of Elo ratings (numbers for a club's strength).
+
+## The five hand-kept lists
+
+Some facts are in no download, so people keep them by hand. The lists are in [`data_modelling/seeds/`](../data_modelling/seeds/). Each is a plain table: the first line names the columns, and each line after it is one entry, with commas between the values.
+
+| List                                                | What it says                                                        |
+| --------------------------------------------------- | ------------------------------------------------------------------- |
+| [`points_deductions.csv`](#points-taken-off-a-club) | Points that a league took off a club, or gave back                  |
+| [`table_places.csv`](#the-coloured-places)          | Which places in the table are coloured, and what they mean          |
+| [`league_notes.csv`](#notes-on-seasons-and-leagues) | Notes on odd seasons, and on leagues with a rule of their own       |
+| [`league_ladder.csv`](#which-league-is-above-which) | Which league is above which, and how far apart they are in strength |
+| [`team_codes.csv`](#three-letter-codes)             | Clubs whose three-letter code would be the same as a rival's        |
+
+**To change a list, on GitHub:**
+
+1. Open the list (the links above lead to its part of this page, and [this folder](https://github.com/itsbillw/beara_bones/tree/main/data_modelling/seeds) has the files), and press the pencil, "Edit this file".
+2. Add your line under the last one, or change the line that is wrong. Leave the first line as it is.
+3. Press **Commit changes**, choose "Create a new branch for this commit and start a pull request", and press **Propose changes**, then **Create pull request**. A pull request is a change that waits for its checks and for you.
+4. Wait for the checks, about 10 minutes. If the one called `check` fails, open it and look for the words of your line: the message beside them says what is wrong. Nothing has gone live.
+5. When all are green, press **Merge pull request**. The site shows the change after that night's update.
+
+**To see it the same day,** wait until the bottom of the football page shows the code of your merge after "Version", usually within 40 minutes in the daytime. Then press **Refresh pipeline** at the top of the page. Pressed earlier, it still uses the old list.
+
+**Three rules for all of them:**
+
+- **The lists are public,** and so are the reasons, notes and sources in them. They are about clubs, never about a person. If a source's address contains somebody's name, look for another source.
+- **Put double quotes round words that have a comma in them.** A source can't have a comma or a space.
+- **A list never changes its columns under its old name.** The Pi's data file keeps each list as a table, and an older version of the code can't refill it with other columns: the nightly update would stop. A list that gains or loses a column gets a new name instead. Never use these old names again: `league_zones`, `season_notes`, `league_above`.
 
 To find a club's or a league's id, open **Fixtures** in the admin and search for the club. The league's id is in the list. Open a match to see the club's id.
 
-**`team_codes.csv`** gives a club its own three-letter code, where the one made from its name is also a rival's. The columns are the club's id, its name and the code:
+### Points taken off a club
+
+`points_deductions.csv` has one line for each ruling. This one took 12 points off Wigan in the Championship of 2019/20:
 
 ```
-team_id,name,code
-1356,Blackpool,BPL
+league,season,team_id,name,points,applies_from,reason,source
+40,2019,61,Wigan,12,2020-08-04,went into administration,https://www.skysports.com/football/news/...
 ```
 
-List each club once. A club listed twice stops every update.
+| Column         | What to write                                                                                                                                                                                                                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `league`       | The league's id: 39 is the Premier League, 40 the Championship, 61 Ligue 1, 78 the Bundesliga, 135 Serie A, 140 La Liga, 357 the League of Ireland                                                                                                                 |
+| `season`       | The year the season starts in: `2026` for 2026/27                                                                                                                                                                                                                  |
+| `team_id`      | The club's id                                                                                                                                                                                                                                                      |
+| `name`         | The club's name exactly as the site writes it. It is there to catch a wrong id                                                                                                                                                                                     |
+| `points`       | How many points were taken off. For points given back, a minus: `-4`                                                                                                                                                                                               |
+| `applies_from` | The date of the ruling, as `2026-12-17`. The points come off from the first matchweek that ends on or after it. If the club starts the season with fewer points, write 1 July of that year (1 January for Ireland). If you aren't sure, use the best date you have |
+| `reason`       | Why, in a few plain words about the club, without a full stop: `went into administration`. The page shows it in brackets after the points                                                                                                                          |
+| `source`       | The address of a page that gives the amount and the reason. It starts with `https://`                                                                                                                                                                              |
 
-**`league_ladder.csv`** says which league is above which. The columns are the league's id, the id of the league above, how many clubs go up each season, and how many points lower the league's Elo ratings start. This line says that three clubs go up from the Championship (40) to the Premier League (39), and that Championship ratings start 225 points lower:
+**Points given back are a line of their own.** Don't change or remove the first line: the table at an earlier matchweek still needs it. Everton's 2023/24 is three lines: 10 off, 4 back, 2 off.
+
+**If the club's season is over,** the list of `FINISHED` seasons in [`tests/test_lists.py`](../tests/test_lists.py) holds its total, so that nobody changes an old table by accident. When you change one on purpose, the check fails and names the club, with "If you meant it, change FINISHED in this file too". Put the new total there, in the same pull request. If you'd rather not touch that file, ask Claude to do it. A club that isn't in `FINISHED` needs no change there.
+
+No check can find a new ruling in the season being played. Somebody has to notice it and add the line. [The comparison with the supplier's tables](#compare-our-points-with-the-suppliers) helps.
+
+### The coloured places
+
+`table_places.csv` says what the coloured stripes beside the table mean. They change when a league changes its rules:
 
 ```
-league,league_above,clubs_up,rating_gap
-40,39,3,225
+league,season_from,season_to,pos_from,pos_to,label,kind
+40,,2025,3,6,Promotion play-offs,uel
+40,2026,,3,8,Promotion play-offs,uel
 ```
 
-Only a league listed here has a "Went up" line. Both leagues must be on the site. List each league once, as a repeat stops every update. A new line also changes the lower league's play-offs page: a finished season opens on it, and it no longer says that the games decide who stays. The two leagues' ratings change as well, in every season: they share one scale from then on, and a club keeps its rating when it moves between them ([ADR-0029](adr/0029-one-rating-scale-for-two-leagues.md)).
+These two lines say that places 3 to 6 of the Championship led to the play-offs up to 2025/26, and that places 3 to 8 do from 2026/27.
 
-**`league_notes.csv`** holds notes on odd seasons and on leagues, so that nobody thinks the site is wrong. The columns are the league's id, the year the season starts in, what the note is about, the note and where the fact comes from:
+- `season_from` and `season_to` are the first and the last season that the line is about. Empty means no limit.
+- `pos_from` and `pos_to` are the first and the last place.
+- `label` is what the key under the table says. For a league that clubs go up from, keep to "Automatic promotion", "Promotion play-offs" and "Relegation": the page has short forms of these for the projected finish.
+- `kind` is the colour: `ucl` is blue, `uel` amber, `playoff` purple and `rel` red.
+
+**When the places change,** write the last season of the old rule in the old line's `season_to`, and add a line for the new one. The colours of past seasons then stay right. Two lines that colour the same place in one season fail the check. The projected finish and the club pages follow by themselves.
+
+### Notes on seasons and leagues
+
+`league_notes.csv` explains what looks wrong but isn't. The columns are the league's id, the year the season starts in, what the note is about, the note and where the fact comes from:
 
 ```
 league,season,kind,note,source
@@ -82,9 +142,47 @@ The kind is one of three:
 - `table`: about that season's league table, which differs from the official one. It also stops the nightly warning about who went down.
 - `ties`: the league separates level clubs by a rule of its own. It is about every season, so the season is left empty. No champion is named if the top two are level on points.
 
-The `table` and `ties` notes show under the league table, in its Overall view.
+The `table` and `ties` notes show under the league table, in its Overall view. A note needs a source. Keep to one note per league, season and kind.
 
-A note needs a source, and is about clubs, not people. It is public. Put double quotes round it if it has a comma, and keep to one note per league, season and kind.
+### Which league is above which
+
+`league_ladder.csv` has one line. It says that three clubs go up from the Championship (40) to the Premier League (39) each season, and that Championship ratings start 225 points lower:
+
+```
+league,league_above,clubs_up,rating_gap
+40,39,3,225
+```
+
+Only a league listed here has a "Went up" line. Both leagues must be on the site. List each league once, as a repeat stops every update.
+
+A new line changes more than that line:
+
+- The lower league's play-offs page: a finished season opens on it, and it no longer says that the games decide who stays.
+- The Elo ratings of both leagues, in every season. They share one scale from then on, and a club keeps its rating when it moves between them ([ADR-0029](adr/0029-one-rating-scale-for-two-leagues.md)).
+
+**At most two leagues can share a scale for now.** So don't add a league below the Championship, or above the Premier League. The page has words for two only: with a third, it would show each league's ratings without the joined lines, and send you a message about a failed page. A pair of its own, such as Germany's two top leagues, is fine.
+
+### Three-letter codes
+
+`team_codes.csv` gives a club its own three-letter code, where the one made from its name is also a rival's. The columns are the club's id, its name and the code:
+
+```
+team_id,name,code
+1356,Blackpool,BPL
+```
+
+List each club once. A club listed twice stops every update.
+
+### The nightly warnings about the lists
+
+Four checks run in each update. They never stop it, and nobody gets a message ([ADR-0027](adr/0027-fixtures-facts-warn-and-never-block.md)). Look for them in [Dagster](deployment.md#dagster), the tool that runs the nightly update, on the table named here, and always after you have changed a list.
+
+| Warning                             | Shown on                 | What it means, and what to do                                                                                                                                                                                                                                                                                              |
+| ----------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `warn_deductions_on_the_wrong_club` | `fct_points_deductions`  | A line of `points_deductions.csv` has a club id that isn't in that league and season, or another name for it. **With an unknown id the points don't come off anybody. With another name they do come off the club with that id, perhaps the wrong one.** Correct the id or the name                                        |
+| `warn_unexplained_relegation`       | `fct_standings_by_round` | A club went down without finishing at the bottom of our table. A points deduction is probably missing: look for the ruling and add its line. If the league decided it another way, as Spain does between level clubs, add a `table` note to `league_notes.csv` instead. That explains it on the page, and the warning goes |
+| `warn_odd_team_moves`               | `int_team_moves`         | A "Went up" or "Went down" line has the wrong number of clubs, and is left off the page. If the league now sends up another number, change `clubs_up` in `league_ladder.csv`                                                                                                                                               |
+| `warn_shared_team_codes`            | `dim_team_season`        | Two clubs in one league have the same code. Give one of them its own in `team_codes.csv`                                                                                                                                                                                                                                   |
 
 ## Load real data
 

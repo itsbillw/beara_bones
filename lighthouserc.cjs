@@ -46,7 +46,7 @@ module.exports = {
         budget("/", { totalKB: 150, scriptKB: 32, blockedMs: 300 }),
         // Its script plays out the rest of the season 5,000 times, which is most of the busy time.
         // Its scripts had 95 KB until they outgrew it (ADR-0022).
-        budget("/data", { totalKB: 260, scriptKB: 100, blockedMs: 2000 }),
+        budget("/data", { totalKB: 260, scriptKB: 99, blockedMs: 2000 }),
         budget("/about", { totalKB: 125, scriptKB: 30, blockedMs: 300 }),
       ],
     },

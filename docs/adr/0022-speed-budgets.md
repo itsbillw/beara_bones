@@ -19,7 +19,7 @@ The site is served as production serves it: hashed, compressed files from Grania
 ## Consequences
 
 - A change that needs more room raises the budget in the same pull request, where a reviewer sees it.
-- The football page's scripts did so on 27 December 2026. They reached 95.1 KB, just over their first budget of 95 KB, when the table and every number that uses points learnt to explain points deductions. The budget went to 100 KB because the same piece of work still had parts to add. It comes down to what the finished page needs.
+- The football page's scripts did so on 27 December 2026. They reached 95.1 KB, just over their first budget of 95 KB, when the table and every number that uses points learnt to explain points deductions. The budget went to 100 KB while the same piece of work still had parts to add. The finished page's scripts are 98.0 KB, so the budget is now 99 KB.
 - The first run found the football page jumping as it loaded, by three times what Google calls good. The page now keeps the space for what its script draws.
 - It also found that page too busy to answer a tap for up to a second on a slow phone, mostly while its script plays out the rest of the season 5,000 times. That is allowed for now. Moving the sums to a web worker would fix it, and the budget should then come down.
 - Lighthouse brings about 250 more packages for development; the server has none of them. `npm audit` covers them all, and can't wait for a fix as the Python audit does (ADR-0021).

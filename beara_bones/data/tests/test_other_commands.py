@@ -109,6 +109,8 @@ class SeedDemoFootballTests(TransactionTestCase):
             old = last["fixtures"]
             self.assertEqual((len(old["moves"]["down"]), old["moves"]["playoffs"]), (3, [990021]))
             self.assertEqual([(g["status"], g["leg"]) for g in old["playoffs"]], [("FT", 1), ("PEN", 2)])
+            # The table's letters: a finished season has its champion and the three clubs that went down.
+            self.assertEqual(sorted(last["table_facts"]["letters"].values()), ["C", "R", "R", "R"])
             with override_settings(DEBUG=True):  # DEBUG alone is enough; no --force needed
                 call_command("seed_demo_football", played=10, stdout=StringIO())  # idempotent: the newer pull wins
             self.assertEqual(Fixture.objects.filter(league_id=DEMO_LEAGUE_ID).count(), 762)
