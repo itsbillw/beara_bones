@@ -251,3 +251,26 @@ class LoggingTests(TestCase):
         out = self._capture("data.tasks")
         logging.getLogger("data.tasks").info("Starting football pipeline task")
         self.assertIn("Starting football pipeline task", out.getvalue())
+
+
+class ContactSettingsTests(TestCase):
+    """The owner's contact details are read from the environment, which .env fills."""
+
+    def test_each_comes_from_the_environment(self) -> None:
+        values = {
+            "CONTACT_EMAIL": "me@example.org",
+            "MASTODON_URL": "https://mastodon.example/@me",
+            "INSTAGRAM_URL": "https://instagram.example/me",
+        }
+        code = f"from beara_bones.settings import base; print(*(getattr(base, name) for name in {list(values)}))"
+        for environment, expected in ((values, " ".join(values.values())), (dict.fromkeys(values, ""), "")):
+            with self.subTest(environment=environment):
+                result = subprocess.run(  # nosec B603
+                    [sys.executable, "-c", code],
+                    cwd=Path(__file__).resolve().parents[2],
+                    env={**os.environ, **environment},
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                self.assertEqual(result.stdout.strip(), expected)

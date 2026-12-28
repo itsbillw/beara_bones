@@ -138,7 +138,7 @@ TASK_WORKER=true
 CONTACT_EMAIL=<an address visitors may see>
 ```
 
-Without `CONTACT_EMAIL` the site has no email link and no `security.txt`, the file that says where to report a security problem. `MASTODON_URL` and `INSTAGRAM_URL` add those links to the footer.
+Without `CONTACT_EMAIL` the site has no email link and no `security.txt`, the file that says where to report a security problem. `MASTODON_URL` and `INSTAGRAM_URL` add those links to the footer. After changing `.env` on a running site, restart it: `sudo systemctl restart beara-web`.
 
 To generate a secret key, run:
 
