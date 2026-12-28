@@ -23,6 +23,7 @@ from football.warehouse import load_pull, record_outcome
 __all__ = [
     "PULLED_AT",
     "MARTS_SELECT",
+    "FIXED_LISTS",
     "api_item",
     "api_page",
     "build_marts",
@@ -35,6 +36,27 @@ __all__ = [
 PULLED_AT = datetime(2025, 8, 18, 6, 0, tzinfo=UTC)
 MARTS_SELECT = f"+{CURRENT_SELECT}"  # plus the staging models they read
 
+# The hand-kept lists as they stay for the tests, for `lists` below. A test that pins what is published uses these, or
+# a list of its own, because a new line in a real list must never need a test changed. No notes and no points.
+FIXED_LISTS = {
+    "table_places": """league,season_from,season_to,pos_from,pos_to,label,kind
+39,,,1,4,Champions League,ucl
+39,,,5,5,Europa League,uel
+39,,,18,20,Relegation,rel
+40,,,1,2,Automatic promotion,ucl
+40,,2025,3,6,Promotion play-offs,uel
+40,2026,,3,8,Promotion play-offs,uel
+40,,,22,24,Relegation,rel
+78,,,1,4,Champions League,ucl
+78,,,5,5,Europa League,uel
+78,,,16,16,Relegation play-off,playoff
+78,,,17,18,Relegation,rel
+""",
+    "league_ladder": "league,league_above,clubs_up,rating_gap\n40,39,3,225\n",
+    "league_notes": "league,season,kind,note,source\n",
+    "points_deductions": "league,season,team_id,name,points,applies_from,reason,source\n",
+    "team_codes": "team_id,name,code\n82,Montpellier,MTP\n1356,Blackpool,BPL\n",
+}
 
 PagesByLeagueSeason = Mapping[tuple[int, int], dict[str, Any] | list[dict[str, Any]]]
 

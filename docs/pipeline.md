@@ -175,7 +175,7 @@ team_id,name,code
 1356,Blackpool,BPL
 ```
 
-List each club once. A club listed twice stops every update.
+The code is three capital letters. List each club once. A club listed twice stops every update.
 
 ### The nightly warnings about the lists
 

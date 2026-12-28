@@ -57,7 +57,9 @@ def _line_problems(
         if not _whole(line, columns):
             problems.append(f"{_text(line)}: too many or too few columns; words with a comma need double quotes")
             continue
-        faults = {"its league isn't one in table_places": line["league"] not in leagues} | faults_of(line)
+        faults = faults_of(line)
+        if "league" in columns:
+            faults |= {"its league isn't one in table_places": line["league"] not in leagues}
         if "source" in columns:
             faults |= {
                 "its source isn't an https address": not line["source"].startswith("https://"),
@@ -124,6 +126,43 @@ def test_a_list_of_places_without_its_leagues_gives_the_other_lists_a_message(mo
     places = [{name: value for name, value in PLACE.items() if name != "league"}]
     monkeypatch.setitem(globals(), "rows", lambda name: places)
     assert _points_problems([GOOD]) == [f"{_text(GOOD)}: its league isn't one in table_places"]
+
+
+# The places in the table and ratings design: the first and last season of each of its rows.
+RELEGATION, PLAY_OFF = "Relegation", "Relegation play-off"
+UP = [(1, 2, "Automatic promotion", "ucl")]
+DOWN = [(22, 24, RELEGATION, "rel")]
+EUROPE = [(1, 3, "Champions League", "ucl"), (4, 4, "Champions League qualifying", "ucl")]
+DESIGN_PLACES = {
+    (40, 2011): [*UP, (3, 6, "Promotion play-offs", "uel"), *DOWN],
+    (40, 2025): [*UP, (3, 6, "Promotion play-offs", "uel"), *DOWN],
+    (40, 2026): [*UP, (3, 8, "Promotion play-offs", "uel"), *DOWN],
+    (61, 2010): [*EUROPE, (18, 20, RELEGATION, "rel")],
+    (61, 2015): [*EUROPE, (18, 20, RELEGATION, "rel")],
+    (61, 2016): [*EUROPE, (18, 18, PLAY_OFF, "playoff"), (19, 20, RELEGATION, "rel")],
+    (61, 2021): [*EUROPE, (18, 18, PLAY_OFF, "playoff"), (19, 20, RELEGATION, "rel")],
+    (61, 2022): [*EUROPE, (17, 20, RELEGATION, "rel")],
+    (61, 2023): [*EUROPE, (16, 16, PLAY_OFF, "playoff"), (17, 18, RELEGATION, "rel")],
+    (61, 2026): [*EUROPE, (16, 16, PLAY_OFF, "playoff"), (17, 18, RELEGATION, "rel")],
+    (357, 2019): [(1, 4, "Top four", "ucl"), (9, 9, PLAY_OFF, "playoff"), (10, 10, RELEGATION, "rel")],
+    (357, 2026): [(1, 4, "Top four", "ucl"), (9, 9, PLAY_OFF, "playoff"), (10, 10, RELEGATION, "rel")],
+}  # fmt: skip
+
+
+def test_the_designs_places_are_included():
+    def in_use(line: dict[str, str], league: int, season: int) -> bool:
+        return int(line["league"]) == league and _overlap(
+            (line["season_from"], line["season_to"]), (str(season), str(season))
+        )
+
+    lines = rows("table_places")
+    for (league, season), places in DESIGN_PLACES.items():
+        listed = {
+            (int(line["pos_from"]), int(line["pos_to"]), line["label"], line["kind"])
+            for line in lines
+            if in_use(line, league, season)
+        }
+        assert set(places) <= listed, (league, season)
 
 
 CALENDAR_YEAR = "357"  # the League of Ireland, whose season is one calendar year
@@ -365,3 +404,69 @@ def test_a_sound_rung_below_a_ring_is_not_blamed_for_it():
 
 def test_the_ladder_is_sound():
     assert _ladder_problems(rows("league_ladder")) == []
+
+
+CODE_COLUMNS = ("team_id", "name", "code")
+
+
+def _code_problems(lines: list[dict[str, str]]) -> list[str]:
+    """One message for each fault in the list of clubs' three-letter codes."""
+    return _line_problems(lines, CODE_COLUMNS, ("team_id",), lambda line: {
+        "its club number isn't a whole number above 0": (_number(line["team_id"]) or 0) < 1,
+        "it has no name": not line["name"].strip(),
+        "its code isn't three capital letters": not _is_code(line["code"]),
+    })  # fmt: skip
+
+
+def _is_code(text: str) -> bool:
+    """Three capital letters. One may have an accent, as in the codes made from names."""
+    return len(text) == 3 and text.isalpha() and text.isupper()
+
+
+CODE = {"team_id": "1356", "name": "Blackpool", "code": "BPL"}
+
+
+@pytest.mark.parametrize("line", [CODE, CODE | {"name": "1. FC Köln", "code": "KÖL"}])
+def test_a_good_code_passes(line):
+    assert _code_problems([line]) == []
+
+
+@pytest.mark.parametrize("slip", [
+    {"team_id": "Blackpool"}, {"team_id": ""}, {"team_id": "0"}, {"team_id": "-1356"}, {"name": ""}, {"name": " "},
+    {"code": ""}, {"code": "BP"}, {"code": "BPOO"}, {"code": "bpl"}, {"code": "Bpl"}, {"code": "BP1"}, {"code": "BP "},
+])  # fmt: skip
+def test_a_slip_in_a_code_is_caught(slip):
+    assert len(_code_problems([CODE | slip])) == 1
+
+
+@pytest.mark.parametrize("line", ["1356,Blackpool, the club,BPL", "1356,BPL"])
+def test_a_code_with_the_wrong_columns_is_caught(line):
+    problems = _code_problems(_parsed(CODE, line))
+    assert len(problems) == 1 and "columns" in problems[0]
+
+
+@pytest.mark.parametrize("column", list(CODE))
+def test_a_list_of_codes_without_a_column_is_caught(column):
+    line = {name: value for name, value in CODE.items() if name != column}
+    assert _code_problems([line, line]) == [f"the list has no column called {column}"]
+
+
+def test_a_club_with_two_codes_is_caught():
+    assert len(_code_problems([CODE, CODE | {"code": "BLP"}])) == 1
+
+
+def test_the_codes_are_sound():
+    assert _code_problems(rows("team_codes")) == []
+
+
+# The fixtures card's design gave these clubs a code of their own.
+DESIGN_CODES = {
+    ("1356", "Blackpool"): "BPL", ("3850", "Drogheda United"): "DRO", ("535", "Malaga"): "MGA",
+    ("82", "Montpellier"): "MTP", ("102", "Nancy"): "NCY", ("652", "Shamrock Rovers"): "SHA",
+    ("3842", "Sligo Rovers"): "SLI", ("720", "Valladolid"): "VLD",
+}  # fmt: skip
+
+
+def test_the_designs_codes_are_included():
+    listed = {(line["team_id"], line["name"]): line["code"] for line in rows("team_codes")}
+    assert DESIGN_CODES.items() <= listed.items()

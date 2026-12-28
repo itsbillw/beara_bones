@@ -12,7 +12,7 @@ from typing import Any
 
 from playwright.sync_api import Locator, expect
 
-from football.testing import story_pages
+from football.testing import FIXED_LISTS, story_pages
 
 from .test_fixtures_card import NOW, StoryTestCase
 
@@ -41,9 +41,9 @@ class TableTestCase(StoryTestCase):
 
     def _publish_season(self) -> None:
         # No real notes: these tests pin every word under the table, and a new real line mustn't change them.
-        from data.tests.helpers import NO_NOTES_OR_DEDUCTIONS, _publish
+        from data.tests.helpers import _publish
 
-        _publish(type(self), {**story_pages(NOW)}, run_id="e2e-table", pulled_at=NOW, lists=NO_NOTES_OR_DEDUCTIONS)
+        _publish(type(self), {**story_pages(NOW)}, run_id="e2e-table", pulled_at=NOW, lists=FIXED_LISTS)
 
     def row(self, club: str) -> Locator:
         return self.page.locator("#fd-table tbody tr").filter(
@@ -339,12 +339,12 @@ class GameLeftTests(TableTestCase):
     """The Bundesliga with one league game left in each season, and none after 2024 loaded."""
 
     def _publish_season(self) -> None:
-        from data.tests.helpers import NO_NOTES_OR_DEDUCTIONS, _publish, leave_a_game
+        from data.tests.helpers import _publish, leave_a_game
 
         pages = {key: page for key, page in story_pages(NOW).items() if key != (78, 2025)}
         leave_a_game(pages[78, 2024], "PST", (NOW + timedelta(weeks=5)).isoformat())
         leave_a_game(pages[78, 2023], "NS", (NOW - timedelta(weeks=98)).isoformat())  # its result never came
-        _publish(type(self), {**pages}, run_id="e2e-game-left", pulled_at=NOW, lists=NO_NOTES_OR_DEDUCTIONS)
+        _publish(type(self), {**pages}, run_id="e2e-game-left", pulled_at=NOW, lists=FIXED_LISTS)
 
     def assert_page_says(self, table: str, tile: str, *, champion: bool, pace: bool) -> None:
         """What the table's heading, the top tile and the Team tab say of Bayern and of a club with a game left."""

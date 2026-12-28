@@ -17,6 +17,7 @@ from home.tests.fake_store import fake_store, s3_error, store_switched_off
 from PIL import Image
 
 from data.views import crest_serve
+from football.testing import FIXED_LISTS
 
 from .helpers import _page, _publish, _row
 
@@ -80,6 +81,7 @@ class MonogramTests(TestCase):
                 ),
             },
             run_id="monogram-tests",
+            lists=FIXED_LISTS,
         )
 
     def setUp(self) -> None:

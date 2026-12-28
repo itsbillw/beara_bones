@@ -55,14 +55,6 @@ def _row(fixture_id: int, **overrides) -> dict:
     return row
 
 
-# Lists with no line about any made-up season, for tests that pin what is published. Made-up games can sit under a
-# real league and season, where a new line in a real list would change them.
-NO_NOTES_OR_DEDUCTIONS = {
-    "league_notes": "league,season,kind,note,source\n",
-    "points_deductions": "league,season,team_id,name,points,applies_from,reason,source\n",
-}
-
-
 def _publish(
     cls: Any,
     pages: dict[tuple[int, int], dict | list[dict]],

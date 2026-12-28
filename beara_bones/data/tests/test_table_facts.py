@@ -16,9 +16,9 @@ from data.publishing import serving_conninfo
 from data.serving_models import ServingPointsDeduction, ServingSeasonTable
 from data.serving_payload import season_payload
 from football.serving import publish_marts
-from football.testing import build_marts, story_pages
+from football.testing import FIXED_LISTS, build_marts, story_pages
 
-from .helpers import NO_NOTES_OR_DEDUCTIONS, _publish, leave_a_game
+from .helpers import _publish, leave_a_game
 from .test_fixtures_card import NOW, PATHS
 
 TABLE_TABLES = ("dim_season_table", "fct_points_deductions")
@@ -29,7 +29,7 @@ class TableFactsTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        _publish(cls, {**story_pages(NOW)}, run_id="table-facts-tests", pulled_at=NOW, lists=NO_NOTES_OR_DEDUCTIONS)
+        _publish(cls, {**story_pages(NOW)}, run_id="table-facts-tests", pulled_at=NOW, lists=FIXED_LISTS)
 
     def setUp(self) -> None:
         cache.clear()
@@ -101,7 +101,7 @@ class GameLeftTests(TestCase):
             ((39, 2024), "TBD", None),  # and here the game never had a date, so the card still expects it
         ):
             leave_a_game(pages[key], status, date)
-        _publish(cls, {**pages}, run_id="table-facts-game-left-tests", pulled_at=NOW, lists=NO_NOTES_OR_DEDUCTIONS)
+        _publish(cls, {**pages}, run_id="table-facts-game-left-tests", pulled_at=NOW, lists=FIXED_LISTS)
 
     def setUp(self) -> None:
         cache.clear()
@@ -158,7 +158,7 @@ class TableWithoutItsDataTests(TransactionTestCase):
         super().setUpClass()
         tmp = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        cls.db = build_marts(tmp, story_pages(NOW), pulled_at=NOW, lists=NO_NOTES_OR_DEDUCTIONS)
+        cls.db = build_marts(tmp, story_pages(NOW), pulled_at=NOW, lists=FIXED_LISTS)
 
     def setUp(self) -> None:
         self.publish()

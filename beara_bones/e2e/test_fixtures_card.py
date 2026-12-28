@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import Locator, Route, expect
 
-from football.testing import story_pages
+from football.testing import FIXED_LISTS, story_pages
 
 from .test_smoke import BrowserTestCase
 
@@ -55,7 +55,7 @@ class StoryTestCase(BrowserTestCase):
     def _publish_season(self) -> None:
         from data.tests.helpers import _publish
 
-        _publish(type(self), {**story_pages(NOW)}, run_id="e2e-fixtures-card", pulled_at=NOW)
+        _publish(type(self), {**story_pages(NOW)}, run_id="e2e-fixtures-card", pulled_at=NOW, lists=FIXED_LISTS)
 
     def _new_context(self, **options):
         # An hour ahead of the stored times, so a card that showed those would be caught.

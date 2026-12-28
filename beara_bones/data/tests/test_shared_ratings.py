@@ -17,9 +17,9 @@ from data.serving_models import ServingEloRating
 from data.serving_payload import _season_words, club_elo, elo_history
 from football.seasons import season_label
 from football.serving import publish_marts
-from football.testing import build_marts, story_pages
+from football.testing import FIXED_LISTS, build_marts, story_pages
 
-from .helpers import NO_NOTES_OR_DEDUCTIONS, _publish
+from .helpers import _publish
 from .test_fixtures_card import NOW
 
 LEEDS, LEICESTER, ARSENAL, GERMANS = 11, 6, 1, 31  # up in 2025, down in 2025, never moved, in another league
@@ -42,7 +42,7 @@ class SharedRatingsTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        _publish(cls, {**story_pages(NOW)}, run_id="shared-ratings-tests", pulled_at=NOW, lists=NO_NOTES_OR_DEDUCTIONS)
+        _publish(cls, {**story_pages(NOW)}, run_id="shared-ratings-tests", pulled_at=NOW, lists=FIXED_LISTS)
         _names_in_admin()
 
     def setUp(self) -> None:
@@ -225,7 +225,7 @@ class SharedRatingsWithoutTheirDataTests(TransactionTestCase):
         super().setUpClass()
         tmp = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        cls.db = build_marts(tmp, story_pages(NOW), pulled_at=NOW, lists=NO_NOTES_OR_DEDUCTIONS)
+        cls.db = build_marts(tmp, story_pages(NOW), pulled_at=NOW, lists=FIXED_LISTS)
 
     def setUp(self) -> None:
         with patch("football.serving.run_dbt", return_value=[]):

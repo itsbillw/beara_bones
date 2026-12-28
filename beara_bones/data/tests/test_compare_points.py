@@ -18,9 +18,9 @@ from data.models import League, Season
 from data.serving_models import ServingStanding
 from football.locking import is_locked
 from football.official import official_points
-from football.testing import story_pages
+from football.testing import FIXED_LISTS, story_pages
 
-from .helpers import NO_NOTES_OR_DEDUCTIONS, _pipeline_running, _publish, _unpublish
+from .helpers import _pipeline_running, _publish, _unpublish
 from .test_fixtures_card import NOW
 
 COMMAND = "data.management.commands.compare_points"
@@ -85,8 +85,8 @@ class ComparePointsTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        lists = NO_NOTES_OR_DEDUCTIONS | {
-            "points_deductions": NO_NOTES_OR_DEDUCTIONS["points_deductions"] + DEDUCTION,
+        lists = FIXED_LISTS | {
+            "points_deductions": FIXED_LISTS["points_deductions"] + DEDUCTION,
         }
         _publish(cls, {**story_pages(NOW)}, run_id="compare-points-tests", pulled_at=NOW, lists=lists)
         cls.ours = {}

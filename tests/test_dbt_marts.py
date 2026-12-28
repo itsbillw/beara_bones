@@ -1,7 +1,6 @@
 """The dbt marts (team identity, league-seasons, matchweeks, tables, team stats, records, game state)
 built from hand-made fixture pages."""
 
-import csv
 import json
 import zlib
 from datetime import UTC, date, datetime, timedelta
@@ -12,9 +11,9 @@ import pytest
 
 from football.api_pages import api_page
 from football.elo import EloGame, rate
-from football.gates import DBT_PROJECT_DIR, SERVING_MARTS, last_build, run_dbt
+from football.gates import SERVING_MARTS, last_build, run_dbt
 from football.team_keys import team_key
-from football.testing import build_marts, league_rows, story_pages
+from football.testing import FIXED_LISTS, build_marts, league_rows, story_pages
 from tests.test_elo import _fixture_games
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "marts"
@@ -51,7 +50,7 @@ SHORT_NAMES = {
 
 
 def test_short_names_match_python(tmp_path):
-    db = build_marts(tmp_path, {(996, 2025): _page("names")})
+    db = build_marts(tmp_path, {(996, 2025): _page("names")}, lists=FIXED_LISTS)
     assert dict(_query(db, "select name, short_name from main.dim_team")) == SHORT_NAMES
 
 
@@ -69,20 +68,13 @@ def _one_game(home: tuple[int, str], away: tuple[int, str], league: int = 40, se
     return api_page(league, season, [row])
 
 
-NEW_CODES = {
-    (1356, "Blackpool"): "BPL", (3850, "Drogheda United"): "DRO", (535, "Malaga"): "MGA",
-    (82, "Montpellier"): "MTP", (102, "Nancy"): "NCY", (652, "Shamrock Rovers"): "SHA",
-    (3842, "Sligo Rovers"): "SLI", (720, "Valladolid"): "VLD",
-}  # fmt: skip
-
-
-def test_the_code_list_is_the_designs():
-    rows = csv.DictReader((DBT_PROJECT_DIR / "seeds" / "team_codes.csv").open())
-    assert {(int(r["team_id"]), r["name"]): r["code"] for r in rows} == NEW_CODES
+def _list(name: str, *lines: str) -> dict[str, str]:
+    """A made-up hand-kept list, so that a new line in the real one changes no test."""
+    return {name: "\n".join([FIXED_LISTS[name].splitlines()[0], *lines, ""])}
 
 
 def test_a_listed_club_has_its_own_code_in_both_team_tables(tmp_path):
-    db = build_marts(tmp_path, {(40, 2025): _one_game((1356, "Blackpool"), (67, "Blackburn"))})
+    db = build_marts(tmp_path, {(40, 2025): _one_game((1356, "Blackpool"), (67, "Blackburn"))}, lists=FIXED_LISTS)
     for table in ("dim_team", "dim_team_season"):
         assert dict(_query(db, f"select name, short_name from main.{table}")) == {
             "Blackpool": "BPL",
@@ -116,6 +108,7 @@ def test_zones_seed_and_default(tmp_path):
             (998, 2025): _page("league998_ten_teams"),
             (997, 2025): _page("league997_six_teams"),
         },
+        lists=FIXED_LISTS,
     )
     zones = {league: json.loads(z) for league, z in _query(db, "select league, zones from main.dim_league_season")}
     assert zones[39] == [
@@ -560,7 +553,10 @@ NOW = datetime(2025, 12, 27, 16, tzinfo=UTC)
 
 @pytest.fixture(scope="module")
 def story(tmp_path_factory):
-    return build_marts(tmp_path_factory.mktemp("story"), story_pages(NOW), pulled_at=NOW)
+    note = _list(
+        "league_notes", '40,2025,playoffs,"One club was expelled, so another took its place.",https://example.org'
+    )
+    return build_marts(tmp_path_factory.mktemp("story"), story_pages(NOW), pulled_at=NOW, lists=FIXED_LISTS | note)
 
 
 def test_each_story_season_opens_on_the_right_page(story):
@@ -586,13 +582,11 @@ def test_only_games_with_something_to_say_have_labels(story):
                      (78, 2023, False, 1, 1), (78, 2023, False, 2, 1)]  # fmt: skip
 
 
-def test_the_southampton_note_is_on_its_season(story):
+def test_a_play_offs_note_is_on_its_season(story):
     notes = _query(
         story, "select league, season, playoffs_note from main.dim_season_fixtures where playoffs_note is not null"
     )
-    assert notes == [
-        (40, 2025, "Southampton won their semi-final but were then expelled, so Middlesbrough played in the final.")
-    ]
+    assert notes == [(40, 2025, "One club was expelled, so another took its place.")]
 
 
 def test_the_story_names_every_club_that_moved(story):
@@ -651,31 +645,19 @@ def test_an_awkward_season_does_not_stop_the_build(tmp_path):
     assert _query(db, "select * from main.fct_fixture_labels where leg is not null") == []
 
 
-RELEGATION, PLAY_OFF = "Relegation", "Relegation play-off"
-UP = [(1, 2, "Automatic promotion", "ucl")]
-DOWN = [(22, 24, RELEGATION, "rel")]
-EUROPE = [(1, 3, "Champions League", "ucl"), (4, 4, "Champions League qualifying", "ucl")]
-PLACES = {
-    (40, 2011): [*UP, (3, 6, "Promotion play-offs", "uel"), *DOWN],
-    (40, 2025): [*UP, (3, 6, "Promotion play-offs", "uel"), *DOWN],
-    (40, 2026): [*UP, (3, 8, "Promotion play-offs", "uel"), *DOWN],
-    (61, 2010): [*EUROPE, (18, 20, RELEGATION, "rel")],
-    (61, 2015): [*EUROPE, (18, 20, RELEGATION, "rel")],
-    (61, 2016): [*EUROPE, (18, 18, PLAY_OFF, "playoff"), (19, 20, RELEGATION, "rel")],
-    (61, 2021): [*EUROPE, (18, 18, PLAY_OFF, "playoff"), (19, 20, RELEGATION, "rel")],
-    (61, 2022): [*EUROPE, (17, 20, RELEGATION, "rel")],
-    (61, 2023): [*EUROPE, (16, 16, PLAY_OFF, "playoff"), (17, 18, RELEGATION, "rel")],
-    (61, 2026): [*EUROPE, (16, 16, PLAY_OFF, "playoff"), (17, 18, RELEGATION, "rel")],
-    (357, 2019): [(1, 4, "Top four", "ucl"), (9, 9, PLAY_OFF, "playoff"), (10, 10, RELEGATION, "rel")],
-    (357, 2026): [(1, 4, "Top four", "ucl"), (9, 9, PLAY_OFF, "playoff"), (10, 10, RELEGATION, "rel")],
-}  # fmt: skip
-
-
 def test_the_coloured_places_follow_the_season(tmp_path):
-    db = build_marts(tmp_path, {key: _one_game((1, "A"), (2, "B"), *key) for key in PLACES})
+    lists = _list("table_places", "40,,,1,2,Up,ucl", "40,,2025,3,6,Play-offs,uel", "40,2026,,3,8,Play-offs,uel",
+                  "61,2016,2021,18,18,Play-off,playoff", "61,2022,2022,17,20,Down,rel")  # fmt: skip
+    up, off, down = (1, 2, "Up", "ucl"), (18, 18, "Play-off", "playoff"), (17, 20, "Down", "rel")
+    places = {
+        (40, 2011): [up, (3, 6, "Play-offs", "uel")], (40, 2025): [up, (3, 6, "Play-offs", "uel")],
+        (40, 2026): [up, (3, 8, "Play-offs", "uel")],
+        (61, 2015): [], (61, 2016): [off], (61, 2021): [off], (61, 2022): [down], (61, 2023): [],
+    }  # fmt: skip
+    db = build_marts(tmp_path, {key: _one_game((1, "A"), (2, "B"), *key) for key in places}, lists=lists)
     found = _query(db, "select league, season, zones from main.dim_league_season")
     assert {(league, season): [(z["from"], z["to"], z["label"], z["kind"]) for z in json.loads(zones)]
-            for league, season, zones in found} == PLACES  # fmt: skip
+            for league, season, zones in found} == places  # fmt: skip
 
 
 def test_a_list_kept_in_an_old_shape_is_replaced(tmp_path):  # Review Focus 1

@@ -159,7 +159,7 @@ class BrowserTestCase(StaticLiveServerTestCase):
         from data.publishing import serving_conninfo
         from django.utils import timezone
 
-        from football.testing import api_page, publish_pages
+        from football.testing import FIXED_LISTS, api_page, publish_pages
 
         teams = list(range(1, 17))
         rounds = []
@@ -207,7 +207,7 @@ class BrowserTestCase(StaticLiveServerTestCase):
         for path in sorted(MARTS_FIXTURES.glob("*.json")):
             page = json.loads(path.read_text())
             pages.setdefault((int(page["parameters"]["league"]), int(page["parameters"]["season"])), page)
-        publish_pages(tmp, pages, serving_conninfo(), run_id="e2e")
+        publish_pages(tmp, pages, serving_conninfo(), run_id="e2e", lists=FIXED_LISTS)
 
 
 @tag("e2e")
