@@ -62,11 +62,14 @@ export function renderKpis() {
   if (leader?.p) {
     const lead = table[1] ? leader.pts - table[1].pts : 0;
     const leaderTeam = model.teams.get(leader.id);
-    // Level at the top, a league may crown the other club, so then neither has the letter.
+    // The C comes only once the season is final. Level at the top, a league may crown the other club, so then
+    // neither has it.
     const facts = state.data.table_facts;
-    const champion = !facts || facts.letters[leader.id]?.includes("C");
+    const champion = facts
+      ? facts.final && facts.letters[leader.id]?.includes("C")
+      : finished;
     const leaderKpi = kpi(
-      finished && champion ? "Champions" : "Top of the table",
+      champion ? "Champions" : "Top of the table",
       "",
       `${points(leader.pts)} pts · ${lead ? `${lead} clear` : "level on points"}`,
     );

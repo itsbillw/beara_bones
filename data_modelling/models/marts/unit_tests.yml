@@ -753,7 +753,7 @@ unit_tests:
       - input: ref('int_seasons')
         format: csv
         rows: |
-          league,season,is_finished
+          league,season,is_over
           6,2025,true
           6,2026,false
       - input: ref('fct_standings_by_round')
@@ -782,6 +782,6 @@ unit_tests:
     expect:
       format: csv
       rows: |
-        league,season,champion,table_note,ties_note,rating_scale
-        6,2025,11,A note on the table,A note on level clubs,5
-        6,2026,,,A note on level clubs,
+        league,season,is_over,champion,table_note,ties_note,rating_scale
+        6,2025,true,11,A note on the table,A note on level clubs,5
+        6,2026,false,,,A note on level clubs,

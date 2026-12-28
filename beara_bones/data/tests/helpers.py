@@ -85,6 +85,14 @@ def _publish(
     return publish_pages(tmp, pages, serving_conninfo(), run_id=run_id, pulled_at=pulled_at, lists=lists)
 
 
+def leave_a_game(page: dict[str, Any], status: str, date: str | None) -> None:
+    """Take the result off a season's last league game, and give it this status and kick-off."""
+    game = [item for item in page["response"] if item["league"]["round"].startswith("Regular")][-1]
+    game["fixture"].update(date=date, timestamp=None, status={"short": status, "long": status})
+    game["goals"] = {"home": None, "away": None}
+    game["score"]["halftime"] = {"home": None, "away": None}
+
+
 def _unpublish() -> None:
     """Drop the serving schema: the test database as before any publish."""
     from data.publishing import serving_conninfo

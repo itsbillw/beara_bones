@@ -918,10 +918,17 @@ models:
         description: The year the season starts in, as the API numbers it
         data_type: bigint
         constraints: [{ type: not_null }]
+      - name: is_over
+        description: >
+          True once a matchweek game was played and either none is left or the league's next season is loaded, as some
+          results never come. A game that was postponed or stopped, or has no result yet, is still left; a cancelled
+          one isn't. Play-offs don't count.
+        data_type: boolean
+        constraints: [{ type: not_null }]
       - name: champion
         description: >
-          The key, as in dim_team, of the club in first place once the season is finished. Null while it is being
-          played, or if the league separates level clubs by its own rule and the first two are level on points.
+          The key, as in dim_team, of the club in first place once the season is over. Null until then, or if the
+          league separates level clubs by its own rule and the first two are level on points.
         data_type: bigint
       - name: table_note
         description: A hand-written note on how this season's table differs from the official one

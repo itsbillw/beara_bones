@@ -119,12 +119,14 @@ function difficulty(opponentId) {
   return 5 - Math.min(4, Math.floor(((pos - 1) / n) * 5));
 }
 
-/* "On pace for 74 pts, after 4 taken off", from all the games it has; "" once none are left. */
+/* "On pace for 74 pts, after 4 taken off", from all the games it has; "" once none are left, or the
+   season is final without them. */
 function paceText(id, ppg) {
   const games = state.model.matches.filter(
     (m) => (m.home === id || m.away === id) && m.state !== "cancelled",
   );
-  if (games.every((m) => m.state === "played")) return "";
+  if (state.data.table_facts?.final || games.every((m) => m.state === "played"))
+    return "";
   const off = takenOff(state.data.table_facts, id, lastIndex());
   const total = Math.round(ppg * games.length) - off;
   return `On pace for ${points(total)} pts${off > 0 ? `, after ${off} taken off` : ""}`;

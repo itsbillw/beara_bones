@@ -2,6 +2,8 @@
 
 import shutil
 import tempfile
+from copy import deepcopy
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -16,7 +18,7 @@ from data.serving_payload import season_payload
 from football.serving import publish_marts
 from football.testing import build_marts, story_pages
 
-from .helpers import NO_NOTES_OR_DEDUCTIONS, _publish
+from .helpers import NO_NOTES_OR_DEDUCTIONS, _publish, leave_a_game
 from .test_fixtures_card import NOW, PATHS
 
 TABLE_TABLES = ("dim_season_table", "fct_points_deductions")
@@ -78,6 +80,50 @@ class TableFactsTests(TestCase):
         self.assertTrue(season_payload(2, 2025)["matches"])
         self.assertIsNone(self.facts(2, 2025))
         self.assertIsNone(self.facts(39, 1999))
+
+
+class GameLeftTests(TestCase):
+    """Seasons with one league game left, over the made-up story without the Bundesliga's half-loaded 2025."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        pages = story_pages(NOW)
+        del pages[78, 2025]
+        pages[61, 2024] = deepcopy(pages[78, 2024])  # a second league with no season after this one
+        for item in pages[61, 2024]["response"]:
+            item["league"]["id"] = 61
+            item["fixture"]["id"] += 10**9
+        days_ago = (NOW - timedelta(days=3)).isoformat()
+        for key, status, date in (
+            ((78, 2024), "PST", days_ago),
+            ((61, 2024), "NS", days_ago),
+            ((78, 2023), "NS", (NOW - timedelta(weeks=98)).isoformat()),  # the result never came
+            ((39, 2024), "TBD", None),  # and here the game never had a date, so the card still expects it
+        ):
+            leave_a_game(pages[key], status, date)
+        _publish(cls, {**pages}, run_id="table-facts-game-left-tests", pulled_at=NOW, lists=NO_NOTES_OR_DEDUCTIONS)
+
+    def setUp(self) -> None:
+        cache.clear()
+
+    def facts(self, league: int, season: int) -> tuple[bool, bool, dict[str, str]]:
+        found = season_payload(league, season)["table_facts"]
+        return found["final"], found["waiting"], found["letters"]
+
+    def test_a_season_with_a_game_left_is_not_final(self) -> None:
+        for name, league in (("postponed", 78), ("no result after two days", 61)):
+            with self.subTest(name):
+                self.assertTrue(season_payload(league, 2024)["fixtures"]["finished"])  # the card's own rule
+                self.assertEqual(self.facts(league, 2024), (False, False, {}))
+
+    def test_an_old_season_whose_result_never_came_is_final(self) -> None:
+        self.assertEqual(self.facts(78, 2023), (True, False, {"31": "C", "33": "R", "34": "R"}))
+
+    def test_a_final_season_the_card_calls_unfinished_promises_no_letters(self) -> None:
+        """Next season's fixtures are in, so the key mustn't say that P and R wait for them."""
+        card = season_payload(39, 2024)["fixtures"]
+        self.assertEqual((card["finished"], card["moves"]), (False, None))
+        self.assertEqual(self.facts(39, 2024), (True, False, {"1": "C"}))
 
 
 class MadeUpListsTests(TestCase):
@@ -172,10 +218,10 @@ class TableWithoutItsDataTests(TransactionTestCase):
         with self.assertLogs("data.serving_payload", "ERROR"):
             self.assert_all_works_without_the_facts()
 
-    def test_without_a_card_there_are_no_letters(self) -> None:
+    def test_without_a_card_the_champion_is_the_only_letter(self) -> None:
         with patch("data.serving_payload._build_fixtures_card", side_effect=RuntimeError("broken")):
             with self.assertLogs("data.serving_payload", "ERROR"):
                 payload = season_payload(40, 2024)
         self.assertIsNone(payload["fixtures"])
         found = payload["table_facts"]
-        self.assertEqual((found["final"], found["waiting"], found["letters"]), (False, False, {}))
+        self.assertEqual((found["final"], found["waiting"], found["letters"]), (True, False, {"11": "C"}))

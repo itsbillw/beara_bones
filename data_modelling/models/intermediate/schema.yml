@@ -115,8 +115,8 @@ models:
 
   - name: int_seasons
     description: >
-      One row per league-season with matchweek games: the league above, whether it is finished, and whether
-      who went up and down can be told yet.
+      One row per league-season with matchweek games: the league above, whether it is finished or over, and
+      whether who went up and down can be told yet.
     data_tests:
       - unique:
           arguments:
@@ -132,7 +132,13 @@ models:
       - name: clubs_up
         description: How many clubs go up to it; null when there is no league above
       - name: is_finished
-        description: No matchweek game still to come, and at least one played
+        description: >
+          No matchweek game still to come, and at least one played. A postponed game doesn't count as still to come,
+          and nor does one with no result two days after kick-off.
+      - name: is_over
+        description: >
+          At least one matchweek game played, and none left to play, whatever its date; or, for a result that never
+          came, the league's next season is loaded
       - name: moves_known
         description: Finished, and next season is loaded in full here and in the league above
 

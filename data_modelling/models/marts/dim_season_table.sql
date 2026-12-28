@@ -1,5 +1,5 @@
 -- Published: what the league table says about a league-season besides its rows. The champion is the club in first
--- place of the last overall table once the season is finished. It is left empty if the league separates level clubs
+-- place of the last overall table once the season is over. It is left empty if the league separates level clubs
 -- by a rule of its own (a ties note) and the first two are level on points, as our first may not be theirs.
 -- The rating scale comes from the rows that hold the ratings, so the two can't disagree (ADR-0029).
 {{ config(materialized='table', contract={'enforced': true}) }}
@@ -33,8 +33,9 @@ notes as (
 select
     cast(s.league as bigint) as league,
     cast(s.season as bigint) as season,
+    cast(s.is_over as boolean) as is_over,
     cast(
-        case when s.is_finished and not (l.is_level and r.league is not null) then l.first_key end as bigint
+        case when s.is_over and not (l.is_level and r.league is not null) then l.first_key end as bigint
     ) as champion,
     cast(t.note as varchar) as table_note,
     cast(r.note as varchar) as ties_note,

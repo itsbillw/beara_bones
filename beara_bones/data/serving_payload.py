@@ -63,13 +63,14 @@ is an index into ``matches``.
 - ``table_facts``: what the league table says besides its rows. The points in ``table``, ``series`` and the
   overall view of ``season_tables`` already have deductions taken off; the other views don't. Null, and the
   page shows nothing new, for a season without matchweeks, until a publish has brought the facts' tables, and
-  when building it fails. Without a card, ``final`` and ``waiting`` are false and there are no letters. Clubs
-  that aren't in ``teams`` are left out. Otherwise:
+  when building it fails. Without a card, ``waiting`` is false and no letter is P or R. Clubs that aren't in
+  ``teams`` are left out. Otherwise:
 
-  - ``final``: the league games are over.
+  - ``final``: the league games are over (dim_season_table's ``is_over``). The card's ``finished`` passes over a
+    postponed game, and this doesn't.
   - ``letters``: {team id as a string: letters}: C (champion), then P (promoted) or R (relegated). Empty
     until ``final``; P and R are the card's ``moves``.
-  - ``waiting``: final, but who went up and down isn't known yet.
+  - ``waiting``: final, and only next season's fixtures are missing to say who went up and down.
   - ``deductions``: [[team, k, points, reason]] in date order; points are below zero when given back, and
     count from snapshot k.
   - ``notes``: sentences for under the table: the season's note, then the league's note on level clubs.
@@ -604,7 +605,7 @@ def _build_table_facts(
     league_id: int, season: int, card: dict[str, Any] | None, team_ids: list[int]
 ) -> dict[str, Any] | None:
     which = _season(league_id, season)
-    facts = ServingSeasonTable.objects.filter(**which).values("champion", "table_note", "ties_note").first()
+    facts = ServingSeasonTable.objects.filter(**which).values("is_over", "champion", "table_note", "ties_note").first()
     if facts is None:  # no matchweeks: a cup
         return None
     known = set(team_ids)
@@ -615,7 +616,7 @@ def _build_table_facts(
         .values_list("team_key", "k", "points", "reason")
         if team in known
     ]
-    final = bool(card and card["finished"])
+    final = facts["is_over"]
     moves = card["moves"] if card and final else None
     letters: dict[str, str] = {}
     if final and facts["champion"] in known:
@@ -627,7 +628,8 @@ def _build_table_facts(
     return {
         "final": final,
         "letters": letters,
-        "waiting": final and moves is None,
+        # A season over only because the next one is loaded may never be finished for the card: it waits for nothing.
+        "waiting": bool(final and card and card["finished"] and moves is None),
         "deductions": deductions,
         "notes": [note for note in (facts["table_note"], facts["ties_note"]) if note],
     }

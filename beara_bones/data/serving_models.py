@@ -392,11 +392,12 @@ class ServingPointsDeduction(models.Model):
 
 
 class ServingSeasonTable(models.Model):
-    """serving.dim_season_table: a league-season's champion, its notes and the rating scale it shares."""
+    """serving.dim_season_table: whether a league-season is over, its champion, notes and rating scale."""
 
     pk = models.CompositePrimaryKey("league", "season")
     league = models.BigIntegerField()
     season = models.BigIntegerField()
+    is_over = models.BooleanField()
     champion = _bigint()
     table_note = _text()
     ties_note = _text()

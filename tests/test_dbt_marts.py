@@ -799,6 +799,28 @@ def test_a_finished_season_has_one_champion(story):
         (78, 2023, 31), (78, 2024, 31), (78, 2025, None)]  # fmt: skip
 
 
+@pytest.mark.parametrize(("status", "days"), [
+    ("PST", 10),  # postponed, with a new date or still on its old one
+    ("PST", -1),
+    ("NS", -3),  # no result, more than two days after kick-off
+    ("SUSP", -3),
+])  # fmt: skip
+def test_a_season_with_a_game_still_to_play_has_no_champion_until_the_next_one_is_loaded(tmp_path, status, days):
+    def season(year):
+        rows = league_rows({n: f"Club {n}" for n in range(1, 5)}, first=NOW - timedelta(weeks=12), now=NOW,
+                           league_name="B", first_id=year * 100)  # fmt: skip
+        if year != 2024:
+            rows[-1] |= dict.fromkeys(("goals_home", "goals_away", "halftime_home", "halftime_away"))
+            rows[-1] |= {"status_short": status, "date": NOW + timedelta(days=days)}
+        return api_page(78, year, rows)
+
+    db = build_marts(tmp_path, {(78, year): season(year) for year in (2023, 2024, 2025)}, pulled_at=NOW)
+    # 2023 and 2025 have the same game left, but only 2023 has a season after it. The fixtures card calls both finished.
+    assert _query(db, "select season, is_over, champion from main.dim_season_table order by season") == [
+        (2023, True, 1), (2024, True, 1), (2025, False, None)]  # fmt: skip
+    assert _query(db, "select distinct is_finished from main.dim_season_fixtures") == [(True,)]
+
+
 def test_no_champion_when_spain_would_settle_it_another_way(tmp_path):
     def level(league):  # two clubs, one win each: level on points
         page = _made_up(league, 2013, {1: "A", 2: "B"}, datetime(2013, 8, 17, 14, tzinfo=UTC))

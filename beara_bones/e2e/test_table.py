@@ -7,6 +7,7 @@ E2E=1 uv run pytest beara_bones/e2e/test_table.py
 import math
 import re
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 
 from playwright.sync_api import Locator, expect
@@ -332,6 +333,46 @@ class TableTests(TableTestCase):
 
 SUNDERLAND = 13
 EXPECTED_AGAINST = "Expected points are compared with the points won on the pitch."
+
+
+class GameLeftTests(TableTestCase):
+    """The Bundesliga with one league game left in each season, and none after 2024 loaded."""
+
+    def _publish_season(self) -> None:
+        from data.tests.helpers import NO_NOTES_OR_DEDUCTIONS, _publish, leave_a_game
+
+        pages = {key: page for key, page in story_pages(NOW).items() if key != (78, 2025)}
+        leave_a_game(pages[78, 2024], "PST", (NOW + timedelta(weeks=5)).isoformat())
+        leave_a_game(pages[78, 2023], "NS", (NOW - timedelta(weeks=98)).isoformat())  # its result never came
+        _publish(type(self), {**pages}, run_id="e2e-game-left", pulled_at=NOW, lists=NO_NOTES_OR_DEDUCTIONS)
+
+    def assert_page_says(self, table: str, tile: str, *, champion: bool, pace: bool) -> None:
+        """What the table's heading, the top tile and the Team tab say of Bayern and of a club with a game left."""
+        expect(self.page.locator("#fd-table-sub")).to_have_text(table)
+        expect(self.page.locator(".fd-letters", has_text="C")).to_have_count(int(champion))
+        expect(self.page.locator("#fd-kpis .fd-kpi-label").nth(3)).to_have_text(tile)
+        with_a_game_left = self.page.evaluate(
+            """() => fetch(`/data/api/season${location.search}`).then((r) => r.json())
+                .then((data) => data.matches.find((m) => m.state !== "played").home)"""
+        )
+        self.show_team(with_a_game_left)
+        expect(self.page.locator(".fd-team-tiles > li")).to_have_count(5)
+        expect(self.page.get_by_text("On pace for")).to_have_count(int(pace))
+
+    def test_a_season_with_its_last_game_postponed_is_not_over(self) -> None:
+        self.open(78, 2024)
+        self.assert_page_says("As it stands", "Top of the table", champion=False, pace=True)
+        self.assertNoBrowserErrors()
+
+    def test_an_old_season_whose_result_never_came_is_over(self) -> None:
+        self.open(78, 2023)
+        self.assert_page_says("Final table", "Champions", champion=True, pace=False)
+        self.assertNoBrowserErrors()
+
+    def test_without_facts_the_page_goes_by_its_own_games(self) -> None:
+        self.stub(78, 2023, lambda payload: payload.update(table_facts=None))
+        self.assert_page_says("As it stands", "Top of the table", champion=False, pace=True)
+        self.assertNoBrowserErrors()
 
 
 def dock_to_minus_ten(payload: dict[str, Any]) -> None:

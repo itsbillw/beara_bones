@@ -50,7 +50,9 @@ The "Fixtures and results" card on the football page needs a few more facts. All
 Results alone don't make a right table, so two more marts say what the results can't. The page shows what is in them only after an update that brought them ([ADR-0028](adr/0028-points-deductions-kept-by-hand.md)):
 
 - **Points taken off, or given back** (`fct_points_deductions`): one row for each ruling, with the matchweek it counts from. The points and places in the overall table already include them. The home, away, last-six and half-time tables stay as played.
-- **What each season's table says besides its rows** (`dim_season_table`): the champion, the notes under the table, and which leagues share one scale of Elo ratings (numbers for a club's strength).
+- **What each season's table says besides its rows** (`dim_season_table`): whether its games are over, the champion, the notes under the table, and which leagues share one scale of Elo ratings (numbers for a club's strength).
+
+A season's games are over once none is left to play. A postponed game is still left, and so is one whose result hasn't come. Some results never come, so a season that has begun also counts as over once the league's next season is loaded. Until its games are over, a season has no champion and no "Final table". The fixtures card has a rule of its own, because it only picks which page to open on: there, a postponed game doesn't keep a season open, and nor does a result that is two days late.
 
 ## The five hand-kept lists
 

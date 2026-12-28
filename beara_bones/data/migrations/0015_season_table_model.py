@@ -25,6 +25,7 @@ class Migration(migrations.Migration):
                 ),
                 ("league", models.BigIntegerField()),
                 ("season", models.BigIntegerField()),
+                ("is_over", models.BooleanField()),
                 ("champion", models.BigIntegerField(null=True)),
                 ("table_note", models.TextField(null=True)),
                 ("ties_note", models.TextField(null=True)),
