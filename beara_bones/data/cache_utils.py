@@ -10,6 +10,6 @@ def football_dashboard_cache_version() -> int:
 
 
 def invalidate_football_dashboard_cache() -> None:
-    """Bump version so cached dashboard figures are ignored without clearing learning cache."""
+    """Bump version so cached dashboard figures are ignored without clearing anything else."""
     version = football_dashboard_cache_version()
     cache.set(FOOTBALL_DASH_VERSION_KEY, version + 1, timeout=None)

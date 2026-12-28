@@ -21,7 +21,6 @@ SECURITY_CONTACT = "mailto:admin@itsbillw.eu"
 # Paths that aren't pages: private areas, HTMX fragments and JSON endpoints.
 ROBOTS_DISALLOW = (
     "/admin/",
-    "/learning/",
     "/_landing/",
     "/_site/",
     "/data/api/",

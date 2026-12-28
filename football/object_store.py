@@ -1,5 +1,5 @@
 """
-S3-compatible object storage for the football pipeline and the learning vault.
+S3-compatible object storage for the football pipeline's raw pulls and the clubs' badges.
 
 Production runs Garage (https://garagehq.deuxfleurs.fr); any S3 server works.
 Everything that talks to the object store gets its client and bucket names from
@@ -15,7 +15,6 @@ Settings (environment variables):
                         us-east-1 discovery, which suits MinIO and AWS only.
     S3_SECURE           true/false for HTTPS. Unset = from the endpoint's scheme, else true.
     S3_FOOTBALL_BUCKET  raw API pulls, crests (default ``football``)
-    S3_LEARNING_BUCKET  learning vault uploads and thumbnails (default ``learning``)
 
 The client is the ``minio`` Python SDK, which speaks plain S3 to any server and
 uses path-style addressing for non-AWS endpoints, as Garage expects.

@@ -28,7 +28,6 @@ INSTALLED_APPS = [
     "axes",
     "home",
     "data",
-    "learning",
 ]
 
 MIDDLEWARE = [
@@ -41,7 +40,6 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    "django_htmx.middleware.HtmxMiddleware",
     # Last, as django-axes asks: it turns a locked-out sign-in into the lockout page.
     "axes.middleware.AxesMiddleware",
 ]
@@ -74,9 +72,9 @@ WSGI_APPLICATION = "beara_bones.wsgi.application"
 # AxesStandaloneBackend comes first: it refuses a locked-out attempt before any password is checked.
 AUTHENTICATION_BACKENDS = ["axes.backends.AxesStandaloneBackend", "home.auth_backends.CaseInsensitiveModelBackend"]
 
-# Login throttling (django-axes), for both /learning/login/ and /admin/login/: five failed sign-ins for one
-# username from one address lock that pair out for 15 minutes; a success clears the count. Usernames are
-# lower-cased first (sign-in ignores case). NGINX's limit_req on the login paths caps the rate on top.
+# Login throttling (django-axes) for the admin's sign-in page: five failed sign-ins for one username from one
+# address lock that pair out for 15 minutes; a success clears the count. Usernames are lower-cased first
+# (sign-in ignores case). NGINX's limit_req on the login path caps the rate on top.
 AXES_FAILURE_LIMIT = 5
 AXES_COOLOFF_TIME = timedelta(minutes=15)
 AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
@@ -126,8 +124,6 @@ DATABASES = {
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "static"
-MEDIA_ROOT = BASE_DIR / "media"
-MEDIA_URL = "/media/"
 
 STATICFILES_FINDERS = [
     "django.contrib.staticfiles.finders.FileSystemFinder",
@@ -219,11 +215,9 @@ LOGGING = {
     },
 }
 
-LOGIN_URL = "/learning/login/"
-LOGIN_REDIRECT_URL = "/learning/"
+LOGIN_URL = "admin:login"
+LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/"
-LEARNING_MAX_UPLOAD_MB = int(os.getenv("LEARNING_MAX_UPLOAD_MB", "25"))
-LEARNING_INVITE_EXPIRY_DAYS = int(os.getenv("LEARNING_INVITE_EXPIRY_DAYS", "7"))
 
 # pytest runs the tests, with settings of their own (settings/test.py); `manage.py test` says so.
 TEST_RUNNER = "beara_bones.runner.UsePytest"

@@ -1,7 +1,7 @@
 """The site without the pipeline's packages, as the web service runs it (.venv-web, ADR-0020).
 
-`make test-site` runs these, and the home and learning apps' tests, in an environment that has no
-dbt, Soda, dlt or DuckDB. `make test` runs them too: the test of the imports works anywhere.
+`make test-site` runs these, and the home app's tests, in an environment that has no dbt, Soda, dlt or
+DuckDB. `make test` runs them too: the test of the imports works anywhere.
 """
 
 import ast

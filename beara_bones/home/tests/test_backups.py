@@ -274,7 +274,7 @@ class DatabaseBackupTests(TestCase):
 
         with mock.patch.dict(os.environ, {"PATH": self._original_path}):
             path = backup_database(dict(connection.settings_dict), self.backups)
-        self.assertIn("CREATE TABLE public.learning_learningdocument", gzip.decompress(path.read_bytes()).decode())
+        self.assertIn("CREATE TABLE public.data_league (", gzip.decompress(path.read_bytes()).decode())
 
     def test_command_reports_a_failed_backup_as_a_command_error(self) -> None:
         from django.core.management import CommandError, call_command

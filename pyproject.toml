@@ -15,11 +15,6 @@ dependencies = [
     "django-htmx>=1.27.0",
     "django>=6.1",
     "football",
-    "bleach>=6.2.0",
-    "markdown>=3.7",
-    "python-frontmatter>=1.1.0",
-    "pyyaml>=6.0.3",
-    "pypdfium2>=4.30.0",
     "minio>=7.2.0",
     "psycopg[binary]>=3.3",
     "python-dotenv>=1.0.1",
@@ -45,6 +40,7 @@ test = [
     "pytest>=8.0.0",
     "pytest-django>=4.14.0",
     "pytest-xdist>=3.9.0",
+    "pyyaml>=6.0.3",
 ]
 dev = [
     { include-group = "test" },
@@ -56,8 +52,6 @@ dev = [
     "types-requests>=2.32.0",
     "playwright>=1.50",
     "django-stubs[compatible-mypy]>=6.1",
-    "types-bleach>=6.4.0.20260728",
-    "types-markdown>=3.11.4.20261217",
     "types-pyyaml>=6.0.12.20261220",
     "axe-playwright-python>=0.1.10",
 ]
@@ -79,7 +73,7 @@ include = ["beara_bones*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "beara_bones"]
-# manage.py puts beara_bones/ on the path, so the apps are `data`, `home` and `learning`.
+# manage.py puts beara_bones/ on the path, so the apps are `data` and `home`.
 pythonpath = [".", "beara_bones"]
 DJANGO_SETTINGS_MODULE = "beara_bones.settings.test"
 django_find_project = false
@@ -125,11 +119,11 @@ skips = ["B101", "B404", "B603", "B607"]
 # typecheck) checks them all from the project's own environment. dbt's Python models are not checked.
 python_version = "3.14"
 files = ["football", "beara_bones", "tests", "scripts"]
-exclude = ["/migrations/", "^beara_bones/(cache|media|static)/"]
+exclude = ["/migrations/", "^beara_bones/(cache|static)/"]
 strict = true
 warn_unreachable = true
 plugins = ["mypy_django_plugin.main"]
-# manage.py puts beara_bones/ on the path, so the apps are `data`, `home` and `learning`.
+# manage.py puts beara_bones/ on the path, so the apps are `data` and `home`.
 mypy_path = "beara_bones"
 explicit_package_bases = true
 
@@ -147,12 +141,12 @@ disable_error_code = ["attr-defined", "union-attr", "index", "func-returns-value
 
 # django-stubs makes these classes generic, but Django can't subscript them at run time.
 [[tool.mypy.overrides]]
-module = ["*.admin", "learning.forms", "home.site_files"]
+module = ["*.admin", "home.site_files"]
 disallow_any_generics = false
 
 # No type information of their own.
 [[tool.mypy.overrides]]
-module = ["axe_playwright_python.*", "pypdfium2.*", "soda_core.*", "whitenoise.*"]
+module = ["axe_playwright_python.*", "soda_core.*", "whitenoise.*"]
 ignore_missing_imports = true
 
 [tool.django-stubs]

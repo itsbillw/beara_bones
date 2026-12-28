@@ -71,10 +71,10 @@ class DatabaseSettingsTests(TestCase):
 
 
 class ContentSecurityPolicyTests(TestCase):
-    """The browser runs the site's own scripts only, so that one hidden in a note does nothing."""
+    """The browser runs the site's own scripts only, so that one smuggled into a page does nothing."""
 
     def test_only_the_sites_own_scripts_may_run(self) -> None:
-        for name in ("home:index", "data:data", "learning:login"):
+        for name in ("home:index", "data:data", "admin:login"):
             with self.subTest(name):
                 headers = self.client.get(reverse(name)).headers
                 self.assertNotIn("Content-Security-Policy-Report-Only", headers)

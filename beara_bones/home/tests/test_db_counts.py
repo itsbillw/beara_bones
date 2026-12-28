@@ -21,7 +21,7 @@ class DbCountsTests(TestCase):
         User.objects.create_user("alice", "a@example.com", "pw-1")
         User.objects.create_user("bob", "b@example.com", "pw-2")
         after = model_counts()
-        for label in ("auth.User", "learning.LearningDocument", "data.League", "auth.User_groups"):
+        for label in ("auth.User", "data.PipelineRun", "data.League", "auth.User_groups"):
             self.assertIn(label, after)
         # Fixture reads the pipeline's serving table (managed = False): not Django's to count or move.
         self.assertNotIn("data.Fixture", after)
@@ -42,14 +42,6 @@ class CutoverRoundTripTests(TransactionTestCase):
         from django.contrib.admin.models import ADDITION, LogEntry
         from django.contrib.auth.models import Group, Permission
         from django.contrib.contenttypes.models import ContentType
-        from learning.models import (
-            LearningActivity,
-            LearningDirectory,
-            LearningDocument,
-            LearningInvite,
-            LearningStarred,
-            LearningTag,
-        )
 
         User = get_user_model()
         # Football data lives in the pipeline's serving tables, not in what the cutover moves.
@@ -59,21 +51,7 @@ class CutoverRoundTripTests(TransactionTestCase):
         User.objects.create_user("gone", "g@example.com", "pw-0").delete()
         user = User.objects.create_user("bill", "b@example.com", "pw-1")
         self.assertGreater(user.pk, 1)
-        folder = LearningDirectory.objects.create(owner=user, name="Notes")
-        tag = LearningTag.objects.create(owner=user, name="Spanish")
-        doc = LearningDocument.objects.create(
-            owner=user,
-            directory=folder,
-            title="Verbs",
-            original_filename="verbs.md",
-            content_type=LearningDocument.ContentType.MARKDOWN,
-            storage_key="docs/verbs.md",
-        )
-        doc.tags.add(tag)
-        LearningInvite.objects.create(email="x@example.com", created_by=user)
         PipelineRun.objects.create(league_id=1, season_year=2025, source="cli")
-        LearningActivity.objects.create(user=user, document=doc, last_page=3)
-        LearningStarred.objects.create(user=user, document=doc)
         permission = Permission.objects.get(codename="view_user")
         group = Group.objects.create(name="Learners")
         group.permissions.add(permission)
@@ -88,10 +66,7 @@ class CutoverRoundTripTests(TransactionTestCase):
         )
 
         user_pk_before = user.pk
-        through = LearningDocument.tags.through
         before = model_counts()
-        before_links = through.objects.count()
-        self.assertEqual(before_links, 1)
 
         with tempfile.TemporaryDirectory() as tmp:
             dump = Path(tmp) / "cutover.json"
@@ -105,7 +80,7 @@ class CutoverRoundTripTests(TransactionTestCase):
             self.assertEqual(User.objects.count(), 0)
             call_command("loaddata", str(dump), verbosity=0)
 
-        # The cutover keeps ids: admin log object_ids, users/<id>/ upload paths and cache keys use them
+        # The cutover keeps ids: the admin's history points at them.
         self.assertEqual(User.objects.get(username=user.username).pk, user_pk_before)
 
         after = model_counts()
@@ -118,7 +93,7 @@ class CutoverRoundTripTests(TransactionTestCase):
         ]
         self.assertIn("data.League", compared)
         self.assertNotIn("data.Fixture", compared)
-        self.assertIn("learning.LearningDocument", compared)
+        self.assertIn("data.PipelineRun", compared)
         for link in ("auth.User_groups", "auth.User_user_permissions", "auth.Group_permissions"):
             self.assertIn(link, compared)
         # Every compared model must hold rows, so a model added later and left unseeded fails here
@@ -128,7 +103,6 @@ class CutoverRoundTripTests(TransactionTestCase):
             if label not in expected_empty:
                 self.assertGreater(before[label], 0, f"{label} is not seeded")
             self.assertEqual(after[label], before[label], label)
-        self.assertEqual(through.objects.count(), before_links)
 
         # Sequences were reset by loaddata: new rows must not collide with loaded ones.
         PipelineRun.objects.create(league_id=2, season_year=2025, source="cli")

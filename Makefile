@@ -61,7 +61,7 @@ node_modules/.package-lock.json: package-lock.json
 # In a throwaway environment with only the site's packages, as .venv-web has (ADR-0020).
 test-site:  ## Test that the site runs without the pipeline's packages (dbt, Soda, dlt, DuckDB)
 	SITE_ONLY=1 uv run --isolated --locked --no-default-groups --group test pytest -q -n auto \
-		beara_bones/home beara_bones/learning beara_bones/data/tests/test_site_environment.py
+		beara_bones/home beara_bones/data/tests/test_site_environment.py
 
 .PHONY: coverage
 # Each worker, and each command the tests start, writes its own data file; combine puts them together.

@@ -37,15 +37,10 @@ class SiteFilesTests(TestCase):
         self.assertContains(response, f'rel="manifest" href="{reverse("home:webmanifest")}"')
         self.assertNotContains(response, 'name="robots"')
 
-    def test_learning_pages_are_titled(self) -> None:
-        response = self.client.get(reverse("learning:login"))
-        self.assertContains(response, "<title>itsbillw - Sign in</title>")
-
     def test_robots_txt(self) -> None:
         response = self.client.get("/robots.txt")
         self.assertEqual(response["Content-Type"], "text/plain; charset=utf-8")
         body = response.content.decode()
-        self.assertIn("Disallow: /learning/", body)
         self.assertIn("Disallow: /admin/", body)
         self.assertIn("Sitemap: http://testserver/sitemap.xml", body)
 
@@ -55,7 +50,7 @@ class SiteFilesTests(TestCase):
         body = response.content.decode()
         for path in ("/", "/about", "/data"):
             self.assertIn(f"<loc>http://testserver{path}</loc>", body)
-        self.assertNotIn("/learning/", body)
+        self.assertNotIn("/admin/", body)
         self.assertNotIn("/if-", body)  # the poem stays a homepage secret
 
     def test_security_txt(self) -> None:
