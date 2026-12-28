@@ -15,6 +15,7 @@
   --fd-font-display:
     ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", var(--font-sans);
   --team-color: var(--color-accent);
+  --fd-elo-lower: color-mix(in srgb, var(--fd-ucl) 16%, transparent);
 
   position: relative;
   isolation: isolate;
@@ -2614,17 +2615,34 @@ tr.fd-zone--rel .fd-col-pos {
 
 /* A season in the lower of two leagues that share a scale. The words under the chart name them. */
 .fd-elo-lower {
-  fill: color-mix(in srgb, var(--fd-ucl) 16%, transparent);
+  fill: var(--fd-elo-lower);
 }
 
-.fd-elo-notes {
-  margin-top: 0.5rem;
+.fd-elo-note {
+  margin: 0.35rem 0 0;
   font-size: 0.82rem;
   color: var(--color-text-muted);
 }
 
-.fd-elo-notes p {
-  margin: 0.35rem 0 0;
+.fd-elo-chart + .fd-elo-note {
+  margin-top: 0.5rem;
+}
+
+.fd-elo-note:empty {
+  margin: 0;
+}
+
+/* The mark's colour, outlined because it is pale. */
+.fd-elo-note.has-key::before {
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-right: 0.4rem;
+  border: 1px solid currentColor;
+  background: var(--fd-elo-lower);
+  vertical-align: -0.1rem;
 }
 
 .fd-elo-key {

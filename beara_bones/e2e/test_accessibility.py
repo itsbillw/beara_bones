@@ -133,5 +133,5 @@ class RatingsAccessibilityTests(StoryTestCase, AxeTestCase):
         for width in (1280, 390):
             self.page.set_viewport_size({"width": width, "height": 900})
             self.visit("/data?league=39&season=2025&view=team&team=11")
-            expect(self.page.locator("#fd-team-elo")).to_contain_text("Championship seasons shown: 2024/25.")
+            expect(self.page.locator("#fd-elo-seasons")).to_have_text("Championship seasons shown: 2024/25.")
             self.check(f"the Team tab of 39/2025 at {width}")

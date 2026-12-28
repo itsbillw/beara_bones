@@ -52,6 +52,20 @@ class RatingsTestCase(TableTestCase):
     def chart(self) -> Locator:
         return self.page.locator("#fd-team-elo")
 
+    @property
+    def seasons(self) -> Locator:
+        """The sentence about the other league's seasons."""
+        return self.page.locator("#fd-elo-seasons")
+
+    @property
+    def words(self) -> Locator:
+        """Every sentence under the chart."""
+        return self.page.locator("#fd-team-elo p, #fd-elo-seasons:not(:empty)")
+
+    def has_key(self) -> bool:
+        """Whether a square in the mark's colour comes before the sentence about seasons."""
+        return bool(self.seasons.evaluate('e => getComputedStyle(e, "::before").content !== "none"'))
+
     def open_team(self, league: int, season: int, team: int, width: int = 1280) -> None:
         """Load the page on a club's Team tab, as from a shared link."""
         self._seed_season()
@@ -71,14 +85,16 @@ class RatingsTestCase(TableTestCase):
 
     def assert_joined(self, club: str = "Leeds", lower: str = "2024/25") -> None:
         """The chart is the club's one line, through its season in each league."""
-        expect(self.chart.locator("p")).to_have_text([START, f"Championship seasons shown: {lower}."])
+        expect(self.words).to_have_text([START, f"Championship seasons shown: {lower}."])
+        self.assertTrue(self.has_key())
         expect(self.chart.locator(".fd-elo-chart")).to_have_accessible_name(f"{club} Elo rating by date")
         expect(self.chart.locator(".fd-elo-line")).to_have_count(1)
         expect(self.chart.locator(".fd-elo-lower")).to_have_count(1)
 
     def assert_one_league(self, *words: str) -> None:
         """The chart is the club's line in this league only, with these words under it."""
-        expect(self.chart.locator("p")).to_have_text(list(words))
+        expect(self.words).to_have_text(list(words))
+        self.assertFalse(self.has_key())
         expect(self.chart.locator(".fd-elo-line")).to_have_count(1)
         expect(self.chart.locator(".fd-elo-lower")).to_have_count(0)
 
@@ -171,7 +187,7 @@ class ClubLineTests(RatingsTestCase):
                 answer = line({2024: (low, high), 2025: (high, low)}, [2024])
                 self.answer_with(json=answer)
                 self.open_team(39, 2025, LEEDS)
-                expect(self.chart).to_contain_text("Championship seasons shown")
+                expect(self.seasons).to_contain_text("Championship seasons shown")
                 expect(self.chart.locator(".fd-elo-chart .fd-elo-avg")).to_have_count(1)
                 expect(self.chart.get_by_text("1500", exact=True)).to_have_count(1)
         self.assertNoBrowserErrors()
@@ -232,6 +248,65 @@ class ClubLineTests(RatingsTestCase):
                 # The chart under the pointer is gone, so what it said goes too.
                 expect(self.page.locator(".fd-tip")).to_be_hidden()
         self.assertNoBrowserErrors()
+
+    def test_the_key_is_the_mark_s_colour_with_an_outline(self) -> None:
+        self.open_team(39, 2025, LEEDS)
+        self.assert_joined()
+        for theme in ("light", "dark"):
+            with self.subTest(theme=theme):
+                self.page.evaluate("theme => { document.documentElement.dataset.theme = theme; }", theme)
+                self.page.wait_for_function("() => !document.getAnimations().some(a => a instanceof CSSTransition)")
+                key = self.seasons.evaluate(
+                    """e => {
+                        const s = getComputedStyle(e, "::before");
+                        return [s.backgroundColor, s.borderTopStyle, s.borderTopColor, s.width === s.height];
+                    }"""
+                )
+                mark = self.chart.locator(".fd-elo-lower").evaluate("e => getComputedStyle(e).fill")
+                # The outline is as strong as the words, whose contrast the accessibility test measures.
+                words = self.seasons.evaluate("e => getComputedStyle(e).color")
+                self.assertEqual(key, [mark, "solid", words, True])
+        # Drawn by the stylesheet with no words of its own, so it is never read out.
+        self.assertEqual(self.seasons.evaluate('e => getComputedStyle(e, "::before").content'), '""')
+        self.assertNoBrowserErrors()
+
+    def test_the_end_of_loading_is_said_aloud(self) -> None:
+        """A screen reader says what changes in the sentence, so it changes only when there is news."""
+        shown, loading = "Championship seasons shown: 2024/25.", LOADING.format("Championship")
+        held = self.hold(CLUB_LINE)
+        self.open_team(39, 2025, LEEDS)
+        self.assert_one_league(START, loading)
+        expect(self.seasons).to_have_attribute("aria-live", "polite")
+        self.seasons.evaluate(
+            """e => {
+                window.said = [];
+                new MutationObserver(() => window.said.push(e.textContent))
+                    .observe(e, { childList: true, characterData: true, subtree: true });
+            }"""
+        )
+
+        def said() -> list[str]:
+            new: list[str] = self.page.evaluate("window.said.splice(0)")
+            return new
+
+        held.pop().continue_()
+        self.assert_joined()
+        self.assertEqual(said(), [shown])
+        self.page.locator("#fd-tab-overview").click()
+        self.page.locator("#fd-tab-team").click()
+        self.assert_joined()
+        self.assertEqual(said(), [], "the same sentence again")
+        self.show_team(BURNLEY)
+        self.assert_one_league(START, loading)
+        held.pop().fulfill(status=500)
+        self.assert_one_league(START, FAILED.format("Championship"))
+        self.assertEqual(said(), [loading, FAILED.format("Championship")])
+        self.show_team(ARSENAL)
+        self.assert_one_league(START)
+        self.assertEqual(said(), [""])  # emptied, which says nothing
+        self.show_team(1 + ARSENAL)
+        self.assert_one_league(START)
+        self.assertEqual(said(), [])
 
     def test_a_line_that_cannot_load_says_so(self) -> None:
         sound = line({2024: (1300, 1310), 2025: (1400, 1410)}, [2024])
@@ -301,6 +376,7 @@ class ClubLineTests(RatingsTestCase):
         self.pick(40, 2024)
         # Nor does the league just left: its own ratings aren't this league's.
         expect(self.chart).to_have_text("Loading ratings…")
+        expect(self.seasons).to_be_empty()
         with self.page.expect_response(CLUB_LINE):
             held[0].continue_()
         self.page.wait_for_timeout(200)
@@ -357,7 +433,7 @@ class ClubLineTests(RatingsTestCase):
         self.page.route(LEAGUE_RATINGS, poison)
         self.answer_with(json=answer)
         self.open_team(39, 2025, LEEDS)
-        expect(self.chart.locator("p")).to_have_text(
+        expect(self.words).to_have_text(
             [f"1500: where {evil} clubs started in {evil}", f"{evil} seasons shown: {evil}."]
         )
         expect(self.page.locator("#fd-elo-sub")).to_contain_text(f"in the {evil} and {evil}, on one scale")
@@ -371,7 +447,7 @@ class ClubLineTests(RatingsTestCase):
             with self.subTest(width=width):
                 self.open_team(39, 2025, LEEDS, width=width)
                 self.assert_joined()
-                for text in self.chart.locator("p").all():
+                for text in self.words.all():
                     self.assertGreaterEqual(float(text.evaluate("e => parseFloat(getComputedStyle(e).fontSize)")), 13)
                 self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
         self.assertNoBrowserErrors()

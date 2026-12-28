@@ -190,41 +190,51 @@ function ratingsHere() {
   return state.elo?.league === state.data.league.id ? state.elo?.data : null;
 }
 
+/* The sentence under the chart about the other league's seasons, with a key to their mark once they are shown.
+   Screen readers say it when it changes, so it is left alone when it doesn't. */
+function saySeasons(text, shown) {
+  const sentence = document.getElementById("fd-elo-seasons");
+  if (sentence.textContent !== text) sentence.textContent = text;
+  sentence.classList.toggle("has-key", shown);
+}
+
 function drawTeamElo() {
   const box = document.getElementById("fd-team-elo");
   if (!box) return;
   clear(box);
   const data = ratingsHere();
-  if (!data) {
-    box.appendChild(el("p", { class: "fd-muted", text: "Loading ratings…" }));
-    return;
-  }
-  const t = data.teams[String(state.team)];
+  const t = data?.teams[String(state.team)];
   if (!t?.series.length) {
+    saySeasons("", false);
     box.appendChild(
       el("p", {
         class: "fd-muted",
-        text: "No rating history for this team.",
+        text: data ? "No rating history for this team." : "Loading ratings…",
       }),
     );
     return;
   }
   const own = { name: t.name, seasons: data.seasons, series: t.series };
   const shared = data.shared;
-  if (!shared) {
-    box.appendChild(eloChart(own));
-    return;
+  if (!shared?.movers.includes(state.team)) {
+    saySeasons("", false);
+    box.appendChild(eloChart(own, !!shared));
+  } else {
+    const found = state.clubElo[clubKey()];
+    const joined = typeof found === "object" ? found : null;
+    saySeasons(
+      joined
+        ? `${joined.lower.name} seasons shown: ${joined.lower.text}.`
+        : `${shared.other} seasons ${found === "failed" ? "couldn't be loaded just now" : "are loading"}`,
+      !!joined,
+    );
+    box.appendChild(eloChart(joined ?? own, true));
   }
-  const found = state.clubElo[clubKey()];
-  const joined = typeof found === "object" ? found : null;
-  box.appendChild(eloChart(joined ?? own, true));
-  box.appendChild(
-    el(
-      "div",
-      { class: "fd-elo-notes" },
+  if (shared)
+    box.appendChild(
       el(
         "p",
-        null,
+        { class: "fd-elo-note" },
         svg(
           "svg",
           { class: "fd-elo-key", width: 20, height: 2, "aria-hidden": "true" },
@@ -232,14 +242,7 @@ function drawTeamElo() {
         ),
         `1500: where ${shared.leagues[0]} clubs started in ${shared.since}`,
       ),
-      shared.movers.includes(state.team) &&
-        el("p", {
-          text: joined
-            ? `${joined.lower.name} seasons shown: ${joined.lower.text}.`
-            : `${shared.other} seasons ${found === "failed" ? "couldn't be loaded just now" : "are loading"}`,
-        }),
-    ),
-  );
+    );
 }
 
 on("team:shown", renderTeamElo);
