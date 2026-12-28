@@ -132,6 +132,43 @@ uv run --no-dev python manage.py rebuild_football_from_storage --check-only     
 
 A check-only run compares what it would load with the site. It prints a line for each league-season that differs, any failures, then a summary such as `102 league-season(s): 93 identical, 0 differ, 9 empty, 0 skipped (no passed pull), 0 failed`. Add `-v 2` to see every league-season.
 
+## Compare our points with the supplier's
+
+A league can take points off a club, and our tables only know about it from a hand-kept list, `data_modelling/seeds/points_deductions.csv`. This command helps to find a line that is missing. It asks the supplier, API-Football, for its own table of each season and lists every club whose points differ from ours. It changes nothing and saves nothing.
+
+**When to run it.** In the morning, after the night's update has finished. Never between 23:30 and 05:00 Spain time: while this command runs, the nightly update can't start. After a release that changes the list, wait for the first nightly update, or every new deduction shows up as a difference.
+
+On the Pi, from the project's folder:
+
+```bash
+cd beara_bones && uv run --no-dev python manage.py compare_points
+```
+
+It first says how many requests it will make: one for each league and season on the site, about 110, a second apart. That takes a few minutes. They come out of the same allowance as the nightly update's. To ask for less, add one or two of these to the end of the command:
+
+- `--current`: only each league's current season. Run this now and then, to catch new rulings.
+- `--league 40`: only one league, here the Championship.
+- `--season 2019`: only one season, by the year it starts in. It can't be used with `--current`.
+
+**What it prints.** A season is listed only if something differs or it couldn't be compared. This made-up answer means that one club has 12 points too many on our site, or too few in the supplier's table:
+
+```
+Championship 2019/20 (league 40, season 2019): 1 difference
+  Example Town (club 999): 59 points in ours, 47 in the supplier's
+Compared 110 of 110 seasons: 1 with differences.
+```
+
+- **The supplier has fewer points:** a deduction is probably missing from our list. Look for a news report or the league's own statement that gives the amount, the date and the reason, then add a line. The supplier's table alone isn't enough.
+- **We have fewer points:** our list may take off too many, or the supplier may have left the deduction out. Check the line's source.
+- **A club is in only one of the tables,** or many clubs differ: the two don't cover the same games, so a deduction isn't the likely reason.
+- **A season in play:** a game that ended after our last update counts in the supplier's table but not yet in ours. Run it again the next morning.
+
+**"Not compared"** means just that: nothing is known about that season. Either the supplier has no table for it, or the request failed, and the line says why. Run the command again for that league and season.
+
+**It can stop early,** and says why: the supplier says there were too many requests, the key has too few left for the seasons still to come plus 50 spare, or three requests in a row failed. What it had found by then is still listed.
+
+**What it can't find:** a deduction that was given back before the season ended, because the final points are the same. It doesn't compare places either, only points.
+
 ## How long pulls are kept
 
 Pulls are kept for 90 days (`FOOTBALL_RAW_RETENTION_DAYS`), and the newest passed pull of every league-season is kept for good. Every run except a check-only one tidies up at the end.
