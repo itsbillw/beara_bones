@@ -41,6 +41,10 @@ Each says what was decided, why, and what it costs if it was wrong. In the order
 26. after the release, one Telegram message "a page of the site failed" during an update isn't a reason to go back; a second one is, or a failed check on the page — the last release's plan found that a single one can be a false alarm — if wrong, one failing page stays up a few minutes longer.
 27. the football page must fail to open twice, 5 minutes apart, before going back — a release takes the page away for a minute or two — if wrong, going back starts 5 minutes later.
 28. the scripts' limit comes down from 100 to 99 KB — the finished page needs 97.96 — nothing if wrong, it is a test's number.
+29. a season counts as over, with "Final table", a C and "Champions", only when no league game is still to be played or in play, or when the next season is loaded — a postponed last game could otherwise show a wrong champion, and the second half keeps old seasons with a result that never came — if wrong, one condition in `int_seasons.sql`.
+30. a season with no game played is never over; P and R are promised only if the fixtures card calls the season finished; if the card fails, "Final table" and the C still show — otherwise the first club by name could be champion, or an old season could promise P and R for ever — if wrong, a line in the payload.
+31. most tests of the page use fixed copies of the hand-kept lists, and one test file checks the real lists: each line's form, and that every agreed line is still there — so a new line never breaks a test, and a changed one does, with a message — if wrong, a slip in a list could pass.
+32. the test that could wait for ever on its own lock is fixed here, though it is older than this branch — it could have stopped the checks on the release or on a way back — nothing if wrong, it is one test's setup.
 
 ## Deferred minors
 
@@ -74,3 +78,5 @@ Small points from the reviews. Those that have been fixed since say so; nobody h
 26. Task 11: if the supplier words a used-up daily allowance without "rate", the command stops after three failures instead of at once. The check is shared with the nightly download, so it stays as it is.
 27. Task 11: with a missing or badly typed key, the command still says how many requests it will make, then reports three failures, although nothing was sent. The reason is on each line.
 28. From before this work: the nightly download writes the supplier's key to its log if the key has a stray space or line end and `LOG_LEVEL=DEBUG` is set. Both are unusual. The new command refuses such a key instead.
+29. An old season whose result never came says "Final table" and names its champion, but still shows "Next up", how many games were played and "simulations of the 1 games left" (final review).
+30. If the new season is loaded while a game that decides the title is still to be played, the C can be early. The guide now says to check first (final review).
