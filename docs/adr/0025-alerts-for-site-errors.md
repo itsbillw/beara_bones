@@ -2,6 +2,8 @@
 
 **Status:** Accepted, 22 December 2026.
 
+**Note, 28 December 2026:** the learning vault has been removed ([ADR-0030](0030-the-learning-vault-is-removed.md)), and with it the invite page, the zip import and the files that visitors saved, which this record gives as examples. The site uses the file store for badges only, and a badge never fails for the store's sake: it shows initials.
+
 ## Context
 
 When a page of the live site failed, the error went to the log on the server and nowhere else. Nobody knew unless a visitor said so. Sentry would add an outside account, and GlitchTip, which can be self-hosted, several more services on the Pi. Telegram already carries the pipeline's alerts.

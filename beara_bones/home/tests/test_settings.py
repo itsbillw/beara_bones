@@ -71,10 +71,10 @@ class DatabaseSettingsTests(TestCase):
 
 
 class ContentSecurityPolicyTests(TestCase):
-    """The browser runs the site's own scripts only, so that one hidden in a note does nothing."""
+    """The browser runs the site's own scripts only, so that one smuggled into a page does nothing."""
 
     def test_only_the_sites_own_scripts_may_run(self) -> None:
-        for name in ("home:index", "data:data", "learning:login"):
+        for name in ("home:index", "data:data", "admin:login"):
             with self.subTest(name):
                 headers = self.client.get(reverse(name)).headers
                 self.assertNotIn("Content-Security-Policy-Report-Only", headers)
@@ -88,6 +88,17 @@ class ContentSecurityPolicyTests(TestCase):
                 self.assertEqual(policy["base-uri"], "'self'")
                 self.assertEqual(policy["form-action"], "'self'")
                 self.assertEqual(policy["frame-ancestors"], "'none'")
+
+    def test_pictures_are_the_sites_own_or_inline_and_background_scripts_have_no_rule(self) -> None:
+        """Pictures load from this site or a `data:` address, never one made in the browser (blob:).
+
+        With no worker-src rule, background scripts are held to the rule for scripts.
+        """
+        header = self.client.get(reverse("home:index")).headers["Content-Security-Policy"]
+        policy = dict(rule.strip().split(" ", 1) for rule in header.split(";") if rule.strip())
+        self.assertEqual(policy["img-src"].split(), ["'self'", "data:"])
+        self.assertNotIn("worker-src", policy)
+        self.assertNotIn("blob:", header)
 
 
 class SecretKeyTests(TestCase):

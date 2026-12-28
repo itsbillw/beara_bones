@@ -50,7 +50,8 @@ def og_card_html(mascot: str, logo: str) -> str:
   .b1 {{ width: 520px; height: 520px; left: -140px; top: -180px; background: {ACCENT}; }}
   .b2 {{ width: 460px; height: 460px; right: -120px; top: -60px; background: {LILAC}; }}
   .b3 {{ width: 380px; height: 380px; left: 420px; bottom: -220px; background: {CORAL}; opacity: .4; }}
-  .card {{ position: absolute; inset: 0; display: grid; grid-template-columns: 1.35fr 1fr;
+  /* The left column's floor places the mascot; without it, it would shift with the chips' width. */
+  .card {{ position: absolute; inset: 0; display: grid; grid-template-columns: minmax(579.484375px, 1.35fr) 1fr;
     align-items: center; padding: 0 80px; gap: 40px; }}
   .logo {{ height: 132px; margin-bottom: 34px; filter: drop-shadow(0 10px 30px rgba(0,0,0,.35)); }}
   h1 {{ font-size: 64px; line-height: 1.05; font-weight: 800; letter-spacing: -0.03em; }}
@@ -75,7 +76,6 @@ def og_card_html(mascot: str, logo: str) -> str:
       <h1>A Django playground<br>on a <span>Raspberry Pi.</span></h1>
       <div class="chips">
         <span class="chip"><i style="background:{MINT}"></i>Football data</span>
-        <span class="chip"><i style="background:{LILAC}"></i>Notes</span>
         <span class="chip"><i style="background:{CORAL}"></i>Self-hosted</span>
       </div>
     </div>

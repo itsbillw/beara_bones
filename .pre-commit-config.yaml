@@ -11,13 +11,10 @@ repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
-        exclude: ^beara_bones/(learning/static/learning/vendor/)
       - id: end-of-file-fixer
-        exclude: ^beara_bones/(learning/static/learning/vendor/)
       - id: check-yaml
       - id: check-added-large-files
         args: [--maxkb=500]
-        exclude: ^beara_bones/(learning/static/learning/vendor/)
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.7
@@ -25,7 +22,6 @@ repos:
       - id: ruff
         args: [--fix]
       - id: ruff-format
-        exclude: ^beara_bones/(learning/static/learning/vendor/)
 
   - repo: https://github.com/sqlfluff/sqlfluff
     rev: 4.6.1
@@ -41,7 +37,6 @@ repos:
     hooks:
       - id: detect-secrets
         args: [--baseline, .secrets.baseline]
-        exclude: ^beara_bones/(learning/static/learning/vendor/)
 
   - repo: https://github.com/rbubley/mirrors-prettier
     rev: v3.10.3
@@ -49,7 +44,7 @@ repos:
       - id: prettier
         files: "\\.(json|yaml|yml|md|html|css|js|jsx|tsx?)$"
         # Golden files are machine-written compact JSON (data/tests/test_serving_payload.py).
-        exclude: ^(beara_bones/learning/static/learning/vendor/|tests/fixtures/marts/golden/)
+        exclude: ^tests/fixtures/marts/golden/
 
   - repo: https://github.com/pre-commit/pygrep-hooks
     rev: v1.10.0

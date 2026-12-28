@@ -2,13 +2,13 @@
 
 A page has one of the few threads that answer visitors. If each waited for a store that is stuck, the
 whole site would stop. So a request waits for seconds at most, only two at once may ask the store, and
-after trouble nobody asks for a minute. Then one request tries again. Vault pages are still refused until the
-store has answered it. Badges wait a moment for the outcome, as the store is often back by then, and a page
-would otherwise show initials. But once one has waited in vain, the others don't wait for that try.
+after trouble nobody asks for a minute. Then one request tries again. The others wait a moment for the
+outcome, as the store is often back by then, and a page would otherwise show initials. But once one has waited
+in vain, the others don't wait for that try.
 
-Use ``badge_store`` or ``vault_store`` around everything that is asked of the store, and nothing else: slow
-work would keep others from their turn, and any file or network error inside counts as the store's. Each
-process of the web server remembers trouble for itself.
+Use ``badge_store`` around everything that is asked of the store, and nothing else: slow work would keep
+others from their turn, and any file or network error inside counts as the store's. Each process of the web
+server remembers trouble for itself.
 
 The owner gets a message when trouble lasts, and one when it is over. For that the processes share notes,
 so that each is sent once.
@@ -46,13 +46,11 @@ logger = logging.getLogger(__name__)
 
 CONNECT_SECONDS = 1
 ANSWER_SECONDS = 3
-SENDING_SECONDS = 30  # to connect and to answer, for each piece of a file
 
 AT_ONCE = 2  # places at the store, in each process
 BADGE_WAIT = 0.5  # a badge gives up when no place has come free, or a try hasn't ended, for this long
 QUEUE_SECONDS = 4  # or when badges have been queuing for this long on end
 BUSY_SECONDS = 5  # after one gave up, how long other badges don't wait at all
-VAULT_WAIT = 3.0  # how long a vault page waits for a place, in all
 
 PAUSE_SECONDS = 60
 LASTING_SECONDS = 60  # the owner is told of trouble that is at least this old
@@ -121,17 +119,13 @@ class _Gate:
         self.trouble: _Trouble | None = None
         self.own = _OwnNotes()
 
-    def enter(self, *, badge: bool, clearing_up: bool) -> _Place:
+    def enter(self) -> _Place:
         """Take a place, or raise StoreTrouble if the store isn't to be asked."""
         with self.changed:
-            turn = None if clearing_up else self._take_turn(may_wait=badge)
+            turn = self._take_turn(may_wait=True)
             try:
-                if badge:
-                    self._wait_as_badge()
-                else:
-                    self._wait_as_vault_page()
-                if not clearing_up:
-                    turn = self._look_again(turn)
+                self._wait_as_badge()
+                turn = self._look_again(turn)
             except BaseException:
                 self._give_back(turn)
                 self.changed.notify_all()  # a waiting badge can take the turn
@@ -220,10 +214,6 @@ class _Gate:
             self.changed.wait(give_up_at - now)
             self.queue_seen = now = time.monotonic()
 
-    def _wait_as_vault_page(self) -> None:
-        if not self.changed.wait_for(lambda: self.free, VAULT_WAIT):
-            raise StoreTrouble("Not asked: the file store is busy")
-
 
 _gate = _Gate()
 
@@ -234,15 +224,13 @@ def reset() -> None:
     _gate = _Gate()
 
 
-def _client(sending: bool) -> Minio:
+def _client() -> Minio:
     """A client with the site's own limits, and no second try."""
-    connect, answer = (SENDING_SECONDS, SENDING_SECONDS) if sending else (CONNECT_SECONDS, ANSWER_SECONDS)
     pool = urllib3.PoolManager(
-        # The first limit also holds while a question, or a piece of a file, is being sent.
-        timeout=urllib3.Timeout(connect=connect, read=answer),
+        # The first limit also holds while a question, or a file, is being sent.
+        timeout=urllib3.Timeout(connect=CONNECT_SECONDS, read=ANSWER_SECONDS),
         retries=urllib3.Retry(total=0),
-        # As the SDK does it. It sends three pieces of a file at once, and a smaller pool would log the address.
-        maxsize=10,
+        maxsize=10,  # as the SDK does it
         cert_reqs="CERT_REQUIRED",
         ca_certs=os.environ.get("SSL_CERT_FILE") or certifi.where(),
     )
@@ -263,7 +251,7 @@ def _status(error: Exception) -> int | None:
 
 
 def _kind(error: Exception) -> str:
-    """What may be logged of an error: its text can hold an address, a file's name or a member's number."""
+    """What may be logged of an error: its text can hold an address or a file's name."""
     kind = type(error).__name__
     if isinstance(error, S3Error):
         return f"{kind} {error.code}"
@@ -399,43 +387,8 @@ def _outage_text(since: float, now: float) -> str:
         when = f"{began.day} {_MONTHS[began.month - 1]}, {when}"
     return (
         f"The file store isn't answering ({when}, Spain time). Football pages work, but some badges may show "
-        "initials. Vault files can't be opened or saved. I'll tell you when the site next gets an answer from it."
+        "initials. I'll tell you when the site next gets an answer from it."
     )
-
-
-@contextmanager
-def _ask(*, badge: bool = False, sending: bool = False, clearing_up: bool = False) -> Iterator[Minio]:
-    gate = _gate
-    place = gate.enter(badge=badge, clearing_up=clearing_up)
-    answered = None  # stays so after an error of our own, which says nothing about the store
-    try:
-        yield _client(sending)
-        answered = True
-    except _NO_ANSWER as error:
-        code = error.code if isinstance(error, S3Error) else None
-        if code == "NoSuchKey":  # there is no such file
-            answered = True
-            raise
-        # With a wrong name in the settings, or a bucket that was lost, every file would seem to be missing.
-        bad_request = code == "NoSuchBucket" or _status(error) in _BAD_REQUEST
-        # The answer began and then broke off, as when the store has lost part of the file. With no answer at all,
-        # the client raises this error only while a big file is being sent, and then no file is being read.
-        broke_off = isinstance(error, ProtocolError) and not sending
-        if not (bad_request or broke_off):
-            answered = False
-        logger.warning("The file store gave no usable answer: %s", _kind(error))
-        # Those two are no trouble to the gate, so it tells nobody. Nor does it if only saving fails, as with a
-        # full disk: each answer to a reader ends the trouble before it has lasted.
-        untold = bad_request or broke_off or sending
-        text = f"The file store gave no usable answer: {_kind(error)}"
-        raise StoreTrouble(text, untold=untold, broke_off=broke_off) from error
-    finally:
-        # The owner is told once the place is free, as the notes and the message can take a while.
-        answered = gate.leave(place, answered)
-        if answered:
-            _after_answer(gate)
-        elif answered is False:
-            _after_trouble(gate)
 
 
 @contextmanager
@@ -444,16 +397,31 @@ def badge_store() -> Iterator[Minio]:
 
     An error that says there is no such file comes out as it is (``is_missing``).
     """
-    with _ask(badge=True) as client:
-        yield client
-
-
-@contextmanager
-def vault_store(*, sending: bool = False, clearing_up: bool = False) -> Iterator[Minio]:
-    """Ask the store about a file of the vault. Raises as ``badge_store`` does.
-
-    ``sending`` gives the store longer, for each piece of a file. ``clearing_up`` asks it even in the pause
-    after trouble, to remove what a failed upload left behind.
-    """
-    with _ask(sending=sending, clearing_up=clearing_up) as client:
-        yield client
+    gate = _gate
+    place = gate.enter()
+    answered = None  # stays so after an error of our own, which says nothing about the store
+    try:
+        yield _client()
+        answered = True
+    except _NO_ANSWER as error:
+        code = error.code if isinstance(error, S3Error) else None
+        if code == "NoSuchKey":  # there is no such file
+            answered = True
+            raise
+        # With a wrong name in the settings, or a bucket that was lost, every file would seem to be missing.
+        bad_request = code == "NoSuchBucket" or _status(error) in _BAD_REQUEST
+        # The answer began and then broke off, as when the store has lost part of the file.
+        broke_off = isinstance(error, ProtocolError)
+        if not (bad_request or broke_off):
+            answered = False
+        logger.warning("The file store gave no usable answer: %s", _kind(error))
+        # Those two are no trouble to the gate, so it tells nobody.
+        text = f"The file store gave no usable answer: {_kind(error)}"
+        raise StoreTrouble(text, untold=bad_request or broke_off) from error
+    finally:
+        # The owner is told once the place is free, as the notes and the message can take a while.
+        answered = gate.leave(place, answered)
+        if answered:
+            _after_answer(gate)
+        elif answered is False:
+            _after_trouble(gate)

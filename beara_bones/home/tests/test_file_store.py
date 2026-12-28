@@ -8,7 +8,6 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from datetime import UTC, datetime
-from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -28,14 +27,38 @@ from urllib3.exceptions import MaxRetryError, ProtocolError, ReadTimeoutError
 
 from football.object_store import ObjectStoreNotConfigured, StoreTrouble
 from home import error_alerts, file_store
-from home.file_store import badge_store, vault_store
+from home.file_store import badge_store
 from home.tests.fake_store import fake_store, s3_error, store_switched_off
 
 Door = Callable[[], AbstractContextManager[Minio | None]]
 
 
-def clearing_up() -> AbstractContextManager[Minio]:
-    return vault_store(clearing_up=True)
+@contextmanager
+def without_a_turn() -> Iterator[None]:
+    """A request that is let in during a pause too, and takes no turn to try again. The site has no such way in.
+
+    A test needs it to fill a place, or to bring an answer or a failure, while the site pauses: two places and
+    one turn can't set that up with badges alone. Without trouble of its own, it counts as answered.
+    """
+    gate = file_store._gate
+    with gate.changed:
+        if not gate.changed.wait_for(lambda: gate.free > 0, 1):
+            raise AssertionError("no place was free")
+        gate.free -= 1
+        place = file_store._Place(gate.trouble, None)
+    answered: bool | None = None
+    try:
+        yield
+        answered = True
+    except MaxRetryError as error:
+        answered = False
+        raise StoreTrouble("no usable answer") from error
+    finally:
+        answered = gate.leave(place, answered)
+        if answered:
+            file_store._after_answer(gate)
+        elif answered is False:
+            file_store._after_trouble(gate)
 
 
 def ask() -> None:
@@ -45,11 +68,11 @@ def ask() -> None:
 
 
 def read(client: Minio, key: str) -> None:
-    client.get_object("learning", key).read()
+    client.get_object("football", key).read()
 
 
 def read_in_pieces(client: Minio, key: str) -> None:
-    for _ in client.get_object("learning", key).stream(700):
+    for _ in client.get_object("football", key).stream(700):
         pass
 
 
@@ -119,9 +142,13 @@ class GateTests(SimpleTestCase):
             fail()
 
     def assert_refused_at_once(self) -> None:
-        """A vault page would wait 3 seconds for a place. A tighter limit could fail on a busy machine."""
+        """A badge is refused because of the trouble, not only because both places are taken.
+
+        At once in the pause, and within half a second while another request tries. A tighter limit could fail
+        on a busy machine.
+        """
         started = time.monotonic()
-        with self.assertRaises(StoreTrouble), vault_store():
+        with self.assertRaisesMessage(StoreTrouble, "Not asked: the file store is in trouble"), badge_store():
             pass
         self.assertLess(time.monotonic() - started, 1.5)
 
@@ -185,10 +212,10 @@ class GateTests(SimpleTestCase):
             for status in (400, 413, 414):
                 with self.subTest(method=method, status=status), fake_store(refusal=status):
                     file_store.reset()
-                    with self.assertRaises(StoreTrouble) as caught, vault_store() as client:
-                        getattr(client, method)("learning", "k")
+                    with self.assertRaises(StoreTrouble) as caught, badge_store() as client:
+                        getattr(client, method)("football", "k")
                     self.assertTrue(caught.exception.untold)
-                    with vault_store():
+                    with badge_store():
                         pass
 
     def test_any_other_answer_without_a_reason_is_trouble(self):
@@ -196,22 +223,20 @@ class GateTests(SimpleTestCase):
             for status in (403, 429, 500, 503):
                 with self.subTest(method=method, status=status), fake_store(refusal=status):
                     file_store.reset()
-                    with self.assertRaises(StoreTrouble) as caught, vault_store() as client:
-                        getattr(client, method)("learning", "k")
+                    with self.assertRaises(StoreTrouble) as caught, badge_store() as client:
+                        getattr(client, method)("football", "k")
                     self.assertFalse(caught.exception.untold)
                     self.assert_refused_at_once()
 
     def test_a_missing_bucket_is_a_bad_question_and_not_a_missing_file(self):
         self.fake_client()
-        for door in (badge_store, vault_store):
-            with self.subTest(door=door.__name__):
-                with self.assertLogs("home.file_store", "WARNING") as logs:
-                    with self.assertRaises(StoreTrouble) as caught, door():
-                        raise s3_error("NoSuchBucket", 404)
-                self.assertIn("NoSuchBucket", logs.output[0])
-                self.assertTrue(caught.exception.untold)
-                with door():
-                    pass
+        with self.assertLogs("home.file_store", "WARNING") as logs:
+            with self.assertRaises(StoreTrouble) as caught, badge_store():
+                raise s3_error("NoSuchBucket", 404)
+        self.assertIn("NoSuchBucket", logs.output[0])
+        self.assertTrue(caught.exception.untold)
+        with badge_store():
+            pass
 
     def test_an_answer_that_breaks_off_is_about_that_file_alone(self):
         for ending in ("closed", "reset"):
@@ -219,12 +244,12 @@ class GateTests(SimpleTestCase):
                 with self.subTest(ending=ending, reading=reading.__name__), fake_store(damaged={"private": ending}):
                     file_store.reset()
                     with self.assertLogs("home.file_store", "WARNING") as logs:
-                        with self.assertRaises(StoreTrouble) as caught, vault_store() as client:
+                        with self.assertRaises(StoreTrouble) as caught, badge_store() as client:
                             reading(client, "private")
                     self.assertTrue(caught.exception.untold)
                     self.assertIn("ProtocolError", logs.output[0])
                     self.assertNotIn("private", logs.output[0])
-                    with vault_store() as client:
+                    with badge_store() as client:
                         reading(client, "another")
 
     def test_an_answer_that_never_begins_or_gets_stuck_is_trouble(self):
@@ -235,26 +260,17 @@ class GateTests(SimpleTestCase):
                 fake_store(damaged={"k": ending}),
             ):
                 file_store.reset()
-                with self.assertRaises(StoreTrouble) as caught, vault_store() as client:
+                with self.assertRaises(StoreTrouble) as caught, badge_store() as client:
                     read(client, "k")
                 self.assertFalse(caught.exception.untold)
                 self.assert_refused_at_once()
 
-    def test_an_upload_that_gets_no_answer_is_trouble(self):
-        """Sending a big file begins with a question for which the client raises the error of a broken-off answer."""
-        size = 6 * 1024 * 1024
-        with fake_store(damaged={"k": "no answer"}):
-            with self.assertRaises(StoreTrouble) as caught, vault_store(sending=True) as client:
-                client.put_object("learning", "k", BytesIO(bytes(size)), size)
-            self.assertIsInstance(caught.exception.__cause__, ProtocolError)
-            self.assert_refused_at_once()
-
     def test_a_store_that_crashed_while_answering_refuses_the_next_question(self):
         with fake_store(damaged={"k": "reset"}):
-            with self.assertRaises(StoreTrouble), vault_store() as client:
+            with self.assertRaises(StoreTrouble), badge_store() as client:
                 read(client, "k")
         with store_switched_off():
-            with self.assertRaises(StoreTrouble) as caught, vault_store() as client:
+            with self.assertRaises(StoreTrouble) as caught, badge_store() as client:
                 read(client, "another")
             self.assertIsInstance(caught.exception.__cause__, MaxRetryError)  # it was asked
         with fake_store() as asked:
@@ -268,16 +284,6 @@ class GateTests(SimpleTestCase):
             for _ in range(2):
                 with self.assertRaises(ObjectStoreNotConfigured):
                     ask()
-
-    def test_a_file_sent_in_pieces_to_a_slow_store_is_saved(self):
-        size = 6 * 1024 * 1024  # two pieces
-        with (
-            fake_store(piece_delay=3.5) as asked,
-            self.assertNoLogs("urllib3", "WARNING"),  # it would name the address
-            vault_store(sending=True) as client,
-        ):
-            client.put_object("learning", "k", BytesIO(bytes(size)), size)
-        self.assertEqual(len([question for question in asked if question.startswith("PUT")]), 2)
 
     # --- The pause after trouble ---
 
@@ -306,7 +312,7 @@ class GateTests(SimpleTestCase):
         with held_request() as end:
             self.assert_refused_at_once()
             end()
-            with held_request(), vault_store():
+            with held_request(), badge_store():
                 pass  # the trouble is over: two are let in at once
 
     def test_a_try_that_fails_starts_another_minute(self):
@@ -318,7 +324,7 @@ class GateTests(SimpleTestCase):
         self.clock = 100
         self.assert_refused_at_once()
         self.clock = 122
-        with vault_store():
+        with badge_store():
             pass
 
     def test_an_unexpected_error_in_the_try_lets_the_next_request_try(self):
@@ -334,22 +340,22 @@ class GateTests(SimpleTestCase):
         with fake_store(damaged={"k": "closed"}) as asked:
             self.start_trouble()
             self.clock = 61
-            with self.assertRaises(StoreTrouble), vault_store() as client:
+            with self.assertRaises(StoreTrouble), badge_store() as client:
                 read(client, "k")
             with held_request():  # let in to try
                 self.assert_refused_at_once()  # so the broken-off answer didn't end the trouble
-        self.assertEqual(asked, ["GET /learning/k"])
+        self.assertEqual(asked, ["GET /football/k"])
 
     def test_a_try_that_finds_no_place_lets_the_next_request_try(self):
         self.fake_client()
         with held_request() as end:
             self.start_trouble()
-            with held_request(clearing_up):
+            with held_request(without_a_turn):
                 self.clock = 61
                 with self.assertRaises(StoreTrouble), badge_store():
                     pass
                 end()
-                with vault_store():
+                with badge_store():
                     pass
 
     def test_no_such_file_ends_the_trouble(self):
@@ -358,7 +364,7 @@ class GateTests(SimpleTestCase):
         self.clock = 61
         with self.assertRaises(S3Error), badge_store():
             raise s3_error("NoSuchKey", 404)
-        with held_request(), vault_store():
+        with held_request(), badge_store():
             pass  # two at once
 
     def test_an_answer_from_before_the_trouble_does_not_end_it(self):
@@ -376,7 +382,7 @@ class GateTests(SimpleTestCase):
             self.clock = 30
             end()
         self.clock = 61
-        with vault_store():
+        with badge_store():
             pass
 
     def test_a_late_answer_does_not_end_a_newer_trouble(self):
@@ -384,7 +390,7 @@ class GateTests(SimpleTestCase):
         self.start_trouble()
         self.clock = 61
         with held_request() as end_first_try:
-            with clearing_up():
+            with without_a_turn():
                 pass  # an answer: the first trouble is over
             self.start_trouble()
             self.clock = 122
@@ -405,40 +411,6 @@ class GateTests(SimpleTestCase):
             with self.assertRaises(StoreTrouble):
                 waiting.result()
         self.assertEqual(get_client.call_count, 2)
-
-    def test_clearing_up_is_let_in_during_the_pause(self):
-        self.fake_client()
-        self.start_trouble()
-        self.assert_refused_at_once()
-        with clearing_up():
-            pass
-
-    def test_clearing_up_that_gets_an_answer_ends_the_trouble(self):
-        self.fake_client()
-        self.start_trouble()
-        with clearing_up():
-            pass
-        with vault_store():
-            pass
-
-    def test_clearing_up_that_fails_starts_another_minute(self):
-        self.fake_client()
-        self.start_trouble()
-        self.clock = 30
-        with self.assertRaises(StoreTrouble):
-            fail(clearing_up)
-        self.clock = 61
-        self.assert_refused_at_once()
-        self.clock = 91
-        with vault_store():
-            pass
-
-    def test_clearing_up_does_not_take_the_turn_to_try_again(self):
-        self.fake_client()
-        self.start_trouble()
-        self.clock = 61
-        with held_request(clearing_up), vault_store():
-            pass
 
     # --- Badges that arrive while one request tries again ---
 
@@ -512,30 +484,24 @@ class GateTests(SimpleTestCase):
             self.clock = 61
             with held_request():
                 with self.assertRaises(StoreTrouble):
-                    fail(clearing_up)  # which starts another pause, although one is still trying
+                    fail(without_a_turn)  # which starts another pause, although one is still trying
                 self.assertLess(self.seconds_until_refused(), 1)
-
-    def test_a_vault_page_does_not_wait_for_the_try(self):
-        self.fake_client()
-        self.start_trouble()
-        self.clock = 61
-        with patch("home.file_store.BADGE_WAIT", 3), held_request():
-            self.assert_refused_at_once()
 
     def test_a_try_is_refused_if_a_new_pause_begins_before_it_has_a_place(self):
         self.fake_client()
         self.start_trouble()
         self.clock = 61
         with (
-            held_request(clearing_up, no_answer()) as end,
-            held_request(clearing_up),
+            patch("home.file_store.BADGE_WAIT", 4),
+            held_request(without_a_turn, no_answer()) as end,
+            held_request(without_a_turn),
             ThreadPoolExecutor(1) as pool,
         ):
-            page = pool.submit(self.seconds_until_refused, vault_store)
+            badge = pool.submit(self.seconds_until_refused)
             time.sleep(0.3)
-            self.assertFalse(page.done())
+            self.assertFalse(badge.done())
             end()  # the place is free, but the store has just failed again
-            self.assertLess(page.result(), 2)
+            self.assertLess(badge.result(), 2)
 
     def test_one_waiting_badge_takes_the_turn_after_a_try_that_says_nothing(self):
         stat_object = self.fake_client().return_value.stat_object
@@ -559,18 +525,27 @@ class GateTests(SimpleTestCase):
         self.fake_client()
         self.start_trouble()
         self.clock = 61
+        gate = file_store._gate
+
+        def give_up_without_calling_the_store_busy() -> None:
+            gate.changed.wait_for(lambda: gate.free, 0.6)
+            raise StoreTrouble("Not asked: the file store is busy")
+
+        # The first to wait for a place gives up like this, and the next one as a badge does.
+        waits = iter([give_up_without_calling_the_store_busy])
+        wait_as_badge = gate._wait_as_badge
         with (
             patch("home.file_store.BADGE_WAIT", 1),
-            patch("home.file_store.VAULT_WAIT", 0.6),
-            held_request(clearing_up, no_answer()),
-            held_request(clearing_up, no_answer()),
+            patch.object(gate, "_wait_as_badge", lambda: next(waits, wait_as_badge)()),
+            held_request(without_a_turn, no_answer()),
+            held_request(without_a_turn, no_answer()),
             ThreadPoolExecutor(2) as pool,
         ):
-            page = pool.submit(self.seconds_until_refused, vault_store)
+            first = pool.submit(self.seconds_until_refused)
             time.sleep(0.3)
             badge = pool.submit(self.seconds_until_refused)
-            page.result()
-            # 0.3 until the page gives up, and then 1 for a place. If nobody told it, it would be 2.
+            first.result()
+            # 0.3 until the first gives up, and then 1 for a place. If nobody told it, it would be 2.
             self.assertLess(badge.result(), 1.7)
 
     def test_a_waiting_badge_holds_no_place(self):
@@ -585,7 +560,7 @@ class GateTests(SimpleTestCase):
             waiting = [pool.submit(ask) for _ in range(2)]
             time.sleep(0.5)
             self.assertFalse(any(badge.done() for badge in waiting))
-            with clearing_up():  # let in, so the second place was free
+            with without_a_turn():  # let in, so the second place was free
                 pass
             for badge in waiting:
                 badge.result(2)  # let in too: that was an answer, so the trouble is over
@@ -676,44 +651,21 @@ class GateTests(SimpleTestCase):
         self.assertIn(True, shown)
         self.assertIn(False, shown)
 
-    def test_a_vault_page_waits_its_turn_although_a_badge_gave_up(self):
-        self.fake_client()
-        with held_request() as end, held_request():
-            with self.assertRaises(StoreTrouble), badge_store():
-                pass
-            later = threading.Timer(1, end)
-            later.start()
-            self.addCleanup(later.join)
-            with vault_store():
-                pass
-
-    def test_a_vault_page_gives_up_after_three_seconds(self):
-        self.fake_client()
-        with held_request(), held_request():
-            started = time.monotonic()
-            with self.assertRaises(StoreTrouble), vault_store():
-                pass
-            took = time.monotonic() - started
-        self.assertGreater(took, 2.9)
-        self.assertLess(took, 4.5)
-
     # --- What the store and the owner are told ---
 
     def test_the_limits_and_the_certificates(self):
         get_client = self.fake_client()
-        for sending, connect, answer in ((False, 1, 3), (True, 30, 30)):
-            with self.subTest(sending=sending):
-                with vault_store(sending=sending):
-                    pass
-                settings = get_client.call_args.kwargs["http_client"].connection_pool_kw
-                self.assertEqual(settings["timeout"].connect_timeout, connect)
-                self.assertEqual(settings["timeout"].read_timeout, answer)
-                self.assertEqual(settings["retries"].total, 0)
-                self.assertEqual(settings["cert_reqs"], "CERT_REQUIRED")
+        with badge_store():
+            pass
+        settings = get_client.call_args.kwargs["http_client"].connection_pool_kw
+        self.assertEqual(settings["timeout"].connect_timeout, 1)
+        self.assertEqual(settings["timeout"].read_timeout, 3)
+        self.assertEqual(settings["retries"].total, 0)
+        self.assertEqual(settings["cert_reqs"], "CERT_REQUIRED")
 
         for own_file, expected in (("", certifi.where()), ("/some/ca.pem", "/some/ca.pem")):
             with self.subTest(own_file=own_file), patch.dict(os.environ, {"SSL_CERT_FILE": own_file}):
-                with vault_store():
+                with badge_store():
                     pass
                 settings = get_client.call_args.kwargs["http_client"].connection_pool_kw
                 self.assertEqual(settings["ca_certs"], expected)
@@ -721,37 +673,33 @@ class GateTests(SimpleTestCase):
     def test_trouble_says_whether_the_page_should_tell_of_it(self):
         self.fake_client()
 
-        def trouble(error: Exception, *, sending: bool) -> StoreTrouble:
-            with self.assertRaises(StoreTrouble) as caught, vault_store(sending=sending):
+        def trouble(error: Exception) -> StoreTrouble:
+            with self.assertRaises(StoreTrouble) as caught, badge_store():
                 raise error
             return caught.exception
 
-        self.assertTrue(trouble(s3_error("EntityTooLarge", 413), sending=True).untold)
-        self.assertTrue(trouble(no_answer(), sending=True).untold)
-        self.assertFalse(trouble(AssertionError("let in"), sending=True).untold)  # refused: nothing was sent
-        file_store.reset()
-        self.assertFalse(trouble(no_answer(), sending=False).untold)
+        self.assertFalse(trouble(no_answer()).untold)
+        self.assertFalse(trouble(AssertionError("let in")).untold)  # refused: nothing was asked
 
     def test_a_question_that_the_store_calls_bad_is_left_for_the_page_to_tell_of(self):
         self.fake_client()
         for status in (400, 413, 414):
-            for door in (badge_store, vault_store):
-                with self.subTest(status=status, door=door.__name__):
-                    with self.assertRaises(StoreTrouble) as caught, door():
-                        raise s3_error("InvalidRequest", status)
-                    self.assertTrue(caught.exception.untold)
+            with self.subTest(status=status):
+                with self.assertRaises(StoreTrouble) as caught, badge_store():
+                    raise s3_error("InvalidRequest", status)
+                self.assertTrue(caught.exception.untold)
 
     def test_the_log_does_not_name_the_file(self):
         with (
             store_switched_off(),
             self.assertLogs(level="WARNING") as logs,
             self.assertRaises(StoreTrouble),
-            vault_store() as client,
+            badge_store() as client,
         ):
-            client.stat_object("learning", "users/7/private-name.pdf")
+            client.stat_object("football", "raw/league=39/private-name.json")
         text = "\n".join(logs.output)
         self.assertIn("MaxRetryError", text)
-        for private in ("private-name", "users/7", "127.0.0.1"):
+        for private in ("private-name", "league=39", "127.0.0.1"):
             self.assertNotIn(private, text)
 
     def test_the_log_has_the_code_of_the_store(self):
@@ -776,7 +724,7 @@ class GateTests(SimpleTestCase):
 
 OUTAGE = (
     "The file store isn't answering (14:05, Spain time). Football pages work, but some badges may show initials. "
-    "Vault files can't be opened or saved. I'll tell you when the site next gets an answer from it."
+    "I'll tell you when the site next gets an answer from it."
 )
 BACK = "The file store is answering again."
 
@@ -823,8 +771,8 @@ def one_process(folder: str, both_ready: threading.Barrier, sent: multiprocessin
             pass
         error_alerts.wait()
         both_ready.wait(30)
-        with clearing_up():
-            pass
+        with patch("home.file_store._now", lambda: time.monotonic() + 61):  # the pause is over
+            ask()
         error_alerts.wait()
 
 
@@ -1035,8 +983,8 @@ class StoreMessageTests(SimpleTestCase):
             ask()
 
         def this_process() -> None:
-            with clearing_up():
-                pass
+            self.now += 61  # the pause is over
+            ask()
 
         for answer, cache_works in ((another_process, True), (this_process, True), (this_process, False)):
             with self.subTest(answer=answer.__name__, cache_works=cache_works):
@@ -1102,10 +1050,6 @@ class StoreMessageTests(SimpleTestCase):
             time.sleep(0.05)  # so that many find no note before the first has written it
             write(*args, **kwargs)
 
-        def answer(_: int) -> None:
-            with clearing_up():
-                pass
-
         for name, writes in (
             ("slow", patch.object(FileBasedCache, "set", slow_write)),
             ("failing", broken_cache("set")),
@@ -1118,8 +1062,9 @@ class StoreMessageTests(SimpleTestCase):
                 self.fails(after=61)
                 all_answered = threading.Event()
                 self.notify.side_effect = lambda text, done=all_answered: done.wait(5)
+                self.now += 61  # the pause is over
                 with ThreadPoolExecutor(20) as pool:
-                    list(pool.map(answer, range(20)))
+                    list(pool.map(lambda _: ask(), range(20)))
                 all_answered.set()
                 self.assertEqual([text == BACK for text in self.texts()], [False, True])
 
@@ -1219,8 +1164,8 @@ class StoreMessageTests(SimpleTestCase):
         def answer_meanwhile(*args: object, **kwargs: object) -> None:
             if not answered.is_set():
                 answered.set()
-                with clearing_up():
-                    pass
+                self.now += 61  # the pause is over
+                ask()
             raise OSError("No space left on device")
 
         with patch.object(FileBasedCache, "set", answer_meanwhile):
@@ -1282,7 +1227,7 @@ class StoreMessageTests(SimpleTestCase):
 
     def test_notes_that_cannot_be_used_do_not_reach_the_page(self):
         reason = ReadTimeoutError(MagicMock(), "/", "too slow")
-        error = MaxRetryError(MagicMock(), "/learning/users/7/private-name.pdf", reason)
+        error = MaxRetryError(MagicMock(), "/football/raw/league=39/private-name.json", reason)
         with (
             broken_cache("get", "set", "add", "delete", "has_key", "touch"),
             self.assertLogs("home.file_store", "WARNING") as logs,
@@ -1321,7 +1266,7 @@ class StoreMessageTests(SimpleTestCase):
         with patch.object(FileBasedCache, "delete", slow_once), ThreadPoolExecutor(1) as pool:
             slow = pool.submit(ask)
             self.assertTrue(noting.wait(5))
-            with held_request(), vault_store():
+            with held_request(), badge_store():
                 self.assertFalse(slow.done())  # both places were free, and so was the lock
             may_end.set()
             slow.result()

@@ -1,6 +1,6 @@
 {% load static django_htmx %}
 <!doctype html>
-<html lang="en" data-icon-sprite="{% static 'home/icons/sprite.svg' %}">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -23,9 +23,8 @@
     <title>{% block title %}itsbillw{% endblock %}</title>
     <meta
       name="description"
-      content="{% block description %}Bill's corner of the internet: a Django playground on a Raspberry Pi, with notes, football data and self-hosted services.{% endblock %}"
+      content="{% block description %}Bill's corner of the internet: a Django playground on a Raspberry Pi, with football data and self-hosted services.{% endblock %}"
     />
-    {% if request.path|slice:':10' == '/learning/' %}<meta name="robots" content="noindex" />{% endif %}
     {% if canonical_url %}
       <link rel="canonical" href="{{ canonical_url }}" />
       {# Link previews (Open Graph); title and description fall back to the tags above. #}
@@ -105,14 +104,6 @@
               >
             </li>
             <li>
-              <a
-                class="site-nav-link"
-                href="{% url 'learning:vault' %}"
-                {% if path|slice:':10' == '/learning/' %}aria-current="page"{% endif %}
-                >Learning</a
-              >
-            </li>
-            <li>
               <button
                 type="button"
                 class="site-nav-link"
@@ -158,25 +149,18 @@
               <div class="account-menu-head">
                 Signed in as <strong>{{ user.get_username }}</strong>
               </div>
-              <a class="dropdown-item" href="{% url 'learning:vault' %}">
-                {% icon "journal-bookmark" %} Learning vault
-              </a>
               {% if user.is_staff %}
                 <a class="dropdown-item" href="{% url 'admin:index' %}">
                   {% icon "shield-fill" %} Site admin
                 </a>
               {% endif %}
-              <form method="post" action="{% url 'learning:logout' %}">
+              <form method="post" action="{% url 'admin:logout' %}">
                 {% csrf_token %}
                 <button type="submit" class="dropdown-item">
                   {% icon "box-arrow-right" %} Sign out
                 </button>
               </form>
             </div>
-          {% else %}
-            <a class="header-pill" href="{% url 'learning:login' %}" aria-label="Sign in">
-              {% icon "person-circle" %}<span class="account-name">Sign in</span>
-            </a>
           {% endif %}
 
           <div class="theme-switch" id="theme-toggle" role="group" aria-label="Color theme">
@@ -253,7 +237,6 @@
           <ul class="footer-links">
             <li><a href="{% url 'home:index' %}">Home</a></li>
             <li><a href="{% url 'data:data' %}">Football data</a></li>
-            <li><a href="{% url 'learning:vault' %}">Learning vault</a></li>
             <li><a href="{% url 'home:about' %}">About this site</a></li>
           </ul>
         </nav>
@@ -288,6 +271,7 @@
           © {% now 'Y' %} itsbillw · Served from a Raspberry Pi 4 ·
           <a href="https://github.com/itsbillw/beara_bones" rel="noopener" target="_blank">Source on GitHub</a>
           {% if release_commit %}· Version <a href="https://github.com/itsbillw/beara_bones/commit/{{ release_commit }}" rel="noopener" target="_blank">{{ release_commit|slice:":7" }}</a>{% endif %}
+          {% if not user.is_authenticated %}· <a class="owner-sign-in" href="{% url 'admin:login' %}?next={{ request.get_full_path|urlencode:'' }}" rel="nofollow">Owner sign-in</a>{% endif %}
         </p>
         <a class="back-to-top" href="#top">Back to top {% icon "arrow-right" %}</a>
       </div>

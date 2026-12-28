@@ -21,7 +21,6 @@ SECURITY_CONTACT = "mailto:admin@itsbillw.eu"
 # Paths that aren't pages: private areas, HTMX fragments and JSON endpoints.
 ROBOTS_DISALLOW = (
     "/admin/",
-    "/learning/",
     "/_landing/",
     "/_site/",
     "/data/api/",
@@ -80,7 +79,7 @@ def webmanifest(request: HttpRequest) -> JsonResponse:
     manifest = {
         "name": "itsbillw",
         "short_name": "itsbillw",
-        "description": "A Django playground on a Raspberry Pi, with notes, football data and self-hosted services.",
+        "description": "A Django playground on a Raspberry Pi, with football data and self-hosted services.",
         "start_url": "/",
         "scope": "/",
         "display": "standalone",

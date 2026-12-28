@@ -16,7 +16,7 @@ The examples assume the repo is cloned to `/srv/beara_bones`, runs as a user cal
 
 - Python 3.14 and [uv](https://docs.astral.sh/uv/). uv installs the right Python itself if the system's is older.
 - Postgres 17, with the matching client tools (`postgresql-client-17`), installed from the PostgreSQL project's own apt repository (PGDG), because Debian 12 only packages 15. [Install Postgres](#install-postgres) below has the commands. The app uses the `psycopg` driver, which ships its own libpq, so nothing needs compiling. Backups use `pg_dump`, which must be at least as new as the server.
-- An S3-compatible object store for pipeline data and vault uploads. [Garage](https://garagehq.deuxfleurs.fr) is light enough for a Raspberry Pi; MinIO, Ceph or AWS S3 work too.
+- An S3-compatible object store for the raw football downloads and the team crests. [Garage](https://garagehq.deuxfleurs.fr) is light enough for a Raspberry Pi; MinIO, Ceph or AWS S3 work too.
 - NGINX with a TLS certificate (for example from Let's Encrypt via Certbot).
 - A [RapidAPI](https://rapidapi.com/api-sports/api/api-football) key for API-Football, if you want live football data.
 
@@ -66,7 +66,7 @@ sudo ss -tlnp | grep 5432
 
 Every line must show `127.0.0.1:5432` or `[::1]:5432`, never `0.0.0.0` or `*`.
 
-**Create the role and database.** `createuser --pwprompt` asks for the password, so it never appears on a command line. The database uses UTF-8 with the `en_US.UTF-8` locale, which is what the `postgres:17` image uses in development and CI (it reports `en_US.utf8`). Keeping them the same means vault listings sort the same way everywhere, and search indexing, which uses the regular expression `\W`, treats characters the same way too.
+**Create the role and database.** `createuser --pwprompt` asks for the password, so it never appears on a command line. The database uses UTF-8 with the `en_US.UTF-8` locale, which is what the `postgres:17` image uses in development and CI (it reports `en_US.utf8`). Keeping them the same means that names sort the same way everywhere.
 
 The locale must exist on the Pi **before** `CREATE DATABASE`, or the command fails with `invalid locale name`. Check:
 
@@ -156,16 +156,14 @@ uv run python manage.py createsuperuser
 
 ## 2. Object storage
 
-The app needs two buckets: `football` for raw API pulls and team crests, and `learning` for vault uploads. Both names can be changed with `S3_FOOTBALL_BUCKET` and `S3_LEARNING_BUCKET`. The code talks to the store with the `minio` SDK as a plain S3 client, so any S3 server works.
+The app needs one bucket, `football`, for raw API pulls and team crests. `S3_FOOTBALL_BUCKET` changes its name. The code talks to the store with the `minio` SDK as a plain S3 client, so any S3 server works.
 
-With Garage, create a key and the buckets, then give the key access to both:
+With Garage, create a key and the bucket, then give the key access to it:
 
 ```bash
 garage key create beara-bones
 garage bucket create football
-garage bucket create learning
 garage bucket allow --read --write --owner football --key beara-bones
-garage bucket allow --read --write --owner learning --key beara-bones
 ```
 
 Garage also needs `S3_REGION` to match the `s3_region` in `garage.toml` (the default is `garage`). Without it, every request fails with `AuthorizationHeaderMalformed`. `S3_SECURE` defaults to the endpoint's scheme; set it to `false` for plain HTTP on localhost.
@@ -425,7 +423,7 @@ A night missed while the server was off is made up for when it starts, and a ref
 
 `make deploy` and `make backup-db` keep gzipped dumps in `backups/`, on the same disk as the database and the object store. Two more timers get copies off the Pi and prove they restore:
 
-- **Nightly, 04:30:** `offsite_backup` makes a fresh dump, then copies `backups/*.sql.gz` and both buckets (`learning`, the vault uploads; `football`, the raw pulls and crests) to an rclone remote. It only copies, never syncs, so a bucket emptied by mistake can't empty its backup. A file that changed is kept, before being replaced, under `replaced/<UTC time>/`. Off-site dumps older than 90 days are pruned, and so are files replaced more than 90 days ago.
+- **Nightly, 04:30:** `offsite_backup` makes a fresh dump, then copies `backups/*.sql.gz` and the `football` bucket (the raw pulls and crests) to an rclone remote. It only copies, never syncs, so a bucket emptied by mistake can't empty its backup. A file that changed is kept, before being replaced, under `replaced/<UTC time>/`. Off-site dumps older than 90 days are pruned, and so are files replaced more than 90 days ago.
 - **Twice a month:** `restore_test` fetches the newest off-site dump, loads it with `psql` into a scratch database, checks that every table is there with users and a publish in it, and empties the scratch database again. It fails if the newest dump is over 36 hours old, which also catches a nightly copy that has quietly stopped.
 
 Both send a Telegram alert when they fail and report to their own Uptime Kuma push monitor.
@@ -491,7 +489,7 @@ Persistent=true
 WantedBy=timers.target
 ```
 
-The first upload of the buckets can take hours, hence the backup's 6-hour limit; later runs copy only what's new. Enable both timers and run each once by hand:
+The first upload of the bucket can take hours, hence the backup's 6-hour limit; later runs copy only what's new. Enable both timers and run each once by hand:
 
 ```bash
 sudo systemctl daemon-reload
@@ -500,11 +498,11 @@ sudo systemctl start beara-offsite-backup.service && journalctl -u beara-offsite
 sudo systemctl start beara-restore-test.service && journalctl -u beara-restore-test -n 20
 ```
 
-Good is a last line like `Copied the dumps and the learning and football buckets to offsite:beara`, then `Restored beara-20261222T033000Z.sql.gz (2h old): 31 tables, 3 users, 57 publishes`. `make offsite-backup` and `make restore-test` run the same commands.
+Good is a last line like `Copied the dumps and the football bucket to offsite:beara`, then `Restored beara_bones-20261222t033000z.sql.gz (2h old): 17 tables, 1 users, 57 publishes`. `make offsite-backup` and `make restore-test` run the same commands.
 
 **4. Kuma.** Add two push monitors, as for the nightly refresh: one for the backup (interval 93600 seconds, 26 hours) with its URL in `.env` as `BACKUP_PUSH_URL`, and one for the restore test (interval 1468800 seconds, 17 days; Kuma doesn't accept intervals much longer than that) as `RESTORE_TEST_PUSH_URL`. Retries 0 for both.
 
-**Restoring from off-site** after losing the Pi: install rclone and paste the saved remote configuration (`rclone config file` shows where it lives), then `rclone copy offsite:beara/db backups/` for the dumps, and copy `offsite:beara/learning` (the vault files) and `offsite:beara/football` (the raw pulls and crests, which `rebuild_football_from_storage` rebuilds the warehouse from) back into new buckets of the same names, for example with `rclone copy offsite:beara/learning <store-remote>:learning`. Restore the newest dump as in [Operations](#operations).
+**Restoring from off-site** after losing the Pi: install rclone and paste the saved remote configuration (`rclone config file` shows where it lives), then `rclone copy offsite:beara/db backups/` for the dumps, and copy `offsite:beara/football` (the raw pulls and crests, which `rebuild_football_from_storage` rebuilds the warehouse from) back into a new bucket of the same name, for example with `rclone copy offsite:beara/football <store-remote>:football`. Restore the newest dump as in [Operations](#operations).
 
 ## 5. NGINX
 
@@ -514,7 +512,7 @@ A complete site configuration, `/etc/nginx/sites-available/beara_bones`. It does
 - **Static files:** serves `/static/` straight from disk. These are the hashed, pre-compressed files that `collectstatic` writes.
 - **Compression:** compresses pages and JSON on the fly.
 - **Security headers:** it's the only place they're set. Django sends some of the same headers, and the `proxy_hide_header` lines drop Django's copies so each is sent once.
-- **Rate limits:** each address may try the two login pages 10 times a minute and fetch crests 20 times a second (with bursts), answering `429` beyond that. Django adds its own lockout on top (see Notes).
+- **Rate limits:** each address may try the login page 10 times a minute and fetch crests 20 times a second (with bursts), answering `429` beyond that. Django adds its own lockout on top (see Notes).
 
 ```nginx
 # Rate-limit zones (this file is included inside NGINX's http block, where they must live).
@@ -568,8 +566,8 @@ server {
         }
     }
 
-    # The login pages: a few tries a minute per address, after a burst of 5.
-    location ~ ^/(learning|admin)/login/$ {
+    # The login page: a few tries a minute per address, after a burst of 5.
+    location ~ ^/admin/login/$ {
         limit_req zone=login burst=5 nodelay;
         proxy_pass http://127.0.0.1:8001;
         proxy_set_header Host $host;
@@ -612,11 +610,11 @@ server {
 Notes:
 
 - **`root`, not `alias`:** `/static/home/css/site.css` maps to `<root>/static/home/css/site.css`, which is where `STATIC_ROOT` puts it.
-- **Don't serve `/media/` from NGINX.** Vault documents are private and must go through Django's permission checks.
+- **The login page's address:** an older server has `^/(learning|admin)/login/$` there. That works just as well and can stay.
 - **`includeSubDomains`** makes browsers insist on HTTPS for every subdomain for a year. Leave it out if any subdomain is served over plain HTTP.
 - **`X-Forwarded-Proto`** is required: the production settings trust it to know a request arrived over HTTPS.
 - **`X-Real-IP`** is required too: the production settings read the client's address from it for the login lockout (`TRUST_X_REAL_IP`). That is safe because NGINX overwrites it on every request and the app server listens only on `127.0.0.1` (or a local socket).
-- **Login lockout:** besides the rate limit, Django (django-axes) locks a username out for 15 minutes after five wrong passwords from one address, on both login pages; trying again meanwhile doesn't extend it. A success clears the count. To lift a lockout early: `uv run --no-dev python manage.py axes_reset_username <username>` with the username in lower case (attempts are stored that way), or `axes_reset` for all, from `beara_bones/` with the production settings.
+- **Login lockout:** besides the rate limit, Django (django-axes) locks a username out for 15 minutes after five wrong passwords from one address; trying again meanwhile doesn't extend it. A success clears the count. To lift a lockout early: `uv run --no-dev python manage.py axes_reset_username <username>` with the username in lower case (attempts are stored that way), or `axes_reset` for all, from `beara_bones/` with the production settings.
 
 NGINX runs as `www-data`, which must be able to read the static files. This prints `readable` if it can:
 
@@ -739,7 +737,7 @@ The server can do all of this itself ([ADR-0023](adr/0023-self-deploying.md)). E
 **When a deploy fails,** you get one Telegram message (see [Alerts](#alerts)), and that commit isn't tried again:
 
 - **No migration ran:** the site is put back on the commit before. Merge a fix, and it is deployed as usual. If the commit was fine and the trouble has passed, [release it by hand](#3-release-the-new-version-by-hand).
-- **A migration ran:** the new version stays in place, because the old code might not work with the changed database. The message ends in "It needs you". Follow [When the site is down](#when-the-site-is-down), whether the football page opens or not. It also tells you whether the old code can work with the change. If it can't, don't restore a copy of the database by yourself, as that loses what members have added since: see [part C of the project map](PROJECT_MAP.md#how-to-undo-a-release-today).
+- **A migration ran:** the new version stays in place, because the old code might not work with the changed database. The message ends in "It needs you". Follow [When the site is down](#when-the-site-is-down), whether the football page opens or not. It also tells you whether the old code can work with the change. If it can't, don't restore a copy of the database by yourself, as that loses what has been added since: see [part C of the project map](PROJECT_MAP.md#how-to-undo-a-release-today).
 
 It also sends a message, and deploys nothing, when:
 
@@ -792,7 +790,7 @@ You can still [deploy by hand](#3-release-the-new-version-by-hand); put `.deploy
 
 1. Leave the file `.deploy-hold` where it is, if it is there. If the pause is on, set a reminder on your phone.
 2. Change nothing more, on the Pi or on GitHub.
-3. Show Claude a screenshot of the last lines, and the one of the error if you took it. Say which part you were in. Cut out members' details and invite links first. If you can't tell, describe it instead. Delete the screenshots afterwards.
+3. Show Claude a screenshot of the last lines, and the one of the error if you took it. Say which part you were in. Cut out anything personal first, such as a name or an e-mail address. If you can't tell, describe it instead. Delete the screenshots afterwards.
 
 The site may stay down until then. Waiting makes nothing worse.
 
@@ -869,7 +867,7 @@ Reload the football page. It should open by itself, within two minutes.
 sudo journalctl -u beara-web -n 30 --no-pager
 ```
 
-It may ask for your password. You don't need to understand the answer. Scroll up to the last line with `Error:` in it (not `[ERROR]`), if there is one, take a screenshot there for Claude, and cut out members' details and invite links.
+It may ask for your password. You don't need to understand the answer. Scroll up to the last line with `Error:` in it (not `[ERROR]`), if there is one, take a screenshot there for Claude, and cut out anything personal, such as a name or an e-mail address.
 
 Look at the newest version in [GitHub's list](https://github.com/itsbillw/beara_bones/commits/main), at its "Merge pull request" line if there is one.
 
@@ -1011,7 +1009,8 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
 
    - It prints nothing: the project's own changes left the database alone. Go to step 4. (A package that changes its own tables doesn't show here. That is rare, and would show as errors when saving or on some pages.)
    - "fatal" in the answer: the code is mistyped. Type it again. If it says so again: [stop](#what-stop-means).
-   - It lists files: the database changed. Ask how:
+   - It lists `beara_bones/home/migrations/0002_drop_learning_vault.py`, and otherwise only files in `beara_bones/learning/`: the old version can work with that ([why](#the-learning-vaults-removal-once-after-the-release-that-removes-it)). Go to step 4.
+   - It lists anything else: the database changed. Ask how:
 
      ```bash
      git diff GOOD HEAD -- '*/migrations/*' | grep '^+' | grep -oE 'migrations\.[A-Z]\w+' | sort -u
@@ -1152,7 +1151,7 @@ Without them, failures are only logged.
 
 **When the object store is in trouble,** two messages come instead ([ADR-0026](adr/0026-the-site-gives-up-on-the-file-store.md)):
 
-> The file store isn't answering (14:05, Spain time). Football pages work, but some badges may show initials. Vault files can't be opened or saved. I'll tell you when the site next gets an answer from it.
+> The file store isn't answering (14:05, Spain time). Football pages work, but some badges may show initials. I'll tell you when the site next gets an answer from it.
 
 > The file store is answering again.
 
@@ -1160,16 +1159,17 @@ The first means that the trouble has lasted a minute or more. What to do:
 
 1. See whether the store is running, for example with `systemctl status garage`, and what it says, with `journalctl -u garage -n 50`. If the disk is full (`df -h`), make room first.
 2. Restart it, for example with `sudo systemctl restart garage`. The site needs no restart: it tries the store again by itself, a minute after its last try.
-3. Open a document in the vault. If a note gives an error page, or a PDF an empty box, wait a minute and try again. The site only notices that the store is back when somebody asks for a file, and then the second message comes. Football pages can still show some initials for a minute after that, or a little longer if the store is slow. Reload the page after a minute. Some vault pages can fail for up to a minute after the message too, as each of the site's two processes finds out for itself. Wait and try again.
+3. A minute later, reload a football page that showed initials. The site only notices that the store is back when somebody asks for a badge that it hasn't kept, and then the second message comes. Some initials can stay for a minute after that, or a little longer if the store is slow. Reload the page once more.
 
 Good to know:
 
-- If the message "a page of the site failed" says `StoreTrouble`, it is about the object store too.
+- **The site asks the store only for badges,** and it keeps each real badge for good. Once it has them all it hardly asks, so an outage can pass without these messages. The nightly update needs the store too: if it can't use it, it fails and sends a message of its own.
 - Each message normally comes once. On a full disk, each of the site's two processes may send its own.
-- If only saving fails, as with a full disk, the "a page of the site failed" message comes instead. The same goes for a store that answers, but calls the site's questions bad. The log then has its reason: `AuthorizationHeaderMalformed`, for example, points to a wrong `S3_REGION` in `.env`. `NoSuchBucket` points to a bucket that is gone, or to a wrong name in `S3_FOOTBALL_BUCKET` or `S3_LEARNING_BUCKET`. If only badges are affected, no message comes: they show initials, and the log is the only place that says why.
-- A damaged file sends the "a page of the site failed" message too, once a member opens it. The log says `ProtocolError` just before the page that failed, as the store began to answer and broke off, and it names the page's address. Everything else keeps working, except exporting the file's folder, and a PDF that is opened with the damaged note beside it. Put back only that one file from the [off-site copy](#off-site-backups-and-the-restore-test). The document's id is in the page's address, and in the file's name in the `learning` bucket. Don't use the steps for losing the whole Pi: they can replace newer notes with older copies. There are no tried steps for a single file yet: leave the damaged one alone until there are. If every file fails like this, it is the store: go by the steps above. A damaged badge sends no message, and shows initials.
+- If only saving in the store fails, the pages look as usual and these messages don't come. The site's log says "Could not store sized crest". You hear of it from the nightly update, which saves its downloads there.
+- If the whole disk is full, the site can't keep its own copies either, and the "a page of the site failed" message comes, with `OSError` in it. Make room first.
+- If the store answers, but calls the site's questions bad, badges that the site hasn't kept show initials, and the site sends no message. The log has the reason after "The file store gave no usable answer": `BadRequest` usually points to a wrong `S3_REGION` in `.env`. `NoSuchBucket` points to a bucket that is gone, or to a wrong name in `S3_FOOTBALL_BUCKET`.
+- A badge whose file is damaged, if the site hasn't kept it, shows initials, and no message comes. The log says `ProtocolError`, as the store began to answer and broke off. The other badges aren't affected. [Replacing a crest by hand](#operations) says how to put a good file in its place; the [off-site copy](#off-site-backups-and-the-restore-test) has one, under `football/crests/`. If every file fails like this, it is the store: go by the steps above.
 - The first message needs two failed tries, at least a minute and at most an hour apart, with no answer in between. So silence doesn't prove that the store is well: if hardly anyone visits, the message can come late or not at all. The time in it is when the site first noticed, not when the store stopped. Until the all-clear has come, no second message is sent, even if the store was back in between and nobody asked it. Two short failures within the hour, with nobody asking the store in between, count as one outage. Very rarely, the time of a short failure that is over stays behind for up to an hour, and a message in that hour comes early, with that time.
-- A note can stay in the vault's list after its file has gone: if the store froze while the note was being deleted, it can finish the job once the page has already said "Not deleted". Opening the note then gives the error page every time, also when other notes open again. The log says `NoSuchKey` for it. Only then, delete it in the admin, under **Learning documents**. While the store is in trouble, every note gives the error page, and its file may be safe.
 - The site's notes about an outage are in `beara_bones/cache/file_store_notes/`. Clearing that folder, or all of `beara_bones/cache/`, during one can mean that the first message comes again, or that the second never comes.
 
 To check that messages arrive, send one from the repo root:
@@ -1250,6 +1250,32 @@ This has only been seen with two copies of the project sharing that file, never 
 Follow [its deployment plan](releases/table-and-ratings/deployment-plan.md): the steps, what you should see, when to go back and how. The same steps are in the pull request's description, because a revert takes the plan out of the project.
 
 **The Pi can't go back by itself this time,** as with [the fixtures card](#the-fixtures-card-once-after-the-release-that-adds-it), because this release has two migrations. They change no existing table, so going back by hand is safe. Nor will the server's own check tell you that the football page is broken: look at the page yourself.
+
+### The learning vault's removal (once, after the release that removes it)
+
+The site had a private library of notes and PDFs, called the learning vault. It has been removed ([ADR-0030](adr/0030-the-learning-vault-is-removed.md)). The release drops its tables. It leaves its files in the store, in the off-site copy and in the site's saved copies. Once a nightly backup from after the release is off the Pi, delete those with [the clean-up list](releases/remove-learning-vault/clean-up.md).
+
+**The Pi can't go back by itself this time,** as this release changes the database. Going back by hand is safe, although tables are removed: the version before makes them again, empty. Press **Revert** on the pull request, or follow [part 4 of "When the site is down"](#4-go-back-to-the-version-before) if the site doesn't open. A revert takes this section out of the project too, so the same steps belong in the pull request's description.
+
+**After going back, two things about the backups:**
+
+- The restore test fails until the next nightly backup has run, as the newest one has no vault tables. That is expected.
+- If the clean-up was done already, the nightly backup fails as well, because the version before also copies the vault's bucket. Give it an empty one. First find the name of the site's key:
+
+  ```bash
+  garage key list
+  ```
+
+  A good answer is a table with the columns "ID", "Created", "Name" and "Expiration", below a few lines marked "INFO". If it lists more than one key, run `garage bucket info football`. Under "KEYS FOR THIS BUCKET" it shows the site's key. Then make the bucket, with your key's name in place of `beara-bones`:
+
+  ```bash
+  garage bucket create learning
+  garage bucket allow --read --write --owner learning --key beara-bones
+  ```
+
+  Good: the last answer shows your key with "RWO" under "KEYS FOR THIS BUCKET". "Bucket already exists" from the first command is fine: run the second. "Access key not found" or "2 matching keys": use the key's ID instead of its name. It begins with `GK`. "Permission denied": put `sudo` and a space in front of each `garage` command.
+
+**To remove the vault again later,** the database change needs a new file name. The database remembers the old name, even after going back. **Pressing Revert on the revert is not enough:** it brings the file back under its old name. The seven tables would then stay, with whatever was added in between ([ADR-0030](adr/0030-the-learning-vault-is-removed.md), and the notes at the top of `beara_bones/home/migrations/0002_drop_learning_vault.py`). Ask a Claude Code session on this project to do the removal, and show it this paragraph.
 
 ## dbt docs on GitHub Pages
 

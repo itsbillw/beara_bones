@@ -61,7 +61,7 @@ node_modules/.package-lock.json: package-lock.json
 # In a throwaway environment with only the site's packages, as .venv-web has (ADR-0020).
 test-site:  ## Test that the site runs without the pipeline's packages (dbt, Soda, dlt, DuckDB)
 	SITE_ONLY=1 uv run --isolated --locked --no-default-groups --group test pytest -q -n auto \
-		beara_bones/home beara_bones/learning beara_bones/data/tests/test_site_environment.py
+		beara_bones/home beara_bones/data/tests/test_site_environment.py
 
 .PHONY: coverage
 # Each worker, and each command the tests start, writes its own data file; combine puts them together.
@@ -203,7 +203,7 @@ backup-db:  ## Back up the production database to backups/ as gzipped SQL (keeps
 	$(PROD_MANAGE) backup_db
 
 .PHONY: offsite-backup
-offsite-backup:  ## Dump the database, then copy backups/ and both buckets to BACKUP_REMOTE (rclone)
+offsite-backup:  ## Dump the database, then copy backups/ and the football bucket to BACKUP_REMOTE (rclone)
 	$(PROD_MANAGE) offsite_backup
 
 .PHONY: restore-test

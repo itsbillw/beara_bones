@@ -179,7 +179,8 @@ dbt_checks/.user.yml
 # Django file cache (football dashboard)
 beara_bones/cache/
 
-# User uploads (Learning vault)
+# Nothing writes here any more. An old copy of the site may still hold private files from the
+# learning vault (removed, ADR-0030), and this repo is public.
 beara_bones/media/
 
 # Database dumps from `make backup-db` / `make deploy`

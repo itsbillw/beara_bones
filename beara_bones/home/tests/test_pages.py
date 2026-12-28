@@ -160,9 +160,8 @@ class SiteChromeTests(TestCase):
                 self.assertEqual(html.count('aria-current="page"'), 1)
                 self.assertRegex(html, rf'href="{current}"\s+aria-current="page"')
 
-    def test_signed_out_header_offers_sign_in(self) -> None:
+    def test_signed_out_header_has_no_account_menu(self) -> None:
         response = self.client.get(reverse("home:index"))
-        self.assertContains(response, 'aria-label="Sign in"')
         self.assertNotContains(response, 'id="account-menu"')
 
     def test_signed_in_header_has_account_menu(self) -> None:
@@ -172,14 +171,75 @@ class SiteChromeTests(TestCase):
         response = self.client.get(reverse("home:index"))
         # The button is named by its text, so its spoken name includes what it shows.
         self.assertContains(response, '<span class="visually-hidden">account menu</span>', html=True)
-        self.assertContains(response, f'action="{reverse("learning:logout")}"')
-        self.assertNotContains(response, reverse("admin:index"))  # staff only
+        self.assertContains(response, f'action="{reverse("admin:logout")}"')
+        self.assertNotContains(response, f'href="{reverse("admin:index")}"')  # staff only
 
     def test_footer_loads_site_pulse_lazily(self) -> None:
         response = self.client.get(reverse("home:about"))
         self.assertContains(response, f'hx-get="{reverse("home:site_pulse")}"')
         self.assertContains(response, 'hx-trigger="intersect once"')
         self.assertContains(response, "https://github.com/itsbillw/beara_bones")
+
+
+class SignInLinkTests(TestCase):
+    """The owner signs in from the bottom line of any page; nothing leads to the vault."""
+
+    password = "s3cret-pass"  # pragma: allowlist secret
+    pages = ("home:index", "home:about", "data:data", "data:how_it_works")
+
+    def setUp(self) -> None:
+        self.owner = get_user_model().objects.create_user("bill", password=self.password, is_staff=True)
+
+    def _owner_link(self, html: str) -> str:
+        link = re.search(r'<a [^>]*href="([^"]+)"[^>]*>Owner sign-in</a>', html)
+        assert link, "no Owner sign-in link on the page"
+        return link[1]
+
+    def _post_password(self, url: str) -> Any:
+        return self.client.post(url, {"username": "bill", "password": self.password})
+
+    def test_no_page_links_to_the_vault(self) -> None:
+        for signed_in in (False, True):
+            if signed_in:
+                self.client.force_login(self.owner)
+            for name in self.pages:
+                with self.subTest(name, signed_in=signed_in):
+                    self.assertNotContains(self.client.get(reverse(name)), "/learning/")
+
+    def test_a_visitor_sees_the_owners_link_once_in_the_bottom_line(self) -> None:
+        for name in self.pages:
+            with self.subTest(name):
+                response = self.client.get(reverse(name))
+                self.assertContains(response, "Owner sign-in", count=1)
+                self.assertNotContains(response, ">Sign in<")
+                bottom = response.content.decode().split('class="site-footer-bottom"', 1)[1].split("</footer>")[0]
+                self.assertRegex(bottom, r'<a [^>]*rel="nofollow"[^>]*>Owner sign-in</a>')
+
+    def test_the_signed_in_owner_is_not_offered_the_link(self) -> None:
+        self.client.force_login(self.owner)
+        self.assertNotContains(self.client.get(reverse("home:index")), "Owner sign-in")
+
+    def test_signing_in_leads_back_to_the_same_page(self) -> None:
+        address = f"{reverse('data:data')}?league=39&season=2025"
+        link = self._owner_link(self.client.get(address).content.decode())
+        self.assertRedirects(self._post_password(link), address, fetch_redirect_response=False)
+
+    def test_signing_in_never_leads_to_another_site(self) -> None:
+        for elsewhere in ("https://example.com/", "//example.com/"):
+            with self.subTest(elsewhere):
+                self.client.logout()
+                response = self._post_password(f"{reverse('admin:login')}?next={elsewhere}")
+                self.assertEqual(response.status_code, 302)
+                self.assertRegex(response["Location"], r"^/(?!/)")
+
+    def test_signing_out_leads_to_the_homepage(self) -> None:
+        self.client.force_login(self.owner)
+        html = self.client.get(reverse("home:about")).content.decode()
+        form = re.search(r'<form method="post" action="([^"]+)"', html)
+        assert form, "no sign-out form on the page"
+        response = self.client.post(form[1])
+        self.assertRedirects(response, "/")
+        self.assertContains(self.client.get("/"), "Owner sign-in")
 
 
 @override_settings(UPTIME_KUMA_URL="https://status.itsbillw.eu")
@@ -285,21 +345,6 @@ class LandingPageTests(TestCase):
         response = self.client.get(reverse("home:service_status"))
         self.assertEqual(response.status_code, 200)
         get.assert_not_called()
-
-
-class VaultWordingTests(TestCase):
-    """What a visitor without an account reads about the vault."""
-
-    def test_the_vault_card_and_sign_in_page_say_it_is_invite_only(self) -> None:
-        for name in ("home:index", "learning:login"):
-            with self.subTest(name):
-                self.assertContains(self.client.get(reverse(name)), "by invitation only")
-
-    def test_the_vault_card_promises_only_the_search_there_is(self) -> None:
-        """The search covers titles and file names, not the text of the notes."""
-        response = self.client.get(reverse("home:index"))
-        self.assertContains(response, "Search by title")
-        self.assertNotContains(response, "Full-text")
 
 
 @needs_pipeline
@@ -408,10 +453,14 @@ class IconTests(TestCase):
     def test_sprite_has_every_icon_the_site_uses(self) -> None:
         builder = _load_sprite_builder()
         used = builder.used_icon_names()
-        self.assertIn("layout-sidebar", used, "icons set from JS should be found too")
         self.assertIn(SELF_HOSTED_SERVICES[0].icon, used)
         missing = used - builder.sprite_symbol_ids()
         self.assertFalse(
             missing,
             f"Icons missing from the sprite: {sorted(missing)}. Run scripts/build_icon_sprite.py.",
         )
+
+    def test_sprite_has_no_icon_the_site_does_not_use(self) -> None:
+        builder = _load_sprite_builder()
+        spare = builder.sprite_symbol_ids() - builder.used_icon_names()
+        self.assertFalse(spare, f"Icons nothing uses: {sorted(spare)}. Run scripts/build_icon_sprite.py.")

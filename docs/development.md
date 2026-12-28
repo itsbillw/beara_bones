@@ -45,7 +45,7 @@ The tests share one database name, so two runs at once on the same machine break
 
 ## Browser tests
 
-They need Chromium once: `uv run playwright install chromium`. They load each page, then try the theme toggle, menus, dialogs, mobile navigation, note previews and saving. Any error in the browser's console fails the test.
+They need Chromium once: `uv run playwright install chromium`. They load each page, then try the theme toggle, menus, mobile navigation, signing in, and the football page's tables, cards and charts. Any error in the browser's console fails the test.
 
 They also check every page but the admin against the WCAG 2.2 A and AA accessibility rules, in both themes. The tool can't measure contrast where elements overlap, so check the football page's colours by eye.
 
@@ -56,8 +56,8 @@ They also check every page but the admin against the WCAG 2.2 A and AA accessibi
 ## Front-end conventions
 
 - **JavaScript:** ES modules, served as written. There is no build step, and the server needs no Node ([ADR-0019](adr/0019-javascript-modules-without-a-build.md)). Modules never import each other in a circle.
-- **Self-hosted files:** every script, style and icon comes from the site itself. The only outside library kept in the repo is pdf.js.
-- **Icons:** write `{% icon "name" %}` in templates or `UI.icon("name")` in JavaScript, using Bootstrap Icons names. Then rebuild the sprite with `uv run python scripts/build_icon_sprite.py <bootstrap-icons>/icons`. A test fails if an icon is missing.
+- **Self-hosted files:** every script, style and icon comes from the site itself. No outside library is kept in the repo: HTMX comes with its Python package, `django-htmx`.
+- **Icons:** write `{% icon "name" %}` in templates, using Bootstrap Icons names. Then rebuild the sprite with `uv run python scripts/build_icon_sprite.py <bootstrap-icons>/icons`. A test fails if an icon is missing from the sprite, or if the sprite holds one nothing uses.
 - **Content Security Policy:** no inline event handlers or `eval`. An inline `<script>` needs `nonce="{{ csp_nonce }}"`.
 - **Themes:** light and dark are set on `<html data-theme>` before the page first paints. Use the CSS variables, and styles and charts follow the theme by themselves.
 
@@ -83,7 +83,7 @@ Settings come from environment variables, read from `.env` in the repo root. `.e
 | `DAGSTER_HOME`                                            | Where Dagster keeps its history; set = every refresh is recorded there (`scripts/dagster.sh` sets it)                          |
 | `UPTIME_KUMA_URL`, `UPTIME_KUMA_STATUS_SLUG`              | Status page for the landing page's service dots                                                                                |
 | `UPTIME_KUMA_PUSH_URL`                                    | Uptime Kuma push monitor the nightly refresh reports to (unset = log only)                                                     |
-| `BACKUP_REMOTE`                                           | rclone remote the nightly off-site backup copies dumps and buckets to                                                          |
+| `BACKUP_REMOTE`                                           | rclone remote the nightly off-site backup copies the dumps and the bucket to                                                   |
 | `BACKUP_PUSH_URL`, `RESTORE_TEST_PUSH_URL`                | Uptime Kuma push monitors for the off-site backup and the twice-monthly restore test (unset = log only)                        |
 | `RESTORE_TEST_DB_NAME`                                    | Scratch database the restore test loads into (default `<DB_NAME>_restore_test`)                                                |
 | `RELEASE_ID`                                              | Name of the running version (unset = `git rev-parse HEAD`). Leave unset if the server deploys itself                           |

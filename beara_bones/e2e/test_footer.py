@@ -13,7 +13,9 @@ from collections.abc import Callable, Iterator
 
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse, HttpResponseBase, StreamingHttpResponse
-from django.test import modify_settings
+from django.test import modify_settings, override_settings
+from django.urls import include, path
+from django.views.generic import TemplateView
 from playwright.sync_api import expect
 
 from e2e.test_smoke import BrowserTestCase
@@ -26,8 +28,9 @@ SPLITS = {
 }
 # Long enough for the browser to paint the first piece.
 PAUSE_SECONDS = 1.0
-# A short page with no data to seed.
-SHORT_PAGE = "/learning/login/"
+# A short page with no data to seed: the one for a locked sign-in. It has no address of its own,
+# as it comes after five wrong passwords, so it gets one here.
+SHORT_PAGE = "/locked-out/"
 # A phone and a computer, both tall enough that the whole page fits on the screen.
 SCREENS = ((390, 2000), (1280, 1200))
 
@@ -48,6 +51,12 @@ new PerformanceObserver(list => {
   }
 })();
 """
+
+
+urlpatterns = [
+    path("locked-out/", TemplateView.as_view(template_name="home/locked_out.html")),
+    path("", include("beara_bones.urls")),
+]
 
 
 def send_in_pieces(get_response: Callable[[HttpRequest], HttpResponse]) -> Callable[[HttpRequest], HttpResponseBase]:
@@ -74,16 +83,17 @@ def send_in_pieces(get_response: Callable[[HttpRequest], HttpResponse]) -> Calla
     return middleware
 
 
+@override_settings(ROOT_URLCONF=__name__)
 @modify_settings(MIDDLEWARE={"prepend": f"{__name__}.send_in_pieces"})
 class FooterArrivalTests(BrowserTestCase):
     """The footer is drawn once it has all arrived, and is never lost."""
 
-    def _open(self, path: str, width: int, height: int, **options):
+    def _open(self, address: str, width: int, height: int, **options):
         page = self._new_page(self._new_context(viewport={"width": width, "height": height}, **options))
         self.addCleanup(page.context.close)
         if options.get("java_script_enabled", True):
             page.add_init_script(WATCH_FOOTER)
-        page.goto(self.url(path))
+        page.goto(self.url(address))
         return page
 
     def test_footer_does_not_jump_while_it_arrives(self) -> None:

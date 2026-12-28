@@ -4,6 +4,7 @@ from typing import Any
 from unittest import mock
 
 from asgiref.sync import async_to_sync
+from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.db import IntegrityError, connection, transaction
 from django.test import TestCase, override_settings
@@ -17,18 +18,18 @@ def _authenticate(**credentials: Any) -> Any:
     """authenticate() as a sign-in form calls it: with the request, which the lockout backend needs."""
     from django.test import RequestFactory
 
-    return authenticate(RequestFactory().post("/learning/login/"), **credentials)
+    return authenticate(RequestFactory().post("/admin/login/"), **credentials)
 
 
 class LoginThrottleTests(TestCase):
-    """django-axes: five failed sign-ins for one username from one address lock both login pages."""
+    """django-axes: five failed sign-ins for one username from one address lock the sign-in page."""
 
     password = "s3cret-pass"  # pragma: allowlist secret
     wrong_password = "wrong"  # pragma: allowlist secret
 
     def setUp(self) -> None:
-        self.user = get_user_model().objects.create_user("bill", "b@example.com", self.password)
-        self.login_url = reverse("learning:login")
+        self.user = get_user_model().objects.create_user("bill", "b@example.com", self.password, is_staff=True)
+        self.login_url = reverse("admin:login")
 
     def _fail(self, username: str = "bill", times: int = 1, **headers: Any) -> Any:
         response = None
@@ -40,8 +41,8 @@ class LoginThrottleTests(TestCase):
             )
         return response
 
-    def _sign_in(self, username: str = "bill", url: str | None = None, **headers: Any) -> Any:
-        return self.client.post(url or self.login_url, {"username": username, "password": self.password}, **headers)
+    def _sign_in(self, username: str = "bill", **headers: Any) -> Any:
+        return self.client.post(self.login_url, {"username": username, "password": self.password}, **headers)
 
     def test_four_failures_still_allow_the_right_password(self) -> None:
         self.assertEqual(self._fail(times=4).status_code, 200)
@@ -58,14 +59,8 @@ class LoginThrottleTests(TestCase):
             self._fail(name)
         self.assertEqual(self._sign_in("Bill").status_code, 429)
 
-    def test_the_lock_covers_the_admin_login_too(self) -> None:
-        self.user.is_staff = True
-        self.user.save()
-        self._fail(times=5)
-        self.assertEqual(self._sign_in(url=reverse("admin:login")).status_code, 429)
-
     def test_other_users_are_not_locked(self) -> None:
-        get_user_model().objects.create_user("ann", "a@example.com", self.password)
+        get_user_model().objects.create_user("ann", "a@example.com", self.password, is_staff=True)
         self._fail(times=5)
         self.assertEqual(self._sign_in("ann").status_code, 302)
 
@@ -113,6 +108,17 @@ class LoginThrottleTests(TestCase):
         self._fail()  # still locked out
         self._age_attempts(6)
         self.assertEqual(self._sign_in().status_code, 302)
+
+
+class OwnerSessionTests(TestCase):
+    password = "s3cret-pass"  # pragma: allowlist secret
+
+    def test_signing_in_at_the_admin_lasts_two_weeks(self) -> None:
+        get_user_model().objects.create_superuser("bill", "b@example.com", self.password)
+        response = self.client.post(reverse("admin:login"), {"username": "bill", "password": self.password})
+        self.assertEqual(response.status_code, 302)
+        # A cookie with no max-age is dropped when the browser closes.
+        self.assertEqual(response.cookies[settings.SESSION_COOKIE_NAME]["max-age"], 14 * 24 * 60 * 60)
 
 
 class CaseInsensitiveLoginTests(TestCase):

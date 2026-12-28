@@ -18,7 +18,7 @@ from django.urls import path
 
 from football.object_store import StoreTrouble
 from home import error_alerts
-from home.file_store import vault_store
+from home.file_store import badge_store
 from home.tests.fake_store import s3_error
 
 
@@ -60,12 +60,12 @@ def store_down(request: HttpRequest) -> HttpResponse:
     raise StoreTrouble("no usable answer")
 
 
-def file_not_saved(request: HttpRequest) -> HttpResponse:
+def trouble_nobody_told(request: HttpRequest) -> HttpResponse:
     raise StoreTrouble("no usable answer", untold=True)
 
 
 def question_called_bad(request: HttpRequest) -> HttpResponse:
-    with vault_store():
+    with badge_store():
         raise s3_error("AuthorizationHeaderMalformed", 400)
 
 
@@ -82,7 +82,7 @@ urlpatterns = [
     path("database-stopping/", database_stopping),
     path("database-too-slow/", database_too_slow),
     path("store-down/", store_down),
-    path("file-not-saved/", file_not_saved),
+    path("trouble-nobody-told/", trouble_nobody_told),
     path("question-called-bad/", question_called_bad),
     path("broken-after-store-trouble/", broken_after_store_trouble),
 ]
@@ -105,7 +105,7 @@ class ErrorAlertTests(SimpleTestCase):
     def test_an_error_sends_what_is_needed_to_find_it(self) -> None:
         before = datetime.now(UTC).replace(microsecond=0)
         with patch("home.error_alerts.release_id", return_value="the-commit"):
-            self.assertEqual(self.client.get("/broken/invite-token/?q=private").status_code, 500)
+            self.assertEqual(self.client.get("/broken/secret-token/?q=private").status_code, 500)
         (text,) = self._texts()
         self.assertIn("KeyError in beara_bones/home/tests/test_error_alerts.py, line ", text)
         self.assertIn("(broken)", text)
@@ -115,10 +115,10 @@ class ErrorAlertTests(SimpleTestCase):
         self.assertLess(abs((datetime.fromisoformat(since + "+00:00") - before).total_seconds()), 5)
 
     def test_nothing_private_is_sent(self) -> None:
-        """Telegram is somebody else's server: no address (an invite's holds its token), query or error text."""
-        self.client.get("/broken/invite-token/?q=private")
+        """Telegram is somebody else's server: no address (it can hold a secret), query or error text."""
+        self.client.get("/broken/secret-token/?q=private")
         (text,) = self._texts()
-        for private in ("invite-token", "private", "secret detail"):
+        for private in ("secret-token", "private", "secret detail"):
             self.assertNotIn(private, text)
 
     def test_the_same_fault_is_sent_once_an_hour(self) -> None:
@@ -242,10 +242,10 @@ class ErrorAlertTests(SimpleTestCase):
         self.assertEqual(self.client.get("/store-down/").status_code, 500)
         self.assertEqual(self._texts(), [])
 
-    def test_a_file_that_cannot_be_saved_is_sent_as_a_failed_page(self) -> None:
-        """If reading still works, as with a full disk, the gate has no lasting trouble to tell of."""
+    def test_store_trouble_nobody_told_the_owner_of_is_sent_as_a_failed_page(self) -> None:
+        """Some failures are no trouble to the gate, so it tells the owner nothing of them."""
         for _ in range(2):
-            self.assertEqual(self.client.get("/file-not-saved/").status_code, 500)
+            self.assertEqual(self.client.get("/trouble-nobody-told/").status_code, 500)
         (text,) = self._texts()
         self.assertIn("StoreTrouble in ", text)
 

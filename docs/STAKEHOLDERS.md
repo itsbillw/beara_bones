@@ -21,13 +21,12 @@ Nobody else approves anything.
 
 The owner is the main user. Other visitors are occasional.
 
-| Type of user                                                   | What they're trying to do                                             | How confident they are with technology                      | What frustrates them today                                                                                                           |
-| -------------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| The owner                                                      | Learn, follow football, and show the work                             | A product manager, not an engineer                          | Not asked yet                                                                                                                        |
-| Someone looking at the owner's work                            | See quickly what was built, why, and what the owner decided (_guess_) | Mixed: some read code, some don't (_guess_)                 | The home page, About page and README show the engineering. None of them says that the owner is a product manager, or shows that work |
-| Someone who wants to learn from it or reuse it                 | Understand how it works, copy ideas, run it themselves (_guess_)      | Comfortable with code, perhaps new to these tools (_guess_) | Not known                                                                                                                            |
-| A football follower                                            | Look up a table, a team or a result (_guess_)                         | Any level, often on a phone (_guess_)                       | See [section 7 of the project map](PROJECT_MAP.md#7-where-people-get-stuck-or-give-up-today)                                         |
-| The learning vault's only user, the owner, until it is removed | Save anything worth keeping before it goes (_guess_)                  | As above                                                    | Not asked yet                                                                                                                        |
+| Type of user                                   | What they're trying to do                                             | How confident they are with technology                      | What frustrates them today                                                                                                           |
+| ---------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| The owner                                      | Learn, follow football, and show the work                             | A product manager, not an engineer                          | Not asked yet                                                                                                                        |
+| Someone looking at the owner's work            | See quickly what was built, why, and what the owner decided (_guess_) | Mixed: some read code, some don't (_guess_)                 | The home page, About page and README show the engineering. None of them says that the owner is a product manager, or shows that work |
+| Someone who wants to learn from it or reuse it | Understand how it works, copy ideas, run it themselves (_guess_)      | Comfortable with code, perhaps new to these tools (_guess_) | Not known                                                                                                                            |
+| A football follower                            | Look up a table, a team or a result (_guess_)                         | Any level, often on a phone (_guess_)                       | See [section 7 of the project map](PROJECT_MAP.md#7-where-people-get-stuck-or-give-up-today)                                         |
 
 ## What we've already promised
 
@@ -36,28 +35,22 @@ No dates and nothing to a named person, as far as the project shows. The site, t
 - The site's own code is open, under the MIT licence. The football data and club crests aren't ours to license.
 - Everything on the Pi runs on free and open-source software.
 - If a check on the football data fails, visitors keep seeing the last good data.
-- The vault is by invitation only. Each member sees only their own files. This holds until the vault is removed.
 - The owner shares what they learn.
 
 ## Where it is heading
 
-Decided by the owner on 27 December 2026, to start once the league table and ratings work is finished:
+Decided by the owner on 27 December 2026:
 
-1. **Remove the learning vault.**
-2. **Add an "About me" page** next to the About page, which stays. It says who the owner is and what they are doing.
+1. Done: the private notes library, which only the owner used, has been removed ([ADR-0030](adr/0030-the-learning-vault-is-removed.md)). Everything on the site but its admin is now open to everybody.
+2. **Next: add an "About me" page** next to the About page, which stays. It says who the owner is and what they are doing.
 
-Only the owner uses the vault. Removing it would delete stored files and data, so `CLAUDE.md` puts it in the high care lane.
-
-**Not decided:** a blog, which might take the vault's place.
+**Not decided:** a blog.
 
 ## How open is open
 
 _Guess: the owner said "generally fully open". The details below are proposed, not confirmed._
 
-Open is the starting point: code, decisions, how the data is made, and what went wrong. These stay private:
-
-- passwords, keys and anything that would help someone break in
-- members' notes, files and personal details, for as long as the vault exists
+Open is the starting point: code, decisions, how the data is made, and what went wrong. These stay private: passwords, keys and anything that would help someone break in.
 
 If something else has to stay private, say so and say why.
 

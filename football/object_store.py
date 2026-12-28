@@ -1,5 +1,5 @@
 """
-S3-compatible object storage for the football pipeline and the learning vault.
+S3-compatible object storage for the football pipeline's raw pulls and the clubs' badges.
 
 Production runs Garage (https://garagehq.deuxfleurs.fr); any S3 server works.
 Everything that talks to the object store gets its client and bucket names from
@@ -15,7 +15,6 @@ Settings (environment variables):
                         us-east-1 discovery, which suits MinIO and AWS only.
     S3_SECURE           true/false for HTTPS. Unset = from the endpoint's scheme, else true.
     S3_FOOTBALL_BUCKET  raw API pulls, crests (default ``football``)
-    S3_LEARNING_BUCKET  learning vault uploads and thumbnails (default ``learning``)
 
 The client is the ``minio`` Python SDK, which speaks plain S3 to any server and
 uses path-style addressing for non-AWS endpoints, as Garage expects.
@@ -47,13 +46,11 @@ class StoreTrouble(RuntimeError):
     """The store gave no usable answer.
 
     ``untold`` is true if nothing else may tell the owner of it, so a page that fails on it should.
-    ``broke_off`` is true if the answer began and then broke off: the store has lost part of that one file.
     """
 
-    def __init__(self, message: str, *, untold: bool = False, broke_off: bool = False) -> None:
+    def __init__(self, message: str, *, untold: bool = False) -> None:
         super().__init__(message)
         self.untold = untold
-        self.broke_off = broke_off
 
 
 def is_missing(error: BaseException) -> bool:
@@ -73,10 +70,6 @@ def is_configured() -> bool:
 
 def football_bucket() -> str:
     return _env("S3_FOOTBALL_BUCKET") or "football"
-
-
-def learning_bucket() -> str:
-    return _env("S3_LEARNING_BUCKET") or "learning"
 
 
 def _parse_endpoint(raw: str) -> tuple[str, bool | None]:

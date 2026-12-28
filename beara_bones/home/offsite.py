@@ -1,8 +1,8 @@
 """
 Off-site copies of the backups, and a restore test that proves the newest one loads.
 
-``copy_offsite`` (``manage.py offsite_backup``, nightly) copies ``backups/*.sql.gz`` and both object
-store buckets (the learning vault and the football raw pulls) to an rclone remote: ``BACKUP_REMOTE``,
+``copy_offsite`` (``manage.py offsite_backup``, nightly) copies ``backups/*.sql.gz`` and the object
+store's football bucket (the raw pulls and the clubs' badges) to an rclone remote: ``BACKUP_REMOTE``,
 such as ``offsite:beara``, defined in the deploy user's rclone.conf (B2, R2, another machine; wrap it
 in an rclone ``crypt`` remote so the copy is encrypted). It only ever copies, never syncs: a bucket
 wiped by mistake can't wipe its backup. A file that changes is kept, before it is replaced, under
@@ -97,26 +97,25 @@ def copy_offsite(
     now: datetime | None = None,
     retention_days: int = RETENTION_DAYS,
 ) -> str:
-    """Copy the dumps and both buckets to the remote and prune what is past retention; a summary."""
+    """Copy the dumps and the football bucket to the remote and prune what is past retention; a summary."""
     rclone = _rclone()
     env = {**os.environ, **_store_env()}
     remote = remote.rstrip("/")
     stamp = (now or datetime.now(UTC)).strftime(STAMP_FORMAT)
-    buckets = (object_store.learning_bucket(), object_store.football_bucket())
+    bucket = object_store.football_bucket()
 
     _run([rclone, "copy", str(backups_dir), f"{remote}/db", "--include", "*.sql.gz"], env)
-    for bucket in buckets:
-        _run(
-            [
-                rclone,
-                "copy",
-                f"{STORE}:{bucket}",
-                f"{remote}/{bucket}",
-                "--backup-dir",
-                f"{remote}/replaced/{stamp}/{bucket}",
-            ],
-            env,
-        )
+    _run(
+        [
+            rclone,
+            "copy",
+            f"{STORE}:{bucket}",
+            f"{remote}/{bucket}",
+            "--backup-dir",
+            f"{remote}/replaced/{stamp}/{bucket}",
+        ],
+        env,
+    )
     age = f"{retention_days}d"
     prune_ok = (0, DIRECTORY_NOT_FOUND)
     _run([rclone, "delete", f"{remote}/db", "--min-age", age, "--include", "*.sql.gz"], env, ok=prune_ok)
@@ -132,7 +131,7 @@ def copy_offsite(
             continue  # not one of ours: leave it
         if replaced_at < cutoff:
             _run([rclone, "purge", f"{remote}/replaced/{folder}"], env)
-    return f"copied the dumps and the {' and '.join(buckets)} buckets to {remote}"
+    return f"copied the dumps and the {bucket} bucket to {remote}"
 
 
 def _conninfo(db: Mapping[str, Any], name: str) -> str:

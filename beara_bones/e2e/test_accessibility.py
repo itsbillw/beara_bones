@@ -10,8 +10,6 @@ measure contrast where elements overlap, which is much of the football page's te
 from typing import Any
 
 from axe_playwright_python.sync_playwright import Axe
-from django.urls import reverse
-from learning.models import LearningDirectory, LearningDocument
 from playwright.sync_api import expect
 
 from .test_fixtures_card import StoryTestCase
@@ -60,7 +58,7 @@ class AxeTestCase(BrowserTestCase):
 
 class AccessibilityTests(AxeTestCase):
     def test_public_pages(self) -> None:
-        for path in ("/", "/about", "/data/how-it-works", "/learning/login/"):
+        for path in ("/", "/about", "/data/how-it-works"):
             self.visit(path)
             self.check(path)
 
@@ -73,30 +71,6 @@ class AccessibilityTests(AxeTestCase):
             self.visit(f"/data?league={GOLDEN_LEAGUE}&season={GOLDEN_SEASON}&view={view}")
             expect(self.page.locator(".fd-team-link").first).to_be_attached()
             self.check(view)
-
-    def test_the_vault(self) -> None:
-        owner = self.sign_in()
-        folder = LearningDirectory.objects.create(owner=owner, name="Reading list")
-        self.client.post(
-            reverse("learning:create_note"), {"title": "Target", "template": "blank", "directory_id": folder.pk}
-        )
-        note = LearningDocument.objects.get(owner=owner)
-        text = "# Target\n\nSee [[Target]] and `code`."
-        self.client.post(reverse("learning:document_edit", args=[note.pk]), {"content": text})
-        paths = {
-            "vault": reverse("learning:vault"),
-            "folder": reverse("learning:directory", args=[folder.pk]),
-            "note": reverse("learning:document", args=[note.pk]),
-            "note editor": reverse("learning:document_edit", args=[note.pk]),
-            "search": reverse("learning:search") + "?q=Target",
-        }
-        for name, path in paths.items():
-            self.visit(path)
-            self.check(name)
-        self.visit(paths["vault"])
-        self.page.keyboard.press("?")
-        self.page.locator("#shortcutsModal").wait_for()
-        self.check("shortcuts dialog")
 
 
 class FixturesCardAccessibilityTests(StoryTestCase, AxeTestCase):

@@ -58,7 +58,7 @@ make run-dev
 
 Then open **<http://127.0.0.1:8000/data>** and press play on the season race.
 
-To sign in to the admin and the notes library, stop the server and make yourself an account with `uv run python beara_bones/manage.py createsuperuser`.
+To sign in, stop the server and make yourself an account with `uv run python beara_bones/manage.py createsuperuser`. Then start it again, and press **Owner sign-in** at the bottom of any page.
 
 **If something isn't right**
 
@@ -72,7 +72,6 @@ To sign in to the admin and the notes library, stop the server and make yourself
 
 - **[Football](https://itsbillw.eu/data):** the season race, a table you can wind back to any week, a page for each team with its form, fixtures and head-to-heads, and season records.
 - **[How this works](https://itsbillw.eu/data/how-it-works):** the pipeline in public, with its latest runs and what the checks caught.
-- **Learning vault:** an invite-only library of notes and PDFs, with links between notes and a reader that remembers your page.
 - **[Home](https://itsbillw.eu):** what else runs on the Pi, and whether it's up.
 
 ## Find your way around

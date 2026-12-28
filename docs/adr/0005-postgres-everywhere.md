@@ -2,6 +2,8 @@
 
 **Status:** Accepted (Project B, December 2026; backfilled). Design: `docs/superpowers/specs/2026-12-19-postgres-design.md`.
 
+**Note, 28 December 2026:** the learning search that this record mentions went with the learning vault ([ADR-0030](0030-the-learning-vault-is-removed.md)).
+
 ## Context
 
 Development and CI ran SQLite while production ran MariaDB, so engine-specific code (full-text search, view migrations, backups) first met its real engine on deploy.

@@ -1,8 +1,7 @@
 """Telegram messages to the owner, above all when a page of the live site fails (ADR-0025).
 
 Only settings/prod.py turns them on. A message about a page says where to look, not what went wrong: an
-address or an error's text can hold a person's details or an invite's token, and Telegram is somebody
-else's server.
+address or an error's text can hold a person's details, and Telegram is somebody else's server.
 """
 
 import logging
