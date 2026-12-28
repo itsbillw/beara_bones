@@ -1,6 +1,6 @@
 # Evidence: the correct table and shared ratings
 
-Release check of 28 December 2026, on the branch `claude/kind-bohr-iinfi2`, compared with `main` at `01c375a`. **Exact version tested: `c63615c`.** Only papers in `docs/` have changed since.
+Release check of 28 December 2026, on the branch `claude/kind-bohr-iinfi2`, compared with `main` at `01c375a`. **Exact version tested: `29b20ed`,** which includes the package update that went live the same day (`cf458b1`). Only papers in `docs/` have changed since.
 
 **No reviewer blocked the release.** UX passes it. QA, security and platform pass it with conditions, listed below. The product-advisor supports it.
 
@@ -112,9 +112,13 @@ GitHub's browser tests failed on the pull request. Its computer has a wider font
 
 `c63615c` lets the small gaps beside the code give way instead. It changes the page's styling and the test, nothing else. The test is as strict as before, and now tries a wide font on any computer. In an ordinary font, pictures of the table before and after are identical. The UX expert looked at it and passes it. QA, security and platform didn't look at it again.
 
+The same day, a small package update (pull request #98, PyYAML 6.0.4 to 6.0.5) went live on its own. `29b20ed` brings it into this branch. All the tests were run again with it, and the plan now names `cf458b1` as the version to go back to. The rehearsal with real seasons was done before that update.
+
+The live site also showed that the last nightly update took 89.6 seconds, not about 82. With this release, between 86 and 94 seconds is expected. The design says that going over 90 is no reason to undo the release: it means that speeding up the update comes next.
+
 ## Tests
 
-Run by the lead on `c63615c`, with nothing uncommitted. `make dbt-checks` alone ran on `d5526f8`: the data models are the same in both.
+Run by the lead on `29b20ed`, with nothing uncommitted.
 
 | Command                                                       | Closing lines                                                                             |
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -175,7 +179,7 @@ Gathered from all the reports.
 - **Telegram's messages and Dagster's own screen.**
 - **An update that fails halfway,** and a release that can't start. Both were only read in the code this time.
 - **Heavy traffic** on the new address.
-- **The test against a real file store** (`make test-store`) and **the check for known faults in packages** (`make audit`). No package and no storage code changed. The audit passed on GitHub for `main` on 27 December 2026. GitHub lists five known faults in two packages: [ADR-0021](../../adr/0021-dependency-audit.md) says why each can wait.
+- **The test against a real file store** (`make test-store`) and **the check for known faults in packages** (`make audit`). This release changes no package and no storage code. The audit passed on GitHub for `main` on 27 December 2026. GitHub lists five known faults in two packages: [ADR-0021](../../adr/0021-dependency-audit.md) says why each can wait.
 
 ## Needs a human
 
