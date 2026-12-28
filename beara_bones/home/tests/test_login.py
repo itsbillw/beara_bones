@@ -4,6 +4,7 @@ from typing import Any
 from unittest import mock
 
 from asgiref.sync import async_to_sync
+from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.db import IntegrityError, connection, transaction
 from django.test import TestCase, override_settings
@@ -107,6 +108,17 @@ class LoginThrottleTests(TestCase):
         self._fail()  # still locked out
         self._age_attempts(6)
         self.assertEqual(self._sign_in().status_code, 302)
+
+
+class OwnerSessionTests(TestCase):
+    password = "s3cret-pass"  # pragma: allowlist secret
+
+    def test_signing_in_at_the_admin_lasts_two_weeks(self) -> None:
+        get_user_model().objects.create_superuser("bill", "b@example.com", self.password)
+        response = self.client.post(reverse("admin:login"), {"username": "bill", "password": self.password})
+        self.assertEqual(response.status_code, 302)
+        # A cookie with no max-age is dropped when the browser closes.
+        self.assertEqual(response.cookies[settings.SESSION_COOKIE_NAME]["max-age"], 14 * 24 * 60 * 60)
 
 
 class CaseInsensitiveLoginTests(TestCase):

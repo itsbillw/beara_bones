@@ -26,6 +26,6 @@
     }
   },
   "javascript": {
-    "globals": ["Feedback", "UI"]
+    "globals": ["Feedback"]
   }
 }
