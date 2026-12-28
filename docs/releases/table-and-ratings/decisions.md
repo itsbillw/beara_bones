@@ -1,6 +1,6 @@
 # Correct table and shared ratings: decisions made during the build
 
-**The build isn't finished: this file grows until it is.** It follows [the approved plan](../../superpowers/plans/2026-12-27-table-and-ratings.md) from 27 December 2026, on the branch `claude/kind-bohr-iinfi2`. It holds every decision Claude made on the owner's behalf, and every small point left for later. Both lists are word for word from the build's log.
+**The build finished on 28 December 2026.** It followed [the approved plan](../../superpowers/plans/2026-12-27-table-and-ratings.md) from 27 December 2026, on the branch `claude/kind-bohr-iinfi2`. This file holds every decision Claude made on the owner's behalf, and every small point left for later. Both lists are word for word from the build's log.
 
 ## For the owner, before the release
 
@@ -8,6 +8,10 @@
 2. **France 2019/20.** The page colours 18th place "Relegation play-off", the rule of that season. The play-off was called off when the season stopped, and Nîmes stayed up. One more sentence in that season's note would say so.
 3. **The supplier's tables: answered.** On 27 December 2026 the owner looked at the supplier's test page. Its standings give Wigan 47 points in league 40, season 2019, so they include deductions, and Task 11 is built.
 4. **Sources.** Nobody could open the articles from here. Every deduction rests on what web searches said about a named page, and most published final tables are Wikipedia's.
+5. **The chances move more than the design said.** It said they "may shift a little". West Ham's chance of going straight up goes from 9.5% to 17.2%, and Burnley's of going down from 46.9% to 38.8%. [`ratings.md`](ratings.md) has the biggest change of each kind. Most clubs hardly move.
+6. **The nightly update is about 4.8% slower,** measured on this computer, against a limit of 5%. The Pi took 82.5 seconds on 27 December, so it may take about 86. The limit there is 90. Read the real time after the first update.
+7. **The project map now calls browser testing "Good",** up from "Fair". That was a builder's judgement: change it back if you disagree.
+8. **The pull request takes its release steps from** [the deployment guide](../../deployment.md), not from the plan, whose own copy is older.
 
 ## Rulings I made
 
@@ -45,15 +49,16 @@ Each says what was decided, why, and what it costs if it was wrong. In the order
 30. a season with no game played is never over; P and R are promised only if the fixtures card calls the season finished; if the card fails, "Final table" and the C still show — otherwise the first club by name could be champion, or an old season could promise P and R for ever — if wrong, a line in the payload.
 31. most tests of the page use fixed copies of the hand-kept lists, and one test file checks the real lists: each line's form, and that every agreed line is still there — so a new line never breaks a test, and a changed one does, with a message — if wrong, a slip in a list could pass.
 32. the test that could wait for ever on its own lock is fixed here, though it is older than this branch — it could have stopped the checks on the release or on a way back — nothing if wrong, it is one test's setup.
+33. the update's speed passes at 4.8% over three runs, as the plan's limit is 5%; six more runs gave 4.7% — the rule was set before measuring, and the extra time is the new tables, lists and checks, not the ratings — if wrong, the Pi's update comes closer to 90 seconds than we think, which the release steps have the owner read.
 
 ## Deferred minors
 
-Small points from the reviews. Those that have been fixed since say so; nobody has fixed the others. The final review of the whole branch decides which matter.
+Small points from the reviews. Those that have been fixed since say so; nobody has fixed the others. The final review of the whole branch read them all, and found that the rest can wait. It asks for 28 to be fixed soon after the release, on its own, because it could write a key to a log.
 
 1. Task 2: two tests were written after the code (reported by the implementer).
 2. Task 3: "the last overall table" is written in two SQL files; give it a model if a third reader appears.
 3. Task 4: when the card leaves out an odd line of moves (ADR-0027) that line gets no P or R and nothing explains it; the brief and the design say so.
-4. Task 4: test_fixtures_card.py still reads the real lists, with the playoffs note for 40/2025 (so since the card); test_table_facts.py's letters use the real places and league_above lists.
+4. Task 4: test_fixtures_card.py still reads the real lists, with the playoffs note for 40/2025 (so since the card); test_table_facts.py's letters use the real places and league_above lists. **Fixed after the final review.**
 5. Task 6: in the race's Position view, a deduction from the start of the season isn't announced in the hover box, because that view starts at matchweek 1 (Southampton 2026/27, Sheffield United 2024/25). The Points view says it.
 6. Task 6: `PointsTests.send` in e2e/test_table.py doesn't say why it loads another season first.
 7. Task 7: in tests/test_lists.py a column missing from the whole table_places list still gives a bare KeyError, and then the other lists' checks crash too; the notes, deductions and ladder lists give a clear message. Fixed in Task 12.
@@ -80,3 +85,4 @@ Small points from the reviews. Those that have been fixed since say so; nobody h
 28. From before this work: the nightly download writes the supplier's key to its log if the key has a stray space or line end and `LOG_LEVEL=DEBUG` is set. Both are unusual. The new command refuses such a key instead.
 29. An old season whose result never came says "Final table" and names its champion, but still shows "Next up", how many games were played and "simulations of the 1 games left" (final review).
 30. If the new season is loaded while a game that decides the title is still to be played, the C can be early. The guide now says to check first (final review).
+31. The last two season labels under the rating chart overlap by 1 to 3 pixels, and at 360 pixels wide the row of table views touches the card's edge. Both are already in the live version (the real-season check).

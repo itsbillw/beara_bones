@@ -12,26 +12,26 @@
 
 ## Where the build stands
 
-| Task | State                             | Commits                         |
-| ---- | --------------------------------- | ------------------------------- |
-| 1    | Done, reviewed and pushed         | `34de566`                       |
-| 2    | Done, reviewed and pushed         | `07dcce7`, `7762336`            |
-| 3    | Done, reviewed and pushed         | `2bf1f33`, `43388e3`            |
-| 4    | Done, reviewed and pushed         | `8ae851e`, `2881516`            |
-| 5    | Done, reviewed and pushed         | `43e945b`                       |
-| 6    | Done, reviewed and pushed         | `f9943a4`, `c04be24`            |
-| 7    | Done and reviewed, but for Step 5 | `79d8978`                       |
-| 8    | Done, reviewed and pushed         | `0309848`                       |
-| 9    | Done, reviewed and pushed         | `829c1d2`, `0c0e415`            |
-| 10   | Done, reviewed and pushed         | `c37a47a`                       |
-| 11   | Done, reviewed and pushed         | `9907cca`, `6aaada3`            |
-| 12   | Done and reviewed, but for Step 2 | `9fd2934`, `5f52244`, `064cf57` |
+| Task | State                     | Commits                         |
+| ---- | ------------------------- | ------------------------------- |
+| 1    | Done, reviewed and pushed | `34de566`                       |
+| 2    | Done, reviewed and pushed | `07dcce7`, `7762336`            |
+| 3    | Done, reviewed and pushed | `2bf1f33`, `43388e3`            |
+| 4    | Done, reviewed and pushed | `8ae851e`, `2881516`            |
+| 5    | Done, reviewed and pushed | `43e945b`                       |
+| 6    | Done, reviewed and pushed | `f9943a4`, `c04be24`            |
+| 7    | Done, reviewed and pushed | `79d8978`, `8077acb`            |
+| 8    | Done, reviewed and pushed | `0309848`                       |
+| 9    | Done, reviewed and pushed | `829c1d2`, `0c0e415`            |
+| 10   | Done, reviewed and pushed | `c37a47a`                       |
+| 11   | Done, reviewed and pushed | `9907cca`, `6aaada3`            |
+| 12   | Done, reviewed and pushed | `9fd2934`, `5f52244`, `064cf57` |
 
-**The owner said to carry on, on 27 December 2026,** and Task 11 is confirmed: the supplier's standings give Wigan 47 points. Two checks need the real seasons and wait until this environment can reach the live site: Task 7's Step 5, and Task 12's Step 2 (the update's speed). Then come the final review's fixes and `/release-check`.
+**The owner said to carry on, on 27 December 2026,** and Task 11 is confirmed: the supplier's standings give Wigan 47 points. The two checks on the real seasons passed on 28 December 2026: [what they found](../../releases/table-and-ratings/ratings.md). The final review of the whole branch is done and its findings are fixed (`b5f011d` to `d66c7ca`). **Next: the owner runs `/release-check`.**
 
 **Last checks:** `make test` before Task 7: 1,353 passed, 113 skipped. On Task 7's code (`79d8978`): the data and pipeline tests (965 passed, 17 skipped), the type check and the dbt structure checks. On Task 8's (`0309848`): all the site's tests (833 passed, 97 skipped), and the site without the pipeline (423 passed). On Task 9's: the JavaScript tests (73), the browser tests (115 passed, 1 skipped at `829c1d2`; the ratings, accessibility and smoke files again at `0c0e415`) and the speed limits. On Task 10's (`c37a47a`): the JavaScript tests (76), every browser test (132 passed, 1 skipped), the site's data tests (373 passed) and the speed limits, with 97.96 KB of scripts. On Task 11's (`9907cca`): the data and pipeline tests (1,007 passed, 17 skipped); at `6aaada3` its own tests again, and the site without the pipeline (423 passed). **On Task 12's (`5f52244`), everything:** `make coverage` 1,490 passed (94%), the site without the pipeline 423, JavaScript 76, browser tests 132, dbt structure checks 78 of 78, speed limits, types, migrations and pre-commit. Only documents have changed since.
 
-The branch is `claude/kind-bohr-iinfi2`. Nothing is live and no pull request is open. To pick the build up in a new session, follow [the pick-up notes](../../releases/table-and-ratings/resume.md). Every decision made so far is in [`decisions.md`](../../releases/table-and-ratings/decisions.md). Earlier reviews added a few lines to later tasks: each is marked **Carried over**.
+The branch is `claude/kind-bohr-iinfi2`. Nothing is live and no pull request is open. Every decision made so far is in [`decisions.md`](../../releases/table-and-ratings/decisions.md). Earlier reviews added a few lines to later tasks: each is marked **Carried over**.
 
 ## Global Constraints
 
@@ -747,7 +747,7 @@ def test_each_league_has_its_own_series_and_season_dates():
 - [x] **Step 2: See them fail.** Run: `uv run pytest tests/test_elo.py tests/test_dbt_marts.py -k "elo or rating or league" -q`.
 - [x] **Step 3: Build.** Rename the list everywhere it is read (`int_seasons.sql`, `fct_team_moves.sql`, both unit test files). `int_elo_ratings` rates each group of leagues once and gains the column `rating_scale` on its season rows; its two published tables keep their columns.
 - [x] **Step 4: Write ADR-0029.** Context: 35 clubs moved between the two leagues, and each line broke. Decision: one scale, the Championship 225 lower, moved towards its own league's start each summer. Consequences: no better at predicting, by a fair test; Championship ratings read about 200 lower; the Premier League's average isn't 1500, so no caption may say so.
-- [ ] **Step 5: Check every real season.** Build the same saved seasons twice, with the live version (`git archive origin/main`) and with this one. Expected: the other five leagues' ratings are the same in both, row for row; Leeds has no gap from 2011/12 to today; every club that changed league opens where the rule says. **Report the biggest change** to any club's projected points and to any of its chances in 2026/27, in both English leagues, old ratings against new. Use the same two builds for that. Write it in `docs/releases/table-and-ratings/ratings.md`, with the seconds that the ratings took in each.
+- [x] **Step 5: Check every real season.** Build the same saved seasons twice, with the live version (`git archive origin/main`) and with this one. Expected: the other five leagues' ratings are the same in both, row for row; Leeds has no gap from 2011/12 to today; every club that changed league opens where the rule says. **Report the biggest change** to any club's projected points and to any of its chances in 2026/27, in both English leagues, old ratings against new. Use the same two builds for that. Write it in `docs/releases/table-and-ratings/ratings.md`, with the seconds that the ratings took in each.
 - [x] **Step 6: Run** as in Task 2, Step 8: the golden ratings are untouched. **Commit** "Rate the Premier League and Championship on one scale", then push.
 
 ---
@@ -935,7 +935,7 @@ test("play-off rounds have short names", () => {
 - Create: `docs/releases/table-and-ratings/decisions.md`
 
 - [x] **Step 1: Go there and back on one data file** (Review Focus 1). In the scratch folder, unpack `origin/main` with `git archive`. On one DuckDB file and one test database holding the story: publish with the live version, then with this branch, then with the live version, then with this branch again. Expected: every publish succeeds, with 15, 17, 15 and 17 tables. After each, every address in `PATHS` answers 200, with the other version's code as well. Put the output in the task report.
-- [ ] **Step 2: Compare the update's speed.** On this computer, **with nothing else running**, from the same real seasons, time the dbt build and publish three times for each version, taking turns. Write down every time, and the seconds that the new models and checks take in dbt's own results. Expected: the middle time of this branch is at most 5% above the live version's. If not, stop and tell the lead. This computer's times swing (19 to 23 seconds for one version, with other work running), and the Pi is about three times slower. So a pass doesn't promise that the Pi stays under 90 seconds: say so at `/release-check`.
+- [x] **Step 2: Compare the update's speed.** On this computer, **with nothing else running**, from the same real seasons, time the dbt build and publish three times for each version, taking turns. Write down every time, and the seconds that the new models and checks take in dbt's own results. Expected: the middle time of this branch is at most 5% above the live version's. If not, stop and tell the lead. This computer's times swing (19 to 23 seconds for one version, with other work running), and the Pi is about three times slower. So a pass doesn't promise that the Pi stays under 90 seconds: say so at `/release-check`.
 - [x] **Step 3: Pin the demo league.** Its last season needs no change to have a champion and three clubs going down. In `test_seeds_two_seasons`: `sorted(last["table_facts"]["letters"].values()) == ["C", "R", "R", "R"]`. If the demo doesn't pass as it is, tell the lead.
 - [x] **Step 4: Update the guides.**
   - `docs/pipeline.md`: the five hand-kept lists by their new names, what each column means, and how to add a points deduction: change one line, merge it, and the table is right after that night's update. To see it the same day, press **Refresh pipeline** once the page shows the new version. A change to a finished season's points also needs the same change in `tests/test_lists.py`; the failing check says so. A reason is about a club, in a few plain words, with a source. A list never changes its columns under its old name. The two new warnings, and what to do about each.
@@ -943,7 +943,7 @@ test("play-off rounds have short names", () => {
   - `docs/deployment.md`: "The correct table and shared ratings (once, after the release that adds them)", from "Releasing and going back" below.
   - `docs/PROJECT_MAP.md`: what the page now shows, and what it still doesn't: Spain's and Italy's tie-breaks, and a new ruling until somebody adds it.
 - [x] **Step 5: Run everything on the final version** and read the output: `make coverage`, `make test-site`, `make typecheck`, `make test-js`, `make test-e2e`, `make lighthouse`, `make dbt-checks` in the scratch copy, `uv run pre-commit run --all-files`, and `makemigrations --check` as in `AGENTS.md`. `make test-store` isn't needed: no storage code changes.
-- [ ] **Step 6: Write `decisions.md`** with the lead's "Rulings I made" and "Deferred minors", word for word. Commit "Explain the hand-kept lists and how to release the table", push, and ask the owner to run `/release-check`.
+- [x] **Step 6: Write `decisions.md`** with the lead's "Rulings I made" and "Deferred minors", word for word. Commit "Explain the hand-kept lists and how to release the table", push, and ask the owner to run `/release-check`.
 
 ---
 
