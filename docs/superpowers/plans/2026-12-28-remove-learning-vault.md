@@ -14,13 +14,21 @@
 
 Kept up to date, so that another session can carry on from here. Branch `claude/kind-bohr-iinfi2`. The decisions made on the way are in [`docs/releases/remove-learning-vault/decisions.md`](../../releases/remove-learning-vault/decisions.md).
 
-| Task                               | State on 28 December 2026                                                                                                                      |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Sign-in, and no links           | **Done and reviewed:** `0fb1451`, `ed3578f`. Reviewer: approved.                                                                               |
-| 2. The vault and its tables        | **Being built,** from `ed3578f`. See the newest commit on the branch: a subject that begins "Work in progress" isn't finished or reviewed yet. |
-| 3. Scripts and styles              | Not started. Also give the `click` listener on "Owner sign-in" in `ui.js` a test (`dispatch_event("click")`).                                  |
-| 4. File store and off-site copy    | Not started.                                                                                                                                   |
-| 5. Guides, clean-up list, last run | Not started.                                                                                                                                   |
+| Task                               | State on 28 December 2026                                                                                                                                               |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Sign-in, and no links           | **Done and reviewed:** `0fb1451`, `ed3578f`. Reviewer: approved.                                                                                                        |
+| 2. The vault and its tables        | **Built, not finished and not reviewed:** `33fe137`, from `ed3578f`. Its first full `make test` showed 13 set-up errors, cause not known yet. See "Task 2, left to do". |
+| 3. Scripts and styles              | Not started. Also give the `click` listener on "Owner sign-in" in `ui.js` a test (`dispatch_event("click")`).                                                           |
+| 4. File store and off-site copy    | Not started.                                                                                                                                                            |
+| 5. Guides, clean-up list, last run | Not started.                                                                                                                                                            |
+
+**Task 2, left to do:**
+
+- Find the cause of the 13 set-up errors in `make test`, and run it to the end.
+- Run `make test-site`, the whole browser folder, `makemigrations --check` and `pre-commit --all-files`.
+- Passed so far: the home app's tests, the migration's own tests, `make test-store`, mypy. There and back works on Postgres 16 and 17.
+- Known: after an undo, releasing the same change again skips the migration, because Django remembers it by its name, and the seven empty tables stay. A new file name clears them. The deployment plan must say so.
+- Then a fresh reviewer, with the difference from `ed3578f` without the commits that touch only `docs/`.
 
 Then: a review of the whole branch, and the owner runs `/release-check`. No pull request before that.
 
