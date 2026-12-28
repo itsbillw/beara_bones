@@ -1,6 +1,6 @@
 # Deployment plan: the correct table and shared ratings
 
-**Version being released (commit):** \_\_\_\_ (NEW: write it down at step 4). It brings in the branch `claude/kind-bohr-iinfi2`. The last version of it that was checked: \_\_\_\_ (Claude fills this in once, before the pull request)
+**Version being released (commit):** \_\_\_\_ (NEW: write it down at step 4). It brings in the branch `claude/kind-bohr-iinfi2`. The last version of it that was checked: `d5526f8`. Only papers have changed since
 **Version to go back to (commit):** `01c375a` (OLD)
 **Planned date and time:** \_\_\_\_, between 08:00 and 12:00 Spain time, on a day when you can sign in to the Pi
 **Merged at:** \_\_\_\_ **Live at:** \_\_\_\_ **Data updated at:** \_\_\_\_
@@ -25,7 +25,7 @@ There is no new setting, key, service or cost. No table that members use changes
 
 ## Before
 
-- [ ] All automated checks are green. _They passed on another computer on 28 December 2026, on version `2c2320e`. A few words have changed since. The test against a real file store and the check for known faults in packages weren't run there. No package changes in this release. GitHub's own checks run on the final version when the pull request opens: step 3._
+- [ ] All automated checks are green. _They passed on another computer on 28 December 2026, on version `d5526f8`: see [the evidence](evidence.md). Only papers have changed since. The test against a real file store and the check for known faults in packages weren't run there. No package changes in this release. GitHub's own checks run on the final version when the pull request opens: step 3._
 - [ ] Evidence approved by the person releasing
 - [ ] Tried on staging by the person releasing. _Not possible: there is no staging copy._
 - [ ] Rollback rehearsed on staging. Date: \_\_\_\_ Time taken: \_\_\_\_ _Not rehearsed, neither on a staging copy nor on the Pi. On 28 December 2026 an AI tried it on a private copy on another computer: see "What was tried"._
