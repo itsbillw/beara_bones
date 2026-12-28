@@ -28,8 +28,14 @@ def _whole(line: dict[str, str], columns: tuple[str, ...]) -> bool:
     return None not in line and all(line.get(column) is not None for column in columns)
 
 
+def _missing_columns(lines: list[dict[str, str]], columns: tuple[str, ...]) -> list[str]:
+    """One message for each column that a list lacks."""
+    return [f"the list has no column called {column}" for column in columns if lines and column not in lines[0]]
+
+
 def _leagues() -> set[str]:
-    return {line["league"] for line in rows("table_places")}
+    """The leagues with coloured places; none if that list has lost its league column, which its own check reports."""
+    return {line["league"] for line in rows("table_places") if "league" in line}
 
 
 def _line_problems(
@@ -43,9 +49,8 @@ def _line_problems(
     `columns` are the ones the list must have, and no two lines may have the same values under `key`. A list without
     one of its columns gets that message alone, and so does a line with the wrong number of them, as its values are in
     the wrong places."""
-    missing = [column for column in columns if lines and column not in lines[0]]
-    if missing:
-        return [f"the list has no column called {column}" for column in missing]
+    if missing := _missing_columns(lines, columns):
+        return missing
     leagues = _leagues()
     problems = []
     for line in lines:
@@ -70,8 +75,14 @@ def _overlap(one: tuple[str, str], other: tuple[str, str]) -> bool:
     return low <= high
 
 
+PLACE_COLUMNS = ("league", "season_from", "season_to", "pos_from", "pos_to", "label", "kind")
+
+
 def _place_problems(lines: list[dict[str, str]]) -> list[str]:
-    """One message for each range that runs backwards, and one for each pair of lines that share a place in a season."""
+    """One message for each range that runs backwards, and one for each pair of lines that share a place in a season.
+    A list without one of its columns gets that message alone."""
+    if missing := _missing_columns(lines, PLACE_COLUMNS):
+        return missing
     reversed_ranges = [
         f"league {line['league']}: {start} {line[start]} comes after {end} {line[end]}"
         for line in lines
@@ -87,18 +98,32 @@ def _place_problems(lines: list[dict[str, str]]) -> list[str]:
     ]
 
 
+PLACE = {"league": "40", "season_from": "", "season_to": "2025", "pos_from": "1", "pos_to": "2",
+         "label": "Automatic promotion", "kind": "ucl"}  # fmt: skip
+
+
 def test_no_place_has_two_colours_in_one_season():
-    line = {"league": "40", "season_from": "", "season_to": "2025", "pos_from": "1", "pos_to": "2"}
-    clash = line | {"season_from": "2025", "season_to": "", "pos_from": "2", "pos_to": "3"}
-    assert len(_place_problems([line, clash])) == 1  # second place, in 2025
-    assert _place_problems([line, clash | {"season_from": "2026"}]) == []
+    clash = PLACE | {"season_from": "2025", "season_to": "", "pos_from": "2", "pos_to": "3"}
+    assert len(_place_problems([PLACE, clash])) == 1  # second place, in 2025
+    assert _place_problems([PLACE, clash | {"season_from": "2026"}]) == []
     assert _place_problems(rows("table_places")) == []
 
 
 @pytest.mark.parametrize("slip", [{"pos_from": "3"}, {"season_from": "2026"}])
 def test_a_reversed_range_of_places_is_caught(slip):
-    line = {"league": "40", "season_from": "", "season_to": "2025", "pos_from": "1", "pos_to": "2"}
-    assert len(_place_problems([line | slip])) == 1
+    assert len(_place_problems([PLACE | slip])) == 1
+
+
+@pytest.mark.parametrize("column", list(PLACE))
+def test_a_list_of_places_without_a_column_is_caught(column):
+    line = {name: value for name, value in PLACE.items() if name != column}
+    assert _place_problems([line, line]) == [f"the list has no column called {column}"]
+
+
+def test_a_list_of_places_without_its_leagues_gives_the_other_lists_a_message(monkeypatch):
+    places = [{name: value for name, value in PLACE.items() if name != "league"}]
+    monkeypatch.setitem(globals(), "rows", lambda name: places)
+    assert _points_problems([GOOD]) == [f"{_text(GOOD)}: its league isn't one in table_places"]
 
 
 CALENDAR_YEAR = "357"  # the League of Ireland, whose season is one calendar year
@@ -303,7 +328,9 @@ def _ladder_problems(lines: list[dict[str, str]]) -> list[str]:
         league: str | None = line["league"]
         for _ in lines:
             league = above.get(league)
-        return league in above  # still climbing after as many steps as there are lines
+            if league == line["league"]:
+                return True
+        return False  # it ends, or it leads into a ring of other lines, which get the message
 
     leagues = _leagues()
     return _line_problems(lines, LADDER_COLUMNS, ("league",), lambda line: {
@@ -328,6 +355,12 @@ def test_a_slip_in_a_rung_of_the_ladder_is_caught(slip):
 def test_a_ladder_that_goes_round_is_caught():
     assert _ladder_problems([RUNG, RUNG | {"league": "39", "league_above": "78"}]) == []
     assert len(_ladder_problems([RUNG, RUNG | {"league": "39", "league_above": "40"}])) == 2
+
+
+def test_a_sound_rung_below_a_ring_is_not_blamed_for_it():
+    ring = [RUNG | {"league": "39", "league_above": "78"}, RUNG | {"league": "78", "league_above": "39"}]
+    problems = _ladder_problems([RUNG, *ring])
+    assert [problem.split(",")[0] for problem in problems] == ["39", "78"]
 
 
 def test_the_ladder_is_sound():

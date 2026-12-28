@@ -41,7 +41,7 @@ Each says what was decided, why, and what it costs if it was wrong. In the order
 
 ## Deferred minors
 
-Small points from the reviews that nobody has fixed. The final review of the whole branch decides which matter.
+Small points from the reviews. Those that have been fixed since say so; nobody has fixed the others. The final review of the whole branch decides which matter.
 
 1. Task 2: two tests were written after the code (reported by the implementer).
 2. Task 3: "the last overall table" is written in two SQL files; give it a model if a third reader appears.
@@ -49,9 +49,9 @@ Small points from the reviews that nobody has fixed. The final review of the who
 4. Task 4: test_fixtures_card.py still reads the real lists, with the playoffs note for 40/2025 (so since the card); test_table_facts.py's letters use the real places and league_above lists.
 5. Task 6: in the race's Position view, a deduction from the start of the season isn't announced in the hover box, because that view starts at matchweek 1 (Southampton 2026/27, Sheffield United 2024/25). The Points view says it.
 6. Task 6: `PointsTests.send` in e2e/test_table.py doesn't say why it loads another season first.
-7. Task 7: in tests/test_lists.py a column missing from the whole table_places list still gives a bare KeyError, and then the other lists' checks crash too; the notes, deductions and ladder lists give a clear message.
-8. Task 7: the public description of fct_elo_ratings says "a club new to both starts at 1275" without "after the first season", when Premier League clubs start at 1500.
-9. Task 7: the ladder check also says "above itself" about a sound line that only leads into a loop.
+7. Task 7: in tests/test_lists.py a column missing from the whole table_places list still gives a bare KeyError, and then the other lists' checks crash too; the notes, deductions and ladder lists give a clear message. Fixed in Task 12.
+8. Task 7: the public description of fct_elo_ratings says "a club new to both starts at 1275" without "after the first season", when Premier League clubs start at 1500. Fixed in Task 12.
+9. Task 7: the ladder check also says "above itself" about a sound line that only leads into a loop. Fixed in Task 12.
 10. Task 8: if the nightly update keeps publishing during a read, the club address can answer "This team has no ratings in two leagues that share a scale" for a club that has a line. Very rare, logged, never saved.
 11. Task 8: after a passing fault, a browser that already holds `shared: null` can keep it until the next publish, a league save or a deploy. `table_facts` and the fixtures card behave the same way.
 12. Task 8: a third league on one rating scale counts as a fault, because the page has words for two. Task 12 says so where the guide describes the list.

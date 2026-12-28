@@ -629,7 +629,8 @@ models:
       Clubs start at 1500 in a league's first season here, and each summer a rating moves a fifth of the way back
       to 1500. A club that joins later starts at the average rating of the clubs that left. The Premier League and
       the Championship are different, as they share one scale: a club keeps its rating when it moves between them,
-      Championship ratings start at 1275 and move back to that, and a club new to both starts at 1275.
+      Championship ratings start at 1275 and move back to that, and a club that joins either league after the first
+      season, without having played in one of them the season before, starts at 1275 too.
     config:
       tags: [serving]
       access: public
