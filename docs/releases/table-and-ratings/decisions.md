@@ -38,6 +38,9 @@ Each says what was decided, why, and what it costs if it was wrong. In the order
 23. a finished season with a result that never came still says "Scores aren't live. This page updates once a night." — those are the design's words for any game waiting for its result — if wrong, one condition in fixtures_model.js.
 24. in the comparison command, a season that the supplier has no table for is named as "not compared", but isn't a failure: it doesn't count towards the three in a row, and the command still ends normally — several old seasons in a row could lack one, and stopping there would hide the rest — if wrong, one condition in compare_points.py.
 25. the comparison command checks how many requests the key has left after every answer that says so, not only after the first — the nightly update needs them, and another program may be using the same key — nothing if wrong.
+26. after the release, one Telegram message "a page of the site failed" during an update isn't a reason to go back; a second one is, or a failed check on the page — the last release's plan found that a single one can be a false alarm — if wrong, one failing page stays up a few minutes longer.
+27. the football page must fail to open twice, 5 minutes apart, before going back — a release takes the page away for a minute or two — if wrong, going back starts 5 minutes later.
+28. the scripts' limit comes down from 100 to 99 KB — the finished page needs 97.96 — nothing if wrong, it is a test's number.
 
 ## Deferred minors
 
