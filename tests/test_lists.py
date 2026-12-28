@@ -128,12 +128,21 @@ def test_a_list_of_places_without_its_leagues_gives_the_other_lists_a_message(mo
     assert _points_problems([GOOD]) == [f"{_text(GOOD)}: its league isn't one in table_places"]
 
 
-# The places in the table and ratings design: the first and last season of each of its rows.
+# The agreed places: the first and last season of each row of the table and ratings design, and of the rows
+# that it left as they were (leagues 39, 78, 135 and 140).
 RELEGATION, PLAY_OFF = "Relegation", "Relegation play-off"
 UP = [(1, 2, "Automatic promotion", "ucl")]
 DOWN = [(22, 24, RELEGATION, "rel")]
 EUROPE = [(1, 3, "Champions League", "ucl"), (4, 4, "Champions League qualifying", "ucl")]
+TOP_FIVE = [(1, 4, "Champions League", "ucl"), (5, 5, "Europa League", "uel")]
+UNCHANGED = {
+    39: [*TOP_FIVE, (18, 20, RELEGATION, "rel")],
+    78: [*TOP_FIVE, (16, 16, PLAY_OFF, "playoff"), (17, 18, RELEGATION, "rel")],
+    135: [*TOP_FIVE, (18, 20, RELEGATION, "rel")],
+    140: [*TOP_FIVE, (18, 20, RELEGATION, "rel")],
+}
 DESIGN_PLACES = {
+    **{(league, season): places for league, places in UNCHANGED.items() for season in (2010, 2026)},
     (40, 2011): [*UP, (3, 6, "Promotion play-offs", "uel"), *DOWN],
     (40, 2025): [*UP, (3, 6, "Promotion play-offs", "uel"), *DOWN],
     (40, 2026): [*UP, (3, 8, "Promotion play-offs", "uel"), *DOWN],
@@ -162,7 +171,12 @@ def test_the_designs_places_are_included():
             for line in lines
             if in_use(line, league, season)
         }
-        assert set(places) <= listed, (league, season)
+        missing = sorted(set(places) - listed)
+        assert not missing, (
+            f"Agreed places missing from league {league}, season {season}: {missing}. Put the old line back. "
+            "If the league changed its rules, write the old rule's last season in that line's season_to, "
+            "and add a line for the new rule."
+        )
 
 
 CALENDAR_YEAR = "357"  # the League of Ireland, whose season is one calendar year
@@ -356,6 +370,21 @@ def test_the_notes_are_sound():
     assert _note_problems(rows("league_notes")) == []
 
 
+SOUTHAMPTON = "Southampton won their semi-final but were then expelled, so Middlesbrough played in the final."
+
+
+def test_the_note_about_southampton_keeps_its_words():
+    notes = [
+        line["note"]
+        for line in rows("league_notes")
+        if (line["league"], line["season"], line["kind"]) == ("40", "2025", "playoffs")
+    ]
+    assert SOUTHAMPTON in notes, (
+        f"The agreed note for 40,2025,playoffs changed. It should say: {SOUTHAMPTON} "
+        "If you meant it, change SOUTHAMPTON in this file too."
+    )
+
+
 LADDER_COLUMNS = ("league", "league_above", "clubs_up", "rating_gap")
 
 
@@ -404,6 +433,13 @@ def test_a_sound_rung_below_a_ring_is_not_blamed_for_it():
 
 def test_the_ladder_is_sound():
     assert _ladder_problems(rows("league_ladder")) == []
+
+
+def test_the_agreed_rung_is_included():
+    assert RUNG in rows("league_ladder"), (
+        "The line 40,39,3,225 is missing or changed. Put it back. rating_gap is decided in ADR-0029, and "
+        "clubs_up counts for every season, so tell Claude rather than change it."
+    )
 
 
 CODE_COLUMNS = ("team_id", "name", "code")
@@ -469,4 +505,5 @@ DESIGN_CODES = {
 
 def test_the_designs_codes_are_included():
     listed = {(line["team_id"], line["name"]): line["code"] for line in rows("team_codes")}
-    assert DESIGN_CODES.items() <= listed.items()
+    changed = {club: listed.get(club) for club, code in DESIGN_CODES.items() if listed.get(club) != code}
+    assert not changed, f"Agreed codes changed: {changed}. If you meant it, change DESIGN_CODES in this file too."
