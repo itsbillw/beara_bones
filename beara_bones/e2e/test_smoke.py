@@ -22,6 +22,7 @@ import zipfile
 from datetime import timedelta
 from pathlib import Path
 from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
@@ -300,6 +301,54 @@ class BrowserSmokeTests(BrowserTestCase):
         page.get_by_role("button", name="Sign out").click()
         expect(page).to_have_url(self.url("/"))
         expect(page.get_by_role("link", name="Owner sign-in")).to_be_visible()
+        self.assertNoBrowserErrors()
+
+    def _change_season_on_screen(self) -> str:
+        """Pick another season with the page's own control; the path and query the address bar then shows."""
+        self._seed_season()
+        self.page.goto(self.url("/data?league=39&season=2025"))
+        with self.page.expect_response(lambda r: "/data/api/season?" in r.url):
+            self.page.select_option("#fd-season", "2024")
+        expect(self.page).to_have_url(self.url("/data?league=39&season=2024"))
+        return "/data?league=39&season=2024"
+
+    def test_signing_in_returns_to_the_season_on_screen(self) -> None:
+        password = "s3cret-pass"  # pragma: allowlist secret  # nosec B105
+        get_user_model().objects.create_user("owner", password=password, is_staff=True)
+        chosen = self._change_season_on_screen()
+        page = self.page
+        page.get_by_role("link", name="Owner sign-in").click()
+        page.get_by_label("Username").fill("owner")
+        page.get_by_label("Password").fill(password)
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url(self.url(chosen))
+        self.assertNoBrowserErrors()
+
+    def test_the_sign_in_link_follows_the_address_however_it_is_used(self) -> None:
+        chosen = self._change_season_on_screen()
+        link = self.page.get_by_role("link", name="Owner sign-in")
+
+        def next_of(address: str | None) -> list[str]:
+            return parse_qs(urlsplit(address or "").query)["next"]
+
+        with self.subTest("open in a new tab, from the right-click menu"):
+            link.click(button="right")
+            self.assertEqual(next_of(link.get_attribute("href")), [chosen])
+        with self.subTest("middle click"):
+            self.page.goto(self.url("/data?league=39&season=2025"))
+            self.page.evaluate("path => history.replaceState(null, '', path)", chosen)
+            with self.context.expect_page() as opened:
+                link.click(button="middle")
+            opened.value.wait_for_load_state()
+            self.assertEqual(next_of(opened.value.url), [chosen])
+        with self.subTest("keyboard"):
+            self.page.goto(self.url("/data?league=39&season=2025"))
+            self.page.evaluate("path => history.replaceState(null, '', path)", chosen)
+            link.focus()
+            self.assertEqual(next_of(link.get_attribute("href")), [chosen])
+            self.page.keyboard.press("Enter")
+            self.page.wait_for_url("**/admin/login/**")
+            self.assertEqual(next_of(self.page.url), [chosen])
         self.assertNoBrowserErrors()
 
     def test_the_homepage_cards_leave_no_gap(self) -> None:

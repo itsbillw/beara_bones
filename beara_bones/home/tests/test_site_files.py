@@ -1,5 +1,6 @@
 """Tests of the home app: site files."""
 
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -75,6 +76,16 @@ class SiteFilesTests(TestCase):
         self.assertEqual(manifest["start_url"], "/")
         sizes = {(icon["sizes"], icon.get("purpose", "any")) for icon in manifest["icons"]}
         self.assertEqual(sizes, {("192x192", "any"), ("512x512", "any"), ("512x512", "maskable")})
+
+    def test_the_sites_descriptions_name_no_notes(self) -> None:
+        html = self.client.get("/").content.decode()
+        description = re.search(r'name="description"\s+content="([^"]+)"', html)
+        lede = re.search(r'<p class="hero-lede">(.*?)</p>', html, re.DOTALL)
+        assert description and lede
+        for text in (description[1], lede[1], self.client.get("/site.webmanifest").json()["description"]):
+            with self.subTest(text):
+                self.assertIn("football", text)
+                self.assertNotIn("notes", text)
 
     def test_favicon_ico_redirects_to_png(self) -> None:
         response = self.client.get("/favicon.ico")

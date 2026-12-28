@@ -80,7 +80,7 @@ def webmanifest(request: HttpRequest) -> JsonResponse:
     manifest = {
         "name": "itsbillw",
         "short_name": "itsbillw",
-        "description": "A Django playground on a Raspberry Pi, with notes, football data and self-hosted services.",
+        "description": "A Django playground on a Raspberry Pi, with football data and self-hosted services.",
         "start_url": "/",
         "scope": "/",
         "display": "standalone",

@@ -246,6 +246,24 @@
     card.style.setProperty("--my", `${event.clientY - rect.top}px`);
   });
 
+  /* ---------- Owner sign-in ---------- */
+  // The football page rewrites its address in place, so the link takes the address as it stands when
+  // it is used. pointerdown: every mouse button and touch; focusin: the keyboard; click: screen readers.
+  for (const type of ["pointerdown", "focusin", "click"]) {
+    document.addEventListener(type, (event) => {
+      const link = /** @type {HTMLAnchorElement} */ (
+        /** @type {Element} */ (event.target).closest?.("a.owner-sign-in")
+      );
+      if (!link) return;
+      const url = new URL(link.href);
+      url.searchParams.set(
+        "next",
+        window.location.pathname + window.location.search,
+      );
+      link.href = url.href;
+    });
+  }
+
   /* ---------- Dismissable alerts ---------- */
   document.addEventListener("click", (event) => {
     const button = /** @type {HTMLInputElement} */ (event.target).closest(
