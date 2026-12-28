@@ -370,18 +370,39 @@ def test_the_notes_are_sound():
     assert _note_problems(rows("league_notes")) == []
 
 
-SOUTHAMPTON = "Southampton won their semi-final but were then expelled, so Middlesbrough played in the final."
+# Words that the owner agreed. A note is found by its league, season and kind.
+AGREED_NOTES = {
+    ("40", "2025", "playoffs"): (
+        "Southampton won their semi-final but were then expelled, so Middlesbrough played in the final."
+    ),
+    ("61", "2019", "table"): (
+        "The season was stopped in March 2020. France ranked the clubs by points per game, so Strasbourg were 10th "
+        "and Angers 11th. The relegation play-off was called off, so Nîmes, in 18th, stayed up."
+    ),
+}
 
 
-def test_the_note_about_southampton_keeps_its_words():
-    notes = [
-        line["note"]
-        for line in rows("league_notes")
-        if (line["league"], line["season"], line["kind"]) == ("40", "2025", "playoffs")
+@pytest.mark.parametrize("which", list(AGREED_NOTES), ids=",".join)
+def test_an_agreed_note_keeps_its_words(which):
+    notes = [line["note"] for line in rows("league_notes") if (line["league"], line["season"], line["kind"]) == which]
+    assert notes == [AGREED_NOTES[which]], (
+        f"The agreed note for {','.join(which)} changed. It should say: {AGREED_NOTES[which]} "
+        "If you meant it, change AGREED_NOTES in this file too."
+    )
+
+
+NAPOLI = "match-fixing case, cleared on appeal"
+
+
+def test_napolis_points_in_2012_say_that_they_were_cleared():
+    reasons = [
+        line["reason"]
+        for line in rows("points_deductions")
+        if (line["league"], line["season"], line["team_id"]) == ("135", "2012", "492")
     ]
-    assert SOUTHAMPTON in notes, (
-        f"The agreed note for 40,2025,playoffs changed. It should say: {SOUTHAMPTON} "
-        "If you meant it, change SOUTHAMPTON in this file too."
+    assert reasons == [NAPOLI, NAPOLI], (
+        f"The agreed reason on both of Napoli's lines for 135,2012 changed. It should say: {NAPOLI} "
+        "If you meant it, change NAPOLI in this file too."
     )
 
 

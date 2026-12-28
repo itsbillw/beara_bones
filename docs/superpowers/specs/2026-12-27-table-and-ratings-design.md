@@ -133,7 +133,7 @@ These are single lines under the table. The three for one season come from the s
 - **Every season in Spain and Italy:** "Clubs level on points are ordered by goal difference here, so a few places may differ from the official table."
 - **La Liga 2014/15:** "Elche finished 13th but were relegated over unpaid taxes. That saved Eibar, who officially finished 18th: Spain separates level clubs by the games between them."
 - **La Liga 2025/26:** "Osasuna, Mallorca and Levante finished level on points. Spain separates them by the games between them, so Mallorca went down and the other two stayed up."
-- **Ligue 1 2019/20:** "The season was stopped in March 2020. France ranked the clubs by points per game, so Strasbourg were 10th and Angers 11th."
+- **Ligue 1 2019/20:** "The season was stopped in March 2020. France ranked the clubs by points per game, so Strasbourg were 10th and Angers 11th. The relegation play-off was called off, so Nîmes, in 18th, stayed up." The owner added the last sentence on 28 December 2026.
 
 The builder confirms the three from a source, as for the deductions.
 
@@ -191,7 +191,7 @@ These come from summaries of web search results, because this session's network 
 | Serie A 2012/13        | Atalanta            | 2 off, from the start                                                           | match-fixing case                              |
 | Serie A 2012/13        | Sampdoria           | 1 off, from the start                                                           | match-fixing case                              |
 | Serie A 2012/13        | Torino              | 1 off, from the start                                                           | match-fixing case                              |
-| Serie A 2012/13        | Napoli              | 2 off, 18 Dec 2012; 2 back, 17 Jan 2013, so none in the final table             | match-fixing case                              |
+| Serie A 2012/13        | Napoli              | 2 off, 18 Dec 2012; 2 back, 17 Jan 2013, so none in the final table             | match-fixing case, cleared on appeal           |
 | Serie A 2014/15        | Parma               | 1 off, 9 Dec 2014; 2 off, 13 Mar 2015; 4 off, 16 Apr 2015                       | missed tax and wage payments                   |
 | Serie A 2018/19        | Chievo              | 3 off, 13 Sep 2018                                                              | false accounting                               |
 | Serie A 2020/21        | Napoli              | 1 off, 14 Oct 2020; 1 back, 22 Dec 2020, so none in the final table             | didn't turn up for a game at Juventus          |
@@ -203,6 +203,8 @@ These come from summaries of web search results, because this session's network 
 | Ligue 1 2023/24        | Montpellier         | 1 off, 25 Oct 2023                                                              | crowd trouble                                  |
 | Ligue 1 2026/27        | Marseille           | 1 off, 17 Dec 2026                                                              | missed a target for cutting wages              |
 | La Liga 2014/15        | Almería             | 3 off, after the last game                                                      | paid another club late                         |
+
+The owner added "cleared on appeal" to Napoli 2012/13 on 28 December 2026.
 
 The trio review found the last three to be added: Napoli 2020/21, Metz and Almería. Almería's shows in the Spanish federation's table, but not in every published one. A second search found none for the Bundesliga or the League of Ireland. The list may still not be complete, which is why the comparison above matters.
 
