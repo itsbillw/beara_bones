@@ -276,11 +276,61 @@ class BrowserSmokeTests(BrowserTestCase):
             nav = page.locator("#navbarNav")
             self.assertFalse(nav.is_visible())
             page.get_by_role("button", name="Toggle navigation").click()
-            nav.get_by_role("link", name="Learning").wait_for()
+            nav.get_by_role("link", name="Data").wait_for()
             overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
             self.assertFalse(overflow, "page scrolls sideways at 375px")
         finally:
             context.close()
+        self.assertNoBrowserErrors()
+
+    def test_the_owner_signs_in_from_a_football_page_and_out_again(self) -> None:
+        self._seed_season()
+        password = "s3cret-pass"  # pragma: allowlist secret  # nosec B105
+        get_user_model().objects.create_user("owner", password=password, is_staff=True)
+        address = self.url("/data?league=39&season=2025")
+        page = self.page
+        page.goto(address)
+        page.get_by_role("link", name="Owner sign-in").click()
+        page.get_by_label("Username").fill("owner")
+        page.get_by_label("Password").fill(password)
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url(address)
+        expect(page.get_by_role("button", name="Refresh pipeline")).to_be_visible()
+        page.get_by_role("button", name="account menu").click()
+        page.get_by_role("button", name="Sign out").click()
+        expect(page).to_have_url(self.url("/"))
+        expect(page.get_by_role("link", name="Owner sign-in")).to_be_visible()
+        self.assertNoBrowserErrors()
+
+    def test_the_homepage_cards_leave_no_gap(self) -> None:
+        for width in (1280, 390, 320):
+            with self.subTest(width=width):
+                context = self._new_context(viewport={"width": width, "height": 900})
+                self.addCleanup(context.close)
+                page = self._new_page(context)
+                page.goto(self.url("/"))
+                # The teaser changes the football card's height when it arrives.
+                expect(page.locator(".leaders--skeleton")).to_have_count(0)
+                # All in one go, in layout pixels, which the hover and reveal effects don't move.
+                grid, football, about, secret = page.evaluate(
+                    """() => [".bento", ".bento-card--football", ".bento-card--about", ".bento-card--secret"]
+                        .map((selector) => document.querySelector(selector))
+                        .map((el) => ({x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight}))"""
+                )
+                self.assertEqual(page.locator(".bento > *").count(), 3)
+                self.assertEqual(football["w"], grid["w"])
+                row_gap = about["y"] - (football["y"] + football["h"])
+                if width == 1280:
+                    self.assertEqual((about["w"], about["h"], about["y"]), (secret["w"], secret["h"], secret["y"]))
+                    self.assertEqual(about["x"], football["x"])
+                    self.assertEqual(secret["x"] + secret["w"], football["x"] + football["w"])
+                    self.assertAlmostEqual(secret["x"] - (about["x"] + about["w"]), row_gap, delta=1)
+                else:
+                    self.assertEqual((about["w"], secret["w"]), (grid["w"], grid["w"]))
+                    self.assertAlmostEqual(secret["y"] - (about["y"] + about["h"]), row_gap, delta=1)
+                self.assertFalse(
+                    page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), "scrolls sideways"
+                )
         self.assertNoBrowserErrors()
 
     def test_learning_requires_sign_in(self) -> None:

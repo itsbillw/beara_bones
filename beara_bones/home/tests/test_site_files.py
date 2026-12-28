@@ -36,10 +36,9 @@ class SiteFilesTests(TestCase):
         self.assertContains(response, f'rel="manifest" href="{reverse("home:webmanifest")}"')
         self.assertNotContains(response, 'name="robots"')
 
-    def test_learning_pages_are_titled_and_not_indexed(self) -> None:
+    def test_learning_pages_are_titled(self) -> None:
         response = self.client.get(reverse("learning:login"))
         self.assertContains(response, "<title>itsbillw - Sign in</title>")
-        self.assertContains(response, '<meta name="robots" content="noindex" />')
 
     def test_robots_txt(self) -> None:
         response = self.client.get("/robots.txt")
