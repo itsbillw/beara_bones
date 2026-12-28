@@ -37,17 +37,15 @@ needs_store = pytest.mark.skipif(not ENDPOINT, reason="needs a real store: make 
 
 @pytest.fixture
 def real_store(monkeypatch: pytest.MonkeyPatch) -> Any:
-    """A client for the real store, made from the settings as production's is, with new, empty buckets."""
+    """A client for the real store, made from the settings as production's is, with a new, empty bucket."""
     monkeypatch.delenv("S3_SECURE", raising=False)
     monkeypatch.setenv("S3_ENDPOINT", ENDPOINT)
     monkeypatch.setenv("S3_ACCESS_KEY", os.environ["TEST_STORE_ACCESS_KEY"])
     monkeypatch.setenv("S3_SECRET_KEY", os.environ["TEST_STORE_SECRET_KEY"])
     monkeypatch.setenv("S3_REGION", "garage")
     monkeypatch.setenv("S3_FOOTBALL_BUCKET", f"football-{uuid.uuid4().hex}")
-    monkeypatch.setenv("S3_LEARNING_BUCKET", f"learning-{uuid.uuid4().hex}")
     client = object_store.get_s3_client()
     object_store.ensure_bucket(client, object_store.football_bucket())
-    object_store.ensure_bucket(client, object_store.learning_bucket())
     return client
 
 
@@ -221,30 +219,30 @@ def test_a_file_that_the_store_has_lost_part_of_pauses_it_for_nobody(real_store,
 
 
 @needs_store
-def test_the_offsite_backup_copies_both_buckets(real_store, tmp_path):
+def test_the_offsite_backup_copies_the_football_bucket(real_store, tmp_path):
     from home.offsite import copy_offsite
 
-    football, learning = object_store.football_bucket(), object_store.learning_bucket()
-    name = "users/7/Résumé (final) 100%.pdf"
+    bucket = object_store.football_bucket()
+    name, page = "raw/Résumé (final) 100%.json", "raw/league=39/page-001.json"
     big = os.urandom(6 * 1024 * 1024)  # stored in parts, so it has no plain checksum to compare
-    object_store.put_bytes_object(real_store, learning, name, b"one")
-    object_store.put_bytes_object(real_store, learning, "users/7/untouched.bin", big)
-    object_store.put_bytes_object(real_store, football, "raw/league=39/page-001.json", b"{}")
+    object_store.put_bytes_object(real_store, bucket, name, b"one")
+    object_store.put_bytes_object(real_store, bucket, "raw/untouched.bin", big)
+    object_store.put_bytes_object(real_store, bucket, page, b"{}")
     backups, remote = tmp_path / "backups", tmp_path / "remote"
     backups.mkdir()
     (backups / "beara-20261222T033000Z.sql.gz").write_bytes(b"dump")
 
     copy_offsite(str(remote), backups)
-    assert (remote / learning / name).read_bytes() == b"one"
-    assert (remote / learning / "users/7/untouched.bin").read_bytes() == big
-    assert (remote / football / "raw/league=39/page-001.json").read_bytes() == b"{}"
+    assert (remote / bucket / name).read_bytes() == b"one"
+    assert (remote / bucket / "raw/untouched.bin").read_bytes() == big
+    assert (remote / bucket / page).read_bytes() == b"{}"
     assert [p.name for p in (remote / "db").iterdir()] == ["beara-20261222T033000Z.sql.gz"]
 
-    # A file replaced in the vault, even by one of the same length, keeps its old copy. An untouched one
+    # A file replaced in the store, even by one of the same length, keeps its old copy. An untouched one
     # isn't copied again. One deleted there stays in the backup.
-    object_store.put_bytes_object(real_store, learning, name, b"two")
-    real_store.remove_object(football, "raw/league=39/page-001.json")
+    object_store.put_bytes_object(real_store, bucket, name, b"two")
+    real_store.remove_object(bucket, page)
     copy_offsite(str(remote), backups)
-    assert (remote / learning / name).read_bytes() == b"two"
+    assert (remote / bucket / name).read_bytes() == b"two"
     assert [p.read_bytes() for p in (remote / "replaced").rglob("*") if p.is_file()] == [b"one"]
-    assert (remote / football / "raw/league=39/page-001.json").exists()
+    assert (remote / bucket / page).exists()

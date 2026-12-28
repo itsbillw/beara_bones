@@ -18,7 +18,7 @@ from django.urls import path
 
 from football.object_store import StoreTrouble
 from home import error_alerts
-from home.file_store import vault_store
+from home.file_store import badge_store
 from home.tests.fake_store import s3_error
 
 
@@ -65,7 +65,7 @@ def file_not_saved(request: HttpRequest) -> HttpResponse:
 
 
 def question_called_bad(request: HttpRequest) -> HttpResponse:
-    with vault_store():
+    with badge_store():
         raise s3_error("AuthorizationHeaderMalformed", 400)
 
 

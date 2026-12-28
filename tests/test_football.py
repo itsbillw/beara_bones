@@ -461,7 +461,6 @@ _S3_ENV_NAMES = (
     "S3_REGION",
     "S3_SECURE",
     "S3_FOOTBALL_BUCKET",
-    "S3_LEARNING_BUCKET",
 )
 
 
@@ -551,19 +550,18 @@ class TestObjectStore:
         assert not is_configured()
         assert football_bucket() == "football"
 
-    def test_the_buckets_can_be_renamed(self, s3_env) -> None:
-        from football.object_store import football_bucket, learning_bucket
+    def test_the_bucket_can_be_renamed(self, s3_env) -> None:
+        from football.object_store import football_bucket
 
-        s3_env(S3_FOOTBALL_BUCKET="pulls", S3_LEARNING_BUCKET="vault")
-        assert (football_bucket(), learning_bucket()) == ("pulls", "vault")
+        s3_env(S3_FOOTBALL_BUCKET="pulls")
+        assert football_bucket() == "pulls"
 
-    def test_bucket_defaults(self, s3_env) -> None:
-        from football.object_store import football_bucket, learning_bucket
+    def test_bucket_default(self, s3_env) -> None:
+        from football.object_store import football_bucket
 
         assert football_bucket() == "football"
-        assert learning_bucket() == "learning"
-        s3_env(S3_FOOTBALL_BUCKET="", S3_LEARNING_BUCKET="")  # as in .env.example: the same as unset
-        assert (football_bucket(), learning_bucket()) == ("football", "learning")
+        s3_env(S3_FOOTBALL_BUCKET="")  # as in .env.example: the same as unset
+        assert football_bucket() == "football"
 
     @pytest.mark.parametrize(
         ("endpoint", "secure_env", "expected_host", "expected_secure"),

@@ -90,7 +90,6 @@ STORE_ENV = {
     "S3_SECRET_KEY": "store-secret-zq9",  # pragma: allowlist secret
     "S3_REGION": "garage",
     "S3_FOOTBALL_BUCKET": "football",
-    "S3_LEARNING_BUCKET": "learning",
 }
 
 
@@ -324,7 +323,7 @@ class _FakeRcloneMixin:
 
 
 class OffsiteBackupTests(_FakeRcloneMixin, TestCase):
-    """home.offsite.copy_offsite: dumps and both buckets to the rclone remote, never deleting a live copy."""
+    """home.offsite.copy_offsite: dumps and the football bucket to the rclone remote, never deleting a live copy."""
 
     def setUp(self) -> None:
         self._install_fake_rclone()
@@ -340,22 +339,28 @@ class OffsiteBackupTests(_FakeRcloneMixin, TestCase):
 
         return copy_offsite(self.REMOTE, self.backups, now=datetime(2026, 12, 21, 4, 30, tzinfo=UTC))
 
-    def test_copies_dumps_then_each_bucket_then_prunes_old_dumps(self) -> None:
+    def test_copies_dumps_then_the_football_bucket_then_prunes_old_dumps(self) -> None:
         self._copy()
         argvs = [c["argv"] for c in self._calls()]
         self.assertEqual(argvs[0][:3], ["copy", str(self.backups), "offsite:beara/db"])
         self.assertIn("*.sql.gz", argvs[0])
-        self.assertEqual(argvs[1][:3], ["copy", "bearastore:learning", "offsite:beara/learning"])
-        self.assertEqual(argvs[2][:3], ["copy", "bearastore:football", "offsite:beara/football"])
-        self.assertEqual(argvs[3][:2], ["delete", "offsite:beara/db"])
-        self.assertEqual(argvs[3][argvs[3].index("--min-age") + 1], "90d")
-        self.assertEqual(argvs[4][:3], ["lsf", "offsite:beara/replaced", "--dirs-only"])
-        self.assertEqual(len(argvs), 5)  # nothing under replaced/ yet, so nothing to purge
+        self.assertEqual(argvs[1][:3], ["copy", "bearastore:football", "offsite:beara/football"])
+        self.assertEqual(argvs[2][:2], ["delete", "offsite:beara/db"])
+        self.assertEqual(argvs[2][argvs[2].index("--min-age") + 1], "90d")
+        self.assertEqual(argvs[3][:3], ["lsf", "offsite:beara/replaced", "--dirs-only"])
+        self.assertEqual(len(argvs), 4)  # nothing under replaced/ yet, so nothing to purge
+
+    def test_the_copy_leaves_the_vaults_bucket_alone(self) -> None:
+        """A server's settings may still name it, although the bucket is gone."""
+        with mock.patch.dict(os.environ, {"S3_LEARNING_BUCKET": "learning"}):
+            summary = self._copy()
+        self.assertFalse([c["argv"] for c in self._calls() if any("learning" in a for a in c["argv"])])
+        self.assertEqual(summary, "copied the dumps and the football bucket to offsite:beara")
 
     def test_replaced_folders_are_pruned_by_the_date_in_their_name_not_file_age(self) -> None:
         """A replaced file keeps its old modification time; pruning by file age would delete it at once."""
-        old = self.remote_root / "replaced" / "20260901T043000Z" / "learning"
-        recent = self.remote_root / "replaced" / "20261220T043000Z" / "learning"
+        old = self.remote_root / "replaced" / "20260901T043000Z" / "football"
+        recent = self.remote_root / "replaced" / "20261220T043000Z" / "football"
         for folder in (old, recent):
             folder.mkdir(parents=True)
             (folder / "doc.txt").write_text("previous version")
@@ -374,9 +379,9 @@ class OffsiteBackupTests(_FakeRcloneMixin, TestCase):
 
     def test_replaced_files_are_kept_under_a_dated_folder(self) -> None:
         self._copy()
-        learning = self._calls()[1]["argv"]
-        replaced = learning[learning.index("--backup-dir") + 1]
-        self.assertEqual(replaced, "offsite:beara/replaced/20261221T043000Z/learning")
+        football = self._calls()[1]["argv"]
+        replaced = football[football.index("--backup-dir") + 1]
+        self.assertEqual(replaced, "offsite:beara/replaced/20261221T043000Z/football")
 
     def test_store_keys_reach_rclone_only_through_its_environment(self) -> None:
         self._copy()
@@ -401,7 +406,7 @@ class OffsiteBackupTests(_FakeRcloneMixin, TestCase):
         """rclone exits 3 ("directory not found") when replaced/ doesn't exist yet, as on the first run."""
         with mock.patch.dict(os.environ, {"FAKE_RCLONE_FAIL_ON": "delete", "FAKE_RCLONE_FAIL_CODE": "3"}):
             self._copy()
-        self.assertEqual(len(self._calls()), 5)
+        self.assertEqual(len(self._calls()), 4)
 
     def test_missing_rclone(self) -> None:
         from home.offsite import OffsiteFailed

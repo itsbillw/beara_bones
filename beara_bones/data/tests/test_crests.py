@@ -326,19 +326,19 @@ class BusyPageTests(SimpleTestCase):
         file_store.reset()
         holding, done = threading.Event(), threading.Event()
 
-        def upload() -> None:
-            with file_store.vault_store(sending=True):
+        def long_request() -> None:
+            with file_store.badge_store():
                 holding.set()
                 done.wait(30)
 
         with fake_store(0.04) as asked:
-            uploader = threading.Thread(target=upload)
-            uploader.start()
+            other = threading.Thread(target=long_request)
+            other.start()
             try:
                 self.assertTrue(holding.wait(5))
                 _waited, types = self._load(range(21, 41))
             finally:
                 done.set()
-                uploader.join()
+                other.join()
         self.assertTrue(asked)
         self.assertEqual(set(types), {"image/webp"})

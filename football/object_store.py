@@ -46,13 +46,11 @@ class StoreTrouble(RuntimeError):
     """The store gave no usable answer.
 
     ``untold`` is true if nothing else may tell the owner of it, so a page that fails on it should.
-    ``broke_off`` is true if the answer began and then broke off: the store has lost part of that one file.
     """
 
-    def __init__(self, message: str, *, untold: bool = False, broke_off: bool = False) -> None:
+    def __init__(self, message: str, *, untold: bool = False) -> None:
         super().__init__(message)
         self.untold = untold
-        self.broke_off = broke_off
 
 
 def is_missing(error: BaseException) -> bool:
@@ -72,10 +70,6 @@ def is_configured() -> bool:
 
 def football_bucket() -> str:
     return _env("S3_FOOTBALL_BUCKET") or "football"
-
-
-def learning_bucket() -> str:
-    return _env("S3_LEARNING_BUCKET") or "learning"
 
 
 def _parse_endpoint(raw: str) -> tuple[str, bool | None]:

@@ -2,6 +2,8 @@
 
 **Status:** Accepted, 23 December 2026.
 
+**Note, 28 December 2026:** the learning vault has been removed, and the site now uses the store for badges only. What this record says about vault pages, documents, uploads and the clean-up after them no longer applies.
+
 ## Context
 
 A football page needs the file store only for its badges. Yet the site waited up to five minutes for each answer, several times over, and it can answer eight requests at once. So a store that took the call and never answered filled the site up, and every page waited behind the badges. In a rehearsal, a football page then hadn't come after two minutes (its record is in git: `git show 775e8b8:docs/releases/file-store-outage/rehearsal.md`). The vault also said "Document deleted" when the store had never answered.
