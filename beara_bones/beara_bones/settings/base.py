@@ -60,6 +60,7 @@ TEMPLATES = [
                 "home.context_processors.self_hosted_services",
                 "home.context_processors.site_meta",
                 "home.context_processors.release",
+                "home.context_processors.contact",
             ],
             "builtins": ["home.templatetags.icons"],
         },
@@ -241,6 +242,12 @@ CONTENT_SECURITY_POLICY = {
 CSP_REPORT_ONLY = os.getenv("CSP_REPORT_ONLY", "").strip().lower() in {"1", "true", "yes"}
 SECURE_CSP = {} if CSP_REPORT_ONLY else CONTENT_SECURITY_POLICY
 SECURE_CSP_REPORT_ONLY = CONTENT_SECURITY_POLICY if CSP_REPORT_ONLY else {}
+
+# How visitors reach the site's owner. The site shows them to everyone, so nothing private goes here.
+# Each one left empty (the default) leaves its link out. Without an email there is no security.txt.
+CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "").strip()
+MASTODON_URL = os.getenv("MASTODON_URL", "").strip()
+INSTAGRAM_URL = os.getenv("INSTAGRAM_URL", "").strip()
 
 # A public Uptime Kuma instance, e.g. https://status.example.com. Empty (the default) disables
 # the landing page's status dots and the footer pulse.

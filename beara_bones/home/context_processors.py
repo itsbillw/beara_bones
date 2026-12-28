@@ -3,6 +3,7 @@
 import re
 
 from beara_bones.release import release_id
+from django.conf import settings
 from django.http import HttpRequest
 from django.templatetags.static import static
 
@@ -27,4 +28,13 @@ def site_meta(request: HttpRequest) -> dict[str, str]:
     return {
         "canonical_url": request.build_absolute_uri(request.path),
         "og_image_url": request.build_absolute_uri(static(OG_IMAGE)),
+    }
+
+
+def contact(request: HttpRequest) -> dict[str, str]:
+    """How to reach the owner, for the footer and the About page; an empty one has no link."""
+    return {
+        "contact_email": settings.CONTACT_EMAIL,
+        "mastodon_url": settings.MASTODON_URL,
+        "instagram_url": settings.INSTAGRAM_URL,
     }

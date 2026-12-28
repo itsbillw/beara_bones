@@ -242,6 +242,33 @@ class SignInLinkTests(TestCase):
         self.assertContains(self.client.get("/"), "Owner sign-in")
 
 
+class ContactLinksTests(TestCase):
+    """How to reach the owner comes from the settings, never from the code."""
+
+    @override_settings(
+        CONTACT_EMAIL="hello@example.com",
+        MASTODON_URL="https://mastodon.example/@me",
+        INSTAGRAM_URL="https://instagram.example/me",
+    )
+    def test_the_footer_and_the_about_page_link_to_what_is_set(self) -> None:
+        home = self.client.get(reverse("home:index"))
+        self.assertContains(home, 'href="mailto:hello@example.com"', count=1)
+        # rel="me" is how Mastodon checks that the site and the profile are the same person's.
+        self.assertContains(home, 'href="https://mastodon.example/@me" rel="me noopener"', count=1)
+        self.assertContains(home, 'href="https://instagram.example/me"', count=1)
+        about = self.client.get(reverse("home:about"))
+        self.assertContains(about, 'href="mailto:hello@example.com"', count=2)
+
+    @override_settings(CONTACT_EMAIL="", MASTODON_URL="", INSTAGRAM_URL="")
+    def test_what_is_not_set_has_no_link(self) -> None:
+        for page in ("home:index", "home:about"):
+            with self.subTest(page=page):
+                response = self.client.get(reverse(page))
+                for text in ("mailto:", "Mastodon", "Instagram", "#envelope", 'href=""'):
+                    self.assertNotContains(response, text)
+                self.assertContains(response, 'href="https://github.com/itsbillw"')
+
+
 @override_settings(UPTIME_KUMA_URL="https://status.itsbillw.eu")
 class SitePulseTests(TestCase):
     """The footer's 'all systems go' pill, from Uptime Kuma."""

@@ -135,7 +135,10 @@ S3_ENDPOINT=127.0.0.1:3900
 S3_ACCESS_KEY=<key id>
 S3_SECRET_KEY=<secret>
 TASK_WORKER=true
+CONTACT_EMAIL=<an address visitors may see>
 ```
+
+Without `CONTACT_EMAIL` the site has no email link and no `security.txt`, the file that says where to report a security problem. `MASTODON_URL` and `INSTAGRAM_URL` add those links to the footer.
 
 To generate a secret key, run:
 

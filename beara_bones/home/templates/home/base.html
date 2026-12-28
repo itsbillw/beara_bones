@@ -244,24 +244,30 @@
         <div>
           <h2 class="footer-heading" id="footer-elsewhere">Say hi</h2>
           <ul class="footer-links" aria-labelledby="footer-elsewhere">
-            <li>
-              <a href="https://mastodon.social/@itsbillw" rel="me noopener" target="_blank">
-                {% icon "mastodon" %} Mastodon
-              </a>
-            </li>
-            <li>
-              <a href="https://www.instagram.com/itsbillw/" rel="noopener" target="_blank">
-                {% icon "instagram" %} Instagram
-              </a>
-            </li>
+            {% if mastodon_url %}
+              <li>
+                <a href="{{ mastodon_url }}" rel="me noopener" target="_blank">
+                  {% icon "mastodon" %} Mastodon
+                </a>
+              </li>
+            {% endif %}
+            {% if instagram_url %}
+              <li>
+                <a href="{{ instagram_url }}" rel="noopener" target="_blank">
+                  {% icon "instagram" %} Instagram
+                </a>
+              </li>
+            {% endif %}
             <li>
               <a href="https://github.com/itsbillw" rel="noopener" target="_blank">
                 {% icon "github" %} GitHub
               </a>
             </li>
-            <li>
-              <a href="mailto:admin@itsbillw.eu">{% icon "envelope" %} Email</a>
-            </li>
+            {% if contact_email %}
+              <li>
+                <a href="mailto:{{ contact_email }}">{% icon "envelope" %} Email</a>
+              </li>
+            {% endif %}
           </ul>
         </div>
       </div>
