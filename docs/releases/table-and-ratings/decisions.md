@@ -86,3 +86,4 @@ Small points from the reviews. Those that have been fixed since say so; nobody h
 29. An old season whose result never came says "Final table" and names its champion, but still shows "Next up", how many games were played and "simulations of the 1 games left" (final review).
 30. If the new season is loaded while a game that decides the title is still to be played, the C can be early. The guide now says to check first (final review).
 31. The last two season labels under the rating chart overlap by 1 to 3 pixels, and at 360 pixels wide the row of table views touches the card's edge. Both are already in the live version (the real-season check).
+32. From before this work: with a wide font on a phone 320 pixels wide, the last table view, "Half time", is almost wholly off the screen, so it can't be tapped. The row of views should wrap or scroll. The UX expert asks for this soon after the release.

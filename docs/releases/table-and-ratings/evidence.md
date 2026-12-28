@@ -1,10 +1,10 @@
 # Evidence: the correct table and shared ratings
 
-Release check of 28 December 2026, on the branch `claude/kind-bohr-iinfi2`, compared with `main` at `01c375a`. **Exact version tested: `d5526f8`.** Only papers in `docs/` have changed since.
+Release check of 28 December 2026, on the branch `claude/kind-bohr-iinfi2`, compared with `main` at `01c375a`. **Exact version tested: `c63615c`.** Only papers in `docs/` have changed since.
 
 **No reviewer blocked the release.** UX passes it. QA, security and platform pass it with conditions, listed below. The product-advisor supports it.
 
-**The owner approved this evidence on 28 December 2026** and asked for the pull request.
+**The owner approved this evidence on 28 December 2026** and asked for the pull request. The version then was `d5526f8`. GitHub's checks on the pull request found one fault, the owner asked for it to be fixed, and `c63615c` is that fix: see "What changed after the approval".
 
 ## The conditions, and where each stands
 
@@ -106,9 +106,15 @@ The four reviewers began on `2c2320e`. Then the owner decided three things, and 
 
 The other commits changed only papers. QA ran the main, browser and JavaScript tests again on `d5526f8`.
 
+## What changed after the approval
+
+GitHub's browser tests failed on the pull request. Its computer has a wider font than the one used here, and in that font the short code "WOL" was cut to "W…" on phones 390, 381 and 320 pixels wide. It happened only in the fullest possible row: a champion that went up and has an asterisk. The same fault was then produced here with the same kind of font.
+
+`c63615c` lets the small gaps beside the code give way instead. It changes the page's styling and the test, nothing else. The test is as strict as before, and now tries a wide font on any computer. In an ordinary font, pictures of the table before and after are identical. The UX expert looked at it and passes it. QA, security and platform didn't look at it again.
+
 ## Tests
 
-Run by the lead on `d5526f8`, with nothing uncommitted.
+Run by the lead on `c63615c`, with nothing uncommitted. `make dbt-checks` alone ran on `d5526f8`: the data models are the same in both.
 
 | Command                                                       | Closing lines                                                                             |
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -119,7 +125,7 @@ Run by the lead on `d5526f8`, with nothing uncommitted.
 | `make dbt-checks`                                             | `PASS=78 WARN=0 ERROR=0`, with local copies of two packages that can't be downloaded here |
 | `make typecheck`                                              | `Success: no issues found in 213 source files`                                            |
 | `uv run pre-commit run --all-files`, `makemigrations --check` | Clean                                                                                     |
-| `make lighthouse` (speed limits)                              | Within every limit. Football page 244.5 KB of 260, scripts 98.0 KB of 99                  |
+| `make lighthouse` (speed limits)                              | Within every limit. Football page 244.8 KB of 260, scripts 98.0 KB of 99                  |
 
 The skipped tests are the browser tests, which run separately, and those that need a storage server. An earlier run the same morning failed because this computer's database had stopped after a restart. It was started again, and the whole suite was run again from the beginning.
 
@@ -548,3 +554,12 @@ I can predict problems, but I haven't watched anyone use this. In order of impor
 - **Napoli 2012/13 is clear and fair.** At matchweeks 18 and 20 the note reads: "2 points taken off (match-fixing case, points deduction overturned on appeal), later given back." It is gone by matchweek 21. "Later given back" now partly repeats the words before it, but it misleads nobody and needn't change.
 - **Still open, for after the release:** findings 2, 3, 4 and 6. "Top two" still needs testing with real people: ask, "What is Birmingham's chance of promotion?"
 - **Not checked again:** the rest of the page. My earlier "Not checked" list still applies.
+
+#### Third look, at the fix for wide fonts
+
+**VERDICT NOW: PASS.** I read the change, looked at the before and after pictures, and measured the table in the wide font on made-up data, in Chromium only.
+
+1. **The tight row at 320 pixels is clear enough.** "WOL*CP" is cramped, with under 2 pixels either side of the asterisk, but every character shows and nothing overlaps. "WOL" is far better than "W…", which didn't name the club. Of the rows with marks, only this fullest one gets tighter.
+2. **Keyboard focus and touch are no worse.** The club button is as tall as before (about 22 pixels, in rows 44 pixels apart). In the tight row it is 7 pixels wider, because the code is whole. The focus outline still shows all round it, though it touches the asterisk there.
+3. **The last tab can wait, but not for long.** In the wide font, "Half time" can be tapped at 390, 381 and 360 pixels, though it is partly cut off at 360. At 320 only 7 of its 60 pixels show and the page doesn't scroll sideways, so in practice touch users can't reach it. A keyboard can, but the tab stays out of sight. This change didn't cause it, and the live version has a milder form in ordinary fonts. Smallest fix, soon after release: let the row of tabs wrap or scroll.
+4. **Not checked:** real phones, Safari, Firefox, screen readers, dark mode, larger text with this change, the real seasons, and the full test suite (the one layout test I ran passed). That ordinary fonts look the same rests on the pictures and the engineer's report.
