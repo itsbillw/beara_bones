@@ -1,6 +1,6 @@
 # Remove the learning vault: design
 
-Status: **waiting for the owner's approval.** Written on 28 December 2026.
+Status: **approved by the owner on 28 December 2026,** who also agreed to build it without `/trio-review` and `/plan-review`. `/release-check` stays.
 
 ## Why
 
