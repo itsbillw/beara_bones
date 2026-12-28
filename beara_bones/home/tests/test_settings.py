@@ -89,6 +89,13 @@ class ContentSecurityPolicyTests(TestCase):
                 self.assertEqual(policy["form-action"], "'self'")
                 self.assertEqual(policy["frame-ancestors"], "'none'")
 
+    def test_nothing_is_allowed_that_only_the_vault_needed(self) -> None:
+        """Pictures made in the browser (blob:) and background scripts were for its file previews."""
+        policy = self.client.get(reverse("home:index")).headers["Content-Security-Policy"]
+        self.assertNotIn("blob:", policy)
+        self.assertNotIn("worker-src", policy)
+        self.assertNotIn("django.contrib.postgres", settings.INSTALLED_APPS)
+
 
 class SecretKeyTests(TestCase):
     def _import(self, module: str) -> subprocess.CompletedProcess[str]:

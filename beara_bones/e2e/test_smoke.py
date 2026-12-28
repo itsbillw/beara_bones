@@ -342,6 +342,12 @@ class BrowserSmokeTests(BrowserTestCase):
             self.page.keyboard.press("Enter")
             self.page.wait_for_url("**/admin/login/**")
             self.assertEqual(next_of(self.page.url), [chosen])
+        with self.subTest("screen reader: a click with no pointer and no keyboard focus first"):
+            self.page.goto(self.url("/data?league=39&season=2025"))
+            self.page.evaluate("path => history.replaceState(null, '', path)", chosen)
+            link.dispatch_event("click")
+            self.page.wait_for_url("**/admin/login/**")
+            self.assertEqual(next_of(self.page.url), [chosen])
         self.assertNoBrowserErrors()
 
     def test_the_homepage_cards_leave_no_gap(self) -> None:
