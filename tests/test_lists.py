@@ -175,7 +175,7 @@ def test_the_designs_places_are_included():
         assert not missing, (
             f"Agreed places missing from league {league}, season {season}: {missing}. Put the old line back. "
             "If the league changed its rules, write the old rule's last season in that line's season_to, "
-            "and add a line for the new rule."
+            "and add a line for the new rule. If it changed in 2026 or earlier, tell Claude: this test changes too."
         )
 
 
