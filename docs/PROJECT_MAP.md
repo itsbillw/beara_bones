@@ -10,28 +10,26 @@ This file is public. Some security details are left out on purpose and were give
 
 ## In short
 
-- The football pages are in good shape. The vault (the private notes library) isn't ready for more members yet.
+- The football pages are in good shape. The site also had a private library of notes, which has been removed ([ADR-0030](adr/0030-the-learning-vault-is-removed.md)).
 - Merging to `main` puts code live by itself, probably within 40 minutes in the daytime. There is no rehearsal copy.
 - Most releases can be undone with the **Revert** button on GitHub. A release that removes stored data can't, and the steps for that have never been practised.
-- The most urgent job is to prove that the backups work, uploaded files included.
+- The most urgent job is to prove that the backups work.
 
 ## 1. What it does and its main parts
 
 It is the source of [itsbillw.eu](https://itsbillw.eu), a personal website run from a Raspberry Pi (a small, cheap computer) at home. It has:
 
 - **Public pages:** a homepage, an About page, a football page with tables, charts and team pages, and a "How this works" page about the football data. The league table takes off the points that a league took off a club, with a footnote that says why, and marks who won, went up and went down. Each club has a strength rating, on one scale for the Premier League and the Championship, so its line goes on when it moves between them. A "Fixtures and results" card shows a season's games a matchweek at a time, the play-offs, and the clubs that went up and down.
-- **The Learning vault:** an invite-only library of notes and PDFs. Each member sees only their own files.
-- **An admin area** for the owner: leagues, seasons, invites and accounts.
+- **An admin area** for the owner: leagues, seasons and accounts. The way in is the small "Owner sign-in" link at the bottom of every page.
 
 | Part            | What it does                                                                                                            | Where it lives                                             |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | Website         | Shows the pages. It only displays football facts; it doesn't work them out                                              | `beara_bones/home`, `beara_bones/data`                     |
-| Vault           | Accounts, notes, PDFs, search, zip import and export                                                                    | `beara_bones/learning`                                     |
 | Pipeline        | Fetches match data, checks it, works out tables and statistics                                                          | `football/`, `data_modelling/`                             |
 | Scheduler       | Starts the nightly football update and records each run (a tool called Dagster; a simple timer is kept as the way back) | `beara_bones/orchestration`, `deploy/`                     |
-| Database        | Accounts, note titles, finished football tables (Postgres)                                                              | On the Pi                                                  |
-| File store      | Uploaded files, club crests and the raw football downloads (Garage)                                                     | On the Pi                                                  |
-| Outside helpers | API-Football supplies the data; Telegram carries alerts; Uptime Kuma watches for silence                                | API-Football and Telegram are outside; see risk 7 for Kuma |
+| Database        | The owner's account, finished football tables (Postgres)                                                                | On the Pi                                                  |
+| File store      | Club crests and the raw football downloads (Garage)                                                                     | On the Pi                                                  |
+| Outside helpers | API-Football supplies the data; Telegram carries alerts; Uptime Kuma watches for silence                                | API-Football and Telegram are outside; see risk 4 for Kuma |
 
 **How a result reaches the screen.** At 23:45 Spain time the pipeline asks API-Football for each league's current season. It saves the raw answer, checks it, recalculates every table, then swaps the new set in all at once. Visitors see results the next day, not live. If a check fails, the site keeps the previous night's data and the owner gets a Telegram message.
 
@@ -107,7 +105,7 @@ How it is set up: [deployment.md](deployment.md#self-deploying). Why: [ADR-0023]
 
 ## 4. Hosting, staging and undoing a release
 
-**Hosting.** Everything is on one Raspberry Pi 4 at home: the site, the database, the uploaded files and the most recent backups, all on one disk according to the documents. It depends on that disk, one power supply, one home internet connection and GitHub.
+**Hosting.** Everything is on one Raspberry Pi 4 at home: the site, the database, the file store and the most recent backups, all on one disk according to the documents. It depends on that disk, one power supply, one home internet connection and GitHub.
 
 **Staging.** There is no staging copy (a private copy for rehearsing a release). Users see every change first. The [release template](templates/deployment-plan.md) asks for a staging rehearsal, so those boxes can't honestly be ticked today.
 
@@ -124,96 +122,70 @@ It can be done sooner by someone who can sign in to the Pi: follow [part 4 of "W
 **C. The database changed.** It depends on the change:
 
 - **It only added things:** use B. Part 4, which B links to, recognises such a change and goes on. If it stopped you over the database, yours is the other kind. The old code ran against the newest such change when we tried it.
-- **It removed or reshaped things:** don't revert. The old code would look for data that has gone, pages would fail, and the Pi would still call it a success (tried). The database copy made just before the release has to be restored, and **anything members added since then is lost**. The [restore steps](deployment.md#operations) leave out pausing releases, stopping Dagster and going back to the old code first. So don't begin with them: work out the full steps with Claude first.
+- **It removed or reshaped things:** don't revert, unless the guide says that you can, as it does for [the notes library](deployment.md#the-learning-vaults-removal-once-after-the-release-that-removes-it). The old code would look for data that has gone, pages would fail, and the Pi would still call it a success (tried). The database copy made just before the release has to be restored, and **anything added since then is lost**. The [restore steps](deployment.md#operations) leave out pausing releases, stopping Dagster and going back to the old code first. So don't begin with them: work out the full steps with Claude first.
 
 **Never rehearsed, as far as the project shows:** any undo on the real Pi, or restoring the database as part of one.
 
 ## 5. How well it is tested
 
-**Well overall, and very well for the football data. The vault was the weak spot. Since 25 December 2026, tests keep members' files apart and hold the limits on uploads.**
+**Well overall, and very well for the football data.**
 
-- There are about 1,700 automated tests, 130 of them in a real browser. None failed here on 28 December 2026.
-- We broke two important things on purpose, to see if the tests would notice. Letting bad football data through was caught by nine tests. Letting one member delete another member's notes was not caught at all. It is now: we took out each check that keeps members apart, one at a time, and each time a test failed (tried on 25 December).
+- There are about 1,600 automated tests, 137 of them in a real browser. None failed here on 28 December 2026.
+- We let bad football data through on purpose, to see if the tests would notice. Nine of them did.
 - A plain `make test` can skip 11 backup tests without saying so loudly, if the machine's database tool is older than version 17. GitHub has the right version and runs them.
 
 | Area                                        | How well tested                                                         |
 | ------------------------------------------- | ----------------------------------------------------------------------- |
 | Football data checks, tables and publishing | Strong                                                                  |
 | Automatic releases                          | Strong, but on stand-ins, never a real server                           |
-| Sign-in, lockout and invites                | Good                                                                    |
+| Sign-in and lockout                         | Good                                                                    |
 | Backups and restore                         | Good for the database; nothing opens a restored file                    |
 | Football page in the browser                | Good for the league table, ratings and fixtures card; fair for the rest |
-| PDF reader                                  | Fair                                                                    |
-| Keeping members' files apart                | Strong                                                                  |
-| Upload, import and export in the vault      | Good for the limits, weak in the browser                                |
 
 **Important areas with no tests:**
 
-1. **Uploading a file in the browser,** and the owner's progress panel for football updates.
-2. **Awkward files.** We found cases that show the server-error page: a very long file name, and importing a file that isn't a zip.
-3. **Updating a database that already has real data in it.** Nearly all tests start from an empty one.
-4. **The front web server's settings (NGINX).** They exist only as text in the deployment guide, so nothing checks that the live ones match.
-5. **The steps in [When the site is down](deployment.md#when-the-site-is-down).** Tests cover the Pi's link to them, which database changes are safe to go back from, and how the guide finds the version to go back to. Nothing warns you if an edit breaks another step, or if other new words in the messages of `scripts/self_deploy.py` no longer match the ones that the guide looks for. After either, try the steps on a private copy, never on the Pi. Its scripts are in git: `git checkout 775e8b8 -- docs/releases/release-while-down/private-copy` brings them back. How to use them is under "How to do it again" in `git show 775e8b8:docs/releases/release-while-down/rehearsal.md`.
+1. **The owner's progress panel for football updates,** in the browser.
+2. **Updating a database that already has real data in it.** Nearly all tests start from an empty one.
+3. **The front web server's settings (NGINX).** They exist only as text in the deployment guide, so nothing checks that the live ones match.
+4. **The steps in [When the site is down](deployment.md#when-the-site-is-down).** Tests cover the Pi's link to them, which database changes are safe to go back from, and how the guide finds the version to go back to. Nothing warns you if an edit breaks another step, or if other new words in the messages of `scripts/self_deploy.py` no longer match the ones that the guide looks for. After either, try the steps on a private copy, never on the Pi. Its scripts are in git: `git checkout 775e8b8 -- docs/releases/release-while-down/private-copy` brings them back. How to use them is under "How to do it again" in `git show 775e8b8:docs/releases/release-while-down/rehearsal.md`.
 
-## 6. The ten biggest risks, worst first
+## 6. The biggest risks, worst first
 
-1. **Members' notes and files could be lost for good.** Everything is on one disk. A nightly encrypted copy to somewhere else was added on 21 December, but it stays off until someone sets it up on the Pi, and we found no sign that it has run. The twice-monthly restore test covers the database and never opens an uploaded file. The server's own settings aren't copied at all. _For users:_ if the disk fails, notes, PDFs and accounts could be gone, or the site could be down for days while it is rebuilt by hand.
+1. **The site could be lost, and be away for days.** Everything is on one disk. A nightly encrypted copy to somewhere else was added on 21 December, but it stays off until someone sets it up on the Pi, and we found no sign that it has run. The twice-monthly restore test covers the database and never opens a file from the file store. The server's own settings aren't copied at all. _For users:_ if the disk fails, the site could be down for days while it is rebuilt by hand.
 
-2. **A bad release reaches everyone, and undoing it could make things worse.** There is no staging copy. The [steps for "it went live but it's wrong"](deployment.md#4-go-back-to-the-version-before) haven't been followed on the real Pi, and no way back from a release that removes data has been practised. _For users:_ broken pages for hours, or losing whatever they added that day.
+2. **A bad release reaches everyone, and undoing it could make things worse.** There is no staging copy. The [steps for "it went live but it's wrong"](deployment.md#4-go-back-to-the-version-before) haven't been followed on the real Pi, and no way back from a release that removes data has been practised. _For users:_ broken pages for hours.
 
-3. **"Deleted" doesn't always mean deleted, and members aren't told what is kept.** Deleting a document in the admin leaves its file behind (tried). If the file store is down, the vault now says "Not deleted" and keeps the document in the list, so "Document deleted" is true (tried). But the text of a deleted note can stay among the site's saved copies on the server, where members can't see it; that is to be fixed before anyone is invited to the vault. Backup copies are kept too. There is no privacy notice, and members can't close their own account. _For users:_ private notes can outlive their wish to remove them. This may also be a legal duty under data-protection law (GDPR), so ask someone qualified.
+3. **Control of the owner's GitHub account is control of the server.** Anything merged runs on the Pi within minutes with no second approval, and the documented setup gives the website, the releases and the backups the same user account on the Pi. _For users:_ one stolen login could take the site over.
 
-4. **Control of the owner's GitHub account is control of the server.** Anything merged runs on the Pi within minutes with no second approval, and the documented setup gives the website, the releases and the backups the same user account on the Pi. _For users:_ one stolen login could expose private notes or take the site over.
+4. **If the Pi goes down, probably nobody is told.** The site's own About page lists Uptime Kuma, the tool meant to notice, as running on the same Pi. The documents also mention a 04:00 backup that stops the database, so the site may be down for a while every night. _For users:_ they find an outage before the owner does.
 
-5. **A future change could open up private notes.** This is much less likely since 25 December 2026: tests now cover every rule that keeps members apart, and a new page without such a test fails the checks (see section 5). Changes still go live automatically. _For users:_ another member could read, change or delete their private files.
-
-6. **One badly written note broke all of a member's notes. Fixed on 25 December 2026.** A header with an extra colon, such as `title: Notes: part one`, made every note that member opened show an error page. Such a header is now shown as text at the top of its note, and the other notes open as usual (tested). _For users:_ importing an existing collection no longer sets it off.
-
-7. **If the Pi goes down, probably nobody is told.** The site's own About page lists Uptime Kuma, the tool meant to notice, as running on the same Pi. The documents also mention a 04:00 backup that stops the database, so the site may be down for a while every night. _For users:_ they find an outage before the owner does.
-
-8. **Football data can go stale or wrong, sometimes without a warning.** _For users:_ old tables, or most of a season missing. Three ways it can happen:
+5. **Football data can go stale or wrong, sometimes without a warning.** _For users:_ old tables, or most of a season missing. Three ways it can happen:
    - Someone has to remember to switch each group of leagues to the new season. If they forget, the update keeps fetching last season, no alert is sent and the public page still says "On schedule" (partly tried, partly read). Leagues that run by calendar year, such as the League of Ireland, are due about now.
    - A cut-short answer is accepted. When we fed in 12 matches, they replaced a season of 380 (tried).
    - One league's bad data can stop the update for every league, and no command rejects the bad download (tried). This one is unlikely, and the owner does get an alert.
 
-9. **A file store in trouble stops the vault, without a clear message.** It no longer stops the football pages, which was the bigger half of this risk. In a rehearsal with a stuck store, a football page used to take over two minutes; now it takes half a second, some badges show the team's initials, and the owner gets a Telegram message ([ADR-0026](adr/0026-the-site-gives-up-on-the-file-store.md)). It hasn't been tried on the Pi. Still to come are the vault's own messages: a page that needs a file gives up within seconds, but a note then shows the general error page, and a PDF an empty box. _For users:_ members can't tell whether their file is lost or only out of reach for now.
-
-10. **The tool that makes notes safe to display is no longer maintained.** Its makers (the package is called `bleach`) stopped on 5 June 2026, so new flaws won't be fixed. It removed every hostile sample we tried. The daily package check looks for known faults, so it won't warn about this. _For users:_ nothing today; over time, a growing chance that a hostile note could act as the person reading it.
-
-**Just outside the ten:** the league table can still differ from the official one, in two ways.
+**Just outside these:** the league table can still differ from the official one, in two ways.
 
 - **Clubs level on points in Spain and Italy.** Every league is ranked by points, goal difference, then goals scored. Spain and Italy use the games between the level clubs first, so a few places may be wrong. A line under their tables says so.
 - **A new points deduction, until somebody adds it.** The points come from [a list kept by hand](pipeline.md#points-taken-off-a-club). Nothing notices a new ruling in the season being played, so the table is wrong until somebody notices and adds a line. [A command](pipeline.md#compare-our-points-with-the-suppliers) compares our points with the supplier's when somebody runs it. When this was written, it had never read a real answer from the supplier.
 
+**When the file store is in trouble,** football pages still open, some badges show the team's initials, and the owner gets a message ([ADR-0026](adr/0026-the-site-gives-up-on-the-file-store.md)). In a rehearsal with a stuck store, a page took half a second. It hasn't been tried on the Pi. The site asks the store only for badges that it hasn't kept yet, so the message can come late or not at all. The nightly update notices, and sends its own.
+
 ## 7. Where people get stuck or give up today
 
 Found by using a private copy of the site as each type of user. We have no visitor numbers, so the order is a judgement.
-
-**A first-time visitor**
-
-- The homepage card says "Open the vault", but it leads to a sign-in page. Both now say that the vault is by invitation only. There is still nothing there for somebody without an invitation.
 
 **A football follower on a phone**
 
 - In "Projected finish", the title, top-four and relegation chances are off the right-hand edge. A small line above the table says to scroll for them.
 - Some team names are cut to "Ca…" or "P..", and the 1 to 5 difficulty numbers are explained only when you hover with a mouse.
 
-**A vault member**
-
-- **Forgotten password:** there is no reset link and no contact. After five wrong tries they are locked out for 15 minutes. Signed-in members can't change their password either.
-- **First visit:** the invite says only "You've been invited", not to what or by whom. They land in an empty vault and must create a folder before they can add anything.
-- **Reading a PDF:** on a phone the text is tiny and the + button doesn't enlarge it. A screen reader (software that reads the page aloud for blind people) gets none of the document's text, so those members can't read PDFs here at all.
-- **Writing a note:** leaving the page loses unsaved typing without a warning.
-- **Search:** it looks only at titles and file names, as the homepage now says. People may still think a note is lost.
-- **Importing a zip:** files it can't handle are skipped without a word, so someone could delete the originals.
-- **Large uploads (possible, not checked):** the site promises 25 MB. The web server settings in our guide don't raise that server's usual limit of 1 MB. If the live server matches the guide, most PDFs would be refused.
-
 **The owner**
 
-- The invite screen shows a shortened address that doesn't work if copied, and nothing emails it to the person.
+- The sign-in page belongs to the admin and doesn't look like the rest of the site. It has no link for a forgotten password: that takes a command on the Pi.
 - The page with "Rebuild from storage" isn't linked from the admin home page.
 
-**What works well:** automatic accessibility checks found nothing on the six public pages, upload errors name the file and the reason, and PDFs reopen where you stopped.
+**What works well:** automatic accessibility checks found nothing on the six public pages.
 
 ## 8. Questions for you
 
@@ -225,25 +197,17 @@ Found by using a private copy of the site as each type of user. We have no visit
 4. Has the League of Ireland's 2026 season finished, and is 2027 set up in the admin?
 5. Does your GitHub account use a passkey or two-step sign-in, and which apps can write to this repository?
 
-**About the vault**
-
-6. Is it meant to share your notes, or to give each person a private space? The homepage suggests the first; it does the second.
-7. Who are the members, how many are there, and do you plan to invite more soon?
-8. Are you happy to reset passwords by hand, or do you want people to do it by email?
-9. How long should a deleted document stay in the backups?
-10. What is the largest upload the live web server accepts?
-
 **About the football page**
 
-11. Who is it for: casual fans, or people who enjoy statistics?
-12. Which leagues are live, and must their tables match the official ones? Is next-day data enough?
+6. Who is it for: casual fans, or people who enjoy statistics?
+7. Which leagues are live, and must their tables match the official ones? Is next-day data enough?
 
 **About running it**
 
-13. What is the 04:00 backup, where does it copy to, and how long is the site down?
-14. Has a release ever failed on the Pi, and how long does one take there? The file `deploys.log` would show it.
-15. Dagster runs the nightly update. Do you want to keep the simple timer as the way back?
-16. Do you have a spare machine that could be a staging copy, and can anyone else sign in to the Pi if you're away?
+8. What is the 04:00 backup, where does it copy to, and how long is the site down?
+9. Has a release ever failed on the Pi, and how long does one take there? The file `deploys.log` would show it.
+10. Dagster runs the nightly update. Do you want to keep the simple timer as the way back?
+11. Do you have a spare machine that could be a staging copy, and can anyone else sign in to the Pi if you're away?
 
 When this was written there was no list of stakeholders, so none of it was checked against what people have been promised. There is one now: [STAKEHOLDERS.md](STAKEHOLDERS.md).
 
@@ -251,23 +215,15 @@ When this was written there was no list of stakeholders, so none of it was check
 
 None of this is done, and none of it has a date. The list was moved here on 26 December 2026 from the papers of finished releases.
 
-**To do before anyone is invited to the vault**
+**To do once, when the release without the notes library has worked for a day**
 
-- Say so when a page or PDF can't get its file, and offer to try again. The PDF reader's message must also work with a screen reader.
-- Keep the typed text when a save fails. Say what didn't happen when a new note, an upload, an import or an export fails, and never hand over an incomplete export. Mark "Not deleted" as an alert.
-- Watch a few people meet these messages. After a failed save, do they think that the text is gone? That matters most. Do they notice "Not deleted", and can they read the one about a refused zip before it goes?
-- Let a note whose file is missing say so on its page, and be deleted there. Show an icon, not a broken picture, for a PDF whose preview can't load.
-- Remove a deleted note's text from the site's saved copies (risk 3), and clear up the hidden pieces of failed uploads.
-- Compare the stored files with the documents, without changing anything. Before 24 December 2026 the vault could say "Document deleted" when the file had stayed.
-- Stop slow preview pictures from holding up other pages ([ADR-0026](adr/0026-the-site-gives-up-on-the-file-store.md)).
-- Refuse a zip with a folder name that is too long, or a note with a very long title, with a clear sentence.
-- Tell the owner of a damaged note as soon as it is skipped, not only when somebody opens it. Write and try the steps to put back a single file.
-- Make a document's two file keys read-only in the admin. An administrator can type one by hand today, and so attach the wrong file. Members can't.
-- Ask somebody qualified in data protection what may be kept after a delete, what members must be told, and whether screenshots of the site's log may be shown to an AI service.
+- Follow [the clean-up list](releases/remove-learning-vault/clean-up.md), which deletes the library's old files. When it is done, take this line out.
 
 **To do to keep the Pi safe and up to date**
 
 - Send a message once a day while automatic releases are paused. A forgotten pause also holds back security fixes.
+- Write and try the steps to put back a single file of the file store.
+- Ask somebody qualified in data protection whether screenshots of the site's log may be shown to an AI service.
 - Ask somebody who knows Linux servers how far a fault in the site could reach into the Pi.
 - Say in the guide what the Pi never asks for, so that a false message stands out.
 - Link to the guide from the messages about a failed release, and say where to look in the message about the file store.

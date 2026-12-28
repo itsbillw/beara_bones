@@ -2,6 +2,8 @@
 
 **Status:** Accepted, 21 December 2026.
 
+**Note, 28 December 2026:** the learning vault has been removed ([ADR-0030](0030-the-learning-vault-is-removed.md)), so only the football bucket is copied now, not both. The vault's files stay off-site until the owner deletes them by hand.
+
 ## Context
 
 Dumps, the vault uploads and the raw pulls all lived on the Pi's one disk, and no restore had ever been rehearsed automatically (repo review, 21 December 2026, §5.8).

@@ -2,7 +2,7 @@
 
 **Status:** Accepted, 23 December 2026.
 
-**Note, 28 December 2026:** the learning vault has been removed, and the site now uses the store for badges only. What this record says about vault pages, documents, uploads and the clean-up after them no longer applies.
+**Note, 28 December 2026:** the learning vault has been removed ([ADR-0030](0030-the-learning-vault-is-removed.md)), and the site now uses the store for badges only. What this record says about vault pages, documents, uploads and the clean-up after them no longer applies.
 
 ## Context
 
