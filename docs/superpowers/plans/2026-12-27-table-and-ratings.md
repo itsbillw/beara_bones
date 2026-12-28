@@ -12,22 +12,23 @@
 
 ## Where the build stands
 
-| Task     | State                             | Commits              |
-| -------- | --------------------------------- | -------------------- |
-| 1        | Done, reviewed and pushed         | `34de566`            |
-| 2        | Done, reviewed and pushed         | `07dcce7`, `7762336` |
-| 3        | Done, reviewed and pushed         | `2bf1f33`, `43388e3` |
-| 4        | Done, reviewed and pushed         | `8ae851e`, `2881516` |
-| 5        | Done, reviewed and pushed         | `43e945b`            |
-| 6        | Done, reviewed and pushed         | `f9943a4`, `c04be24` |
-| 7        | Done and reviewed, but for Step 5 | `79d8978`            |
-| 8        | Done, reviewed and pushed         | `0309848`            |
-| 9        | Done, reviewed and pushed         | `829c1d2`, `0c0e415` |
-| 10 to 12 | Not finished. Start with Task 10  |                      |
+| Task      | State                             | Commits              |
+| --------- | --------------------------------- | -------------------- |
+| 1         | Done, reviewed and pushed         | `34de566`            |
+| 2         | Done, reviewed and pushed         | `07dcce7`, `7762336` |
+| 3         | Done, reviewed and pushed         | `2bf1f33`, `43388e3` |
+| 4         | Done, reviewed and pushed         | `8ae851e`, `2881516` |
+| 5         | Done, reviewed and pushed         | `43e945b`            |
+| 6         | Done, reviewed and pushed         | `f9943a4`, `c04be24` |
+| 7         | Done and reviewed, but for Step 5 | `79d8978`            |
+| 8         | Done, reviewed and pushed         | `0309848`            |
+| 9         | Done, reviewed and pushed         | `829c1d2`, `0c0e415` |
+| 10        | Done, reviewed and pushed         | `c37a47a`            |
+| 11 and 12 | Not finished. Start with Task 11  |                      |
 
 **The owner said to carry on, on 27 December 2026,** and Task 11 is confirmed: the supplier's standings give Wigan 47 points. Task 7's check on the real seasons (Step 5) waits until this environment can reach the live site.
 
-**Last checks:** `make test` before Task 7: 1,353 passed, 113 skipped. On Task 7's code (`79d8978`): the data and pipeline tests (965 passed, 17 skipped), the type check and the dbt structure checks. On Task 8's (`0309848`): all the site's tests (833 passed, 97 skipped), and the site without the pipeline (423 passed). On Task 9's: the JavaScript tests (73), the browser tests (115 passed, 1 skipped at `829c1d2`; the ratings, accessibility and smoke files again at `0c0e415`) and the speed limits, with 96.86 KB of scripts.
+**Last checks:** `make test` before Task 7: 1,353 passed, 113 skipped. On Task 7's code (`79d8978`): the data and pipeline tests (965 passed, 17 skipped), the type check and the dbt structure checks. On Task 8's (`0309848`): all the site's tests (833 passed, 97 skipped), and the site without the pipeline (423 passed). On Task 9's: the JavaScript tests (73), the browser tests (115 passed, 1 skipped at `829c1d2`; the ratings, accessibility and smoke files again at `0c0e415`) and the speed limits. On Task 10's (`c37a47a`): the JavaScript tests (76), every browser test (132 passed, 1 skipped), the site's data tests (373 passed) and the speed limits, with 97.96 KB of scripts.
 
 The branch is `claude/kind-bohr-iinfi2`. Nothing is live and no pull request is open. To pick the build up in a new session, follow [the pick-up notes](../../releases/table-and-ratings/resume.md). Every decision made so far is in [`decisions.md`](../../releases/table-and-ratings/decisions.md). Earlier reviews added a few lines to later tasks: each is marked **Carried over**.
 
@@ -854,7 +855,7 @@ def test_the_caption_gives_the_league_s_own_average(self) -> None:
 
 - Produces: `roundName(name: string) -> string` and `scoresAreOld(page, now) -> boolean` in `fixtures_model.js`; the event `overview:back`, sent by `tabs.js` when the browser's Back button returns to the Overview.
 
-- [ ] **Step 1: Write the failing script tests.**
+- [x] **Step 1: Write the failing script tests.**
 
 ```js
 test("play-off rounds have short names", () => {
@@ -870,17 +871,17 @@ test("play-off rounds have short names", () => {
 
 `scoresAreOld` is true for a page with a game in play or waiting for its result, false when all are played or to come. `alsoComing` includes a game at 21:00 on the matchweek's last day, whose last game is at 15:00, and leaves out one at 00:30 the next day, in the visitor's own time zone.
 
-- [ ] **Step 2: Write the failing browser tests.**
+- [x] **Step 2: Write the failing browser tests.**
   - Under a page with a game in play: "Scores aren't live. This page updates once a night." No such line on a page that is all played. The tile says "Scores update once a night". In `test_views.py`: the page's description has no "live" in it.
   - "Also coming up" reads "…, Tue 12 January, 20:00 (matchweek 5)", and has no time when the status is `TBD`.
   - At 390 pixels a row's day reads "Sat" above "27 Dec", in a column no wider than today's; on a computer nothing changes. The phone dates in `ROWS` are updated on purpose.
   - Under matchweek 18 of 40/2024, "See the play-offs" opens that page and leaves the keyboard on the drop-down. It is at least 44 pixels high on a phone. 39/2024 has none.
   - `test_opening_a_club_moves_the_keyboard_to_its_name`, by keyboard only: from the table, the card and the ratings list, Enter on a club puts focus on the club's heading on the Team tab. The browser's Back (`page.go_back()`: Alt+Left does nothing in the test browser) returns focus to that same club in that same list. A club opened from one of the Team tab's own lists also puts focus on the heading. After the season has been changed, focus isn't forced anywhere. In the Team drop-down, the arrow keys change the club and focus stays on the drop-down.
-- [ ] **Step 3: See them fail.** Run: `make test-js`, then `E2E=1 uv run pytest beara_bones/e2e/test_fixtures_card.py -q`.
-- [ ] **Step 4: Build.** `h3.fd-team-name` takes focus with `tabindex="-1"` and no extra scrolling, only when a club is opened from a link. `team.js` remembers the link used; if a redraw has replaced it, the same club's link in the same card is used, and otherwise nothing.
-- [ ] **Step 5: Try Alt+Left once by hand,** in Chromium with its window showing if this computer allows it. If not, put it on the list of things nobody checked.
-- [ ] **Step 6: Run** `make test-js`, `TZ=Pacific/Auckland npm run --silent test`, `make test-e2e`, `uv run pytest beara_bones/data -q -n auto`, and **`make lighthouse`: record the scripts' size**. Over the limit: as in Task 6, Step 4.
-- [ ] **Step 7: Commit** "Tidy the fixtures card's words, dates and keyboard use", then push.
+- [x] **Step 3: See them fail.** Run: `make test-js`, then `E2E=1 uv run pytest beara_bones/e2e/test_fixtures_card.py -q`.
+- [x] **Step 4: Build.** `h3.fd-team-name` takes focus with `tabindex="-1"` and no extra scrolling, only when a club is opened from a link. `team.js` remembers the link used; if a redraw has replaced it, the same club's link in the same card is used, and otherwise nothing.
+- [x] **Step 5: Try Alt+Left once by hand,** in Chromium with its window showing if this computer allows it. If not, put it on the list of things nobody checked.
+- [x] **Step 6: Run** `make test-js`, `TZ=Pacific/Auckland npm run --silent test`, `make test-e2e`, `uv run pytest beara_bones/data -q -n auto`, and **`make lighthouse`: record the scripts' size**. Over the limit: as in Task 6, Step 4.
+- [x] **Step 7: Commit** "Tidy the fixtures card's words, dates and keyboard use", then push.
 
 ---
 
@@ -890,7 +891,7 @@ test("play-off rounds have short names", () => {
 
 **Carried over from earlier reviews:**
 
-- The owner hasn't given the answer yet: does the supplier's test page say 47 points for Wigan in league 40, season 2019? Ask once more. With no answer, or with 59, leave this task out and record it as a ruling.
+- **Confirmed:** on 27 December 2026 the owner found 47 points for Wigan in the supplier's standings (league 40, season 2019). Build this task.
 
 **Build this only if the owner has said that the supplier's own table gives Wigan 47 points for the Championship 2019/20.** At 59, or with no answer by now, skip it, record a ruling and say so at `/release-check`. It can come later by itself. The owner sends only Wigan's points, never a picture of the test page: such a page can show the key.
 
