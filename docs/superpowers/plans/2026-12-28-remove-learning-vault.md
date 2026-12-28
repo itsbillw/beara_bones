@@ -14,13 +14,13 @@
 
 Kept up to date, so that another session can carry on from here. Branch `claude/kind-bohr-iinfi2`. The decisions made on the way are in [`docs/releases/remove-learning-vault/decisions.md`](../../releases/remove-learning-vault/decisions.md).
 
-| Task                               | State on 28 December 2026                                                                                     |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| 1. Sign-in, and no links           | **Done and reviewed:** `0fb1451`, `ed3578f`. Reviewer: approved.                                              |
-| 2. The vault and its tables        | **Built,** `33fe137`, from `ed3578f`. All tests pass: 1364, and 133 in the browser. Review under way.         |
-| 3. Scripts and styles              | Not started. Also give the `click` listener on "Owner sign-in" in `ui.js` a test (`dispatch_event("click")`). |
-| 4. File store and off-site copy    | Not started.                                                                                                  |
-| 5. Guides, clean-up list, last run | Not started. Also write down the three points on going back in `decisions.md`.                                |
+| Task                               | State on 28 December 2026                                                                                                                                                                                                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Sign-in, and no links           | **Done and reviewed:** `0fb1451`, `ed3578f`. Reviewer: approved.                                                                                                                                                                                                    |
+| 2. The vault and its tables        | **Done and reviewed:** `33fe137`. Reviewer: approved, two small leftovers, which Task 3 takes first.                                                                                                                                                                |
+| 3. Scripts and styles              | **Being built.** First, in a commit of its own: `.gitignore` gets its `beara_bones/media/` line back; `django.contrib.postgres`, and `blob:` and `worker-src` in the content policy, go from the settings. Also a test for the `click` listener on "Owner sign-in". |
+| 4. File store and off-site copy    | Not started.                                                                                                                                                                                                                                                        |
+| 5. Guides, clean-up list, last run | Not started. Also write down the three points on going back in `decisions.md`.                                                                                                                                                                                      |
 
 Then: a review of the whole branch, and the owner runs `/release-check`. No pull request before that.
 
