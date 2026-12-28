@@ -126,7 +126,7 @@ These two lines say that places 3 to 6 of the Championship led to the play-offs 
 
 - `season_from` and `season_to` are the first and the last season that the line is about. Empty means no limit.
 - `pos_from` and `pos_to` are the first and the last place.
-- `label` is what the key under the table says. For a league that clubs go up from, keep to "Automatic promotion", "Promotion play-offs" and "Relegation": the page has short forms of these for the projected finish.
+- `label` is what the key under the table says. For a league that clubs go up from, keep to "Automatic promotion", "Promotion play-offs" and "Relegation": the page has short forms of these for the projected finish. "Automatic promotion" shows there as "Top two", so if the league ever sends up another number of clubs straight away, change that short form too (`SHORT` in `projection.js`).
 - `kind` is the colour: `ucl` is blue, `uel` amber, `playoff` purple and `rel` red.
 
 **When the places change,** write the last season of the old rule in the old line's `season_to`, and add a line for the new one. The colours of past seasons then stay right. Two lines that colour the same place in one season fail the check. The projected finish and the club pages follow by themselves.

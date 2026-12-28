@@ -86,7 +86,7 @@ function computeProjection(model, elo) {
 
 /* The odds columns of a league that clubs go up from. */
 const SHORT = {
-  "Automatic promotion": "Go up",
+  "Automatic promotion": "Top two",
   "Promotion play-offs": "Play-offs",
   Relegation: "Go down",
 };

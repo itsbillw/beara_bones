@@ -109,7 +109,7 @@ Southampton
 - The French and Irish rows fit who went down in our data. The French rows come from that and from general knowledge. The builder confirms each one from a source before using it.
 - The places also feed the projected finish, the position chart and the Team tab. Those follow by themselves.
 - The Championship's two new places are new labels on the two colours that the European places already use. The hidden colour names in the data stay as they are, so the colours survive an undo.
-- In the Projected finish table, the Championship's columns are headed "Go up", "Play-offs" and "Go down". On a phone, a small "scroll for chances" hint shows, because those columns start off the screen. (My call.)
+- In the Projected finish table, the Championship's columns are headed "Top two", "Play-offs" and "Go down". (The owner changed "Go up" to "Top two" on 28 December 2026, because a play-off club goes up too.) On a phone, a small "scroll for chances" hint shows, because those columns start off the screen. (My call.)
 
 ### Points deductions
 

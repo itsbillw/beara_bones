@@ -587,7 +587,7 @@ class PointsTests(TableTestCase):
     def test_the_championship_s_chances_have_short_names(self) -> None:
         names = self.page.locator(".fd-proj-odds-col")
         self.open(40, 2025)
-        expect(names).to_have_text(["Title", "Go up", "Play-offs", "Go down"])
+        expect(names).to_have_text(["Title", "Top two", "Play-offs", "Go down"])
         self.open(39, 2025)
         expect(names).to_have_text(["Title", "Champions League", "Europa League", "Relegation"])
         self.assertNoBrowserErrors()
