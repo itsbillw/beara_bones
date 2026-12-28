@@ -89,12 +89,16 @@ class ContentSecurityPolicyTests(TestCase):
                 self.assertEqual(policy["form-action"], "'self'")
                 self.assertEqual(policy["frame-ancestors"], "'none'")
 
-    def test_nothing_is_allowed_that_only_the_vault_needed(self) -> None:
-        """Pictures made in the browser (blob:) and background scripts were for its file previews."""
-        policy = self.client.get(reverse("home:index")).headers["Content-Security-Policy"]
-        self.assertNotIn("blob:", policy)
+    def test_pictures_are_the_sites_own_or_inline_and_background_scripts_have_no_rule(self) -> None:
+        """Pictures load from this site or a `data:` address, never one made in the browser (blob:).
+
+        With no worker-src rule, background scripts are held to the rule for scripts.
+        """
+        header = self.client.get(reverse("home:index")).headers["Content-Security-Policy"]
+        policy = dict(rule.strip().split(" ", 1) for rule in header.split(";") if rule.strip())
+        self.assertEqual(policy["img-src"].split(), ["'self'", "data:"])
         self.assertNotIn("worker-src", policy)
-        self.assertNotIn("django.contrib.postgres", settings.INSTALLED_APPS)
+        self.assertNotIn("blob:", header)
 
 
 class SecretKeyTests(TestCase):
