@@ -20,9 +20,9 @@ Kept up to date, so that another session can carry on from here. Branch `claude/
 | 2. The vault and its tables        | **Done and reviewed:** `33fe137`. Reviewer: approved, two small leftovers, which Task 3 takes first.                                                                           |
 | 3. Scripts and styles              | **Done and reviewed:** `ca28112`, `33c2f4f`, `f1e0c38`. Reviewer: approved. The last one changes the picture that shared links show; the review of the whole branch covers it. |
 | 4. File store and off-site copy    | **Done and reviewed:** `5f30c75`. Reviewer: approved.                                                                                                                          |
-| 5. Guides, clean-up list, last run | **Built, not reviewed yet.** `main` was merged in first (`79e8202`).                                                                                                           |
+| 5. Guides, clean-up list, last run | **Done and reviewed:** `f4e5c24` to `8018546`. Reviewer: approved. `main` was merged in first (`79e8202`).                                                                     |
 
-Then: a review of the whole branch, and the owner runs `/release-check`. No pull request before that.
+The whole branch is reviewed too, and its fixes are in: `edbc1cb`, `929c6a6` and the commit after them. **Next: the owner runs `/release-check`.** No pull request before that.
 
 **To carry on:** don't change `uv.lock` with a uv older than 0.13.5, which writes an older format. Each task goes to the specialist it names, and then to a fresh reviewer who gets the task, the constraints above and the difference since the commit before it. `make test-store` works in a cloud session after `apt-get install rclone` and starting `dockerd`.
 

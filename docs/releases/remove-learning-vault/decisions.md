@@ -20,12 +20,13 @@ Kept during the build, which is finished. The owner approved the design on 28 De
 - **The mark for an answer that broke off (`StoreTrouble.broke_off`) went, and the one for trouble nobody was told of (`untold`) stayed.** Only the vault read the first; the alerts still read the second. If wrong: one unused mark.
 - **The database change waits for its turn without a time limit.** It needs the accounts table for a moment. No page holds it for long, and a limit could make a good release fail. If wrong: signed-in pages wait until the other query ends.
 - **The "something went wrong" page has no "Owner sign-in".** It works without the site's own layout on purpose, and it never had a sign-in link. If wrong: one link to add.
+- **The last wording of the clean-up list had no reviewer of its own.** The last review found that its new rule on when to stop would halt the owner on a normal run, and gave the words to put it right. The lead put them in. If wrong: a needless stop, or a line to reword.
 
 For the notes on going back:
 
 - After an undo, the off-site restore test fails until the next nightly backup, because the newest backup has no vault tables. That is expected.
 - In the minute between the database change and the restart, the old version can't delete an account. Nothing is lost, and it works again after the restart.
-- Once [the clean-up](clean-up.md) has deleted the vault's bucket, an undo needs an empty one back, or the whole nightly off-site backup fails. [The guide has the two commands](../../deployment.md#the-learning-vaults-removal-once-after-the-release-that-removes-it).
+- Once [the clean-up](clean-up.md) has deleted the vault's bucket, an undo needs an empty one back, or the whole nightly off-site backup fails. [The guide has the commands](../../deployment.md#the-learning-vaults-removal-once-after-the-release-that-removes-it).
 
 ## Deferred minors
 
