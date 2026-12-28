@@ -1,6 +1,6 @@
 # The learning vault is removed: summary
 
-**Not on the site yet.** This describes the version tested on 28 December 2026. The owner hasn't approved the release yet.
+**Not on the site yet.** This describes the version tested on 28 December 2026. The owner approved the release on 29 December 2026.
 
 ## What changes
 
@@ -38,9 +38,8 @@ No visitor has been asked, and there are no visitor numbers. So we don't know wh
 
 ## What happens next
 
-1. The owner decides on two open questions: whether the extra step after an undo is acceptable, and whether to wait until the last release has been watched to its end, on the morning of 30 December 2026.
-2. The owner approves the evidence and [the plan for the release](deployment-plan.md), checks that they can sign in the new way, and releases it.
-3. The owner watches the site until the second morning after the release. If something is wrong, the release can be undone.
-4. Then the owner deletes the old files. **That can't be undone, and only then is the vault really gone.**
+1. The owner checks that they can sign in the new way, and releases it, following [the plan for the release](deployment-plan.md).
+2. The owner keeps an eye on the site. If something is wrong, the release can be undone.
+3. After the next nightly backup, the owner deletes the old files. **That can't be undone, and only then is the vault really gone.**
 
 The full record of what was tested is in [evidence.md](evidence.md). Why the vault went is in [the decision record](../../adr/0030-the-learning-vault-is-removed.md).

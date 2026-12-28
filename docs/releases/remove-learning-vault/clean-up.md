@@ -7,7 +7,7 @@ The release took the learning vault off the site and dropped its tables. Its fil
 ## Before you begin
 
 - **Do this on a computer, with this page wide enough to show all four columns.** On a phone, the columns that say what you should see are off the edge.
-- **Wait until the release's "Watch for" is over:** the second morning after it ([deployment plan](deployment-plan.md#watch-for)). Step 3 checks that a good backup from after the release is off the Pi.
+- **Wait for one nightly backup after the release.** It is the safety copy if one of these steps goes wrong. Step 3 checks that it is off the Pi.
 - **Begin between 08:00 and 20:00 Spain time,** and finish the same day. The football update and the backups run at night, and the numbers you compare would change.
 - **Type every command as the site's own user,** in the project's folder. The guide calls them `deploy` and `/srv/beara_bones`. Yours have other names: step 2 takes you to your folder and shows your user.
 - **`offsite:beara` is the guide's name for the off-site copy.** If step 2 shows another one after `BACKUP_REMOTE=`, put yours in its place in every command.
@@ -151,7 +151,7 @@ On 28 December 2026 an AI followed this list from step 2 to step 24 on another c
 - Step 12 says that `garage` prints lines marked "INFO", which are normal.
 - Step 20 covers an empty folder.
 - Box F is now two commands, a look and a delete, and steps 21 and 22 say which to paste.
-- After the release check: do it on a computer, wait until the second morning, what more than one user means, and the warning about Enter before the command of step 6.
+- After the release check: do it on a computer, wait for one nightly backup, what more than one user means, and the warning about Enter before the command of step 6.
 
 **Tried again, the same day,** with rclone 1.60.1 and made-up folders: boxes B and C, and the command of step 9, against encrypted storage of both kinds. Each had files to find, or had none. Storage reached over the network was also tried with the connection cut. Both commands of box F ran on a made-up settings file. The whole list was not followed again.
 

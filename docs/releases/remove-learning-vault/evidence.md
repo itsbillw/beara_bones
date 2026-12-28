@@ -1,24 +1,24 @@
 # Evidence: the learning vault is removed
 
-Release check of 28 December 2026, on the branch `claude/magical-einstein-clvkie`, compared with `main` at `d15bb25`. **Exact version tested: `78f2546`.** Only papers in `docs/releases/remove-learning-vault/` have changed since.
+Release check of 28 December 2026, on the branch `claude/magical-einstein-clvkie`, compared with `main` at `d15bb25`. **Exact version tested: `78f2546`.** Only documents have changed since.
 
 **No reviewer blocked the release.** UX passes it. QA, security and platform pass it with conditions, listed below. The product-advisor supports it with changes to the release, not to what was built.
 
-**The owner has not approved this evidence yet.**
+**The owner approved the release on 29 December 2026,** after reading a summary of this evidence, and decided not to wait for the league table's release to be watched to its end. The reviewers' and the product-advisor's words below are from before that.
 
 ## The conditions, and where each stands
 
-| Condition                                                                                                                | Who raised it          | Where it stands                                                                                                        |
-| ------------------------------------------------------------------------------------------------------------------------ | ---------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| The owner accepts that a second removal, after going back, needs a new file name first (criterion 6)                     | QA                     | **Open: the owner's decision**                                                                                         |
-| Wait with the merge until the league table's release (#102) has been watched to its end, the morning of 30 December 2026 | Platform               | **Open: the owner's decision.** It is in the deployment plan                                                           |
-| The owner signs in at `itsbillw.eu/admin/` in a private window before the merge                                          | Platform, QA           | Open: step 2 of the deployment plan                                                                                    |
-| `audit` and all other checks are green on the pull request                                                               | Security, platform, QA | Open until the pull request exists. GitHub lets you merge when `audit` has failed, but the Pi then refuses the version |
-| The pull request's description holds the steps for going back                                                            | Platform, QA           | The text is ready in the deployment plan. Open until the pull request exists                                           |
-| The owner approves the deployment plan and the way back                                                                  | QA                     | Open                                                                                                                   |
-| The restore test is run on the Pi once before the merge                                                                  | Product-advisor        | **Open: the owner's decision**                                                                                         |
-| The clean-up has a date before the merge                                                                                 | Product-advisor        | **Open: the owner's decision.** The advisor suggests within a week of the release                                      |
-| The clean-up is really done after the release                                                                            | Security               | Open until the second morning after it. Until then, the deleted private files are still off-site                       |
+| Condition                                                                                                                | Who raised it          | Where it stands                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------ | ---------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| The owner accepts that a second removal, after going back, needs a new file name first (criterion 6)                     | QA                     | The question was put to the owner, who approved the release without answering it separately. It matters only after an undo |
+| Wait with the merge until the league table's release (#102) has been watched to its end, the morning of 30 December 2026 | Platform               | **Declined by the owner,** 29 December 2026                                                                                |
+| The owner signs in at `itsbillw.eu/admin/` in a private window before the merge                                          | Platform, QA           | Open: step 2 of the deployment plan                                                                                        |
+| `audit` and all other checks are green on the pull request                                                               | Security, platform, QA | Open until the pull request exists. GitHub lets you merge when `audit` has failed, but the Pi then refuses the version     |
+| The pull request's description holds the steps for going back                                                            | Platform, QA           | The text is ready in the deployment plan. Open until the pull request exists                                               |
+| The owner approves the deployment plan and the way back                                                                  | QA                     | Approved, 29 December 2026, without the wait                                                                               |
+| The restore test is run on the Pi once before the merge                                                                  | Product-advisor        | Recommended to the owner, not a condition for the merge. Step 3 of the clean-up does it in any case                        |
+| The clean-up has a date before the merge                                                                                 | Product-advisor        | No date set. It can start after the first nightly backup that follows the release                                          |
+| The clean-up is really done after the release                                                                            | Security               | Open. Until then, the deleted private files are still off-site                                                             |
 
 ## The product-advisor's position, word for word
 
@@ -172,7 +172,6 @@ Gathered from all the reports.
 
 ## Needs a human
 
-- **The open decisions** in the conditions.
 - **The clean-up deletes for good.** Read each folder's name before you answer.
 - **Backups outside this project,** such as the Pi's own at 04:00, and storage that keeps deleted files for a while. Only the owner can look there.
 - **If anyone else was ever invited to the vault,** their address stays in older copies of the database for up to 90 days. Then somebody qualified should say whether that is acceptable. The owner said that nobody else used it.

@@ -10,7 +10,7 @@ The site had a private library of notes and PDFs, by invitation only, called the
 
 - **The vault goes in one release:** its pages, code, tests, settings, packages and seven tables, and what Django's own records and the admin's history kept about them. Its old addresses answer "page not found". Hiding the links and keeping the code was the other way. It would have kept all the upkeep, and the risk of a private area.
 - **The owner signs in on the admin's own page,** `/admin/login/`, through a small "Owner sign-in" link at the bottom of every page, and comes back to the page they were on. Five wrong passwords lock the account for 15 minutes, as before.
-- **The files are deleted by hand,** by the owner, once the release has worked for a day ([the clean-up list](../releases/remove-learning-vault/clean-up.md)). A program with a mistake in it could delete football's files, and the off-site copy never deletes ([ADR-0015](0015-offsite-backups-copy-never-sync.md)).
+- **The files are deleted by hand,** by the owner, once a nightly backup from after the release is off the Pi ([the clean-up list](../releases/remove-learning-vault/clean-up.md)). A program with a mistake in it could delete football's files, and the off-site copy never deletes ([ADR-0015](0015-offsite-backups-copy-never-sync.md)).
 
 ## Consequences
 

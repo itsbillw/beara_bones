@@ -1253,7 +1253,7 @@ Follow [its deployment plan](releases/table-and-ratings/deployment-plan.md): the
 
 ### The learning vault's removal (once, after the release that removes it)
 
-The site had a private library of notes and PDFs, called the learning vault. It has been removed ([ADR-0030](adr/0030-the-learning-vault-is-removed.md)). The release drops its tables. It leaves its files in the store, in the off-site copy and in the site's saved copies. Once the release has worked for a day, delete those with [the clean-up list](releases/remove-learning-vault/clean-up.md).
+The site had a private library of notes and PDFs, called the learning vault. It has been removed ([ADR-0030](adr/0030-the-learning-vault-is-removed.md)). The release drops its tables. It leaves its files in the store, in the off-site copy and in the site's saved copies. Once a nightly backup from after the release is off the Pi, delete those with [the clean-up list](releases/remove-learning-vault/clean-up.md).
 
 **The Pi can't go back by itself this time,** as this release changes the database. Going back by hand is safe, although tables are removed: the version before makes them again, empty. Press **Revert** on the pull request, or follow [part 4 of "When the site is down"](#4-go-back-to-the-version-before) if the site doesn't open. A revert takes this section out of the project too, so the same steps belong in the pull request's description.
 

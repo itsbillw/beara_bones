@@ -215,7 +215,7 @@ When this was written there was no list of stakeholders, so none of it was check
 
 None of this is done, and none of it has a date. The list was moved here on 26 December 2026 from the papers of finished releases.
 
-**To do once, when the release without the notes library has worked for a day**
+**To do once, after the first nightly backup that follows the release without the notes library**
 
 - Follow [the clean-up list](releases/remove-learning-vault/clean-up.md), which deletes the library's old files. When it is done, take this line out.
 
