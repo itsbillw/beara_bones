@@ -1,6 +1,6 @@
 # Project A: one pipeline path, with Soda and dbt as real gates
 
-_Design, 19 December 2026. Branch `pipeline-gates`, cut from `main` at `5d7d653`. Background: `docs/reviews/2026-12-18-repo-review.md`, sections 3, 5 and 9._
+_Design, 19 December 2026. Branch `pipeline-gates`, cut from `main` at `5d7d653`. Background: the repo review of 2026-12-18 (now only in git history), sections 3, 5 and 9._
 
 ## Intent
 

@@ -34,8 +34,8 @@
         </h1>
         <p class="hero-lede">
           itsbillw is my little corner of the internet: a Django playground
-          humming away on a Raspberry Pi at home, with notes, football charts
-          and a handful of self-hosted services.
+          humming away on a Raspberry Pi at home, with football charts and a
+          handful of self-hosted services.
         </p>
         <div class="hero-actions">
           <a class="pill-btn pill-btn--primary" href="{% url 'data:data' %}">
@@ -81,18 +81,6 @@
     <section class="landing-section" aria-labelledby="on-site-heading">
       <h2 class="section-kicker" id="on-site-heading">On this site</h2>
       <div class="bento">
-        <a href="{% url 'learning:vault' %}" class="bento-card bento-card--learning glow-card">
-          <span class="bento-icon" aria-hidden="true">{% icon "journal-bookmark" %}</span>
-          <span class="bento-title">Learning vault</span>
-          <span class="bento-text">Notes, PDFs and markdown I'm working through, all in one searchable library.</span>
-          <span class="doc-stack" aria-hidden="true">
-            <span class="doc-chip doc-chip--pdf">{% icon "file-earmark-pdf" %} PDF</span>
-            <span class="doc-chip doc-chip--md">{% icon "markdown" %} Markdown</span>
-            <span class="doc-chip doc-chip--search">{% icon "search" %} Full-text search</span>
-          </span>
-          <span class="bento-cta">Open the vault {% icon "arrow-right" %}</span>
-        </a>
-
         <a href="{% url 'data:data' %}" class="bento-card bento-card--football glow-card">
           <span class="bento-icon" aria-hidden="true">{% icon "trophy" %}</span>
           <span class="bento-title">Football data</span>

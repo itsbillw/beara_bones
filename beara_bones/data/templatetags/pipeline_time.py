@@ -1,13 +1,12 @@
 """Readable times for the pipeline panel: "5m ago", with the full date on hover."""
 
 from datetime import datetime
+from typing import Any
 
 from django import template
 from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
-
-from football.seasons import season_label as _season_label
 
 register = template.Library()
 
@@ -45,14 +44,14 @@ def when(value: str | datetime | None) -> SafeString | str:
     """An ISO timestamp as a <time> element reading '2d ago', titled with the local date and time."""
     moment = _parse(value)
     if moment is None:
-        return value or ""
+        return str(value or "")
     iso = moment.isoformat()
     full = timezone.localtime(moment).strftime("%a %-d %b %Y, %H:%M")
     return format_html('<time datetime="{}" title="{}">{}</time>', iso, full, relative_time(moment))
 
 
 @register.filter
-def duration(run: dict) -> str:
+def duration(run: dict[str, Any]) -> str:
     """How long a serialized run took: '0.3s', '42s', '3m 5s'. Empty while it runs."""
     start, end = _parse(run.get("started_at")), _parse(run.get("finished_at"))
     if start is None or end is None:
@@ -64,9 +63,3 @@ def duration(run: dict) -> str:
         return f"{round(seconds)}s"
     minutes, secs = divmod(round(seconds), 60)
     return f"{minutes}m {secs}s" if secs else f"{minutes}m"
-
-
-@register.filter
-def season_label(year: int | None) -> str:
-    """2017 -> '2017/18'."""
-    return _season_label(int(year)) if year is not None else ""

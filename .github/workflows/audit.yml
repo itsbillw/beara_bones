@@ -1,0 +1,41 @@
+name: Dependency audit
+
+# Checks the locked packages for known vulnerabilities (ADR-0021). Daily, because most are found
+# in packages that haven't changed; on a PR only when it changes the files below, so that a new
+# finding rarely gets in the way of unrelated work.
+
+on:
+  schedule:
+    - cron: "17 13 * * *"
+  push:
+    branches: [main]
+    paths:
+      - uv.lock
+      - package-lock.json
+      - Makefile
+      - .github/workflows/audit.yml
+  pull_request:
+    paths:
+      - uv.lock
+      - package-lock.json
+      - Makefile
+      - .github/workflows/audit.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Check for known vulnerabilities
+        run: make audit

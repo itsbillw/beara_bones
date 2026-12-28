@@ -266,9 +266,9 @@
           </summary>
           <div class="stack-body">
             <p>
-              Postgres holds the app's data. Documents, raw football data and
-              team crests live in Garage, a lightweight S3-compatible object
-              store built for small self-hosted setups like this one.
+              Postgres holds the app's data. Raw football data and team crests
+              live in Garage, a lightweight S3-compatible object store built for
+              small self-hosted setups like this one.
             </p>
             <ul class="stack-chips">
               <li>PostgreSQL 17</li><li>Garage</li><li>S3 API</li>
@@ -315,6 +315,7 @@
           checks them against data contracts and models them with dbt before
           loading the results into Postgres for the football page.
           <a href="{% url 'data:data' %}">See the result {% icon "arrow-right" %}</a>
+          <a href="{% url 'data:how_it_works' %}">See last night's run {% icon "arrow-right" %}</a>
         </p>
       </div>
     </section>
@@ -332,14 +333,16 @@
     <section class="about-cta reveal" aria-labelledby="cta-heading">
       <h2 class="about-cta-title" id="cta-heading">Curious how it all fits together?</h2>
       <p class="about-cta-text">
-        The whole site is open source. Have a poke around the code, or drop me
-        a line.
+        The whole site is open source. Have a poke around the
+        code{% if contact_email %}, or drop me a line{% endif %}.
       </p>
       <div class="hero-actions">
         <a class="pill-btn pill-btn--primary" href="https://github.com/itsbillw/beara_bones" target="_blank" rel="noopener">
           {% icon "github" %} Browse the code
         </a>
-        <a class="pill-btn" href="mailto:admin@itsbillw.eu">{% icon "envelope" %} Say hi</a>
+        {% if contact_email %}
+          <a class="pill-btn" href="mailto:{{ contact_email }}">{% icon "envelope" %} Say hi</a>
+        {% endif %}
       </div>
     </section>
   </div>

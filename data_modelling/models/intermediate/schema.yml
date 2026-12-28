@@ -51,3 +51,116 @@ models:
           - accepted_values:
               arguments:
                 values: ["lead", "level", "behind"]
+
+  - name: int_elo_ratings
+    description: >
+      Every Elo figure in one long table (python, so it shares football.elo): kind 'point' rows are a team's rating
+      at the start of a season or after a game, in series order (seq); kind 'season' rows are a season's first and
+      last day, and the rating scale its league shares. fct_elo_ratings and fct_elo_seasons split it, and
+      dim_season_table reads the scale. Leagues that swap clubs are rated together, as league_ladder says: a club
+      keeps its rating when it moves between them.
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || kind || '-' || coalesce(team_key, 0) || '-' || coalesce(seq, 0)"
+    columns:
+      - name: kind
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["point", "season"]
+      - name: rating_scale
+        description: >
+          On season rows, for a league that shares its rating scale: the id of the top league on it. Null for a league
+          with a scale of its own.
+
+  - name: int_fixture_timing
+    description: >
+      One row per current game with both clubs' keys: whether it is still to come at the last download,
+      whether it was rearranged away from its matchweek, and which play-off leg it is.
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || fixture_id"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id
+      - name: season
+        description: The year the season starts in, as the API numbers it
+      - name: fixture_id
+        description: API-Football fixture id
+      - name: round_number
+        description: The number at the end of the round's name, if there is one
+      - name: state
+        description: played, live, cancelled or upcoming, as int_matches has it
+      - name: date
+        description: Kick-off time
+      - name: home_key
+        description: The home club's key
+      - name: away_key
+        description: The away club's key
+      - name: middle_at
+        description: Kick-off of the matchweek's middle game, leaving out postponed and cancelled ones
+      - name: is_matchweek_game
+        description: A numbered game of the regular season that the page shows
+      - name: is_playoff_game
+        description: A play-off game that the table leaves out
+      - name: is_to_come
+        description: Not yet finished, and not more than two days past kick-off at the last download
+      - name: is_rearranged
+        description: More than five days from the middle game of its matchweek
+      - name: leg
+        description: 1 or 2 when the same two clubs meet twice in a play-off round; else null
+
+  - name: int_seasons
+    description: >
+      One row per league-season with matchweek games: the league above, whether it is finished or over, and
+      whether who went up and down can be told yet.
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id
+      - name: season
+        description: The year the season starts in, as the API numbers it
+      - name: league_above
+        description: API-Football id of the league above; null when there is none
+      - name: clubs_up
+        description: How many clubs go up to it; null when there is no league above
+      - name: is_finished
+        description: >
+          No matchweek game still to come, and at least one played. A postponed game doesn't count as still to come,
+          and nor does one with no result two days after kick-off.
+      - name: is_over
+        description: >
+          At least one matchweek game played, and none left to play, whatever its date; or, for a result that never
+          came, the league's next season is loaded
+      - name: moves_known
+        description: Finished, and next season is loaded in full here and in the league above
+
+  - name: int_team_moves
+    description: >
+      One row per club that went up or down, in the seasons where that can be told, including lines with the
+      wrong number of clubs.
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "league || '-' || season || '-' || team_key"
+          config: { severity: warn }
+    columns:
+      - name: league
+        description: API-Football league id of the league the club left
+      - name: season
+        description: The year the season starts in, as the API numbers it
+      - name: team_key
+        description: The club's key
+      - name: direction
+        description: up if it is in the league above next season, down if it is in neither that one nor its old one
+      - name: in_playoffs
+        description: It played in this league's play-offs that season
+      - name: clubs_in_line
+        description: How many clubs of this league-season moved the same way

@@ -1,5 +1,6 @@
 -- Every team's Elo rating after each game of its league, and each season's start point, in
--- series order (seq). name is the last name seen for the team in the league's played games. day is days since 1970-01-01 (UTC date).
+-- series order (seq). name is the last name seen for the team in the league's played games.
+-- day is days since 1970-01-01 (UTC date).
 {{ config(materialized='table', contract={'enforced': true}) }}
 
 select

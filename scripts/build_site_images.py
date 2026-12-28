@@ -22,7 +22,7 @@ Re-run after changing the mascot image or the brand colours.
 import base64
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Page, sync_playwright
 
 REPO = Path(__file__).resolve().parent.parent
 STATIC = REPO / "beara_bones" / "home" / "static" / "home"
@@ -50,7 +50,8 @@ def og_card_html(mascot: str, logo: str) -> str:
   .b1 {{ width: 520px; height: 520px; left: -140px; top: -180px; background: {ACCENT}; }}
   .b2 {{ width: 460px; height: 460px; right: -120px; top: -60px; background: {LILAC}; }}
   .b3 {{ width: 380px; height: 380px; left: 420px; bottom: -220px; background: {CORAL}; opacity: .4; }}
-  .card {{ position: absolute; inset: 0; display: grid; grid-template-columns: 1.35fr 1fr;
+  /* The left column's floor places the mascot; without it, it would shift with the chips' width. */
+  .card {{ position: absolute; inset: 0; display: grid; grid-template-columns: minmax(579.484375px, 1.35fr) 1fr;
     align-items: center; padding: 0 80px; gap: 40px; }}
   .logo {{ height: 132px; margin-bottom: 34px; filter: drop-shadow(0 10px 30px rgba(0,0,0,.35)); }}
   h1 {{ font-size: 64px; line-height: 1.05; font-weight: 800; letter-spacing: -0.03em; }}
@@ -75,7 +76,6 @@ def og_card_html(mascot: str, logo: str) -> str:
       <h1>A Django playground<br>on a <span>Raspberry Pi.</span></h1>
       <div class="chips">
         <span class="chip"><i style="background:{MINT}"></i>Football data</span>
-        <span class="chip"><i style="background:{LILAC}"></i>Notes</span>
         <span class="chip"><i style="background:{CORAL}"></i>Self-hosted</span>
       </div>
     </div>
@@ -134,13 +134,13 @@ RESIZE_JS = """async ({src, width, type, quality}) => {
 }"""
 
 
-def resize(page, src: Path, width: int, out: Path, mime: str, quality: float) -> None:
+def resize(page: Page, src: Path, width: int, out: Path, mime: str, quality: float) -> None:
     url = page.evaluate(RESIZE_JS, {"src": data_uri(src), "width": width, "type": mime, "quality": quality})
     out.write_bytes(base64.b64decode(url.split(",", 1)[1]))
     print(f"Wrote {out.relative_to(REPO)} ({width}px wide, {out.stat().st_size // 1024} KB)")
 
 
-def render(page, html: str, size: tuple[int, int], out: Path, *, transparent: bool) -> None:
+def render(page: Page, html: str, size: tuple[int, int], out: Path, *, transparent: bool) -> None:
     page.set_viewport_size({"width": size[0], "height": size[1]})
     page.set_content(html, wait_until="load")
     out.parent.mkdir(parents=True, exist_ok=True)

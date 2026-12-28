@@ -8,7 +8,9 @@ from .views import (
     data_page,
     data_refresh,
     elo_api,
+    elo_club_api,
     h2h_api,
+    how_it_works,
     pipeline_activity,
     pipeline_status,
     season_api,
@@ -18,10 +20,12 @@ from .views import (
 app_name = "data"
 urlpatterns = [
     path("data", data_page, name="data"),
+    path("data/how-it-works", how_it_works, name="how_it_works"),
     path("data/api/season", season_api, name="season_api"),
     path("data/api/season/tables", season_tables_api, name="season_tables_api"),
     path("data/api/h2h", h2h_api, name="h2h_api"),
     path("data/api/elo", elo_api, name="elo_api"),
+    path("data/api/elo/club", elo_club_api, name="elo_club_api"),
     path("data/crest/<int:team_id>/", crest_serve, name="crest"),
     path("data/refresh", data_refresh, name="data_refresh"),
     path("data/pipeline/status", pipeline_status, name="pipeline_status"),

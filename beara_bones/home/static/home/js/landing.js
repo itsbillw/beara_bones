@@ -2,7 +2,7 @@
  * Landing page interactions: rotating tagline, mascot, easter egg (card glow is in ui.js).
  * Everything here is decorative; the page works without it.
  */
-(function () {
+(() => {
   "use strict";
 
   const reduceMotion = window.matchMedia(
@@ -88,12 +88,12 @@
     confetti();
     if (secretFound) return;
     secretFound = true;
-    if (window.Feedback && window.Feedback.toast) {
+    if (window.Feedback?.toast) {
       const toast = window.Feedback.toast("You found the secret! 🎉", {
         variant: "success",
         duration: 9000,
       });
-      const body = toast && toast.querySelector(".toast-body");
+      const body = toast?.querySelector(".toast-body");
       if (body) {
         const link = document.createElement("a");
         link.href = "/if-";

@@ -1,5 +1,7 @@
 """Tests for the DuckDB warehouse: path settings, the dlt load of raw pulls, outcomes and the pull under test."""
 
+import subprocess
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -61,6 +63,17 @@ def test_duckdb_path_default(monkeypatch):
 
 
 # --- dlt load of raw pulls ---
+
+
+def test_dlt_does_not_use_orjson():
+    """dlt called it on every load; it has faults with no fixed release (ADR-0021). dlt picks once, on import."""
+    code = (
+        "import football.warehouse, sys; from dlt.common.json import json; "
+        "print(json.__name__, 'orjson' in sys.modules)"
+    )
+    out = subprocess.run([sys.executable, "-c", code], cwd=REPO_ROOT, capture_output=True, text=True, check=True)
+    assert out.stdout.split() == ["dlt.common.json._simplejson", "False"]
+
 
 PULLED_AT = datetime(2026, 12, 19, 13, 0, tzinfo=UTC)
 

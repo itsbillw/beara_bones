@@ -4,25 +4,28 @@ Runs real Chromium (Playwright) against Django's live test server. Every test al
 fails on any browser console error or uncaught page error, which catches broken
 scripts and Content Security Policy violations.
 
-    make test-e2e            # or: E2E=1 python manage.py test e2e
+    make test-e2e            # or: E2E=1 uv run pytest beara_bones/e2e
     uv run playwright install chromium   # once, to get the browser
 
 Skipped unless E2E=1, so `make test` and the main CI job don't need a browser.
 """
 
+import itertools
 import json
 import math
 import os
 import tempfile
+import time
 import unittest
 from datetime import timedelta
 from pathlib import Path
 from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.test import override_settings, tag
-from playwright.sync_api import expect
+from playwright.sync_api import Route, expect
 
 E2E_ENABLED = os.environ.get("E2E", "").strip().lower() in {"1", "true", "yes"}
 
@@ -32,17 +35,13 @@ MARTS_FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "m
 GOLDEN_LEAGUE, GOLDEN_SEASON = 980, 2024
 
 # Keep the app off the network and off real object storage while the browser drives it.
-_NO_OBJECT_STORE = {
-    key: ""
-    for key in (
-        "S3_ENDPOINT",
-        "S3_ACCESS_KEY",
-        "S3_SECRET_KEY",
-        "MINIO_ENDPOINT",
-        "MINIO_ACCESS_KEY",
-        "MINIO_SECRET_KEY",
-    )
-}
+_NO_OBJECT_STORE = dict.fromkeys(("S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY"), "")
+
+
+def _after_a_pause(route: Route) -> None:
+    """Let a request through 0.3 s late."""
+    time.sleep(0.3)
+    route.continue_()
 
 
 @tag("e2e")
@@ -59,9 +58,6 @@ class BrowserTestCase(StaticLiveServerTestCase):
         super().setUpClass()
         from playwright.sync_api import sync_playwright
 
-        cls._media = tempfile.TemporaryDirectory()
-        cls._media_override = override_settings(MEDIA_ROOT=cls._media.name)
-        cls._media_override.enable()
         cls._env = mock.patch.dict(os.environ, _NO_OBJECT_STORE)
         cls._env.start()
         cls._playwright = sync_playwright().start()
@@ -72,8 +68,6 @@ class BrowserTestCase(StaticLiveServerTestCase):
         cls.browser.close()
         cls._playwright.stop()
         cls._env.stop()
-        cls._media_override.disable()
-        cls._media.cleanup()
         super().tearDownClass()
 
     def setUp(self) -> None:
@@ -159,7 +153,7 @@ class BrowserTestCase(StaticLiveServerTestCase):
         from data.publishing import serving_conninfo
         from django.utils import timezone
 
-        from football.testing import api_page, publish_pages
+        from football.testing import FIXED_LISTS, api_page, publish_pages
 
         teams = list(range(1, 17))
         rounds = []
@@ -207,7 +201,7 @@ class BrowserTestCase(StaticLiveServerTestCase):
         for path in sorted(MARTS_FIXTURES.glob("*.json")):
             page = json.loads(path.read_text())
             pages.setdefault((int(page["parameters"]["league"]), int(page["parameters"]["season"])), page)
-        publish_pages(tmp, pages, serving_conninfo(), run_id="e2e")
+        publish_pages(tmp, pages, serving_conninfo(), run_id="e2e", lists=FIXED_LISTS)
 
 
 @tag("e2e")
@@ -218,8 +212,28 @@ class BrowserSmokeTests(BrowserTestCase):
 
     # --- Public pages -----------------------------------------------------------
 
+    def test_football_page_does_not_jump_while_it_loads(self) -> None:
+        """What the script draws must fit the space the page kept for it, on a phone and a desktop."""
+        self._seed_season()
+        # A part-played season, a finished one (which has one key figure fewer) and one with no games.
+        seasons = ((39, 2025), (GOLDEN_LEAGUE, GOLDEN_SEASON), (39, 1999))
+        for (league, season), (width, height) in itertools.product(seasons, ((390, 844), (1280, 900))):
+            with self.subTest(league=league, season=season, width=width):
+                page = self._new_page(self._new_context(viewport={"width": width, "height": height}))
+                self.addCleanup(page.context.close)
+                # Hold the script back until the page has been painted without it, as on a slow connection.
+                page.route("**/season/main*.js", _after_a_pause)
+                page.add_init_script(
+                    "window.shift = 0; new PerformanceObserver(list => {"
+                    " for (const entry of list.getEntries()) window.shift += entry.value;"
+                    "}).observe({type: 'layout-shift', buffered: true});"
+                )
+                page.goto(self.url(f"/data?league={league}&season={season}"), wait_until="networkidle")
+                page.wait_for_timeout(200)
+                self.assertLess(page.evaluate("window.shift"), 0.05)  # over 0.1 is poor, says Google
+
     def test_public_pages_load_without_errors(self) -> None:
-        for path in ("/", "/about", "/data", "/learning/login/"):
+        for path in ("/", "/about", "/data", "/data/how-it-works"):
             with self.subTest(path=path):
                 response = self.page.goto(self.url(path))
                 self.assertEqual(response.status, 200)
@@ -256,16 +270,115 @@ class BrowserSmokeTests(BrowserTestCase):
             nav = page.locator("#navbarNav")
             self.assertFalse(nav.is_visible())
             page.get_by_role("button", name="Toggle navigation").click()
-            nav.get_by_role("link", name="Learning").wait_for()
+            nav.get_by_role("link", name="Data").wait_for()
             overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
             self.assertFalse(overflow, "page scrolls sideways at 375px")
         finally:
             context.close()
         self.assertNoBrowserErrors()
 
-    def test_learning_requires_sign_in(self) -> None:
-        self.page.goto(self.url("/learning/"))
-        self.assertIn("/learning/login/", self.page.url)
+    def test_the_owner_signs_in_from_a_football_page_and_out_again(self) -> None:
+        self._seed_season()
+        password = "s3cret-pass"  # pragma: allowlist secret  # nosec B105
+        get_user_model().objects.create_user("owner", password=password, is_staff=True)
+        address = self.url("/data?league=39&season=2025")
+        page = self.page
+        page.goto(address)
+        page.get_by_role("link", name="Owner sign-in").click()
+        page.get_by_label("Username").fill("owner")
+        page.get_by_label("Password").fill(password)
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url(address)
+        expect(page.get_by_role("button", name="Refresh pipeline")).to_be_visible()
+        page.get_by_role("button", name="account menu").click()
+        page.get_by_role("button", name="Sign out").click()
+        expect(page).to_have_url(self.url("/"))
+        expect(page.get_by_role("link", name="Owner sign-in")).to_be_visible()
+        self.assertNoBrowserErrors()
+
+    def _change_season_on_screen(self) -> str:
+        """Pick another season with the page's own control; the path and query the address bar then shows."""
+        self._seed_season()
+        self.page.goto(self.url("/data?league=39&season=2025"))
+        with self.page.expect_response(lambda r: "/data/api/season?" in r.url):
+            self.page.select_option("#fd-season", "2024")
+        expect(self.page).to_have_url(self.url("/data?league=39&season=2024"))
+        return "/data?league=39&season=2024"
+
+    def test_signing_in_returns_to_the_season_on_screen(self) -> None:
+        password = "s3cret-pass"  # pragma: allowlist secret  # nosec B105
+        get_user_model().objects.create_user("owner", password=password, is_staff=True)
+        chosen = self._change_season_on_screen()
+        page = self.page
+        page.get_by_role("link", name="Owner sign-in").click()
+        page.get_by_label("Username").fill("owner")
+        page.get_by_label("Password").fill(password)
+        page.get_by_role("button", name="Log in").click()
+        expect(page).to_have_url(self.url(chosen))
+        self.assertNoBrowserErrors()
+
+    def test_the_sign_in_link_follows_the_address_however_it_is_used(self) -> None:
+        chosen = self._change_season_on_screen()
+        link = self.page.get_by_role("link", name="Owner sign-in")
+
+        def next_of(address: str | None) -> list[str]:
+            return parse_qs(urlsplit(address or "").query)["next"]
+
+        with self.subTest("open in a new tab, from the right-click menu"):
+            link.click(button="right")
+            self.assertEqual(next_of(link.get_attribute("href")), [chosen])
+        with self.subTest("middle click"):
+            self.page.goto(self.url("/data?league=39&season=2025"))
+            self.page.evaluate("path => history.replaceState(null, '', path)", chosen)
+            with self.context.expect_page() as opened:
+                link.click(button="middle")
+            opened.value.wait_for_load_state()
+            self.assertEqual(next_of(opened.value.url), [chosen])
+        with self.subTest("keyboard"):
+            self.page.goto(self.url("/data?league=39&season=2025"))
+            self.page.evaluate("path => history.replaceState(null, '', path)", chosen)
+            link.focus()
+            self.assertEqual(next_of(link.get_attribute("href")), [chosen])
+            self.page.keyboard.press("Enter")
+            self.page.wait_for_url("**/admin/login/**")
+            self.assertEqual(next_of(self.page.url), [chosen])
+        with self.subTest("screen reader: a click with no pointer and no keyboard focus first"):
+            self.page.goto(self.url("/data?league=39&season=2025"))
+            self.page.evaluate("path => history.replaceState(null, '', path)", chosen)
+            link.dispatch_event("click")
+            self.page.wait_for_url("**/admin/login/**")
+            self.assertEqual(next_of(self.page.url), [chosen])
+        self.assertNoBrowserErrors()
+
+    def test_the_homepage_cards_leave_no_gap(self) -> None:
+        for width in (1280, 390, 320):
+            with self.subTest(width=width):
+                context = self._new_context(viewport={"width": width, "height": 900})
+                self.addCleanup(context.close)
+                page = self._new_page(context)
+                page.goto(self.url("/"))
+                # The teaser changes the football card's height when it arrives.
+                expect(page.locator(".leaders--skeleton")).to_have_count(0)
+                # All in one go, in layout pixels, which the hover and reveal effects don't move.
+                grid, football, about, secret = page.evaluate(
+                    """() => [".bento", ".bento-card--football", ".bento-card--about", ".bento-card--secret"]
+                        .map((selector) => document.querySelector(selector))
+                        .map((el) => ({x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight}))"""
+                )
+                self.assertEqual(page.locator(".bento > *").count(), 3)
+                self.assertEqual(football["w"], grid["w"])
+                row_gap = about["y"] - (football["y"] + football["h"])
+                if width == 1280:
+                    self.assertEqual((about["w"], about["h"], about["y"]), (secret["w"], secret["h"], secret["y"]))
+                    self.assertEqual(about["x"], football["x"])
+                    self.assertEqual(secret["x"] + secret["w"], football["x"] + football["w"])
+                    self.assertAlmostEqual(secret["x"] - (about["x"] + about["w"]), row_gap, delta=1)
+                else:
+                    self.assertEqual((about["w"], secret["w"]), (grid["w"], grid["w"]))
+                    self.assertAlmostEqual(secret["y"] - (about["y"] + about["h"]), row_gap, delta=1)
+                self.assertFalse(
+                    page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), "scrolls sideways"
+                )
         self.assertNoBrowserErrors()
 
     def _results_layout(self, width: int) -> dict[str, float]:
@@ -398,6 +511,21 @@ class BrowserSmokeTests(BrowserTestCase):
         self.page.wait_for_timeout(300)  # time for a second request, if one were coming
         self.assertEqual(len(asked), 1, asked)
         self.assertIn("league=39&season=2024", asked[0])
+        self.assertNoBrowserErrors()
+
+    def test_season_labels_follow_the_selected_league_calendar(self) -> None:
+        from data.models import League
+
+        self._seed_season()
+        League.objects.filter(id=GOLDEN_LEAGUE).update(calendar=League.Calendar.CALENDAR)
+        self._golden_page()
+        option = self.page.locator(f"#fd-season option[value='{GOLDEN_SEASON}']")
+        expect(option).to_have_text(str(GOLDEN_SEASON))
+        expect(self.page.locator("#fd-season-label")).to_have_text(str(GOLDEN_SEASON))
+        with self.page.expect_response(lambda r: "/data/api/season?" in r.url):
+            self.page.select_option("#fd-league", "39")
+        expect(option).to_have_text("2024/25")
+        expect(self.page.locator("#fd-season-label")).to_have_text("2024/25")
         self.assertNoBrowserErrors()
 
     def test_tables_that_cannot_load_leave_the_overall_table_and_say_so(self) -> None:
@@ -542,6 +670,34 @@ class BrowserSmokeTests(BrowserTestCase):
         self.assertGreater(box["scrollHeight"], box["height"])
         self.assertNoBrowserErrors()
 
+    def test_a_line_joins_each_name_in_the_season_race_to_its_marker(self) -> None:
+        """Early in a season the names need more room than the lines, so a name can't be beside its own."""
+        self._seed_season()
+        for width in (1280, 390):
+            with self.subTest(width=width):
+                context = self._new_context(viewport={"width": width, "height": 900})
+                self.addCleanup(context.close)
+                page = self._new_page(context)
+                page.goto(self.url("/data?league=39&season=2025"))
+                expect(page.locator(".fd-race-end")).to_have_count(16)
+                page.locator("#fd-scrub").fill("1")
+                ends = page.evaluate(
+                    """() => [...document.querySelectorAll(".fd-race-end")].map((end) => {
+                        const name = end.querySelector("text"), lead = end.querySelector(".fd-race-lead");
+                        const [, startY, endX, endY] = lead.getAttribute("d").match(/-?[\\d.]+/g).map(Number);
+                        return {marker: end.transform.baseVal[0].matrix.f, name: Number(name.getAttribute("y")),
+                                starts: startY, ends: endY, gap: Number(name.getAttribute("x")) - endX};
+                    })"""
+                )
+                for end in ends:
+                    self.assertAlmostEqual(end["starts"], 0, places=1)
+                    self.assertAlmostEqual(end["ends"], end["name"] - 4, places=1)
+                    self.assertTrue(0 < end["gap"] < 6, end)
+                by_name = sorted(ends, key=lambda end: end["marker"] + end["name"])
+                markers = [end["marker"] for end in by_name]
+                self.assertEqual(markers, sorted(markers))  # so the lines never cross
+        self.assertNoBrowserErrors()
+
     def test_season_race_axis_ends_at_the_last_matchweek_played(self) -> None:
         self._seed_season()
         for width in (1280, 412):
@@ -615,150 +771,6 @@ class BrowserSmokeTests(BrowserTestCase):
                 expect(table.get_by_role("button", name="Wolverhampton Wanderers", exact=True)).to_have_count(1)
         self.assertNoBrowserErrors()
 
-    # --- Learning vault (signed in) --------------------------------------------
-
-    def _create_folder(self, name: str) -> None:
-        page = self.page
-        page.goto(self.url("/learning/"))
-        page.locator("[popovertarget=add-menu]").click()
-        page.get_by_role("button", name="New folder").click()
-        # Opening a dialog focuses its first field, so typing goes straight in.
-        expect(page.locator("#newFolderModal input[name=name]")).to_be_focused()
-        page.keyboard.type(name)
-        page.keyboard.press("Enter")
-        page.get_by_role("link", name=name).first.wait_for()
-
-    def _create_note(self, title: str, body: str) -> None:
-        page = self.page
-        page.locator("[popovertarget=add-menu]").click()
-        page.get_by_role("button", name="New note").click()
-        expect(page.locator("#note-title")).to_be_focused()
-        page.keyboard.type(title)
-        page.keyboard.press("Enter")
-        page.wait_for_url("**/edit/")
-        page.locator("#note-editor").fill(body)
-        page.get_by_role("button", name="Save").click()
-        page.wait_for_url(lambda url: not url.endswith("/edit/"))
-
-    def test_vault_dialogs_menus_and_shortcuts(self) -> None:
-        self.sign_in()
-        page = self.page
-        self._create_folder("Smoke folder")
-        page.get_by_role("link", name="Smoke folder").first.click()
-
-        # Escape closes a dialog without submitting it.
-        page.locator("[popovertarget=add-menu]").click()
-        page.get_by_role("button", name="New note").click()
-        dialog = page.locator("#newNoteModal")
-        dialog.wait_for()
-        page.keyboard.press("Escape")
-        dialog.wait_for(state="hidden")
-
-        # "?" opens the keyboard shortcuts dialog.
-        page.locator("body").click(position={"x": 5, "y": 300})
-        page.keyboard.press("?")
-        page.locator("#shortcutsModal").wait_for()
-        page.keyboard.press("Escape")
-        page.locator("#shortcutsModal").wait_for(state="hidden")
-        self.assertNoBrowserErrors()
-
-    def test_note_wikilinks_metadata_and_delete_confirm(self) -> None:
-        self.sign_in()
-        page = self.page
-        self._create_folder("Reading list")
-        page.get_by_role("link", name="Reading list").first.click()
-        self._create_note("Target", "# Target\n\nThe linked note's preview text.")
-        page.get_by_role("link", name="Reading list").first.click()
-        self._create_note("Source", "# Source\n\nSee [[Target]] for details.")
-
-        # Hovering a wikilink shows its preview card.
-        page.locator("a.wikilink", has_text="Target").hover()
-        preview = page.locator(".wikilink-preview")
-        preview.wait_for()
-        self.assertIn("preview text", preview.inner_text())
-
-        # The metadata dialog saves over HTMX and closes itself on success.
-        page.get_by_role("button", name="Metadata").click()
-        meta = page.locator("#metaModal")
-        meta.wait_for()
-        meta.locator("[name=topic]").fill("Testing")
-        with page.expect_response(lambda r: "/meta/" in r.url and r.request.method == "POST") as saved:
-            meta.locator("button[type=submit]").click()
-        self.assertTrue(saved.value.ok)
-        meta.wait_for(state="hidden")
-
-        # Delete asks first; dismissing keeps the note.
-        source_url = page.url
-        asked: list[str] = []
-
-        def dismiss(dialog) -> None:
-            asked.append(dialog.message)
-            dialog.dismiss()
-
-        page.once("dialog", dismiss)
-        page.locator("form[action$='/delete/'] button[type=submit]").click()
-        page.wait_for_timeout(300)
-        self.assertEqual(asked, ["Delete this document?"])
-        self.assertEqual(page.url, source_url)
-        self.assertNoBrowserErrors()
-
-    # --- PDF viewer (pdf.js) ------------------------------------------------------
-
-    def _pdf_halves(self, expected: dict[str, str]) -> None:
-        """Wait for the PDF canvas to show the expected colour in its left and right halves."""
-        sample = """() => {
-            const canvas = document.querySelector("#pdf-viewer canvas");
-            if (!canvas || !canvas.width) return null;
-            const ctx = canvas.getContext("2d");
-            const name = ([r, g, b]) =>
-                r > 200 && g < 80 && b < 80 ? "red"
-                : r < 80 && g > 120 && b < 80 ? "green"
-                : r < 80 && g < 80 && b > 200 ? "blue"
-                : r > 230 && g > 230 && b > 230 ? "white"
-                : `rgb(${r}, ${g}, ${b})`;
-            const at = (x) => name(ctx.getImageData(Math.floor(x), Math.floor(canvas.height / 2), 1, 1).data);
-            return { left: at(canvas.width / 4), right: at((canvas.width * 3) / 4) };
-        }"""
-        halves = None
-        for _ in range(50):
-            halves = self.page.evaluate(sample)
-            if halves == expected:
-                break
-            self.page.wait_for_timeout(100)
-        self.assertEqual(halves, expected)
-
-    def test_pdf_viewer_draws_pages_and_decodes_jpeg2000_images(self) -> None:
-        from io import BytesIO
-        from uuid import uuid4
-
-        from learning.models import LearningDirectory, LearningDocument
-        from learning.storage import save_file
-
-        user = self.sign_in()
-        folder = LearningDirectory.objects.create(owner=user, name="PDFs")
-        doc_id = uuid4()
-        pdf = _smoke_pdf()
-        LearningDocument.objects.create(
-            id=doc_id,
-            owner=user,
-            directory=folder,
-            title="Smoke PDF",
-            original_filename="smoke.pdf",
-            content_type=LearningDocument.ContentType.PDF,
-            storage_key=save_file(user.id, str(folder.id), str(doc_id), "smoke.pdf", BytesIO(pdf)),
-            size_bytes=len(pdf),
-        )
-
-        page = self.page
-        page.goto(self.url(f"/learning/doc/{doc_id}/"))
-        expect(page.locator("#pdf-page-count")).to_have_text("/ 2")
-        # Page 1: a vector rectangle, and a JPEG 2000 image that needs pdf.js's OpenJPEG decoder.
-        self._pdf_halves({"left": "red", "right": "green"})
-        page.locator("#pdf-next").click()
-        expect(page.locator("#pdf-page-input")).to_have_value("2")
-        self._pdf_halves({"left": "blue", "right": "blue"})
-        self.assertNoBrowserErrors()
-
 
 def _golden_season() -> dict:
     """The golden league-season's season payload and season tables, as the site serves them."""
@@ -801,37 +813,3 @@ STREAK_WORDS = {
         {"W": "Won last time out", "D": "Drew last time out", "L": "Lost last time out"}[last],
     ),
 }
-
-
-def _smoke_pdf() -> bytes:
-    """A 2-page PDF: a red rectangle beside a green JPEG 2000 image, then a blue page."""
-    from io import BytesIO
-
-    from PIL import Image
-
-    jpx = BytesIO()
-    Image.new("RGB", (16, 16), (0, 160, 0)).save(jpx, "JPEG2000", irreversible=False)
-    page = b"/Type /Page /Parent 2 0 R /MediaBox [0 0 200 100]"
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
-        b"<< " + page + b" /Resources << /XObject << /Im1 5 0 R >> >> /Contents 6 0 R >>",
-        b"<< " + page + b" /Contents 7 0 R >>",
-        _pdf_stream(b"/Type /XObject /Subtype /Image /Width 16 /Height 16 /Filter /JPXDecode", jpx.getvalue()),
-        _pdf_stream(b"", b"1 0 0 rg 0 0 100 100 re f q 100 0 0 100 100 0 cm /Im1 Do Q"),
-        _pdf_stream(b"", b"0 0 1 rg 0 0 200 100 re f"),
-    ]
-    out = bytearray(b"%PDF-1.7\n")
-    offsets = []
-    for number, body in enumerate(objects, start=1):
-        offsets.append(len(out))
-        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
-    xref = len(out)
-    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
-    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
-    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
-    return bytes(out)
-
-
-def _pdf_stream(entries: bytes, data: bytes) -> bytes:
-    return b"<< %s /Length %d >>\nstream\n%s\nendstream" % (entries, len(data), data)

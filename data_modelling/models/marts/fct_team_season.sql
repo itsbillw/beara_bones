@@ -9,11 +9,24 @@
 {{ config(materialized='table') }}
 
 with teams as (
-    select distinct league, season, team_key
+    select distinct
+        league,
+        season,
+        team_key
     from (
-        select league, season, home_key as team_key from {{ ref('int_matches') }} where in_page
+        select
+            league,
+            season,
+            home_key as team_key
+        from {{ ref('int_matches') }}
+        where in_page
         union all
-        select league, season, away_key from {{ ref('int_matches') }} where in_page
+        select
+            league,
+            season,
+            away_key
+        from {{ ref('int_matches') }}
+        where in_page
     )
 ),
 
@@ -46,9 +59,17 @@ runs as (
 ),
 
 best_win as (
-    select league, season, team_key, max(n) as best_win_run
+    select
+        league,
+        season,
+        team_key,
+        max(n) as best_win_run
     from (
-        select league, season, team_key, count(*) filter (where result = 'W') as n
+        select
+            league,
+            season,
+            team_key,
+            count(*) filter (where result = 'W') as n
         from runs
         group by league, season, team_key, win_island
     )
@@ -56,9 +77,17 @@ best_win as (
 ),
 
 best_unbeaten as (
-    select league, season, team_key, max(n) as best_unbeaten_run
+    select
+        league,
+        season,
+        team_key,
+        max(n) as best_unbeaten_run
     from (
-        select league, season, team_key, count(*) filter (where result <> 'L') as n
+        select
+            league,
+            season,
+            team_key,
+            count(*) filter (where result <> 'L') as n
         from runs
         group by league, season, team_key, unbeaten_island
     )
@@ -66,7 +95,11 @@ best_unbeaten as (
 ),
 
 last_results as (
-    select league, season, team_key, result as last_result
+    select
+        league,
+        season,
+        team_key,
+        result as last_result
     from results
     where from_last = 1
 ),
@@ -79,11 +112,12 @@ totals as (
         r.team_key,
         count(*) as played,
         sum(r.points)::double / count(*)::double as ppg,
-        sum(r.points) filter (where r.is_home)::double / nullif(count(*) filter (where r.is_home), 0)::double as home_ppg,
+        sum(r.points) filter (where r.is_home)::double
+        / nullif(count(*) filter (where r.is_home), 0)::double as home_ppg,
         sum(r.points) filter (where not r.is_home)::double
-            / nullif(count(*) filter (where not r.is_home), 0)::double as away_ppg,
+        / nullif(count(*) filter (where not r.is_home), 0)::double as away_ppg,
         sum(r.points) filter (where r.from_last <= 6)::double
-            / count(*) filter (where r.from_last <= 6)::double as form_ppg,
+        / count(*) filter (where r.from_last <= 6)::double as form_ppg,
         count(*) filter (where r.ga = 0) as clean_sheets,
         count(*) filter (where r.gf = 0) as failed_to_score,
         sum(r.gf) as gf,

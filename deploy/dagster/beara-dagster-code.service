@@ -1,0 +1,21 @@
+# Our code, for the other two. The nightly refresh runs inside this service.
+[Unit]
+Description=beara_bones Dagster: the pipeline's code
+PartOf=beara-dagster.target
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@ROOT@/beara_bones
+Environment=DAGSTER_HOME=@ROOT@/data/dagster
+Environment=DJANGO_SETTINGS_MODULE=beara_bones.settings.prod
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@ROOT@/.venv/bin/dagster api grpc -h 127.0.0.1 -p 3071 -m orchestration.definitions -d @ROOT@/beara_bones --location-name football
+# Not started until it answers, so that the other two find it. Code that can't be loaded ends the wait.
+ExecStartPost=/bin/bash -c 'until (exec 3<>/dev/tcp/127.0.0.1/3071) 2>/dev/null; do kill -0 $MAINPID || exit 1; sleep 1; done'
+TimeoutStartSec=300
+Restart=always
+RestartSec=10
+# When memory runs out, stop this before the site or the database.
+OOMScoreAdjust=500

@@ -9,14 +9,24 @@ with matches as (
 ),
 
 weeks as (
-    select league, season, k, cutoff from {{ ref('fct_matchweeks') }} where k >= 1
+    select
+        league,
+        season,
+        k,
+        cutoff
+    from {{ ref('fct_matchweeks') }}
+    where k >= 1
 ),
 
 first_k as (
-    select m.league, m.season, m.fixture_id, min(w.k) as k
+    select
+        m.league,
+        m.season,
+        m.fixture_id,
+        min(w.k) as k
     from matches as m
     inner join weeks as w
-        on w.league = m.league and w.season = m.season and w.cutoff >= m.date
+        on m.league = w.league and m.season = w.season and m.date <= w.cutoff
     where m.in_page and m.state = 'played' and m.date is not null
     group by m.league, m.season, m.fixture_id
 )

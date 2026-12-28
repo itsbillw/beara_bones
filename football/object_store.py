@@ -1,5 +1,5 @@
 """
-S3-compatible object storage for the football pipeline and the learning vault.
+S3-compatible object storage for the football pipeline's raw pulls and the clubs' badges.
 
 Production runs Garage (https://garagehq.deuxfleurs.fr); any S3 server works.
 Everything that talks to the object store gets its client and bucket names from
@@ -15,11 +15,6 @@ Settings (environment variables):
                         us-east-1 discovery, which suits MinIO and AWS only.
     S3_SECURE           true/false for HTTPS. Unset = from the endpoint's scheme, else true.
     S3_FOOTBALL_BUCKET  raw API pulls, crests (default ``football``)
-    S3_LEARNING_BUCKET  learning vault uploads and thumbnails (default ``learning``)
-
-The old ``MINIO_*`` names (MINIO_ENDPOINT, MINIO_ACCESS_KEY, MINIO_SECRET_KEY,
-MINIO_REGION, MINIO_SECURE, MINIO_BUCKET, MINIO_LEARNING_BUCKET) still work as
-deprecated fallbacks; the ``S3_*`` name wins when both are set.
 
 The client is the ``minio`` Python SDK, which speaks plain S3 to any server and
 uses path-style addressing for non-AWS endpoints, as Garage expects.
@@ -32,46 +27,40 @@ from io import BytesIO
 from typing import Any
 from urllib.parse import urlsplit
 
-from dotenv import load_dotenv
+import urllib3
 from minio import Minio
-
-load_dotenv()
+from minio.error import S3Error
 
 logger = logging.getLogger(__name__)
 
-# New name -> deprecated fallback.
-_LEGACY_NAMES: dict[str, str] = {
-    "S3_ENDPOINT": "MINIO_ENDPOINT",
-    "S3_ACCESS_KEY": "MINIO_ACCESS_KEY",
-    "S3_SECRET_KEY": "MINIO_SECRET_KEY",  # nosec B105  # pragma: allowlist secret
-    "S3_REGION": "MINIO_REGION",
-    "S3_SECURE": "MINIO_SECURE",
-    "S3_FOOTBALL_BUCKET": "MINIO_BUCKET",
-    "S3_LEARNING_BUCKET": "MINIO_LEARNING_BUCKET",
-}
-_warned_legacy: set[str] = set()
-
 _TRUTHY = ("true", "1", "yes", "on")
+# The only codes that answer "no such file". Any other error leaves the question open.
+_MISSING_CODES = ("NoSuchKey", "NoSuchBucket")
 
 
 class ObjectStoreNotConfigured(RuntimeError):
     """Raised when the endpoint or credentials are missing."""
 
 
+class StoreTrouble(RuntimeError):
+    """The store gave no usable answer.
+
+    ``untold`` is true if nothing else may tell the owner of it, so a page that fails on it should.
+    """
+
+    def __init__(self, message: str, *, untold: bool = False) -> None:
+        super().__init__(message)
+        self.untold = untold
+
+
+def is_missing(error: BaseException) -> bool:
+    """True when the store answered that there is no such file (or bucket)."""
+    return isinstance(error, S3Error) and error.code in _MISSING_CODES
+
+
 def _env(name: str) -> str | None:
-    """Read an S3_* setting, falling back to its deprecated MINIO_* name. Empty counts as unset."""
-    value = os.environ.get(name)
-    if value:
-        return value
-    legacy = _LEGACY_NAMES.get(name)
-    if legacy:
-        legacy_value = os.environ.get(legacy)
-        if legacy_value:
-            if legacy not in _warned_legacy:
-                _warned_legacy.add(legacy)
-                logger.warning("%s is deprecated; rename it to %s", legacy, name)
-            return legacy_value
-    return None
+    """Read a setting. Empty counts as unset."""
+    return os.environ.get(name) or None
 
 
 def is_configured() -> bool:
@@ -83,10 +72,6 @@ def football_bucket() -> str:
     return _env("S3_FOOTBALL_BUCKET") or "football"
 
 
-def learning_bucket() -> str:
-    return _env("S3_LEARNING_BUCKET") or "learning"
-
-
 def _parse_endpoint(raw: str) -> tuple[str, bool | None]:
     """Return (host[:port], secure-from-scheme or None). The SDK wants no scheme or path."""
     raw = raw.strip()
@@ -96,8 +81,8 @@ def _parse_endpoint(raw: str) -> tuple[str, bool | None]:
     return parts.netloc, parts.scheme.lower() == "https"
 
 
-def get_s3_client() -> Minio:
-    """Construct an S3 client from the environment (see module docstring)."""
+def connection_settings() -> dict[str, Any]:
+    """The store's endpoint (host[:port]), secure flag, keys and region, from the environment."""
     endpoint_raw = _env("S3_ENDPOINT")
     access_key = _env("S3_ACCESS_KEY")
     secret_key = _env("S3_SECRET_KEY")
@@ -112,13 +97,29 @@ def get_s3_client() -> Minio:
         secure = scheme_secure
     else:
         secure = True
+    return {
+        "endpoint": endpoint,
+        "secure": secure,
+        "access_key": access_key,
+        "secret_key": secret_key,
+        "region": _env("S3_REGION"),
+    }
 
+
+def get_s3_client(http_client: urllib3.PoolManager | None = None) -> Minio:
+    """Construct an S3 client from the environment (see module docstring).
+
+    ``http_client`` carries the caller's own time limits and retries. Without it the SDK's apply.
+    """
+    conn = connection_settings()
+    extra: dict[str, Any] = {} if http_client is None else {"http_client": http_client}
     return Minio(
-        endpoint,
-        access_key=access_key,
-        secret_key=secret_key,
-        secure=secure,
-        region=_env("S3_REGION"),
+        conn["endpoint"],
+        access_key=conn["access_key"],
+        secret_key=conn["secret_key"],
+        secure=conn["secure"],
+        region=conn["region"],
+        **extra,
     )
 
 

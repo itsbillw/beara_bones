@@ -21,21 +21,12 @@
   --color-border-strong: rgba(255, 255, 255, 0.15);
   --color-text: #e8eeef;
   --color-text-muted: #9aadb0;
-  --color-muted: var(--color-text-muted);
   --color-accent: #5ba3a6;
   --color-focus-ring: #5ba3a6;
   --color-hover-bg: rgba(255, 255, 255, 0.06);
   --color-hover-bg-strong: rgba(255, 255, 255, 0.12);
-  --color-overlay: rgba(0, 0, 0, 0.18);
-  --color-overlay-strong: rgba(0, 0, 0, 0.35);
   --color-shadow: rgba(0, 0, 0, 0.25);
-  --color-inverse-subtle: rgba(255, 255, 255, 0.75);
   --color-on-brand: #ffffff;
-  --color-dropzone-border: color-mix(
-    in srgb,
-    var(--color-accent) 55%,
-    transparent
-  );
 }
 
 [data-theme="light"] {
@@ -47,7 +38,6 @@
   --color-border-strong: rgba(26, 36, 36, 0.16);
   --color-text: #1a2424;
   --color-text-muted: #5c6b6d;
-  --color-muted: var(--color-text-muted);
   --color-accent: #245052;
   --color-focus-ring: #306263;
   --color-hover-bg: color-mix(in srgb, var(--color-brand) 8%, transparent);
@@ -56,16 +46,8 @@
     var(--color-brand) 14%,
     transparent
   );
-  --color-overlay: rgba(48, 98, 99, 0.06);
-  --color-overlay-strong: rgba(48, 98, 99, 0.12);
   --color-shadow: rgba(26, 36, 36, 0.12);
-  --color-inverse-subtle: rgba(26, 36, 36, 0.72);
   --color-on-brand: #ffffff;
-  --color-dropzone-border: color-mix(
-    in srgb,
-    var(--color-brand) 45%,
-    transparent
-  );
 }
 
 /* Smooth cross-fades between pages (cross-document View Transitions). */

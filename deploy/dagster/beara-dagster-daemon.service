@@ -1,0 +1,16 @@
+# The scheduler: it starts the nightly refresh.
+[Unit]
+Description=beara_bones Dagster: the scheduler
+PartOf=beara-dagster.target
+After=beara-dagster-code.service
+
+[Service]
+User=@USER@
+# Not the repo's own folder: Dagster would read .env there, and this needs none of its secrets.
+WorkingDirectory=@ROOT@/data/dagster
+Environment=DAGSTER_HOME=@ROOT@/data/dagster
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@ROOT@/.venv/bin/dagster-daemon run -w @ROOT@/deploy/dagster/workspace.yaml
+Restart=always
+RestartSec=10
+OOMScoreAdjust=500

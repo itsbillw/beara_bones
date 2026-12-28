@@ -1,0 +1,17 @@
+# Dagster's own settings (ADR-0024). scripts/dagster.sh links this file into DAGSTER_HOME, data/dagster, where
+# Dagster keeps its history in SQLite files: Postgres stops for the 04:00 backup, and Dagster should not mind.
+telemetry:
+  enabled: false
+nux:
+  enabled: false # no newsletter pop-up on the page
+
+# After a time switched off, make up for the last missed night only: one refresh gets everything.
+scheduler:
+  module: dagster._core.scheduler
+  class: DagsterDaemonScheduler
+  config:
+    max_catchup_runs: 1
+
+# Stops the nightly run when it has taken as long as its dagster/max_runtime tag allows.
+run_monitoring:
+  enabled: true

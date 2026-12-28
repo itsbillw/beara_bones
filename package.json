@@ -1,0 +1,19 @@
+{
+  "name": "beara-bones-frontend",
+  "private": true,
+  "description": "Checks for the site's JavaScript. Nothing here is served: the browser runs the files in static/ as they are.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "lint": "biome lint --error-on-warnings",
+    "typecheck": "tsc && tsc -p tsconfig.strict.json",
+    "test": "node --test js_tests/*.test.js"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@lhci/cli": "^0.18.0",
+    "typescript": "^7.1.2"
+  }
+}

@@ -1,18 +1,20 @@
 default_language_version:
   node: lts
 
+# `pre-commit install` (make install-hooks) sets up both hooks: the fast checks on each commit,
+# the full test suite (make test, a few minutes) only on push.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
-        exclude: ^beara_bones/(learning/static/learning/vendor/)
       - id: end-of-file-fixer
-        exclude: ^beara_bones/(learning/static/learning/vendor/)
       - id: check-yaml
       - id: check-added-large-files
         args: [--maxkb=500]
-        exclude: ^beara_bones/(learning/static/learning/vendor/)
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.7
@@ -20,22 +22,29 @@ repos:
       - id: ruff
         args: [--fix]
       - id: ruff-format
-        exclude: ^beara_bones/(learning/static/learning/vendor/)
+
+  - repo: https://github.com/sqlfluff/sqlfluff
+    rev: 4.6.1
+    hooks:
+      - id: sqlfluff-lint # rules in .sqlfluff; `sqlfluff-fix` (manual) applies them
+        files: ^data_modelling/
+      - id: sqlfluff-fix
+        files: ^data_modelling/
+        stages: [manual]
 
   - repo: https://github.com/Yelp/detect-secrets
     rev: v1.5.0
     hooks:
       - id: detect-secrets
         args: [--baseline, .secrets.baseline]
-        exclude: ^beara_bones/(learning/static/learning/vendor/)
 
   - repo: https://github.com/rbubley/mirrors-prettier
     rev: v3.10.3
     hooks:
       - id: prettier
         files: "\\.(json|yaml|yml|md|html|css|js|jsx|tsx?)$"
-        # Golden files are machine-written compact JSON (data/tests.py MartsParityTests).
-        exclude: ^(beara_bones/learning/static/learning/vendor/|tests/fixtures/marts/golden/)
+        # Golden files are machine-written compact JSON (data/tests/test_serving_payload.py).
+        exclude: ^tests/fixtures/marts/golden/
 
   - repo: https://github.com/pre-commit/pygrep-hooks
     rev: v1.10.0
@@ -50,18 +59,21 @@ repos:
         args: [-c, pyproject.toml]
         additional_dependencies: ["bandit[toml]"]
         # Test fixtures use obviously fake credentials.
-        exclude: ^(tests/|beara_bones/.*/tests\.py$)
-
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1
-    hooks:
-      - id: mypy
-        additional_dependencies: [types-requests]
+        exclude: ^(tests/|beara_bones/[^/]+/tests/)
 
   - repo: local
     hooks:
-      - id: test-all
-        name: test-all
-        entry: make test-all
+      # From the project's environment, so it sees Django's and the other packages' types.
+      - id: mypy
+        name: mypy
+        entry: uv run mypy
+        language: system
+        types_or: [python, toml]
+        pass_filenames: false
+      - id: test
+        name: test
+        entry: make test
         language: system
         pass_filenames: false
+        always_run: true
+        stages: [pre-push]

@@ -7,12 +7,12 @@ help:  ## Show this help message
 	@echo "Usage: make [option]"
 	@echo ""
 	@echo "Options:"
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 	@echo ""
 
 .PHONY: run-dev
 run-dev:  ## Run Django dev server (needs make db-up)
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run python manage.py runserver
+	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run python manage.py runserver
 
 .PHONY: db-up
 db-up:  ## Start local Postgres (compose.yaml) and wait until it is healthy
@@ -23,30 +23,58 @@ db-down:  ## Stop local Postgres (data stays in the pgdata volume)
 	docker compose down
 
 .PHONY: test
-test:  ## Run Django tests (home + data + learning apps)
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run python manage.py test
-
-.PHONY: test-football
-test-football:  ## Run pipeline tests incl. the real Soda and dbt chain (from repo root)
-	uv run pytest tests/ -v
+test:  ## Run all the tests but the browser ones, on every core (needs make db-up)
+	uv run pytest -q -n auto
 
 .PHONY: test-e2e
 test-e2e:  ## Run browser smoke tests (Playwright; once: uv run playwright install chromium)
-	cd beara_bones && E2E=1 DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run python manage.py test e2e
+	E2E=1 uv run pytest -q -n auto beara_bones/e2e
 
-.PHONY: test-all
-test-all: test test-football  ## Run Django and football tests
+# Known faults with no fixed release, and why each can wait: docs/adr/0021-dependency-audit.md.
+# --ignore-until-fixed fails again as soon as a fixed release exists.
+AUDIT_WAITING = CVE-2026-137940 CVE-2026-111182 CVE-2026-111186 CVE-2026-111189 CVE-2026-120506
+
+.PHONY: audit
+audit:  ## Check the locked Python and JavaScript packages for known vulnerabilities
+	uv audit --preview-features audit-command --locked $(addprefix --ignore-until-fixed ,$(AUDIT_WAITING))
+	npm audit --package-lock-only
+
+.PHONY: test-store
+test-store:  ## Test against a real S3 store: a throwaway Garage (needs Docker and rclone)
+	scripts/with_garage.sh uv run pytest -q tests/test_real_store.py
+
+.PHONY: lighthouse
+lighthouse: node_modules/.package-lock.json  ## Check the pages against their speed budgets (needs Chrome and Postgres)
+	scripts/lighthouse.sh
+
+.PHONY: test-js
+test-js: node_modules/.package-lock.json  ## Lint, type-check and test the site's JavaScript (needs Node 22.19 or later)
+	npm run --silent lint
+	npm run --silent typecheck
+	npm run --silent test
+
+node_modules/.package-lock.json: package-lock.json
+	npm ci --no-audit --no-fund
+	@touch $@
+
+.PHONY: test-site
+# In a throwaway environment with only the site's packages, as .venv-web has (ADR-0020).
+test-site:  ## Test that the site runs without the pipeline's packages (dbt, Soda, dlt, DuckDB)
+	SITE_ONLY=1 uv run --isolated --locked --no-default-groups --group test pytest -q -n auto \
+		beara_bones/home beara_bones/data/tests/test_site_environment.py
 
 .PHONY: coverage
-coverage:  ## Run all tests with combined coverage report
+# Each worker, and each command the tests start, writes its own data file; combine puts them together.
+# Settings are in [tool.coverage] in pyproject.toml. CI runs this target.
+coverage:  ## Run the tests with a coverage report (fails below the floor in pyproject.toml)
 	uv run coverage erase
-	(cd beara_bones && COVERAGE_FILE=$(CURDIR)/.coverage DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run coverage run -m django test home data learning)
-	COVERAGE_FILE=$(CURDIR)/.coverage uv run coverage run -a -m pytest tests/ -q
-	uv run coverage report --omit='*/migrations/*,*/tests.py,*/test_*.py,manage.py,beara_bones/beara_bones/settings/*,beara_bones/beara_bones/asgi.py,beara_bones/beara_bones/wsgi.py'
+	uv run coverage run -m pytest -q -n auto
+	uv run coverage combine -q
+	uv run coverage report
 
 # --- Linting & pre-commit ---
 .PHONY: install-hooks
-install-hooks:  ## Install pre-commit git hooks (run once per clone)
+install-hooks:  ## Install the git hooks: lint on commit, full tests on push (run once per clone)
 	uv run pre-commit install
 
 .PHONY: lint
@@ -54,7 +82,7 @@ lint:  ## Run all pre-commit checks (ruff, mypy, bandit, etc.)
 	uv run pre-commit run --all-files
 
 .PHONY: check
-check: lint test-all  ## Run lint + all tests (use before push)
+check: lint test test-js  ## Run lint + all tests (use before push)
 
 # Football pipeline (run from repo root).
 # Choose league/season with e.g. `make pipeline LEAGUE=140 SEASON=2026` (season = start year).
@@ -94,6 +122,19 @@ soda-check:  ## Build and check one pull's rows in the warehouse (PULL_ID=league
 dbt-build:  ## Build and test the dbt models in data_modelling/
 	cd data_modelling && $(RUN) dbt build
 
+.PHONY: typecheck
+typecheck:  ## Type-check the site, pipeline, scripts and tests with mypy
+	uv run mypy
+
+.PHONY: dbt-docs
+dbt-docs:  ## Build the dbt docs site into build/dbt-docs/index.html
+	uv run python -m football.dbt_docs build/dbt-docs
+
+.PHONY: dbt-checks
+dbt-checks:  ## Check the dbt project's structure with dbt-project-evaluator (needs hub.getdbt.com)
+	cd dbt_checks && uv run dbt deps --profiles-dir . && uv run dbt build --profiles-dir . \
+		--select package:dbt_project_evaluator dbt_project_evaluator_exceptions
+
 .PHONY: dbt-test
 dbt-test:  ## Alias for dbt-build
 	$(MAKE) dbt-build
@@ -120,16 +161,17 @@ publish-marts:  ## Rebuild the dbt marts and publish them into Postgres serving.
 
 
 # --- Production server (Granian, WSGI) ---
-# The same options the beara-web systemd unit uses (see README). The site is all sync Django,
+# The same options the beara-web systemd unit uses (docs/deployment.md). The site is all sync Django,
 # so Granian runs it through WSGI directly: no ASGI layer, no gunicorn/uvicorn.
 GRANIAN_ARGS ?= --interface wsgi --workers 2 --blocking-threads 4 --respawn-failed-workers
 .PHONY: serve-granian
 serve-granian:  ## Run the site under Granian locally (production server, dev settings) on :8000
-	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings_dev uv run granian $(GRANIAN_ARGS) --host 127.0.0.1 --port 8000 beara_bones.wsgi:application
+	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.dev uv run granian $(GRANIAN_ARGS) --host 127.0.0.1 --port 8000 beara_bones.wsgi:application
 
 # --- Production deploy (run after git pull on server) ---
 SYSTEMCTL_SERVICE ?= beara-web
 WORKER_SERVICE ?= beara-worker
+DAGSTER_SERVICE = beara-dagster.target
 PROD_MANAGE = cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod $(RUN) python manage.py
 
 # Each step stops the deploy if it fails: a lockfile out of step with pyproject.toml, a
@@ -138,16 +180,35 @@ PROD_MANAGE = cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod
 .PHONY: deploy
 deploy:  ## After git pull: locked install, settings check, DB backup, migrate, collectstatic, restart (SYSTEMCTL_SERVICE=beara-web, WORKER_SERVICE=beara-worker)
 	uv sync --locked --no-dev
+	$(MAKE) web-env
 	$(PROD_MANAGE) check --deploy
+	cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod $(CURDIR)/.venv-web/bin/python manage.py check
 	$(PROD_MANAGE) backup_db
 	$(PROD_MANAGE) migrate
 	$(PROD_MANAGE) collectstatic --noinput --clear
+	$(MAKE) restart-services
+
+.PHONY: restart-services
+restart-services:  ## Restart the web service, and the worker and Dagster unless stopped or never set up
 	sudo systemctl restart $(SYSTEMCTL_SERVICE)
-	@if systemctl is-active --quiet $(WORKER_SERVICE); then sudo systemctl restart $(WORKER_SERVICE); fi
+	@case "$$(systemctl is-active $(WORKER_SERVICE))" in ""|inactive|unknown) ;; *) sudo systemctl restart $(WORKER_SERVICE) ;; esac
+	@case "$$(systemctl is-active $(DAGSTER_SERVICE))" in ""|inactive|unknown) ;; *) sudo systemctl restart $(DAGSTER_SERVICE) ;; esac
+
+.PHONY: web-env
+web-env:  ## Install .venv-web, the web service's environment: the site without dbt, Soda, dlt or DuckDB
+	UV_PROJECT_ENVIRONMENT=.venv-web uv sync --locked --no-default-groups
 
 .PHONY: backup-db
 backup-db:  ## Back up the production database to backups/ as gzipped SQL (keeps the newest 10)
 	$(PROD_MANAGE) backup_db
+
+.PHONY: offsite-backup
+offsite-backup:  ## Dump the database, then copy backups/ and the football bucket to BACKUP_REMOTE (rclone)
+	$(PROD_MANAGE) offsite_backup
+
+.PHONY: restore-test
+restore-test:  ## Restore the newest off-site dump into the scratch database, check it, then empty it
+	$(PROD_MANAGE) restore_test
 
 .PHONY: worker
 worker:  ## Run the background task worker (Django Tasks, database backend); set TASK_WORKER=true in .env

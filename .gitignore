@@ -121,6 +121,7 @@ celerybeat.pid
 # Environments
 .env
 .venv
+.venv-web
 env/
 venv/
 ENV/
@@ -170,11 +171,16 @@ data_modelling/target/
 data_modelling/logs/
 data_modelling/dbt_packages/
 data_modelling/.user.yml
+dbt_checks/logs/
+dbt_checks/dbt_packages/
+dbt_checks/package-lock.yml
+dbt_checks/.user.yml
 
 # Django file cache (football dashboard)
 beara_bones/cache/
 
-# User uploads (Learning vault)
+# Nothing writes here any more. An old copy of the site may still hold private files from the
+# learning vault (removed, ADR-0030), and this repo is public.
 beara_bones/media/
 
 # Database dumps from `make backup-db` / `make deploy`
@@ -187,3 +193,15 @@ counts-*.json
 # Per-host copies of .env (for example .env.mariadb during the cutover)
 .env.*
 !.env.example
+
+# JavaScript tools (package.json)
+node_modules/
+
+# Lighthouse reports (make lighthouse)
+.lighthouseci/
+
+# Self-deploys: the log, what it remembers, and the file that pauses it
+deploys.log
+.self-deploy.json
+.self-deploy.tmp
+.deploy-hold

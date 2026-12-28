@@ -1,6 +1,7 @@
 """Shared Django settings for beara_bones."""
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from django.utils.csp import CSP
@@ -19,13 +20,13 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    "django.contrib.postgres",
+    "django.contrib.humanize",
     "django.contrib.sitemaps",
     "django_htmx",
     "django_tasks_db",
+    "axes",
     "home",
     "data",
-    "learning",
 ]
 
 MIDDLEWARE = [
@@ -38,7 +39,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    "django_htmx.middleware.HtmxMiddleware",
+    # Last, as django-axes asks: it turns a locked-out sign-in into the lockout page.
+    "axes.middleware.AxesMiddleware",
 ]
 
 ROOT_URLCONF = "beara_bones.urls"
@@ -57,6 +59,8 @@ TEMPLATES = [
                 "django.template.context_processors.csp",
                 "home.context_processors.self_hosted_services",
                 "home.context_processors.site_meta",
+                "home.context_processors.release",
+                "home.context_processors.contact",
             ],
             "builtins": ["home.templatetags.icons"],
         },
@@ -65,7 +69,23 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "beara_bones.wsgi.application"
 
-AUTHENTICATION_BACKENDS = ["home.auth_backends.CaseInsensitiveModelBackend"]
+# AxesStandaloneBackend comes first: it refuses a locked-out attempt before any password is checked.
+AUTHENTICATION_BACKENDS = ["axes.backends.AxesStandaloneBackend", "home.auth_backends.CaseInsensitiveModelBackend"]
+
+# Login throttling (django-axes) for the admin's sign-in page: five failed sign-ins for one username from one
+# address lock that pair out for 15 minutes; a success clears the count. Usernames are lower-cased first
+# (sign-in ignores case). NGINX's limit_req on the login path caps the rate on top.
+AXES_FAILURE_LIMIT = 5
+AXES_COOLOFF_TIME = timedelta(minutes=15)
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_RESET_ON_SUCCESS = True
+AXES_RESET_COOL_OFF_ON_FAILURE_DURING_LOCKOUT = False  # 15 minutes from the lockout, not from the last try
+AXES_DISABLE_ACCESS_LOG = True  # no row per successful sign-in; failed attempts are still recorded
+AXES_USERNAME_CALLABLE = "home.throttle.username"
+AXES_CLIENT_IP_CALLABLE = "home.throttle.client_ip"
+AXES_LOCKOUT_TEMPLATE = "home/locked_out.html"
+# Read the client address from X-Real-IP (set by NGINX). prod.py turns it on; elsewhere anyone could send it.
+TRUST_X_REAL_IP = False
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -99,14 +119,11 @@ DATABASES = {
         "PORT": os.getenv("DB_PORT", "5432"),
         "CONN_MAX_AGE": 60,
         "CONN_HEALTH_CHECKS": True,
-        "TEST": {"NAME": "test_beara"},
     },
 }
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "static"
-MEDIA_ROOT = BASE_DIR / "media"
-MEDIA_URL = "/media/"
 
 STATICFILES_FINDERS = [
     "django.contrib.staticfiles.finders.FileSystemFinder",
@@ -121,7 +138,7 @@ X_FRAME_OPTIONS = "DENY"
 # Django 5.1 removed STATICFILES_STORAGE; it must be configured via STORAGES.
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    "staticfiles": {"BACKEND": "beara_bones.storage.StaticFilesStorage"},
 }
 
 # One file-based cache, shared by every Granian worker and the task worker. It holds
@@ -135,7 +152,31 @@ CACHES = {
         "OPTIONS": {"MAX_ENTRIES": 1000},
         "TIMEOUT": FOOTBALL_DASHBOARD_CACHE_TIMEOUT,
     },
+    # Crests apart, so serving many crests can't evict the season payloads above. A subfolder: the file
+    # cache only lists (and culls) the files directly in its own folder.
+    "crests": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": BASE_DIR / "cache" / "crests",
+        "OPTIONS": {"MAX_ENTRIES": 2000},
+        "TIMEOUT": 60 * 60 * 24,
+    },
+    # What the processes tell each other about a file store in trouble (home/file_store.py). Apart, as a note
+    # that was culled could mean a wrong message to the owner.
+    "file_store_notes": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": BASE_DIR / "cache" / "file_store_notes",
+    },
 }
+# Off-site backups (home/offsite.py): an rclone remote path such as "offsite:beara", and the scratch
+# database the twice-monthly restore test loads the newest dump into (default: <DB_NAME>_restore_test).
+BACKUP_REMOTE = os.getenv("BACKUP_REMOTE", "").strip()
+RESTORE_TEST_DB_NAME = os.getenv("RESTORE_TEST_DB_NAME", "").strip()
+
+# Telegram messages when a page fails (home/error_alerts.py). Only production sends them.
+ERROR_ALERTS = False
+
+# The deployed commit, for the API ETags; empty means ask git (data/http_cache.py).
+RELEASE_ID = os.getenv("RELEASE_ID", "")
 
 # Background tasks: Django's built-in Tasks framework with the database backend
 # (django-tasks-db). Tasks are rows in the database; `manage.py db_worker` runs them.
@@ -145,7 +186,7 @@ TASKS = {
         "QUEUES": ["default"],
     },
 }
-# Set TASK_WORKER=true once a db_worker is running (see README). Without one, a
+# Set TASK_WORKER=true once a db_worker is running (docs/deployment.md). Without one, a
 # queued task would never run, so pipeline refreshes start a subprocess instead.
 TASK_WORKER = os.getenv("TASK_WORKER", "").strip().lower() in {"1", "true", "yes"}
 
@@ -174,30 +215,25 @@ LOGGING = {
     },
 }
 
-LOGIN_URL = "/learning/login/"
-LOGIN_REDIRECT_URL = "/learning/"
-LOGOUT_REDIRECT_URL = "/learning/"
-LEARNING_MAX_UPLOAD_MB = int(os.getenv("LEARNING_MAX_UPLOAD_MB", "25"))
-LEARNING_INVITE_EXPIRY_DAYS = int(os.getenv("LEARNING_INVITE_EXPIRY_DAYS", "7"))
+LOGIN_URL = "admin:login"
+LOGIN_REDIRECT_URL = "/"
+LOGOUT_REDIRECT_URL = "/"
 
-# Tests keep the football pipeline lock in a temp directory, so running them never
-# clashes with a real pipeline run in the same checkout.
-TEST_RUNNER = "beara_bones.runner.TestRunner"
+# pytest runs the tests, with settings of their own (settings/test.py); `manage.py test` says so.
+TEST_RUNNER = "beara_bones.runner.UsePytest"
 
-# Public Uptime Kuma status page used for live status dots on the landing page.
 # Content Security Policy (Django's built-in CSP middleware).
 # Scripts: same-origin files only, plus inline <script nonce="{{ csp_nonce }}"> blocks;
-# no inline event handlers or eval. Styles allow inline because Plotly and htmx set
-# style attributes. Every asset is self-hosted, so nothing else needs allowing.
+# no inline event handlers or eval. Styles allow inline because htmx and the page scripts
+# set style attributes. Every asset is self-hosted, so nothing else needs allowing.
 # Set CSP_REPORT_ONLY=true to send the policy as report-only (logs, doesn't block).
 CONTENT_SECURITY_POLICY = {
     "default-src": [CSP.SELF],
     "script-src": [CSP.SELF, CSP.NONCE],
     "style-src": [CSP.SELF, CSP.UNSAFE_INLINE],
-    "img-src": [CSP.SELF, "data:", "blob:"],
+    "img-src": [CSP.SELF, "data:"],
     "font-src": [CSP.SELF],
     "connect-src": [CSP.SELF],
-    "worker-src": [CSP.SELF],
     "object-src": [CSP.NONE],
     "base-uri": [CSP.SELF],
     "form-action": [CSP.SELF],
@@ -206,6 +242,12 @@ CONTENT_SECURITY_POLICY = {
 CSP_REPORT_ONLY = os.getenv("CSP_REPORT_ONLY", "").strip().lower() in {"1", "true", "yes"}
 SECURE_CSP = {} if CSP_REPORT_ONLY else CONTENT_SECURITY_POLICY
 SECURE_CSP_REPORT_ONLY = CONTENT_SECURITY_POLICY if CSP_REPORT_ONLY else {}
+
+# How visitors reach the site's owner. The site shows them to everyone, so nothing private goes here.
+# Each one left empty (the default) leaves its link out. Without an email there is no security.txt.
+CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "").strip()
+MASTODON_URL = os.getenv("MASTODON_URL", "").strip()
+INSTAGRAM_URL = os.getenv("INSTAGRAM_URL", "").strip()
 
 # A public Uptime Kuma instance, e.g. https://status.example.com. Empty (the default) disables
 # the landing page's status dots and the footer pulse.

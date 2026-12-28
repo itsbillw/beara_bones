@@ -5,21 +5,36 @@ Data app views: the football page, its JSON endpoints, crest images and the pipe
 import colorsys
 import logging
 import zlib
+from typing import Any
+from xml.etree.ElementTree import ParseError  # nosec B405 - only the error's name; nothing is parsed here
 
-from django.core.cache import cache
-from django.http import HttpResponse, JsonResponse
+from django.core.cache import caches
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.template.response import TemplateResponse
 from django.utils.html import escape
 from django.views.decorators.http import require_GET, require_http_methods
+from home.file_store import badge_store
+from minio.error import MinioException
+from urllib3.exceptions import HTTPError
 
 from football.crests import CREST_KEY_TEMPLATE, CREST_SIZES, get_sized_crest
-from football.ingest import get_client
-from football.object_store import football_bucket
+from football.object_store import (
+    ObjectStoreNotConfigured,
+    StoreTrouble,
+    football_bucket,
+    get_bytes_object,
+    is_missing,
+)
 
-from .models import Fixture, League, Season
+from . import how_it_works as pipeline_figures
+from .http_cache import cached_api
+from .lineage_layout import project_layout
+from .models import Fixture, League, Season, current_seasons_label
 from .pipeline_service import enqueue_pipeline_refresh
 from .pipeline_status import get_pipeline_status
+from .serving_models import ServingTeam
 from .serving_payload import (
+    club_elo,
     elo_history,
     head_to_head,
     latest_season,
@@ -33,16 +48,18 @@ from .serving_payload import (
 logger = logging.getLogger(__name__)
 
 CREST_CACHE_SECONDS = 60 * 60 * 24
+# How long a browser keeps the initials it got because the file store couldn't say what the badge is.
+TROUBLE_CACHE_SECONDS = 60
 
 
-def _int_param(request, name: str, default: int | None) -> int | None:
+def _int_param(request: HttpRequest, name: str, default: int | None) -> int | None:
     try:
         return int(request.GET[name])
     except KeyError, TypeError, ValueError:
         return default
 
 
-def _league_season(request) -> tuple[int | None, int | None]:
+def _league_season(request: HttpRequest) -> tuple[int | None, int | None]:
     default_league, default_season = league_season_defaults()
     league_id = _int_param(request, "league", default_league)
     season = _int_param(request, "season", default_season if league_id == default_league else None)
@@ -51,35 +68,87 @@ def _league_season(request) -> tuple[int | None, int | None]:
     return league_id, season
 
 
-def data_page(request):
+def _kpi_count(season_data: dict[str, Any]) -> int:
+    """How many key figures the page's script will draw (static/data/js/season/kpis.js)."""
+    matches = season_data["matches"]
+    leader = any(m["state"] == "played" and m["date"] for m in matches)
+    # A suspended or interrupted game is not one being played.
+    next_up = any(
+        (m["state"] == "live" and m.get("status") not in ("SUSP", "INT")) or (m["state"] == "upcoming" and m["date"])
+        for m in matches
+    )
+    return 3 + leader + next_up
+
+
+def _opening_games(season_data: dict[str, Any]) -> int:
+    """How many games the fixtures card opens on (static/data/js/season/fixtures.js); 0 without the card."""
+    card = season_data.get("fixtures")
+    if card is None:
+        return 0
+    if card["open"] == "playoffs":
+        return len(card["playoffs"])
+    return sum(m["round"] == card["open"] for m in season_data["matches"])
+
+
+def how_it_works(request: HttpRequest) -> HttpResponse:
+    """GET /data/how-it-works: the pipeline's steps, lineage, latest runs and publishes. Public (ADR-0016)."""
+    latest = pipeline_figures.latest_runs()
+    runs = [run for run in latest if run["current"]]
+    publishes = pipeline_figures.publishes()
+    return TemplateResponse(
+        request,
+        "data/how_it_works.html",
+        {
+            "steps": pipeline_figures.steps(runs, publishes),
+            "runs": runs,
+            "older_runs": [run for run in latest if not run["current"]],
+            "record": pipeline_figures.gate_record(),
+            "record_days": pipeline_figures.RECORD_DAYS,
+            "freshness": pipeline_figures.freshness(publishes),
+            "publishes": publishes,
+            "lineage": project_layout(),
+        },
+    )
+
+
+def data_page(request: HttpRequest) -> HttpResponse:
     """Football page: season race, live table, team spotlight, results grid and records."""
     league_id, season = _league_season(request)
+    leagues = list(League.objects.all())
+    season_data = season_payload(league_id, season)
     return TemplateResponse(
         request,
         "data/data.html",
         {
-            "leagues": League.objects.all(),
+            "leagues": leagues,
+            # The season dropdown labels in the selected league's calendar; the page script relabels on a change.
+            "league_calendar": next((league.calendar for league in leagues if league.id == league_id), "split"),
             "seasons": Season.objects.all(),
-            "current_season": Season.objects.current() if request.user.is_staff else None,
+            "current_season": current_seasons_label() if request.user.is_staff else None,
             "league_id": league_id,
             "season": season,
             "selected_team": _int_param(request, "team", None),
             "view": "team" if request.GET.get("view") == "team" else "overview",
-            "season_data": season_payload(league_id, season),
+            "season_data": season_data,
+            # The page keeps this many empty boxes and rows until its script draws them, so that nothing jumps.
+            "kpi_boxes": range(_kpi_count(season_data)),
+            "fixture_rows": range(_opening_games(season_data)),
             "pipeline_status": get_pipeline_status() if request.user.is_staff else None,
         },
     )
 
 
 @require_GET
-def season_api(request):
+@cached_api
+def season_api(request: HttpRequest) -> HttpResponse:
     """GET /data/api/season?league=&season= : teams and matches for one season."""
     league_id, season = _league_season(request)
     return JsonResponse(season_payload(league_id, season))
 
 
 @require_GET
-def season_tables_api(request):
+@cached_api
+def season_tables_api(request: HttpRequest) -> HttpResponse:
     """GET /data/api/season/tables?league=&season= : the five table views at every matchweek (the page
     prefetches them after its first render). Without a season, the league's latest."""
     league_id = _int_param(request, "league", None)
@@ -90,7 +159,8 @@ def season_tables_api(request):
 
 
 @require_GET
-def h2h_api(request):
+@cached_api
+def h2h_api(request: HttpRequest) -> HttpResponse:
     """GET /data/api/h2h?a=&b= : every stored meeting between two teams."""
     team_a = _int_param(request, "a", None)
     team_b = _int_param(request, "b", None)
@@ -100,12 +170,32 @@ def h2h_api(request):
 
 
 @require_GET
-def elo_api(request):
+@cached_api
+def elo_api(request: HttpRequest) -> HttpResponse:
     """GET /data/api/elo?league= : every team's Elo rating across the league's stored seasons."""
     league_id = _int_param(request, "league", None)
     if league_id is None:
         return JsonResponse({"error": "Pass a league id as league."}, status=400)
     return JsonResponse(elo_history(league_id))
+
+
+@require_GET
+@cached_api
+def elo_club_api(request: HttpRequest) -> HttpResponse:
+    """GET /data/api/elo/club?league=&team= : one club's Elo rating through both leagues on the league's scale."""
+    league_id = _int_param(request, "league", None)
+    team_id = _int_param(request, "team", None)
+    if league_id is None or team_id is None:
+        return JsonResponse({"error": "Pass a league id as league and a team id as team."}, status=400)
+    club = club_elo(league_id, team_id)
+    if club is None:
+        return JsonResponse({"error": "This team has no ratings in two leagues that share a scale."}, status=404)
+    return JsonResponse(club)
+
+
+def _known_team(team_id: int) -> bool:
+    """Whether the team is in serving.dim_team: crests are served only for teams the site shows."""
+    return published_version() is not None and ServingTeam.objects.filter(team_id=team_id).exists()
 
 
 def _team_name(team_id: int) -> str:
@@ -119,12 +209,20 @@ def _team_name(team_id: int) -> str:
     )
 
 
+def _team_code(team_id: int, name: str) -> str:
+    """The team's published code, as the page shows it; made from `name` for a team without a row."""
+    code = None
+    if published_version() is not None:
+        code = ServingTeam.objects.filter(team_key=team_id).values_list("short_name", flat=True).first()
+    return code or short_name(name)
+
+
 def _monogram_svg(team_id: int) -> bytes:
     """A round badge with the team's initials, for teams without a stored crest."""
     name = _team_name(team_id)
     hue = zlib.crc32(name.encode()) % 360 / 360
     r, g, b = (round(c * 255) for c in colorsys.hls_to_rgb(hue, 0.42, 0.55))
-    initials = escape(short_name(name)[:3])
+    initials = escape(_team_code(team_id, name)[:3])
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
         f'<circle cx="32" cy="32" r="30" fill="rgb({r},{g},{b})"/>'
@@ -134,48 +232,64 @@ def _monogram_svg(team_id: int) -> bytes:
     ).encode()
 
 
-def _load_crest(team_id: int, px: int) -> tuple[str, bytes]:
-    """A small WebP copy of the crest; the original PNG if it can't be resized; else a monogram."""
+def _stored_crest(team_id: int, px: int) -> tuple[str, bytes]:
+    """A small WebP copy of the crest, or the original PNG if it can't be resized."""
     bucket = football_bucket()
-    try:
-        client = get_client()
-    except Exception:
-        return "image/svg+xml", _monogram_svg(team_id)
-    try:
-        return "image/webp", get_sized_crest(client, bucket, team_id, px)
-    except Exception as e:
-        logger.debug("No sized crest for team %s, trying the original: %s", team_id, e)
-    try:
-        resp = client.get_object(bucket, CREST_KEY_TEMPLATE.format(team_id=team_id))
+    with badge_store() as client:
         try:
-            return "image/png", resp.read()
-        finally:
-            resp.close()
-    except Exception:
-        return "image/svg+xml", _monogram_svg(team_id)
+            return "image/webp", get_sized_crest(client, bucket, team_id, px)
+        except HTTPError, MinioException, ParseError:
+            raise  # the store's answer, or the lack of one: the gate's business, so don't ask again
+        except Exception as e:
+            logger.debug("No sized crest for team %s, trying the original: %s", team_id, type(e).__name__)
+        return "image/png", get_bytes_object(client, bucket, CREST_KEY_TEMPLATE.format(team_id=team_id))
+
+
+def _load_crest(team_id: int, px: int) -> tuple[tuple[str, bytes], int | None]:
+    """The badge as (content type, bytes), and how long the server keeps it: None is for good, 0 not at all."""
+    try:
+        return _stored_crest(team_id, px), None
+    except StoreTrouble:
+        keep = 0  # the gate has logged it
+    except ObjectStoreNotConfigured:
+        keep = CREST_CACHE_SECONDS
+    except Exception as e:
+        if is_missing(e):
+            keep = CREST_CACHE_SECONDS
+        else:  # our own mistake, but a badge never becomes an error page
+            logger.exception("Could not load the crest of team %s", team_id)
+            keep = 0
+    return ("image/svg+xml", _monogram_svg(team_id)), keep
 
 
 @require_GET
-def crest_serve(request, team_id: int):
-    """GET /data/crest/<team_id>/[?s=lg] : a sized crest, or a generated monogram.
+def crest_serve(request: HttpRequest, team_id: int) -> HttpResponse:
+    """GET /data/crest/<team_id>/[?s=lg] : a sized crest, or a generated monogram; 404 for an unknown team.
 
     Crests are shown at 20-36 px almost everywhere, so the default is a 64 px copy;
     ``?s=lg`` asks for the larger one used by the 84 px team spotlight.
     """
     size = "lg" if request.GET.get("s") == "lg" else "sm"
     key = f"football:crest:{team_id}:{size}"
-    cached = cache.get(key)
+    crest_cache = caches["crests"]
+    cached = crest_cache.get(key)
+    browser_seconds = CREST_CACHE_SECONDS
     if cached is None:
-        cached = _load_crest(team_id, CREST_SIZES[size])
-        cache.set(key, cached, timeout=CREST_CACHE_SECONDS)
+        if not _known_team(team_id):
+            raise Http404("No such team.")
+        cached, keep = _load_crest(team_id, CREST_SIZES[size])
+        if keep == 0:
+            browser_seconds = TROUBLE_CACHE_SECONDS
+        else:
+            crest_cache.set(key, cached, timeout=keep)
     content_type, body = cached
     response = HttpResponse(body, content_type=content_type)
-    response["Cache-Control"] = f"public, max-age={CREST_CACHE_SECONDS}"
+    response["Cache-Control"] = f"public, max-age={browser_seconds}"
     return response
 
 
 @require_http_methods(["POST"])
-def data_refresh(request):
+def data_refresh(request: HttpRequest) -> HttpResponse:
     """POST /data/refresh: start pipeline (staff only). Returns 403 for non-staff."""
     if not request.user.is_authenticated or not request.user.is_staff:
         return JsonResponse({"error": "Forbidden"}, status=403)
@@ -185,14 +299,14 @@ def data_refresh(request):
     return JsonResponse(result, status=status_code)
 
 
-def _staff_only_json(request):
+def _staff_only_json(request: HttpRequest) -> HttpResponse | None:
     if not request.user.is_authenticated or not request.user.is_staff:
         return JsonResponse({"error": "Forbidden"}, status=403)
     return None
 
 
 @require_http_methods(["GET"])
-def pipeline_status(request):
+def pipeline_status(request: HttpRequest) -> HttpResponse:
     """GET /data/pipeline/status: pipeline run progress (staff only)."""
     denied = _staff_only_json(request)
     if denied is not None:
@@ -201,7 +315,7 @@ def pipeline_status(request):
 
 
 @require_http_methods(["GET"])
-def pipeline_activity(request):
+def pipeline_activity(request: HttpRequest) -> HttpResponse:
     """GET /data/pipeline/activity: HTMX partial for pipeline activity panel."""
     denied = _staff_only_json(request)
     if denied is not None:

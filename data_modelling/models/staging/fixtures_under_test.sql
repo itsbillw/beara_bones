@@ -6,7 +6,7 @@
 select *
 from {{ ref('stg_fixtures') }}
 {%- if pull_id is not none %}
-where pull_id = '{{ pull_id | replace("'", "''") }}'
+    where pull_id = '{{ pull_id | replace("'", "''") }}'
 {%- else %}
-where false
+    where false
 {%- endif %}

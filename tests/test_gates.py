@@ -1,16 +1,19 @@
 """Tests for the Soda and dbt gates, against real DuckDB, the real contract and the real dbt project."""
 
 import itertools
+import json
 import os
 import subprocess  # nosec B404
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import duckdb
+import pytest
 
 from football.fixtures_table import COLUMNS
-from football.gates import GateFailure, run_dbt, run_soda
+from football.gates import GateFailure, last_build, run_dbt, run_freshness, run_soda
 from football.raw_store import make_pull_id
 from football.warehouse import SOURCE_FIELDS, load_pull
 
@@ -151,6 +154,28 @@ def test_soda_empty_result_is_a_failure(tmp_path, monkeypatch):
     assert "no contract" in failures[0].detail
 
 
+@pytest.mark.parametrize("outcome", ["NOT_EVALUATED", "EXCLUDED"])
+def test_a_soda_check_that_did_not_run_is_a_failure(tmp_path, monkeypatch, outcome):
+    """Soda calls the whole contract fine when a check was only skipped."""
+    import soda_core.contracts
+
+    def check(name: str, outcome: str, passed: bool) -> SimpleNamespace:
+        about = SimpleNamespace(name=name, type="invalid")
+        return SimpleNamespace(check=about, outcome=SimpleNamespace(name=outcome), is_failed=False, is_passed=passed)
+
+    checks = [check("goals are not negative", "PASSED", True), check("one row per match", outcome, False)]
+    result = SimpleNamespace(
+        has_errors=False,
+        is_failed=False,
+        is_ok=True,
+        contract_verification_results=[SimpleNamespace(check_results=checks)],
+    )
+    monkeypatch.setattr(soda_core.contracts, "verify_contract_locally", lambda **kwargs: result)
+    failures = _soda(tmp_path, [_row()])
+    assert _checks(failures) == ["one row per match"]
+    assert outcome in failures[0].detail
+
+
 # --- dbt gate ---
 
 
@@ -251,6 +276,15 @@ def test_dbt_unsuccessful_with_no_result_is_a_failure(tmp_path, monkeypatch):
     assert [f.check for f in _dbt(tmp_path, [_row()])] == ["dbt error"]
 
 
+def test_dbt_that_ran_nothing_is_a_failure(tmp_path, monkeypatch):
+    """dbt calls it a success when a selector matches no model or check."""
+    ran_nothing = SimpleNamespace(success=True, result=SimpleNamespace(results=[]), exception=None)
+    monkeypatch.setattr("dbt.cli.main.dbtRunner.invoke", lambda self, args: ran_nothing)
+    failures = _dbt(tmp_path, [_row()])
+    assert [f.check for f in failures] == ["dbt error"]
+    assert "no nodes" in failures[0].detail
+
+
 def test_dbt_writes_nothing_under_data_modelling(tmp_path):
     project = Path(__file__).resolve().parent.parent / "data_modelling"
     before = _snapshot(project)
@@ -267,3 +301,79 @@ def test_dbt_releases_the_warehouse_file(tmp_path):
     code = f"import duckdb; duckdb.connect({str(db)!r}).execute('CREATE TABLE probe (a INT)')"
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)  # nosec B603
     assert done.returncode == 0, done.stderr[-500:]
+
+
+def _outcomes(db: Path, *rows: tuple[str, float]) -> Path:
+    """A warehouse holding only pull_outcomes: (status, hours ago) per row."""
+    now = datetime.now(UTC)
+    with duckdb.connect(str(db)) as con:
+        con.execute("CREATE SCHEMA IF NOT EXISTS raw_api_football")
+        con.execute(
+            "CREATE TABLE raw_api_football.pull_outcomes "
+            "(pull_id VARCHAR NOT NULL, status VARCHAR NOT NULL, decided_at TIMESTAMPTZ NOT NULL)"
+        )
+        for n, (status, hours) in enumerate(rows):
+            con.execute(
+                "INSERT INTO raw_api_football.pull_outcomes VALUES (?, ?, ?)",
+                [f"p{n}", status, now - timedelta(hours=hours)],
+            )
+    return db
+
+
+def test_freshness_passes_with_a_recent_passed_pull(tmp_path):
+    result = run_freshness(_outcomes(tmp_path / "f.duckdb", ("passed", 2)))
+    assert result.status == "pass"
+    assert "2h" in result.detail
+    assert str(result) == "freshness ok (newest passed pull 2h old)"
+
+
+def test_freshness_warns_after_36_hours(tmp_path):
+    result = run_freshness(_outcomes(tmp_path / "f.duckdb", ("passed", 40), ("failed", 1)))
+    assert result.status == "warn"
+    assert "40h" in result.detail
+    assert str(result).startswith("freshness warn: ")
+
+
+def test_freshness_with_no_passed_pull_warns(tmp_path):
+    result = run_freshness(_outcomes(tmp_path / "f.duckdb", ("failed", 1)))
+    assert result.status == "warn"
+    assert "no passed pull" in result.detail
+
+
+def test_freshness_without_the_outcomes_table_warns(tmp_path):
+    db = tmp_path / "f.duckdb"
+    duckdb.connect(str(db)).close()
+    result = run_freshness(db)
+    assert result.status == "warn"
+    assert "no passed pull" in result.detail
+
+
+def test_freshness_crash_is_an_error(tmp_path, monkeypatch):
+    def boom(self, args):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("dbt.cli.main.dbtRunner.invoke", boom)
+    result = run_freshness(_outcomes(tmp_path / "f.duckdb", ("passed", 2)))
+    assert result.status == "error"
+    assert "boom" in result.detail
+    assert str(result).startswith("freshness unknown: ")
+
+
+def test_freshness_releases_the_warehouse_file(tmp_path):
+    db = _outcomes(tmp_path / "f.duckdb", ("passed", 2))
+    run_freshness(db)
+    code = f"import duckdb; duckdb.connect({str(db)!r}).execute('CREATE TABLE probe (a INT)')"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)  # nosec B603
+    assert done.returncode == 0, done.stderr[-500:]
+
+
+def test_only_a_build_since_then_is_read(tmp_path):
+    warehouse = tmp_path / "football.duckdb"
+    built = datetime(2026, 1, 2, 23, 45, tzinfo=UTC)
+    assert last_build(warehouse, since=built) == []  # there never was one
+    results = tmp_path / "dbt" / "target" / "run_results.json"
+    results.parent.mkdir(parents=True)
+    metadata = {"generated_at": "2026-01-02T23:45:00.000000Z"}
+    results.write_text(json.dumps({"metadata": metadata, "results": [{"unique_id": "model.x"}]}))
+    assert last_build(warehouse, since=built) == [{"unique_id": "model.x"}]
+    assert last_build(warehouse, since=built + timedelta(seconds=1)) == []

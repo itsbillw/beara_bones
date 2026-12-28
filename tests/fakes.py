@@ -7,6 +7,9 @@ from typing import Any, cast
 
 from minio.error import S3Error
 
+# Any as the base lets mypy accept the fake wherever the real client goes.
+_AnyClient: Any = object
+
 
 @dataclass
 class FakeObject:
@@ -42,7 +45,7 @@ def _no_such_key(key: str) -> S3Error:
     )
 
 
-class FakeMinio:
+class FakeMinio(_AnyClient):
     """An in-memory stand-in for the ``minio.Minio`` methods the code uses.
 
     ``objects`` and ``modified`` are public so tests can seed them. Missing keys

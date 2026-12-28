@@ -64,6 +64,7 @@ class CurrentBuildFailed(RuntimeError):
     def __init__(self, pull_id: str, failures: list[GateFailure]) -> None:
         lines = "\n".join(str(failure) for failure in failures)
         super().__init__(f"Pull {pull_id} passed, but rebuilding fixtures_current failed:\n{lines}")
+        self.pull_id = pull_id
         self.failures = failures
 
 
@@ -72,7 +73,7 @@ class _Pull:
     pull_id: str
     pulled_at: datetime
     pages: list[dict[str, Any]]
-    legacy_import: bool
+    legacy_import: bool  # made once, in December 2026, from files older than the raw layer; not byte for byte
 
 
 def _get_pull(league: int, season: int, source: Source, run_id: str, client: Any, bucket: str) -> _Pull:

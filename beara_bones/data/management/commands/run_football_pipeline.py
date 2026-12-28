@@ -3,33 +3,41 @@ Run the football pipeline: every league-season goes through football.stages, whi
 pull, loads it into the warehouse and runs dbt and the Soda contract as blocking gates; a pull that
 passes becomes current. At the end, a run that made anything current publishes the marts the site reads.
 
-By default it refreshes only the current season (Season.is_current) for every league:
+By default it refreshes each league's current season for its calendar (Season.is_current for
+August–May leagues, Season.is_current_calendar for calendar-year ones; see League.calendar):
 finished seasons are static, so fetching them again wastes API calls. Pass --season
 to backfill particular seasons, or --all-seasons for everything, and --league to limit
 a run to some leagues (e.g. backfilling a newly added one:
 `run_football_pipeline --league 357 --all-seasons`).
 --from-storage re-runs the latest passed raw pull already stored, without calling the API; --check-only
 runs the gates, decides nothing and prints the diff against the site. Only one pipeline run at a time:
-see football.locking.
+see football.locking. The run itself is data.batch_runner, shared with rebuild_football_from_storage.
+
+--scheduled is for a systemd timer, where Dagster doesn't run the nightly refresh (docs/deployment.md). Like
+Dagster's, that run also checks dbt source freshness, adds it to the summary line (alerting when stale), and pushes
+the result to the Uptime Kuma push monitor, "up" with the summary or "down" with the reason. Only nightly runs push,
+so a manual refresh never hides a dead schedule.
 """
 
 import logging
+from collections.abc import Callable
+from typing import Any
 
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 
-from data import publishing
-from data.batch_report import BatchReport, quiet_pipeline_logs
-from data.pipeline_runner import alert_text, fail_interrupted_runs, run_with_pipeline_run
-from football import notify, stages
-from football.locking import PipelineLock
+from data.batch_runner import BatchRunner, NothingToRun, Pair
+from data.models import League, Season
+from football import gates, heartbeat, notify, stages
 
 logger = logging.getLogger(__name__)
+
+NOTHING_TO_RUN = "No League or Season to refresh. Add them in Admin."
 
 
 class Command(BaseCommand):
     help = "Pull → warehouse → dbt and Soda gates → publish, for every league in the current season"
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
             "--source",
             default="mgmt_cmd_run_football_pipeline",
@@ -53,6 +61,11 @@ class Command(BaseCommand):
             action="store_true",
             help="Run the Soda and dbt gates and report the diff against the site; decide nothing, record no runs.",
         )
+        parser.add_argument(
+            "--scheduled",
+            action="store_true",
+            help="The nightly timer's run: check source freshness and push the result to Uptime Kuma.",
+        )
         scope = parser.add_mutually_exclusive_group()
         scope.add_argument(
             "--season",
@@ -68,20 +81,20 @@ class Command(BaseCommand):
             help="Refresh every season, finished ones included.",
         )
 
-    def _seasons(self, options) -> list:
-        from data.models import Season
+    def _pairs(self, options: dict[str, Any]) -> list[tuple[int, int]]:
+        """(league id, season year) to refresh. By default each league's current season for its calendar
+        (Season.objects.current(league.calendar)); --season and --all-seasons give every league those seasons."""
+        leagues = self._leagues(options)
+        if options.get("all_seasons") or options.get("seasons"):
+            seasons = Season.objects.all()
+            if not options.get("all_seasons"):
+                seasons = seasons.filter(api_year__in=options["seasons"])
+            years = [season.api_year for season in seasons]
+            return [(league.id, year) for league in leagues for year in years]
+        current = {calendar: Season.objects.current(calendar) for calendar in {league.calendar for league in leagues}}
+        return [(league.id, season.api_year) for league in leagues if (season := current[league.calendar])]
 
-        if options.get("all_seasons"):
-            return list(Season.objects.all())
-        years = options.get("seasons")
-        if years:
-            return list(Season.objects.filter(api_year__in=years))
-        current = Season.objects.current()
-        return [current] if current else []
-
-    def _leagues(self, options) -> list:
-        from data.models import League
-
+    def _leagues(self, options: dict[str, Any]) -> list[League]:
         ids = options.get("leagues")
         if not ids:
             return list(League.objects.all())
@@ -109,98 +122,51 @@ class Command(BaseCommand):
             logger.exception("Raw-pull retention failed")
             notify.notify(f"Football pipeline: raw-pull retention failed: {exc}")
 
-    def handle(self, *args, **options):
-        trigger = options.get("source", "mgmt_cmd_run_football_pipeline")
-        check_only = options.get("check_only", False)
-        verbose = options.get("verbosity", 1) >= 2
-        stage_source = stages.Source.RAW if options.get("from_storage") else stages.Source.API
-        from data.fixture_diff import diff_against_db
+    def _freshness(self) -> gates.Freshness:
+        """Source freshness of passed pulls, under the lock already held; alerts when not fresh."""
+        from football.warehouse import duckdb_path
 
-        lock = PipelineLock()
-        if not lock.acquire():
-            raise CommandError("Another pipeline run is in progress; try again when it finishes.")
+        freshness = gates.run_freshness(duckdb_path())
+        if freshness.status != "pass":
+            notify.notify(f"Football pipeline: {freshness}")
+        return freshness
 
-        with lock, quiet_pipeline_logs(options.get("verbosity", 1)):
-            interrupted = fail_interrupted_runs()
-            if interrupted:
-                self.stdout.write(self.style.WARNING(f"Marked {interrupted} interrupted run(s) as failed."))
-            leagues = self._leagues(options)
-            seasons = self._seasons(options)
-            if not leagues or not seasons:
-                self.stdout.write(
-                    self.style.WARNING("No League or Season to refresh. Add them in Admin."),
-                )
-                return
-            total = len(leagues) * len(seasons)
-            # The status panel reads the batch size from the lock.
-            lock.update_info(seasons=[s.api_year for s in seasons], total_pairs=total)
-            failed: dict[tuple[int, int], str] = {}
-            report = BatchReport()
-            loaded_any = False
-            for league in leagues:
-                for season in seasons:
-                    lid = league.id
-                    sy = season.api_year
-                    if verbose:
-                        self.stdout.write(f"Processing league={lid} season={sy} ...")
-                    try:
-                        if check_only:
-                            result = stages.run_league_season(lid, sy, source=stage_source, check_only=True)
-                            if result.failures:
-                                raise stages.GatesFailed(result)
-                            if result.empty:
-                                report.count(lid, sy, "empty")
-                                if verbose:
-                                    self.stdout.write(f"league={lid} season={sy}: empty (no data from the API)")
-                                continue
-                            diff = diff_against_db(result.rows_under_test, lid, sy)
-                            report.count(lid, sy, "identical" if diff.identical else "differ")
-                            if verbose or not diff.identical:
-                                self.stdout.write(f"league={lid} season={sy}: ok {diff}")
-                        else:
-                            results: list[stages.StageResult] = []
-                            run_with_pipeline_run(
-                                league_id=lid,
-                                season_year=sy,
-                                source=trigger,
-                                execute=lambda run_id, lid=lid, sy=sy, results=results: results.append(
-                                    stages.run_or_raise(lid, sy, source=stage_source, run_id=str(run_id))
-                                ),
-                            )
-                            if results and getattr(results[0], "empty", False) is True:
-                                report.count(lid, sy, "empty")
-                            else:
-                                loaded_any = True
-                                report.count(lid, sy, "loaded")
-                    except Exception as exc:
-                        failed[(lid, sy)] = str(exc)
-                        report.failed.append((lid, sy))
-                        self.stdout.write(
-                            self.style.ERROR(f"Pipeline failed for league={lid} season={sy}:\n{exc}"),
-                        )
-            if loaded_any:
-                try:
-                    from data.cache_utils import invalidate_football_dashboard_cache
+    def handle(self, *args: Any, **options: Any) -> None:
+        if not options.get("scheduled"):
+            self._run(options)
+            return
+        if options.get("check_only"):
+            raise CommandError("--scheduled cannot be combined with --check-only.")
+        try:
+            summary = self._run(options)
+        except BaseException as exc:
+            heartbeat.push("down", str(exc) or type(exc).__name__)
+            raise
+        heartbeat.push("up", summary)
 
-                    invalidate_football_dashboard_cache()
-                except Exception:  # nosec B110
-                    pass
-            if not check_only:
-                self._prune_raw()
-            published = None
-            publish_failed = False
-            if loaded_any and not check_only:
-                published = publishing.publish_at_end(self.stdout)
-                publish_failed = published is None or not published.published
-            for heading, lines in report.grouped():
-                self.stdout.write(self.style.WARNING(heading))
-                for line in lines:
-                    self.stdout.write(line)
-            self.stdout.write(report.summary(check_only=check_only) + publishing.published_suffix(published))
-            if failed:
-                if not check_only:
-                    notify.notify(alert_text(trigger, failed, total))
-                raise CommandError(f"{len(failed)} league-season(s) failed")
-            if publish_failed:
-                raise CommandError("Publish failed; the previous serving tables are still in place.")
-            self.stdout.write(self.style.SUCCESS("Pipeline completed."))
+    def _run(self, options: dict[str, Any]) -> str:
+        """The run itself; returns the summary line, or raises CommandError when anything failed."""
+        runner, find_pairs = self.prepare(options)
+        try:
+            return runner.run(find_pairs)
+        except NothingToRun:
+            if options.get("scheduled"):  # it has nothing to do: that is a broken setup, not a quiet night
+                raise CommandError(NOTHING_TO_RUN) from None
+            self.stdout.write(self.style.WARNING(NOTHING_TO_RUN))
+            return NOTHING_TO_RUN
+
+    def prepare(self, options: dict[str, Any]) -> tuple[BatchRunner, Callable[[], list[Pair]]]:
+        """The runner for these options, and what finds its league-seasons. Dagster's nightly run uses it too."""
+        scheduled = options.get("scheduled", False)
+        runner = BatchRunner(
+            stdout=self.stdout,
+            style=self.style,
+            name="Pipeline",
+            trigger=options.get("source", "mgmt_cmd_run_football_pipeline"),
+            stage_source=stages.Source.RAW if options.get("from_storage") else stages.Source.API,
+            check_only=options.get("check_only", False),
+            verbosity=options.get("verbosity", 1),
+            before_publish=self._prune_raw,
+            closing_note=(lambda: str(self._freshness())) if scheduled else None,
+        )
+        return runner, lambda: self._pairs(options)

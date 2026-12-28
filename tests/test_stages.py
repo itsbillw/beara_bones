@@ -12,7 +12,7 @@ import pytest
 
 from football import extract, raw_store, stages
 from football.extract import Pull
-from football.gates import CURRENT_SELECT, POST_LOAD_SELECT, SERVING_MARTS, GateFailure
+from football.gates import CURRENT_SELECT, DBT_PROJECT_DIR, POST_LOAD_SELECT, SERVING_MARTS, GateFailure
 from football.stages import GatesFailed, Source, run_league_season, run_or_raise
 from football.warehouse import pull_outcome, record_outcome
 from tests.fakes import FakeMinio
@@ -324,10 +324,10 @@ def _body(items) -> bytes:
 
 
 class Chain:
-    """The real chain with only the network, the bucket and crest downloads faked."""
+    """The real chain with only the network, crest downloads and (unless given a client) the bucket faked."""
 
-    def __init__(self, monkeypatch, tmp_path):
-        self.client = FakeMinio()
+    def __init__(self, monkeypatch, tmp_path, client=None, bucket=BUCKET):
+        self.client = client or FakeMinio()
         self.db = tmp_path / "football.duckdb"
         self.crests = 0
         self.body = _body(_four())
@@ -335,7 +335,7 @@ class Chain:
         monkeypatch.setenv("RAPIDAPI_KEY", "k")
         monkeypatch.setenv("FOOTBALL_DUCKDB_PATH", str(self.db))
         monkeypatch.setattr(stages, "get_s3_client", lambda: self.client)
-        monkeypatch.setattr(stages, "football_bucket", lambda: BUCKET)
+        monkeypatch.setattr(stages, "football_bucket", lambda: bucket)
         http = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=self.body)))
         clock_now = partial(next, clock)
         monkeypatch.setattr(
@@ -436,6 +436,7 @@ def test_empty_check_only_writes_nothing(monkeypatch, tmp_path):
     chain.body = _body([])
     result = run_league_season(LEAGUE, SEASON, source=Source.API, check_only=True, run_id="r")
     assert result.empty and result.failures == []
+    assert result.pull_id
     assert _outcome(chain.client, result.pull_id) is None
 
 
@@ -522,7 +523,10 @@ def test_post_load_build_never_builds_the_serving_marts():
     build selects fixtures_current and fct_fixtures; the marts (and their seed) are the publisher's."""
     assert POST_LOAD_SELECT.split() == ["fixtures_current", "fct_fixtures"]
     assert not set(POST_LOAD_SELECT.split()) & set(SERVING_MARTS)
-    assert "league_zones" in CURRENT_SELECT.split()
+
+
+def test_the_update_reloads_every_hand_kept_list():
+    assert {path.stem for path in (DBT_PROJECT_DIR / "seeds").glob("*.csv")} <= set(CURRENT_SELECT.split())
 
 
 def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
@@ -530,7 +534,16 @@ def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
     assert chain.run().loaded
     assert chain.query("SELECT count(*) FROM main.fct_fixtures") == [(2,)]
     built = {name for (name,) in chain.query("SELECT table_name FROM information_schema.tables")}
-    assert not built & {*SERVING_MARTS, "int_matches", "int_elo_ratings", "league_zones"}
+    assert not built & {
+        *SERVING_MARTS,
+        "int_matches",
+        "int_elo_ratings",
+        "table_places",
+        "team_codes",
+        "league_ladder",
+        "league_notes",
+        "points_deductions",
+    }
 
 
 def test_the_stage_function_takes_check_only_and_no_loader():

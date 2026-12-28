@@ -475,8 +475,12 @@
     display: inline-block;
   }
 
+  /* Out of sight, but still in the button's spoken name. */
   .account-name {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
 
   .account-chip {
@@ -554,6 +558,21 @@
     ),
     var(--color-surface);
   color: var(--color-text-muted);
+}
+
+/* On a short page the footer sits on the bottom edge, so one painted before all
+   its HTML has arrived would grow upwards, a layout shift. Don't draw it until the
+   marker after it in base.html is there. A page cut off before the marker still
+   gets its footer, 3 seconds late; a browser without :has() ignores the rule. */
+.site-footer:not(:has(+ [data-footer-end])) {
+  visibility: hidden;
+  animation: footer-overdue 0s 3s forwards;
+}
+
+@keyframes footer-overdue {
+  to {
+    visibility: visible;
+  }
 }
 
 .site-footer::before {
@@ -722,6 +741,14 @@
 
 .site-footer-bottom a:hover {
   color: var(--color-accent);
+}
+
+/* A taller target for fingers, without covering the links on the lines around it. */
+@media (pointer: coarse) {
+  .site-footer-bottom .owner-sign-in {
+    display: inline-block;
+    padding-block: 0.7rem;
+  }
 }
 
 .back-to-top {

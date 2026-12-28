@@ -179,3 +179,177 @@ unit_tests:
     expect:
       rows:
         - { fixture_id: 1, home_key: 40, away_key: -12345 }
+
+  - name: int_fixture_timing_to_come_rearranged_and_legs
+    description: >
+      The last download was on 28 December at 15:00, so a game that kicked off before 26 December at 15:00
+      with no result is no longer to come. Games 4 and 5 are either side of five days from the middle game.
+      A cup and a game with no round number are neither matchweek nor play-off games.
+    model: int_fixture_timing
+    given:
+      - input: ref('int_matches')
+        format: csv
+        rows: |
+          league,season,fixture_id,date,state,status_short,round_number,league_round,stage,in_page,home_key,away_key,pulled_at
+          1,2025,1,2025-12-20 14:59:59+00,played,FT,17,Regular Season - 17,regular,true,1,2,2025-12-28 15:00:00+00
+          1,2025,2,2025-12-26 14:59:59+00,live,SUSP,17,Regular Season - 17,regular,true,3,4,2025-12-28 15:00:00+00
+          1,2025,3,2025-12-26 15:00:00+00,live,1H,17,Regular Season - 17,regular,true,5,6,2025-12-28 15:00:00+00
+          1,2025,4,2025-12-31 15:00:00+00,upcoming,NS,17,Regular Season - 17,regular,true,7,8,2025-12-28 15:00:00+00
+          1,2025,5,2025-12-31 15:00:01+00,upcoming,NS,17,Regular Season - 17,regular,true,9,10,2025-12-28 15:00:00+00
+          1,2025,6,2026-01-20 15:00:00+00,upcoming,PST,17,Regular Season - 17,regular,true,11,12,2025-12-28 15:00:00+00
+          1,2025,7,2026-01-20 15:00:00+00,cancelled,CANC,17,Regular Season - 17,regular,true,13,14,2025-12-28 15:00:00+00
+          1,2025,8,,upcoming,TBD,17,Regular Season - 17,regular,true,15,16,2025-12-28 15:00:00+00
+          1,2025,9,2025-12-26 14:59:59+00,upcoming,NS,17,Regular Season - 17,regular,true,17,18,2025-12-28 15:00:00+00
+          1,2025,10,2025-12-26 15:00:00+00,upcoming,NS,17,Regular Season - 17,regular,true,19,20,2025-12-28 15:00:00+00
+          1,2025,11,2026-05-08 19:00:00+00,upcoming,NS,,Semi-finals,playoff,false,1,2,2025-12-28 15:00:00+00
+          1,2025,12,2026-05-12 19:00:00+00,upcoming,NS,,Semi-finals,playoff,false,2,1,2025-12-28 15:00:00+00
+          1,2025,13,2026-05-23 14:00:00+00,upcoming,NS,,Final,playoff,false,1,3,2025-12-28 15:00:00+00
+          2,2025,14,2026-02-01 15:00:00+00,upcoming,NS,,Round of 16,playoff,true,1,2,2025-12-28 15:00:00+00
+          3,2025,15,2026-02-01 15:00:00+00,upcoming,NS,,,regular,true,1,2,2025-12-28 15:00:00+00
+    expect:
+      format: csv
+      rows: |
+        league,season,fixture_id,middle_at,is_matchweek_game,is_playoff_game,is_to_come,is_rearranged,leg
+        1,2025,1,2025-12-26 15:00:00+00,true,false,false,true,
+        1,2025,2,2025-12-26 15:00:00+00,true,false,false,false,
+        1,2025,3,2025-12-26 15:00:00+00,true,false,true,false,
+        1,2025,4,2025-12-26 15:00:00+00,true,false,true,false,
+        1,2025,5,2025-12-26 15:00:00+00,true,false,true,true,
+        1,2025,6,2025-12-26 15:00:00+00,true,false,false,false,
+        1,2025,7,2025-12-26 15:00:00+00,true,false,false,false,
+        1,2025,8,2025-12-26 15:00:00+00,true,false,true,false,
+        1,2025,9,2025-12-26 15:00:00+00,true,false,false,false,
+        1,2025,10,2025-12-26 15:00:00+00,true,false,true,false,
+        1,2025,11,,false,true,true,false,1
+        1,2025,12,,false,true,true,false,2
+        1,2025,13,,false,true,true,false,
+        2,2025,14,,false,false,true,false,
+        3,2025,15,,false,false,true,false,
+
+  - name: int_seasons_finished_and_moves_known_only_with_next_season_in_full
+    description: >
+      Two clubs a season, so two games are a season in full. Who went up or down is known only for a finished
+      season whose next season is in full, in its own league and in the league above if it has one.
+    model: int_seasons
+    given:
+      - input: ref('int_fixture_timing')
+        format: csv
+        rows: |
+          league,season,fixture_id,state,home_key,away_key,is_matchweek_game,is_to_come
+          40,2001,1,played,1,2,true,false
+          40,2001,2,played,2,1,true,false
+          40,2002,3,upcoming,1,2,true,true
+          40,2002,4,upcoming,2,1,true,true
+          39,2001,5,played,1,2,true,false
+          39,2001,6,played,2,1,true,false
+          39,2002,7,upcoming,1,2,true,true
+          39,2002,8,upcoming,2,1,true,true
+          40,2011,9,played,1,2,true,false
+          40,2011,10,played,2,1,true,false
+          40,2012,11,upcoming,1,2,true,true
+          40,2012,12,upcoming,2,1,true,true
+          39,2012,13,upcoming,1,2,true,true
+          40,2021,14,played,1,2,true,false
+          40,2021,15,played,2,1,true,false
+          39,2022,16,upcoming,1,2,true,true
+          39,2022,17,upcoming,2,1,true,true
+          40,2031,18,upcoming,1,2,true,true
+          40,2031,19,upcoming,2,1,true,true
+          40,2032,20,upcoming,1,2,true,true
+          40,2032,21,upcoming,2,1,true,true
+          39,2032,22,upcoming,1,2,true,true
+          39,2032,23,upcoming,2,1,true,true
+          40,2041,24,played,1,2,true,false
+          40,2041,25,played,2,1,true,false
+          40,2042,26,upcoming,1,2,true,true
+          39,2042,27,upcoming,1,2,true,true
+          39,2042,28,upcoming,2,1,true,true
+          78,2001,29,played,1,2,true,false
+          78,2001,30,played,2,1,true,false
+          78,2002,31,upcoming,1,2,true,true
+          78,2011,32,cancelled,1,2,true,false
+          78,2011,33,cancelled,2,1,true,false
+          78,2012,34,upcoming,1,2,true,true
+          78,2012,35,upcoming,2,1,true,true
+          2,2025,900,played,1,2,false,false
+      - input: ref('league_ladder')
+        format: csv
+        rows: |
+          league,league_above,clubs_up
+          40,39,3
+    expect:
+      format: csv
+      rows: |
+        league,season,league_above,clubs_up,is_finished,is_over,moves_known
+        40,2001,39,3,true,true,true
+        40,2002,39,3,false,false,false
+        39,2001,,,true,true,true
+        39,2002,,,false,false,false
+        40,2011,39,3,true,true,false
+        40,2012,39,3,false,false,false
+        39,2012,,,false,false,false
+        40,2021,39,3,true,true,false
+        39,2022,,,false,false,false
+        40,2031,39,3,false,false,false
+        40,2032,39,3,false,false,false
+        39,2032,,,false,false,false
+        40,2041,39,3,true,true,false
+        40,2042,39,3,false,false,false
+        39,2042,,,false,false,false
+        78,2001,,,true,true,false
+        78,2002,,,false,false,false
+        78,2011,,,false,false,false
+        78,2012,,,false,false,false
+
+  - name: int_seasons_over_only_when_no_game_is_left_or_the_next_season_is_loaded
+    description: >
+      Each league plays one game of its two in 2001, and the other is left in a different way. The game that is
+      postponed, stopped or without a result leaves the season finished for the fixtures card, but not over. One
+      that is cancelled leaves nothing to play. The next season being loaded ends a season that has begun, however
+      its last game stands. A season with no game played is never over.
+    model: int_seasons
+    given:
+      - input: ref('int_fixture_timing')
+        format: csv
+        rows: |
+          league,season,fixture_id,state,home_key,away_key,is_matchweek_game,is_to_come
+          1,2001,1,played,1,2,true,false
+          1,2001,2,upcoming,2,1,true,false
+          2,2001,3,played,1,2,true,false
+          2,2001,4,live,2,1,true,false
+          3,2001,5,played,1,2,true,false
+          3,2001,6,cancelled,2,1,true,false
+          4,2001,7,played,1,2,true,false
+          4,2001,8,upcoming,2,1,true,true
+          5,2001,9,played,1,2,true,false
+          5,2001,10,upcoming,2,1,true,false
+          5,2002,11,upcoming,1,2,true,true
+          6,2001,12,played,1,2,true,false
+          6,2001,13,upcoming,2,1,true,true
+          6,2002,14,upcoming,1,2,true,true
+          7,2001,15,cancelled,1,2,true,false
+          7,2001,16,cancelled,2,1,true,false
+          7,2002,17,upcoming,1,2,true,true
+          8,2001,18,played,1,2,true,false
+          8,2001,19,played,2,1,true,false
+          8,2001,20,upcoming,2,1,false,true
+      - input: ref('league_ladder')
+        format: csv
+        rows: |
+          league,league_above,clubs_up
+          40,39,3
+    expect:
+      format: csv
+      rows: |
+        league,season,league_above,clubs_up,is_finished,is_over,moves_known
+        1,2001,,,true,false,false
+        2,2001,,,true,false,false
+        3,2001,,,true,true,false
+        4,2001,,,false,false,false
+        5,2001,,,true,true,false
+        5,2002,,,false,false,false
+        6,2001,,,false,true,false
+        6,2002,,,false,false,false
+        7,2001,,,false,false,false
+        7,2002,,,false,false,false
+        8,2001,,,true,true,false

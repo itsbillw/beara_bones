@@ -11,7 +11,8 @@ with played as (
         goals_home,
         goals_away
     from {{ ref('fct_matches') }}
-    where state = 'played' and home_team_id is not null and away_team_id is not null
+    where
+        state = 'played' and home_team_id is not null and away_team_id is not null
         and home_team_id <> away_team_id
 ),
 

@@ -135,3 +135,14 @@ def test_single_oversized_line_marked_truncated(configured):
     sent = post.call_args.kwargs["json"]["text"]
     assert len(sent) <= MAX_LENGTH
     assert sent.endswith("\n…(truncated)")
+
+
+def test_it_says_whether_another_try_could_help(configured, monkeypatch):
+    with patch("football.notify.requests.post", return_value=_response()):
+        assert notify("x") is True
+    with patch("football.notify.requests.post", return_value=_response(500, "no")):
+        assert notify("x") is False
+    with patch("football.notify.requests.post", side_effect=requests.ConnectionError("down")):
+        assert notify("x") is False
+    monkeypatch.delenv("TELEGRAM_CHAT_ID")
+    assert notify("x") is True

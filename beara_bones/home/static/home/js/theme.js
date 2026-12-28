@@ -1,4 +1,4 @@
-(function () {
+(() => {
   const STORAGE_KEY = "itsbillw-theme";
   const COOKIE_NAME = "itsbillw-theme";
   const THEME_COLORS = {
@@ -22,6 +22,7 @@
   }
 
   function setThemeCookie(theme) {
+    // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is missing from Firefox and Safari.
     document.cookie = `${COOKIE_NAME}=${theme};path=/;max-age=31536000;SameSite=Lax`;
   }
 

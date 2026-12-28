@@ -15,9 +15,11 @@ DateTimeField. The marts have no surrogate id, so each model's primary key is a 
 grain (as the mart's unique test states it), except Fixture's (match_key, for the admin). Reads should
 use .values()/.values_list().
 
-Ruling R7: query one serving table per SQL statement (no joins, no select_related across these
+ADR-0008: query one serving table per SQL statement (no joins, no select_related across these
 tables), so a reader never holds locks on two tables in an order that could deadlock with the swap.
 """
+
+from typing import Any
 
 from django.db import models
 
@@ -26,19 +28,20 @@ def _serving(mart: str) -> str:
     return f'serving"."{mart}'
 
 
-def _bigint(**kwargs) -> models.BigIntegerField:
+# Every column is nullable to Django; the mart contracts say which never are. So the values are typed Any.
+def _bigint(**kwargs: Any) -> models.BigIntegerField[Any, Any]:
     return models.BigIntegerField(null=True, **kwargs)
 
 
-def _int() -> models.IntegerField:
+def _int() -> models.IntegerField[Any, Any]:
     return models.IntegerField(null=True)
 
 
-def _text() -> models.TextField:
+def _text() -> models.TextField[Any, Any]:
     return models.TextField(null=True)
 
 
-def _float() -> models.FloatField:
+def _float() -> models.FloatField[Any, Any]:
     return models.FloatField(null=True)
 
 
@@ -322,6 +325,89 @@ class ServingHeadToHead(models.Model):
         db_table = _serving("fct_head_to_head")
 
 
+class ServingSeasonFixtures(models.Model):
+    """serving.dim_season_fixtures: the page the fixtures card opens on in a league-season."""
+
+    pk = models.CompositePrimaryKey("league", "season")
+    league = models.BigIntegerField()
+    season = models.BigIntegerField()
+    opens_playoffs = models.BooleanField()
+    open_round = _int()
+    results_round = _int()
+    is_finished = models.BooleanField()
+    moves_known = models.BooleanField()
+    has_league_above = models.BooleanField()
+    playoffs_note = _text()
+
+    class Meta:
+        managed = False
+        db_table = _serving("dim_season_fixtures")
+
+
+class ServingFixtureLabel(models.Model):
+    """serving.fct_fixture_labels: the games that are rearranged or one leg of a play-off round."""
+
+    pk = models.CompositePrimaryKey("league", "season", "fixture_id")
+    league = models.BigIntegerField()
+    season = models.BigIntegerField()
+    fixture_id = models.BigIntegerField()
+    is_rearranged = models.BooleanField()
+    leg = _int()
+
+    class Meta:
+        managed = False
+        db_table = _serving("fct_fixture_labels")
+
+
+class ServingTeamMove(models.Model):
+    """serving.fct_team_moves: the clubs that went up or down at the end of a league-season."""
+
+    pk = models.CompositePrimaryKey("league", "season", "team_key")
+    league = models.BigIntegerField()
+    season = models.BigIntegerField()
+    team_key = models.BigIntegerField()
+    direction = models.TextField()
+    in_playoffs = models.BooleanField()
+
+    class Meta:
+        managed = False
+        db_table = _serving("fct_team_moves")
+
+
+class ServingPointsDeduction(models.Model):
+    """serving.fct_points_deductions: points taken off a club, or given back, and the matchweek k they count from."""
+
+    pk = models.CompositePrimaryKey("league", "season", "seq")
+    league = models.BigIntegerField()
+    season = models.BigIntegerField()
+    team_key = models.BigIntegerField()
+    seq = models.IntegerField()
+    k = models.BigIntegerField()
+    points = models.BigIntegerField()
+    reason = models.TextField()
+
+    class Meta:
+        managed = False
+        db_table = _serving("fct_points_deductions")
+
+
+class ServingSeasonTable(models.Model):
+    """serving.dim_season_table: whether a league-season is over, its champion, notes and rating scale."""
+
+    pk = models.CompositePrimaryKey("league", "season")
+    league = models.BigIntegerField()
+    season = models.BigIntegerField()
+    is_over = models.BooleanField()
+    champion = _bigint()
+    table_note = _text()
+    ties_note = _text()
+    rating_scale = _bigint()
+
+    class Meta:
+        managed = False
+        db_table = _serving("dim_season_table")
+
+
 # Mart name -> read model, for every table in football.gates.SERVING_MARTS.
 SERVING_MODELS: dict[str, type[models.Model]] = {
     model._meta.db_table.rsplit('"."', 1)[1]: model
@@ -338,5 +424,10 @@ SERVING_MODELS: dict[str, type[models.Model]] = {
         ServingEloRating,
         ServingEloSeason,
         ServingHeadToHead,
+        ServingSeasonFixtures,
+        ServingFixtureLabel,
+        ServingTeamMove,
+        ServingPointsDeduction,
+        ServingSeasonTable,
     )
 }

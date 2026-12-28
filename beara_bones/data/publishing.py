@@ -4,8 +4,11 @@ dashboard cache bump after a good publish, and the alert after a bad one.
 """
 
 import logging
+import uuid
+from typing import Any
 
 from django.conf import settings
+from django.core.management.base import OutputWrapper
 from psycopg.conninfo import make_conninfo
 
 from football import notify
@@ -22,7 +25,7 @@ def serving_conninfo() -> str:
     # connection.settings_dict is settings.DATABASES["default"] with NAME swapped for the test
     # database once it exists; fall back to settings when no connection has been configured.
     db = connection.settings_dict or settings.DATABASES["default"]
-    params = {
+    params: dict[str, Any] = {
         "dbname": db.get("NAME"),
         "user": db.get("USER"),
         "password": db.get("PASSWORD"),
@@ -49,21 +52,16 @@ def publish(run_id: str) -> PublishResult:
     return result
 
 
-def publish_at_end(command_stdout) -> PublishResult | None:
+def publish_at_end(command_stdout: OutputWrapper, batch_id: uuid.UUID) -> PublishResult | None:
     """Publish once, under the lock the caller holds. A good publish prints nothing: the caller folds
     str(result) into its one summary line. A failed one prints its own line, with the first failure,
     and returns the result (None after an error other than gate failures, which is logged and alerted,
-    never raised: the run's outcomes stand)."""
-    import logging
-    import uuid
-
-    from football import notify
-
+    never raised: the run's outcomes stand). The publish log's run_id is the batch id the run's
+    PipelineRuns share, so a publish joins to the runs that caused it."""
     try:
-        # A batch spans many PipelineRuns, so the publish log gets a fresh id of its own.
-        result = publish(str(uuid.uuid4()))
+        result = publish(str(batch_id))
     except Exception as exc:
-        logging.getLogger(__name__).exception("Football publish failed")
+        logger.exception("Football publish failed")
         notify.notify(f"Football publish failed: {exc}")
         command_stdout.write(f"not published: {exc}")
         return None
@@ -73,5 +71,5 @@ def publish_at_end(command_stdout) -> PublishResult | None:
 
 
 def published_suffix(result: PublishResult | None) -> str:
-    """'; published 12 tables, ...' for a run's summary line after a good publish, else ''."""
+    """'; published 17 tables, ...' for a run's summary line after a good publish, else ''."""
     return f"; {result}" if result is not None and result.published else ""

@@ -1,7 +1,7 @@
 """The football page's JSON, built from the serving marts (data/serving_models.py).
 
 The football page, its JSON endpoints and the landing page's teaser read these. Every builder reads
-one serving table per SQL statement (ruling R7). League names and season labels are Django
+one serving table per SQL statement (ADR-0008). League names and season labels are Django
 configuration (League, Season), so they are joined here, not in the marts.
 
 Reads and publishes
@@ -18,7 +18,7 @@ Payload layout
 ==============
 
 ``season_payload(league, season)`` has every key the season payload had before the marts (Project D), with
-the same values, as the golden files pin, plus the facts season.js used to compute. Repeated rows are
+the same values, as the golden files pin, plus the facts the page used to compute. Repeated rows are
 arrays, not objects, to keep the embedded payload small; a "team" is a team key (``teams[].id``), an "m"
 is an index into ``matches``.
 
@@ -33,7 +33,7 @@ is an index into ``matches``.
   instant with milliseconds, count is how many games the table has counted by then.
 - ``table``: the overall table at the last k (what the page opens on), rows in position order:
   ``[team, p, w, d, l, gf, ga, pts, [m, ...]]``; the last list is the team's form, its last five
-  counted games, oldest first. Empty with no matchweeks.
+  counted games, oldest first. Empty with no matchweeks. pts has any points deductions taken off.
 - ``series``: the race chart, one row per team in ``teams`` order: ``[team, [pos], [pts], [gd]]``,
   each list indexed by k; pos is null at k = 0 (Start), as the page has it.
 - ``team_stats``: one row per team, in ``teams`` order, columns TEAM_STATS_COLUMNS:
@@ -45,19 +45,64 @@ is an index into ``matches``.
   has m and a null team, a team record the reverse.
 - ``game_state``: ``{"teams": [...], "league": [...] | null}``; team rows in ``teams`` order with
   columns GAME_STATE_TEAM_COLUMNS, the league row with GAME_STATE_LEAGUE_COLUMNS.
+- ``fixtures``: what the "Fixtures and results" card needs beyond ``matches``. Null, and the page shows
+  no card, for a season without matchweeks, until a publish has brought the card's tables, and when
+  building it fails. Otherwise:
+
+  - ``open``: the matchweek number the card opens on, or "playoffs".
+  - ``results``: the matchweek played most recently, or null.
+  - ``finished``: the league games are over. ``promotes``: there is a league above this one.
+  - ``rearranged``: the rearranged games, as "m".
+  - ``moves``: null while not known, else {up, down, playoffs}: teams in ``table`` order; playoffs
+    lists the moved teams that played in the play-offs.
+  - ``note``: a sentence for the play-offs page, or null.
+  - ``playoffs``: the play-off games, which are never in ``matches``, in date, fixture_id order:
+    [{id, date, name, leg, home, away, hg, ag, hth, hta, state, status, venue}]; leg is 1, 2 or null.
+  - ``clubs``: [{id, name, short, crest}] for the clubs in ``playoffs`` that aren't in ``teams``.
+
+- ``table_facts``: what the league table says besides its rows. The points in ``table``, ``series`` and the
+  overall view of ``season_tables`` already have deductions taken off; the other views don't. Null, and the
+  page shows nothing new, for a season without matchweeks, until a publish has brought the facts' tables, and
+  when building it fails. Without a card, ``waiting`` is false and no letter is P or R. Clubs that aren't in
+  ``teams`` are left out. Otherwise:
+
+  - ``final``: the league games are over (dim_season_table's ``is_over``). The card's ``finished`` passes over a
+    postponed game, and this doesn't.
+  - ``letters``: {team id as a string: letters}: C (champion), then P (promoted) or R (relegated). Empty
+    until ``final``; P and R are the card's ``moves``.
+  - ``waiting``: final, and only next season's fixtures are missing to say who went up and down.
+  - ``deductions``: [[team, k, points, reason]] in date order; points are below zero when given back, and
+    count from snapshot k.
+  - ``notes``: sentences for under the table: the season's note, then the league's note on level clubs.
 
 ``season_tables(league, season)`` returns ``{"overall": ..., "home": ..., "away": ..., "form": ...,
 "ht": ...}``: each view's table at every k (index = k), each table laid out as ``table`` (rows in
 position order, form as indexes into the payload's matches). The page fetches it once, after its
 first render; only the last k's overall table and the series are embedded, to keep the payload
-within twice today's gzipped size (Project D, ruling R10).
+within twice today's gzipped size (ADR-0013).
 
-``head_to_head(a, b)`` and ``elo_history(league)`` return exactly today's JSON. ``teaser(league,
-season, n)`` gives the top n rows of the overall table at the last matchweek, as the landing page's
-teaser reads them.
+``head_to_head(a, b)`` returns exactly today's JSON, and so does ``elo_history(league)`` with one key more:
 
-Everything is cached under "football:serving:<version>" keys; invalidate_football_dashboard_cache (run
-after every publish) drops them.
+- ``shared``: null, or what the league shares with the other one on its rating scale (ADR-0029). Null for a
+  league on a scale of its own, until a publish has brought dim_season_table, and when working it out fails.
+  Otherwise:
+
+  - ``leagues``: the names of the two, the top one first. ``other``: the one that isn't this league.
+  - ``since``: the label of the top league's first rated season.
+  - ``movers``: the clubs with ratings in both, by id. ``club_url``: where to ask for the joined line of one.
+
+``club_elo(league, team)`` is that line, the same from either league, or None for a club without one:
+
+- ``name``, and ``seasons``: [{year, label, start, end}] for every season of either league, from the earlier
+  start to the later end.
+- ``series``: [[day, season year, rating]] through both leagues, in the order played.
+- ``lower``: the club's seasons in the lower league: ``{name, years, text}``, the text as a list in words.
+
+``teaser(league, season, n)`` gives the top n rows of the overall table at the last matchweek, as the landing
+page's teaser reads them.
+
+Everything is cached under "football:serving:<version>:<release>" keys, so a new release never serves what
+the old code saved; invalidate_football_dashboard_cache (run after every publish) drops them.
 """
 
 import json
@@ -66,26 +111,34 @@ import re
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from beara_bones.release import release_id
 from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
-from django.db.models import Q
+from django.db.models import Max, Min, Q
 from django.urls import reverse
+from home.error_alerts import page_failed
 
-from football.seasons import season_label
+from football.seasons import CALENDAR, SPLIT, season_label
 
 from .cache_utils import football_dashboard_cache_version
-from .models import League, Season
+from .models import League, Season, season_label_for
 from .serving_models import (
     Fixture,
     ServingEloRating,
     ServingEloSeason,
+    ServingFixtureLabel,
     ServingGameState,
     ServingHeadToHead,
     ServingLeagueSeason,
     ServingMatchweek,
+    ServingPointsDeduction,
+    ServingSeasonFixtures,
     ServingSeasonRecord,
+    ServingSeasonTable,
     ServingStanding,
+    ServingTeam,
+    ServingTeamMove,
     ServingTeamSeason,
     ServingTeamSeasonStats,
 )
@@ -215,7 +268,8 @@ def short_name(name: str) -> str:
 
 
 def _cache_key(*parts: Any) -> str:
-    return ":".join(["football", "serving", str(football_dashboard_cache_version()), *map(str, parts)])
+    version = str(football_dashboard_cache_version())
+    return ":".join(["football", "serving", version, release_id(), *map(str, parts)])
 
 
 def _cache_set(key: str, value: Any) -> None:
@@ -293,13 +347,18 @@ def _season_payload(league_id: int, season: int) -> dict[str, Any]:
         .order_by("team_order")
         .values_list("team_key", "name", "short_name")
     ]
-    order = {t["id"]: i for i, t in enumerate(teams)}
+    team_ids = [int(t["id"]) for t in teams]
+    order = {team: i for i, team in enumerate(team_ids)}
     shape = ServingLeagueSeason.objects.filter(**_season(league_id, season)).values("total_rounds", "zones").first()
     league = League.objects.filter(id=league_id).first()
     season_obj = Season.objects.filter(api_year=season).first()
+    if league is not None and league.calendar == CALENDAR:
+        label = league.season_label(season)
+    else:  # August–May: the Season's own label, as typed in Admin
+        label = season_obj.display if season_obj else season_label(season)
     payload = {
         "league": {"id": league_id, "name": league.name if league else rows[0]["league_name"] or ""},
-        "season": {"year": season, "label": season_obj.display if season_obj else season_label(season)},
+        "season": {"year": season, "label": label},
         "teams": teams,
         "matches": matches,
         "zones": json.loads(shape["zones"]) if shape and shape["zones"] else [],
@@ -307,18 +366,20 @@ def _season_payload(league_id: int, season: int) -> dict[str, Any]:
         "h2h_url": reverse("data:h2h_api"),
         "elo_url": reverse("data:elo_api"),
         "snapshots": _snapshots(league_id, season),
-        **_table_and_series(league_id, season, index, [t["id"] for t in teams]),
+        **_table_and_series(league_id, season, index, team_ids),
         "team_stats": _team_stats(league_id, season, order),
         "records": _records(league_id, season, index),
         "game_state": _game_state(league_id, season, order),
     }
+    payload["fixtures"] = _fixtures_card(league_id, season, index, teams, payload["table"])
+    payload["table_facts"] = _table_facts(league_id, season, payload["fixtures"], team_ids)
     return payload
 
 
 def _empty_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
     return {
         "league": {"id": league_id, "name": ""},
-        "season": {"year": season, "label": season_label(season) if season else ""},
+        "season": {"year": season, "label": season_label_for(league_id, season) if season else ""},
         "teams": [],
         "matches": [],
         "zones": [],
@@ -331,6 +392,8 @@ def _empty_payload(league_id: int | None, season: int | None) -> dict[str, Any]:
         "team_stats": [],
         "records": [],
         "game_state": {"teams": [], "league": None},
+        "fixtures": None,
+        "table_facts": None,
     }
 
 
@@ -407,6 +470,171 @@ def _game_state(league_id: int, season: int, order: dict[int, int]) -> dict[str,
     return {"teams": teams, "league": league}
 
 
+# --- Facts that came after the first marts ----------------------------------------------
+
+
+def _is_published(table: str) -> bool:
+    """Whether the latest publish brought `table`. Tables that arrive in one swap need only one name asked.
+
+    Looking for the tables themselves would not do: after a revert and a second merge they are still there,
+    with facts older than the games.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT rows ? %s FROM serving.publish_log ORDER BY id DESC LIMIT 1", [table])
+        found = cursor.fetchone()
+    return bool(found and found[0])
+
+
+# --- Fixtures card ----------------------------------------------------------------------
+
+
+def _fixtures_card(
+    league_id: int, season: int, index: dict[int, int], teams: list[dict[str, Any]], table: list[list[Any]]
+) -> dict[str, Any] | None:
+    """The payload's ``fixtures``. A fault hides the card, never the page, and the owner is told.
+
+    No transaction.atomic(): it would hold each table's lock until the last was read (ADR-0008).
+    """
+    try:
+        if not _is_published("dim_season_fixtures"):
+            return None
+        return _build_fixtures_card(league_id, season, index, teams, table)
+    except Exception:
+        logger.exception("Could not build the fixtures card for %s/%s", league_id, season)
+        page_failed()
+        return None
+
+
+def _build_fixtures_card(
+    league_id: int, season: int, index: dict[int, int], teams: list[dict[str, Any]], table: list[list[Any]]
+) -> dict[str, Any] | None:
+    which = _season(league_id, season)
+    facts = ServingSeasonFixtures.objects.filter(**which).values().first()
+    if facts is None:  # no matchweeks: a cup
+        return None
+    labels = {
+        fixture_id: (is_rearranged, leg)
+        for fixture_id, is_rearranged, leg in ServingFixtureLabel.objects.filter(**which).values_list(
+            "fixture_id", "is_rearranged", "leg"
+        )
+    }
+    playoffs = _playoff_games(league_id, season, labels)
+    moves = None
+    if facts["moves_known"]:
+        found = {
+            team: (direction, in_playoffs)
+            for team, direction, in_playoffs in ServingTeamMove.objects.filter(**which).values_list(
+                "team_key", "direction", "in_playoffs"
+            )
+        }
+        ranked = [row[0] for row in table if row[0] in found]
+        moves = {
+            "up": [team for team in ranked if found[team][0] == "up"],
+            "down": [team for team in ranked if found[team][0] == "down"],
+            "playoffs": [team for team in ranked if found[team][1]],
+        }
+    outside = {game[side] for game in playoffs for side in ("home", "away")} - {team["id"] for team in teams}
+    clubs = [
+        {"id": team, "name": name, "short": short, "crest": _crest_url(team) if team > 0 else None}
+        for team, name, short in ServingTeam.objects.filter(team_key__in=outside)
+        .order_by("team_key")
+        .values_list("team_key", "name", "short_name")
+    ]
+    return {
+        "open": "playoffs" if facts["opens_playoffs"] else facts["open_round"],
+        "results": facts["results_round"],
+        "finished": facts["is_finished"],
+        "promotes": facts["has_league_above"],
+        "rearranged": sorted(index[f] for f, (moved, _leg) in labels.items() if moved and f in index),
+        "moves": moves,
+        "note": facts["playoffs_note"],
+        "playoffs": playoffs,
+        "clubs": clubs,
+    }
+
+
+def _playoff_games(league_id: int, season: int, labels: dict[int, tuple[bool, int | None]]) -> list[dict[str, Any]]:
+    rows = (
+        Fixture.objects.filter(**_season(league_id, season), stage=Fixture.Stage.PLAYOFF, in_page=False)
+        .order_by("date", "fixture_id")
+        .values(*_MATCH_COLUMNS, "league_round")
+    )
+    return [
+        {
+            "id": row["fixture_id"],
+            "date": row["date"].isoformat() if row["date"] else None,
+            "name": row["league_round"] or "",
+            "leg": labels.get(row["fixture_id"], (False, None))[1],
+            "home": row["home_key"],
+            "away": row["away_key"],
+            "hg": row["shown_hg"],
+            "ag": row["shown_ag"],
+            "hth": row["shown_hth"],
+            "hta": row["shown_hta"],
+            "state": row["state"],
+            "status": row["status_short"] or "",
+            "venue": row["venue_name"] or "",
+        }
+        for row in rows
+        # A side with neither id nor name has no key: nothing to show, and dbt leaves such a game out too.
+        if row["home_key"] is not None and row["away_key"] is not None
+    ]
+
+
+# --- Table facts ------------------------------------------------------------------------
+
+
+def _table_facts(
+    league_id: int, season: int, card: dict[str, Any] | None, team_ids: list[int]
+) -> dict[str, Any] | None:
+    """The payload's ``table_facts``. A fault hides them, never the page, and the owner is told.
+
+    No transaction.atomic(), as for the card (ADR-0008).
+    """
+    try:
+        if not _is_published("dim_season_table"):
+            return None
+        return _build_table_facts(league_id, season, card, team_ids)
+    except Exception:
+        logger.exception("Could not build the table's facts for %s/%s", league_id, season)
+        page_failed()
+        return None
+
+
+def _build_table_facts(
+    league_id: int, season: int, card: dict[str, Any] | None, team_ids: list[int]
+) -> dict[str, Any] | None:
+    which = _season(league_id, season)
+    facts = ServingSeasonTable.objects.filter(**which).values("is_over", "champion", "table_note", "ties_note").first()
+    if facts is None:  # no matchweeks: a cup
+        return None
+    known = set(team_ids)
+    deductions = [
+        [team, k, points, reason]
+        for team, k, points, reason in ServingPointsDeduction.objects.filter(**which)
+        .order_by("seq")
+        .values_list("team_key", "k", "points", "reason")
+        if team in known
+    ]
+    final = facts["is_over"]
+    moves = card["moves"] if card and final else None
+    letters: dict[str, str] = {}
+    if final and facts["champion"] in known:
+        letters[str(facts["champion"])] = "C"
+    if moves:
+        for letter, line in (("P", "up"), ("R", "down")):
+            for team in moves[line]:  # the card takes these from the table, so they are all in ``teams``
+                letters[str(team)] = letters.get(str(team), "") + letter
+    return {
+        "final": final,
+        "letters": letters,
+        # A season over only because the next one is loaded may never be finished for the card: it waits for nothing.
+        "waiting": bool(final and card and card["finished"] and moves is None),
+        "deductions": deductions,
+        "notes": [note for note in (facts["table_note"], facts["ties_note"]) if note],
+    }
+
+
 def season_tables(league_id: int | None, season: int | None) -> dict[str, list[list[Any]]]:
     """Every view's table at every k (overall, home, away, form, ht), laid out as the payload's ``table``. Cached."""
     if league_id is None or season is None:
@@ -449,12 +677,16 @@ def latest_season(league_id: int) -> int | None:
 
 
 def league_season_defaults() -> tuple[int | None, int | None]:
-    """First league by order, and its most recent season that has fixtures (else the newest Season)."""
-    league = League.objects.order_by("order", "id").first()
+    """First league by order that has fixtures, and its most recent season with any.
+
+    Without one, the first league and the newest Season.
+    """
+    leagues = list(League.objects.order_by("order", "id").values_list("id", flat=True))
+    for league in leagues:
+        if season := latest_season(league):
+            return league, season
     newest = Season.objects.order_by("-api_year").values_list("api_year", flat=True).first()
-    if league is None:
-        return None, newest
-    return league.id, latest_season(league.id) or newest
+    return (leagues[0] if leagues else None), newest
 
 
 # --- Teaser ---------------------------------------------------------------------------
@@ -526,6 +758,7 @@ def _head_to_head(team_a: int, team_b: int) -> dict[str, Any]:
         .order_by("-date", "-fixture_id")
         .values(
             "date",
+            "league",
             "league_season",
             "league_name",
             "home_team_id",
@@ -536,6 +769,7 @@ def _head_to_head(team_a: int, team_b: int) -> dict[str, Any]:
             "goals_away",
         )
     )
+    calendars = dict(League.objects.values_list("id", "calendar"))
     meetings = []
     for f in found:
         a_goals, b_goals = (
@@ -544,7 +778,7 @@ def _head_to_head(team_a: int, team_b: int) -> dict[str, Any]:
         meetings.append(
             {
                 "date": f["date"].isoformat() if f["date"] else None,
-                "season": season_label(f["league_season"]),
+                "season": season_label(f["league_season"], calendars.get(f["league"], SPLIT)),
                 "competition": f["league_name"] or "",
                 "home": f["home_team_name"] or "",
                 "away": f["away_team_name"] or "",
@@ -556,11 +790,11 @@ def _head_to_head(team_a: int, team_b: int) -> dict[str, Any]:
             }
         )
     # The summary row is stored lower id first, as this record is built.
-    summary = ServingHeadToHead.objects.filter(team_a=team_a, team_b=team_b).values().first() or {}
+    summary = ServingHeadToHead.objects.filter(team_a=team_a, team_b=team_b).values(*_H2H_COUNTS).first()
     return {
         "team_a": team_a,
         "team_b": team_b,
-        **{c: summary.get(c) or 0 for c in _H2H_COUNTS},
+        **{c: (summary or {}).get(c) or 0 for c in _H2H_COUNTS},
         "meetings": meetings,
     }
 
@@ -590,7 +824,7 @@ def _flip(result: dict[str, Any]) -> dict[str, Any]:
 def elo_history(league_id: int) -> dict[str, Any]:
     """Every team's rating after each game of every stored season of the league (golden elo_*.json). Cached.
 
-    Returns {"league", "seasons": [{year, label, start, end}], "teams": {id: {name, series}}}, with
+    Returns {"league", "seasons": [{year, label, start, end}], "teams": {id: {name, series}}, "shared"}, with
     days since 1970-01-01 and each series point [day, season year, rating]. Teams are in the order
     they first appear: by their first season, then team key.
     """
@@ -598,18 +832,17 @@ def elo_history(league_id: int) -> dict[str, Any]:
     cached = cache.get(key)
     if cached is not None:
         return dict(cached)
-    result, settled = _read(
-        lambda: _elo_history(league_id), {"league": league_id, "seasons": [], "teams": {}}, f"elo {league_id}"
-    )
+    empty: dict[str, Any] = {"league": league_id, "seasons": [], "teams": {}, "shared": None}
+    result, settled = _read(lambda: _elo_history(league_id), empty, f"elo {league_id}")
     if settled:
         _cache_set(key, result)
     return result
 
 
 def _elo_history(league_id: int) -> dict[str, Any]:
-    labels = dict(Season.objects.values_list("api_year", "display"))
+    label = _season_labels(league_id)
     seasons = [
-        {"year": year, "label": labels.get(year) or season_label(year), "start": start, "end": end}
+        {"year": year, "label": label(year), "start": start, "end": end}
         for year, start, end in ServingEloSeason.objects.filter(league=league_id)
         .order_by("season")
         .values_list("season", "start_day", "end_day")
@@ -628,4 +861,140 @@ def _elo_history(league_id: int) -> dict[str, Any]:
         "league": league_id,
         "seasons": seasons,
         "teams": {str(team): {"name": names[team], "series": series[team]} for team in ordered},
+        "shared": _shared_ratings(league_id),
     }
+
+
+def _season_labels(league_id: int) -> Callable[[int], str]:
+    """What the league calls a season, given its year: the Season's own label, or the year in the league's calendar."""
+    calendar = League.objects.filter(id=league_id).values_list("calendar", flat=True).first() or SPLIT
+    labels = dict(Season.objects.values_list("api_year", "display")) if calendar == SPLIT else {}
+    return lambda year: labels.get(year) or season_label(year, calendar)
+
+
+# --- One rating scale for two leagues (ADR-0029) ----------------------------------------
+
+
+def _shared_ratings(league_id: int) -> dict[str, Any] | None:
+    """The ratings' ``shared``. A fault hides it, never the league's own ratings, and the owner is told.
+
+    No transaction.atomic(), as for the card (ADR-0008).
+    """
+    try:
+        return _build_shared_ratings(league_id)
+    except Exception:
+        logger.exception("Could not work out what the ratings of league %s share", league_id)
+        page_failed()
+        return None
+
+
+def _build_shared_ratings(league_id: int) -> dict[str, Any] | None:
+    pair = _leagues_on_one_scale(league_id)
+    if pair is None:
+        return None
+    top, lower = pair
+    names = _league_names(pair)
+    since = ServingEloSeason.objects.filter(league=top).order_by("season").values_list("season", flat=True)[0]
+    clubs: dict[int, set[int]] = {top: set(), lower: set()}
+    # seq starts at 0 in each league, so this is one row for each league a club has ratings in.
+    for league, team in ServingEloRating.objects.filter(league__in=pair, seq=0).values_list("league", "team_key"):
+        clubs[league].add(team)
+    return {
+        "leagues": [names[top], names[lower]],
+        "other": names[lower if league_id == top else top],
+        "since": _season_labels(top)(since),
+        "movers": sorted(clubs[top] & clubs[lower]),
+        "club_url": reverse("data:elo_club_api"),
+    }
+
+
+def _leagues_on_one_scale(league_id: int) -> tuple[int, int] | None:
+    """The league and the one it shares a rating scale with, the top one first; None if it shares none.
+
+    Any season of a league may say so: one that hasn't kicked off has no scale yet.
+    """
+    if not _is_published("dim_season_table"):
+        return None
+    scales = dict(
+        ServingSeasonTable.objects.filter(rating_scale__isnull=False).values_list("league", "rating_scale").distinct()
+    )
+    top = scales.get(league_id)
+    if top is None:
+        return None
+    # A third league on the scale is an error here: the page has words for two.
+    (lower,) = (league for league, scale in scales.items() if scale == top and league != top)
+    return top, lower
+
+
+def _league_names(leagues: Iterable[int]) -> dict[int, str]:
+    """The leagues' names from the admin; the supplier's, as in the season payload, for one that isn't there."""
+    found = dict(
+        ServingLeagueSeason.objects.filter(league__in=leagues).order_by("season").values_list("league", "league_name")
+    )
+    return found | dict(League.objects.filter(id__in=leagues).values_list("id", "name"))
+
+
+def club_elo(league_id: int, team_id: int) -> dict[str, Any] | None:
+    """One club's rating through both leagues on the scale of `league_id`. Cached.
+
+    None, never cached, for a league that shares no scale and for a club without ratings in both leagues.
+    """
+    key = _cache_key("elo-club", league_id, team_id)
+    cached = cache.get(key)
+    if cached is not None:
+        return dict(cached)
+    result, _ = _read(lambda: _club_elo(league_id, team_id), None, f"elo {league_id}, club {team_id}")
+    if result is not None:
+        _cache_set(key, result)
+    return result
+
+
+def _club_elo(league_id: int, team_id: int) -> dict[str, Any] | None:
+    pair = _leagues_on_one_scale(league_id)
+    if pair is None:
+        return None
+    top, lower = pair
+    points = list(
+        ServingEloRating.objects.filter(league__in=pair, team_key=team_id)
+        .order_by("season", "seq")  # seq starts at 0 in each league, so it orders the games of one season only
+        .values_list("league", "name", "day", "season", "rating")
+    )
+    if {league for league, *_ in points} != {top, lower}:
+        return None
+    label = _season_labels(top)
+    seasons = [
+        {"year": year, "label": label(year), "start": start, "end": end}
+        for year, start, end in ServingEloSeason.objects.filter(league__in=pair)
+        .values("season")
+        .annotate(start=Min("start_day"), end=Max("end_day"))
+        .order_by("season")
+        .values_list("season", "start", "end")
+    ]
+    lower_years = sorted({year for league, _name, _day, year, _rating in points if league == lower})
+    return {
+        "name": points[-1][1],  # as the latest league has it
+        "seasons": seasons,
+        "series": [[day, year, rating] for _league, _name, day, year, rating in points],
+        "lower": {
+            "name": _league_names(pair)[lower],
+            "years": lower_years,
+            "text": _season_words({year: label(year) for year in lower_years}),
+        },
+    }
+
+
+def _season_words(seasons: dict[int, str]) -> str:
+    """Seasons, {year: label} in order, as a list in words: "2011/12 to 2019/20, 2023/24 and 2024/25"."""
+    runs: list[list[int]] = []
+    for year in seasons:
+        if runs and year == runs[-1][-1] + 1:
+            runs[-1].append(year)
+        else:
+            runs.append([year])
+    words: list[str] = []
+    for run in runs:
+        if len(run) > 2:
+            words.append(f"{seasons[run[0]]} to {seasons[run[-1]]}")
+        else:
+            words += [seasons[year] for year in run]
+    return f"{', '.join(words[:-1])} and {words[-1]}" if len(words) > 1 else words[0]

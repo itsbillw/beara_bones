@@ -1,6 +1,6 @@
 # Project C: an immutable raw layer, loaded by dlt, flattened by dbt
 
-_Design, 19 December 2026. Cut from `main` at `b5b4f76` (after PR #56). Background: `docs/reviews/2026-12-18-repo-review.md`, sections 3.7, 5.2, 5.3 and 9, and Project A's design (`2026-12-19-pipeline-gates-design.md`), whose stage function this project rebuilds._
+_Design, 19 December 2026. Cut from `main` at `b5b4f76` (after PR #56). Background: the repo review of 2026-12-18 (now only in git history), sections 3.7, 5.2, 5.3 and 9, and Project A's design (`2026-12-19-pipeline-gates-design.md`), whose stage function this project rebuilds._
 
 ## Intent
 
@@ -218,7 +218,7 @@ Write the tests first.
 
 ### 11. Rollout on the Pi
 
-The PR description must include these steps, written for `bill@itsbillw.eu` and `~/website/beara_bones`.
+The PR description must include these steps, written for the Pi.
 
 1. Deploy (`git pull && make deploy`).
 2. `manage.py import_legacy_raw`, which imports today's raw files as the first pulls.

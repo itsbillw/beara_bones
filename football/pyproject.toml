@@ -1,0 +1,35 @@
+# The pipeline as a package of its own (ADR-0020). The site uses the light parts (seasons, the lock,
+# object storage, crests, alerts); the `pipeline` extra adds what loads and checks data.
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "football"
+version = "0.1.0"
+description = "The football pipeline: extract, raw store, gates, publish"
+requires-python = ">= 3.14"
+dependencies = [
+    "minio>=7.2.0",
+    "pillow>=13.0.0",
+    "python-dotenv>=1.0.1",
+    "requests>=2.32.0",
+]
+
+[project.optional-dependencies]
+pipeline = [
+    "dbt-duckdb>=1.9.0",
+    "dlt[duckdb]>=1.33.0",
+    "duckdb>=1.0.0",
+    "httpx>=0.29.0",
+    "psycopg[binary]>=3.3",
+    # DuckDB needs pytz to return TIMESTAMPTZ values (fixture dates) as datetimes.
+    "pytz>=2024.1",
+    "soda-core>=4.0.7",
+    "soda-duckdb>=4.0.7",
+]
+
+# This file sits inside the package it describes.
+[tool.setuptools]
+packages = ["football"]
+package-dir = { football = "." }

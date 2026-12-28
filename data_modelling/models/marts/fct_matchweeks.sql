@@ -8,7 +8,9 @@
 {{ config(materialized='table') }}
 
 with league_seasons as (
-    select distinct league, season
+    select distinct
+        league,
+        season
     from {{ ref('int_matches') }}
     where in_page
 ),
@@ -40,7 +42,9 @@ totals as (
 
 modes as (
     -- Doubles, as JS numbers: numbered >= played.length * 0.8.
-    select *, numbered::double >= n::double * 0.8::double as by_round
+    select
+        *,
+        numbered::double >= n::double * 0.8::double as by_round
     from totals
 ),
 
@@ -57,7 +61,9 @@ round_dates as (
 ),
 
 round_medians as (
-    select *, dates[len(dates) // 2 + 1] as median
+    select
+        *,
+        dates[len(dates) // 2 + 1] as median
     from round_dates
 ),
 
@@ -78,7 +84,9 @@ rounds as (
         'Matchweek ' || round as label,
         'MW' || round as short,
         -- max(previous close, this round's end of day) is a running max of the ends of day.
-        max(((last_in_window at time zone 'Europe/London')::date + interval '23:59:59.999') at time zone 'Europe/London')
+        max(
+            ((last_in_window at time zone 'Europe/London')::date + interval '23:59:59.999') at time zone 'Europe/London'
+        )
             over (partition by league, season order by round rows between unbounded preceding and current row) as cutoff
     from round_ends
 ),
@@ -107,9 +115,22 @@ weeks as (
 ),
 
 snapshots as (
-    select league, season, round, label, short, cutoff from rounds
+    select
+        league,
+        season,
+        round,
+        label,
+        short,
+        cutoff
+    from rounds
     union all
-    select league, season, round, label, short, cutoff
+    select
+        league,
+        season,
+        round,
+        label,
+        short,
+        cutoff
     from weeks
     -- The JS loop runs while cutoff - 7 days < last game.
     where cutoff - (7 * 24) * interval '1 hour' < last_date
@@ -145,7 +166,10 @@ counted as (
         s.short,
         s.round,
         s.cutoff,
-        (select count(*) from played as p where p.league = s.league and p.season = s.season and p.date <= s.cutoff) as games
+        (
+            select count(*) from played as p
+            where p.league = s.league and p.season = s.season and p.date <= s.cutoff)
+            as games
     from stretched as s
 )
 
@@ -160,5 +184,13 @@ select
     0::bigint as games
 from league_seasons
 union all
-select league, season, k::bigint, label, short, round::integer, cutoff, games::bigint
+select
+    league,
+    season,
+    k::bigint,
+    label,
+    short,
+    round::integer,
+    cutoff,
+    games::bigint
 from counted

@@ -51,6 +51,10 @@ class _Retry(Exception):
         self.delay = delay
 
 
+class _TooManyRequests(_Retry):
+    """The supplier says the key has made too many requests."""
+
+
 def _utc_now() -> datetime:
     return datetime.now(UTC)
 
@@ -75,18 +79,18 @@ def _retry_after(response: httpx.Response) -> float | None:
 
 
 def _attempt(
-    http: httpx.Client, headers: dict[str, str], page: int, params: dict[str, int]
-) -> tuple[httpx.Response, dict]:
+    http: httpx.Client, headers: dict[str, str], page: int, params: dict[str, int], endpoint: str = "fixtures"
+) -> tuple[httpx.Response, dict[str, Any]]:
     """One request; returns (response, parsed body) or raises _Retry / ExtractError."""
     try:
         # /fixtures rejects a `page` parameter ("The Page field do not exist."): send it only from page 2.
         query = params if page == 1 else {**params, "page": page}
-        response = http.get(f"{RAPIDAPI_BASE}/fixtures", params=query, headers=headers)
+        response = http.get(f"{RAPIDAPI_BASE}/{endpoint}", params=query, headers=headers)
     except httpx.TransportError as exc:
         raise _Retry(f"{type(exc).__name__}") from exc
     status = response.status_code
     if status == 429:
-        raise _Retry("HTTP 429", _retry_after(response))
+        raise _TooManyRequests("HTTP 429", _retry_after(response))
     if status >= 500:
         raise _Retry(f"HTTP {status}")
     if status != 200:
@@ -100,7 +104,7 @@ def _attempt(
     errors = parsed.get("errors")
     if _has_errors(errors):
         if _is_rate_limited(errors):
-            raise _Retry("rate limit in errors")
+            raise _TooManyRequests("rate limit in errors")
         raise ExtractError(f"Page {page}: API reported errors: {errors!r}")
     paging = parsed.get("paging") or {}
     if paging.get("current") != page:
@@ -114,7 +118,7 @@ def _fetch_page(
     page: int,
     params: dict[str, int],
     sleep: Callable[[float], None],
-) -> tuple[httpx.Response, dict, int]:
+) -> tuple[httpx.Response, dict[str, Any], int]:
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             response, parsed = _attempt(http, headers, page, params)

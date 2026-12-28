@@ -1,0 +1,48 @@
+league,season,team_id,name,points,applies_from,reason,source
+39,2023,45,Everton,10,2023-11-17,broke spending rules,https://www.premierleague.com/en/news/3788486
+39,2023,45,Everton,-4,2024-02-26,broke spending rules,https://www.skysports.com/football/news/11095/13075486/everton-10-point-deduction-reduced-to-six-following-appeal-verdict
+39,2023,45,Everton,2,2024-04-08,broke spending rules,https://www.aljazeera.com/sports/2024/4/8/everton-docked-two-more-points-for-second-breach-of-football-finance-rules
+39,2023,65,Nottingham Forest,4,2024-03-18,broke spending rules,https://www.premierleague.com/en/news/3936397/nottingham-forest-deducted-four-points-by-independent-commission
+40,2011,1355,Portsmouth,10,2012-02-17,went into administration,https://www.skysports.com/football/news/11674/7528662/pompey-docked-10-points
+40,2018,54,Birmingham,9,2019-03-22,broke spending rules,https://www.skysports.com/football/news/11095/11672492/birmingham-handed-nine-point-deduction
+40,2019,61,Wigan,12,2020-08-04,went into administration,https://www.skysports.com/football/news/11682/12042391/wigan-relegation-to-league-one-confirmed-after-losing-appeal-against-12-point-deduction
+40,2020,74,Sheffield Wednesday,12,2020-07-01,broke spending rules,https://www.efl.com/news/2020/july/efl-statement-sheffield-wednesday-verdict/
+40,2020,74,Sheffield Wednesday,-6,2020-11-04,broke spending rules,https://skysports.com/football/news/11703/12123776/sheffield-wednesdays-points-deduction-halved
+40,2021,69,Derby,12,2021-09-22,went into administration,https://dcfc.co.uk/news/2021/09/efl-statement-derby-county-22nd-september-2021
+40,2021,69,Derby,9,2021-11-16,broke spending rules,https://www.skysports.com/football/news/11696/12469898/derby-county-hit-with-further-nine-point-deduction-for-breaching-efl-rules
+40,2021,53,Reading,6,2021-11-17,broke spending rules,https://www.skysports.com/football/news/11673/12471018/reading-hit-with-six-point-penalty-after-admitting-to-breaches-of-efls-profit-and-sustainability-rules
+40,2022,53,Reading,6,2023-04-04,broke spending rules,https://www.skysports.com/football/news/11673/12849744/reading-championship-club-plunged-into-relegation-trouble-after-six-point-deduction
+40,2022,61,Wigan,3,2023-03-20,paid wages late,https://www.skysports.com/football/news/12040/12839006/wigan-championship-side-handed-three-point-penalty-for-failing-to-pay-player-in-march
+40,2022,61,Wigan,3,2023-05-19,paid wages late,https://www.thebusinessdesk.com/northwest/news/2114915-wigan-athletic-to-kick-off-next-season-four-points-adrift-after-latest-efl-punishment/
+40,2024,62,Sheffield Utd,2,2024-07-01,paid other clubs late,https://global.espn.com/football/story/_/id/39920692/sheffield-united-deducted-two-points-next-efl-season
+40,2025,74,Sheffield Wednesday,12,2025-10-24,went into administration,https://www.espn.com/soccer/story/_/id/46707488/sheffield-wednesday-administration-hit-12-point-deduction
+40,2025,74,Sheffield Wednesday,6,2025-12-01,missed payments,https://www.skysports.com/football/news/11095/13477838/sheffield-wednesday-handed-further-six-point-deduction-for-breaching-efl-regulations-after-going-into-administration
+40,2025,46,Leicester,6,2026-02-05,broke spending rules,https://www.rte.ie/sport/soccer/2026/0205/1556977-leicester-docked-six-points-for-breaking-efl-rules
+40,2025,60,West Brom,2,2026-04-24,broke spending rules,https://www.skysports.com/football/news/12040/13535990/west-brom-handed-immediate-two-point-deduction-in-championship-for-breaching-efl-financial-rules
+40,2026,41,Southampton,4,2026-07-01,spied on opponents' training,https://www.espn.com/soccer/story/_/id/48818048/southampton-expelled-championship-playoffs-spygate-middlesbrough
+135,2010,500,Bologna,1,2010-12-02,missed tax and wage payments,https://www.foxsports.com/stories/soccer/bologna-penalized-1-point-in-serie-a
+135,2010,500,Bologna,2,2011-01-13,missed tax and wage payments,https://www.foxsports.com/stories/soccer/bologna-officials-penalized-for-not-paying-wages
+135,2011,499,Atalanta,6,2011-07-01,match-fixing case,https://sport.sky.it/calcio/2011/08/09/calcio_scommesse_2011_sentenze_martedi
+135,2012,1583,Robur Siena,6,2012-07-01,match-fixing case,https://archivio.blitzquotidiano.it/sport/calcioscommesse-siena-sei-punti-penalizzazione-albinoleffe-1314817
+135,2012,499,Atalanta,2,2012-07-01,match-fixing case,https://archivio.blitzquotidiano.it/sport/calcio-scommesse-penalizzazioni-atalanta-modena-grosseto-1253242
+135,2012,498,Sampdoria,1,2012-07-01,match-fixing case,https://www.aljazeera.com/sports/2012/12/18/napoli-docked-points-for-match-fixing-charges
+135,2012,503,Torino,1,2012-07-01,match-fixing case,https://www.aljazeera.com/sports/2012/12/18/napoli-docked-points-for-match-fixing-charges
+135,2012,492,Napoli,2,2012-12-18,"match-fixing case, points deduction overturned on appeal",https://www.aljazeera.com/sports/2012/12/18/napoli-docked-points-for-match-fixing-charges
+135,2012,492,Napoli,-2,2013-01-17,"match-fixing case, points deduction overturned on appeal",https://amp.foxsports.com/stories/soccer/napolis-two-point-penalty-overturned
+135,2014,523,Parma,1,2014-12-09,missed tax and wage payments,https://www.nbcsports.com/soccer/news/italian-side-parma-docked-one-point-for-failing-to-pay-players
+135,2014,523,Parma,2,2015-03-13,missed tax and wage payments,https://www.ilpost.it/2015/03/13/il-parma-ha-ricevuto-altri-due-punti-penalizzazione-serie-aver-pagato-i-dipendenti/
+135,2014,523,Parma,4,2015-04-16,missed tax and wage payments,https://www.ilpost.it/2015/04/16/parma-penalizzazione-quattro-punti-serie-a/
+135,2018,491,Chievo,3,2018-09-13,false accounting,https://www.nbcsports.com/soccer/news/chievo-deducted-points-in-serie-a-for-false-accounting
+135,2020,492,Napoli,1,2020-10-14,didn't turn up for a game at Juventus,https://www.thescore.com/ita_fed/news/2038846/juventus-awarded-3-0-win-napoli-docked-1-point-for-no-show
+135,2020,492,Napoli,-1,2020-12-22,didn't turn up for a game at Juventus,https://worldsoccertalk.com/2020/12/22/napoli-win-appeal-over-juventus-no-show-game-set-to-be-played/
+135,2022,496,Juventus,15,2023-01-20,inflated transfer values,https://www.aljazeera.com/sports/2023/1/21/italys-juventus-docked-15-points-for-false-accounting
+135,2022,496,Juventus,-15,2023-04-20,inflated transfer values,https://global.espn.com/football/story/_/id/37638142/juventus-15-point-penalty-suspended-pending-new-trial
+135,2022,496,Juventus,10,2023-05-22,inflated transfer values,https://www.espn.com/soccer/story/_/id/37708563/juventus-champions-league-spots-10-point-deduction
+61,2012,98,Ajaccio,2,2012-07-01,crowd trouble,https://www.europe1.fr/sport/Foot-deux-points-de-penalite-pour-Ajaccio-855414
+61,2016,112,Metz,2,2017-01-05,firecrackers thrown at a player,https://worldsoccertalk.com/2017/01/05/metz-docked-two-points-for-firecracker-attack/
+61,2016,112,Metz,-2,2017-03-03,firecrackers thrown at a player,https://global.espn.com/football/story/_/id/37515028/metz-win-appeal-points-deduction-firecracker-incident
+61,2021,84,Nice,1,2021-09-08,crowd trouble,https://dicodusport.fr/blog/nice-om-des-sanctions-clementes-qui-peuvent-creer-des-jurisprudences/
+61,2021,80,Lyon,1,2021-12-08,crowd trouble,https://www.lyonmag.com/article/119638/ol-om-arrete-un-point-retire-a-lyon-le-match-sera-rejoue
+61,2023,82,Montpellier,1,2023-10-25,crowd trouble,https://www.dailymercato.com/news/incidents-montpellier-clermont-le-mhsc-connait-sa-sanction
+61,2026,81,Marseille,1,2026-12-17,missed a target for cutting wages,https://www.dhnet.be/dernieres-depeches/2026/12/17/ligue-1-lom-perd-un-point-mais-a-les-mains-libres-C2IT4YS4ZVF47FSWHMQE6YOEWE/
+140,2014,723,Almeria,3,2015-05-26,paid another club late,https://www.infobae.com/aroundtherings/federations/fifa/2021/07/12/ud-almera-sad-has-withdrawn-its-appeal

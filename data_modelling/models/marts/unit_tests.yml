@@ -230,6 +230,8 @@ unit_tests:
         rows: |
           league,season,k,games
           1,2025,1,5
+      - input: ref('fct_points_deductions')
+        rows: []
     expect:
       format: csv
       rows: |
@@ -297,6 +299,8 @@ unit_tests:
         rows: |
           league,season,k,games
           1,2025,0,0
+      - input: ref('fct_points_deductions')
+        rows: []
     expect:
       format: csv
       rows: |
@@ -342,6 +346,8 @@ unit_tests:
         rows: |
           league,season,k,games
           1,2025,1,2
+      - input: ref('fct_points_deductions')
+        rows: []
     expect:
       format: csv
       rows: |
@@ -398,6 +404,8 @@ unit_tests:
           league,season,k,games
           1,2025,1,4
           1,2025,2,7
+      - input: ref('fct_points_deductions')
+        rows: []
     expect:
       format: csv
       rows: |
@@ -526,8 +534,9 @@ unit_tests:
       (3-0, 0-3, same kick-off), so 10, first in date, fixture_id order. Goal-fest: 12 and 13 have four
       goals each, so 12. A played game with no date or off the page is not counted. Team records take the
       first team in the payload's order: by the name first seen, in code point order (Python's sorted), so
-      Zulu before Österreich, unlike the table's locale order. Meanest defence sorts ascending. League 2
-      has no played game, so no records.
+      Zulu before Österreich, unlike the table's locale order. Meanest defence sorts ascending, and
+      Aaron, who has conceded nothing because he has not played, does not win it. League 2 has no played
+      game, so no records.
     model: fct_season_records
     given:
       - input: ref('fct_matches')
@@ -541,17 +550,19 @@ unit_tests:
           1,2025,14,2025-09-06 12:00:00+00,upcoming,true,3,Alpha,1,Zulu,,
           1,2025,15,,played,true,1,Zulu,4,Beta,9,0
           1,2025,16,2025-08-17 12:00:00+00,played,false,1,Zulu,4,Beta,8,0
+          1,2025,17,2025-09-06 12:00:00+00,upcoming,true,4,Beta,7,Aaron,,
           2,2025,20,2025-09-06 12:00:00+00,upcoming,true,5,Gamma,6,Delta,,
       - input: ref('fct_team_season')
         format: csv
         rows: |
-          league,season,team_key,best_win_run,best_unbeaten_run,form_ppg,gf,ga,clean_sheets,home_ppg,away_ppg
-          1,2025,1,1,2,2.0,5,2,1,2.0,1.0
-          1,2025,2,1,2,2.0,5,6,1,0.0,2.0
-          1,2025,3,0,1,0.5,3,1,0,0.0,1.0
-          1,2025,4,1,1,1.0,6,1,2,3.0,2.0
-          2,2025,5,0,0,0.0,0,0,0,0.0,0.0
-          2,2025,6,0,0,0.0,0,0,0,0.0,0.0
+          league,season,team_key,played,best_win_run,best_unbeaten_run,form_ppg,gf,ga,clean_sheets,home_ppg,away_ppg
+          1,2025,1,2,1,2,2.0,5,2,1,2.0,1.0
+          1,2025,2,2,1,2,2.0,5,6,1,0.0,2.0
+          1,2025,3,2,0,1,0.5,3,1,0,0.0,1.0
+          1,2025,4,2,1,1,1.0,6,1,2,3.0,2.0
+          1,2025,7,0,0,0,0.0,0,0,0,0.0,0.0
+          2,2025,5,0,0,0,0.0,0,0,0,0.0,0.0
+          2,2025,6,0,0,0,0.0,0,0,0,0.0,0.0
     expect:
       format: csv
       rows: |
@@ -605,3 +616,172 @@ unit_tests:
         2,2,0,0,0,0,0,1,0,1,1,0,0,1,3,0,0,4,1,2,,,,,,
         3,2,0,0,0,0,0,1,0,1,0,0,1,1,0,0,0,3,2,2,,,,,,
         4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,,,,,,
+
+  - name: dim_season_fixtures_opens_the_matchweek_to_look_at
+    description: >
+      One league a case. 1: the matchweek in play. 2: the next one. 3 and 4: an old matchweek with a game
+      that has no result, or a rearranged one, does not hold the card. 5: only a rearranged game is left.
+      6: a finished season of a league with one above opens on its play-offs; 7: without one, on the last
+      matchweek, unless (8) a play-off game is to come. 9: no play-off games. 10: the earlier matchweek by
+      date, not by number. 11: nothing to choose. 12: a rearranged game's result is not the latest results.
+      13: a cup has no row.
+    model: dim_season_fixtures
+    given:
+      - input: ref('int_fixture_timing')
+        format: csv
+        rows: |
+          league,season,fixture_id,round_number,state,date,middle_at,is_matchweek_game,is_playoff_game,is_to_come,is_rearranged
+          1,2025,1,17,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          1,2025,2,17,upcoming,2025-12-28 15:00:00+00,2025-12-20 15:00:00+00,true,false,true,false
+          1,2025,3,18,upcoming,2026-01-03 15:00:00+00,2026-01-03 15:00:00+00,true,false,true,false
+          2,2025,4,17,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          2,2025,5,18,upcoming,2026-01-03 15:00:00+00,2026-01-03 15:00:00+00,true,false,true,false
+          3,2025,6,15,upcoming,2025-12-06 15:00:00+00,2025-12-06 15:00:00+00,true,false,false,false
+          3,2025,7,17,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          3,2025,8,18,upcoming,2026-01-03 15:00:00+00,2026-01-03 15:00:00+00,true,false,true,false
+          4,2025,9,15,upcoming,2025-12-28 15:00:00+00,2025-12-06 15:00:00+00,true,false,true,true
+          4,2025,10,17,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          4,2025,11,18,upcoming,2026-01-03 15:00:00+00,2026-01-03 15:00:00+00,true,false,true,false
+          5,2025,12,15,upcoming,2026-04-01 15:00:00+00,2025-12-06 15:00:00+00,true,false,true,true
+          5,2025,13,38,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          6,2025,14,46,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          6,2025,15,,played,2026-05-20 15:00:00+00,,false,true,false,false
+          7,2025,16,34,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          7,2025,17,,played,2026-05-20 15:00:00+00,,false,true,false,false
+          8,2025,18,34,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          8,2025,19,,upcoming,2026-05-20 15:00:00+00,,false,true,true,false
+          9,2025,20,46,played,2025-12-20 15:00:00+00,2025-12-20 15:00:00+00,true,false,false,false
+          10,2025,21,17,upcoming,2026-01-10 15:00:00+00,2026-01-10 15:00:00+00,true,false,true,false
+          10,2025,22,18,upcoming,2026-01-03 15:00:00+00,2026-01-03 15:00:00+00,true,false,true,false
+          11,2025,23,1,upcoming,2025-12-06 15:00:00+00,2025-12-06 15:00:00+00,true,false,false,false
+          11,2025,24,2,cancelled,2025-12-13 15:00:00+00,2025-12-13 15:00:00+00,true,false,false,false
+          12,2025,25,15,played,2025-12-28 15:00:00+00,2025-12-06 15:00:00+00,true,false,false,true
+          12,2025,26,17,played,2025-12-26 15:00:00+00,2025-12-26 15:00:00+00,true,false,false,false
+          12,2025,27,18,upcoming,2026-01-03 15:00:00+00,2026-01-03 15:00:00+00,true,false,true,false
+          13,2025,28,,upcoming,2026-01-03 15:00:00+00,,false,false,true,false
+      - input: ref('int_seasons')
+        format: csv
+        rows: |
+          league,season,league_above,is_finished,moves_known
+          1,2025,,false,false
+          2,2025,,false,false
+          3,2025,,false,false
+          4,2025,,false,false
+          5,2025,,false,false
+          6,2025,39,false,false
+          7,2025,,false,false
+          8,2025,,false,false
+          9,2025,39,true,true
+          10,2025,,false,false
+          11,2025,,false,false
+          12,2025,,false,false
+      - input: ref('league_notes')
+        format: csv
+        rows: |
+          league,season,kind,note
+          6,2025,playoffs,A note
+          6,2025,table,A note on the table
+    expect:
+      format: csv
+      rows: |
+        league,season,opens_playoffs,open_round,results_round,has_league_above,is_finished,moves_known,playoffs_note
+        1,2025,false,17,17,false,false,false,
+        2,2025,false,18,17,false,false,false,
+        3,2025,false,18,17,false,false,false,
+        4,2025,false,18,17,false,false,false,
+        5,2025,false,15,38,false,false,false,
+        6,2025,true,,46,true,false,false,A note
+        7,2025,false,34,34,false,false,false,
+        8,2025,true,,34,false,false,false,
+        9,2025,false,46,46,true,true,true,
+        10,2025,false,18,,false,false,false,
+        11,2025,false,1,,false,false,false,
+        12,2025,false,18,17,false,false,false,
+
+  - name: fct_team_moves_leaves_out_an_odd_line
+    description: >
+      The Championship (40) must send exactly three up and one to four down. 2024: both lines are right. 2025: only
+      two went up, so that line goes and "down" stays. The Bundesliga (78) sends five down: none is named.
+    model: fct_team_moves
+    given:
+      - input: ref('int_team_moves')
+        format: csv
+        rows: |
+          league,season,team_key,direction,in_playoffs,clubs_in_line
+          40,2024,11,up,false,3
+          40,2024,12,up,false,3
+          40,2024,13,up,true,3
+          40,2024,18,down,false,3
+          40,2024,19,down,false,3
+          40,2024,20,down,false,3
+          40,2025,14,up,false,2
+          40,2025,15,up,true,2
+          40,2025,21,down,false,3
+          40,2025,22,down,false,3
+          40,2025,23,down,false,3
+          78,2024,31,down,false,5
+          78,2024,32,down,false,5
+          78,2024,33,down,true,5
+          78,2024,34,down,false,5
+          78,2024,35,down,false,5
+      - input: ref('league_ladder')
+        format: csv
+        rows: |
+          league,league_above,clubs_up
+          40,39,3
+    expect:
+      format: csv
+      rows: |
+        league,season,team_key,direction,in_playoffs
+        40,2024,18,down,false
+        40,2024,19,down,false
+        40,2024,20,down,false
+        40,2024,11,up,false
+        40,2024,12,up,false
+        40,2024,13,up,true
+        40,2025,21,down,false
+        40,2025,22,down,false
+        40,2025,23,down,false
+
+  - name: dim_season_table_shows_the_notes_about_the_table
+    description: >
+      A season's champion, its note on the table, its league's note on how level clubs are separated and the rating
+      scale it shares. A play-offs note belongs to the fixtures card, and never shows here. A season with no game
+      played has no ratings yet, so no scale.
+    model: dim_season_table
+    given:
+      - input: ref('int_seasons')
+        format: csv
+        rows: |
+          league,season,is_over
+          6,2025,true
+          6,2026,false
+      - input: ref('fct_standings_by_round')
+        format: csv
+        rows: |
+          league,season,k,view,team_key,pos,pts
+          6,2025,1,overall,11,2,0
+          6,2025,1,overall,12,1,3
+          6,2025,2,overall,11,1,6
+          6,2025,2,overall,12,2,3
+          6,2025,2,home,12,1,3
+      - input: ref('league_notes')
+        format: csv
+        rows: |
+          league,season,kind,note
+          6,2025,playoffs,A note
+          6,2025,table,A note on the table
+          6,,ties,A note on level clubs
+      - input: ref('int_elo_ratings')
+        format: csv
+        rows: |
+          league,kind,season,team_key,rating_scale
+          6,point,2025,11,
+          6,point,2025,12,
+          6,season,2025,,5
+    expect:
+      format: csv
+      rows: |
+        league,season,is_over,champion,table_note,ties_note,rating_scale
+        6,2025,true,11,A note on the table,A note on level clubs,5
+        6,2026,false,,,A note on level clubs,

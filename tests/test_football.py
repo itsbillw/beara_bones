@@ -10,7 +10,10 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+import urllib3
+from minio.error import S3Error
 from PIL import Image
+from urllib3.exceptions import MaxRetryError
 
 from football.crests import (
     CREST_KEY_TEMPLATE,
@@ -19,8 +22,9 @@ from football.crests import (
     resize_crest,
     sync_crests_from_response,
 )
-from football.ingest import get_client
-from football.object_store import ensure_bucket
+from football.object_store import StoreTrouble, ensure_bucket, get_s3_client, is_missing
+
+CREST_URL = "https://media.api-sports.io/football/teams/42.png"
 
 
 def _png(width: int, height: int) -> bytes:
@@ -30,6 +34,11 @@ def _png(width: int, height: int) -> bytes:
     out = io.BytesIO()
     image.save(out, "PNG")
     return out.getvalue()
+
+
+def s3_error(code: str) -> S3Error:
+    """The error the SDK raises when the store answers with this code."""
+    return S3Error(response=MagicMock(), code=code, message="", resource="", request_id="", host_id="")
 
 
 class TestSizedCrests:
@@ -56,7 +65,7 @@ class TestSizedCrests:
 
     def test_get_sized_crest_makes_and_stores_copy(self) -> None:
         client = MagicMock()
-        client.stat_object.side_effect = Exception("NoSuchKey")
+        client.stat_object.side_effect = s3_error("NoSuchKey")
         client.get_object.return_value.read.return_value = _png(150, 150)
         sized = get_sized_crest(client, "football", 42, 64)
         client.get_object.assert_called_once_with("football", CREST_KEY_TEMPLATE.format(team_id=42))
@@ -67,10 +76,18 @@ class TestSizedCrests:
 
     def test_get_sized_crest_still_serves_when_store_fails(self) -> None:
         client = MagicMock()
-        client.stat_object.side_effect = Exception("NoSuchKey")
+        client.stat_object.side_effect = s3_error("NoSuchKey")
         client.get_object.return_value.read.return_value = _png(150, 150)
         client.put_object.side_effect = Exception("read-only")
         assert get_sized_crest(client, "football", 42, 64).startswith(b"RIFF")
+
+    @pytest.mark.parametrize("error", [s3_error("InternalError"), MaxRetryError(MagicMock(), "/", None)])
+    def test_trouble_is_not_mistaken_for_a_missing_copy(self, error: Exception) -> None:
+        client = MagicMock()
+        client.stat_object.side_effect = error
+        with pytest.raises(type(error)):
+            get_sized_crest(client, "football", 42, 64)
+        client.get_object.assert_not_called()
 
 
 class TestCrests:
@@ -83,14 +100,9 @@ class TestCrests:
         sync_crests_from_response({})
         sync_crests_from_response({"response": []})
 
-    @patch("football.crests.get_client")
-    def test_sync_crests_skips_when_object_exists(
-        self,
-        mock_get_client: MagicMock,
-    ) -> None:
+    def test_sync_crests_skips_when_object_exists(self) -> None:
         mock_client = MagicMock()
         mock_client.stat_object.return_value = None  # exists
-        mock_get_client.return_value = mock_client
         raw = {
             "response": [
                 {
@@ -121,12 +133,9 @@ class TestCrests:
 
         mock_client = MagicMock()
         mock_client.stat_object.side_effect = Exception("missing")
-        mock_resp = MagicMock()
-        mock_resp.content = b"fake-png"
-        mock_resp.raise_for_status = MagicMock()
-        mock_get.return_value = mock_resp
-        _ensure_crest(mock_client, "bucket", 10, "https://example.com/logo.png")
-        mock_get.assert_called_once_with("https://example.com/logo.png", timeout=10)
+        mock_get.return_value = MagicMock(status_code=200, content=b"fake-png")
+        _ensure_crest(mock_client, "bucket", 10, CREST_URL)
+        mock_get.assert_called_once_with(CREST_URL, timeout=10, allow_redirects=False)
         mock_client.put_object.assert_called_once()
 
     def test_ensure_crest_skips_invalid_url(self) -> None:
@@ -145,8 +154,55 @@ class TestCrests:
         mock_client = MagicMock()
         mock_client.stat_object.side_effect = Exception("missing")
         mock_get.side_effect = Exception("timeout")
-        _ensure_crest(mock_client, "bucket", 10, "https://example.com/logo.png")
+        _ensure_crest(mock_client, "bucket", 10, CREST_URL)
+        mock_get.assert_called_once()
         mock_client.put_object.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("url", "fetched"),
+        [
+            (CREST_URL, True),
+            ("https://media-4.api-sports.io/football/teams/42.png", True),
+            ("https://MEDIA.API-SPORTS.IO/football/teams/42.png", True),
+            ("http://media.api-sports.io/football/teams/42.png", False),
+            ("https://example.com/42.png", False),
+            ("https://api-sports.io.example.com/42.png", False),
+            ("https://evil-api-sports.io/42.png", False),
+            ("https://media.api-sports.io@example.com/42.png", False),
+            ("https://example.com/https://media.api-sports.io/42.png", False),
+            ("https://example.com#@media.api-sports.io/42.png", False),
+            ("https://example.com\\@media.api-sports.io/42.png", False),
+            ("https://media.api-sports.io:8443/42.png", False),
+            ("https://127.0.0.1:3900/football", False),
+            ("https://[::1/42.png", False),
+            ("file:///etc/passwd", False),
+        ],
+    )
+    @patch("football.crests.requests.get")
+    def test_ensure_crest_only_downloads_from_api_football(self, mock_get: MagicMock, url: str, fetched: bool) -> None:
+        from football.crests import _ensure_crest
+
+        mock_client = MagicMock()
+        mock_client.stat_object.side_effect = Exception("missing")
+        mock_get.return_value = MagicMock(status_code=200, content=b"fake-png")
+        _ensure_crest(mock_client, "bucket", 42, url)
+        assert mock_get.called is fetched
+        assert mock_client.put_object.called is fetched
+
+    @patch("football.crests.requests.get")
+    def test_ensure_crest_does_not_follow_a_redirect(
+        self, mock_get: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A redirect could lead anywhere, and its body isn't a crest."""
+        from football.crests import _ensure_crest
+
+        mock_client = MagicMock()
+        mock_client.stat_object.side_effect = Exception("missing")
+        mock_get.return_value = MagicMock(status_code=302, content=b"<html>Moved</html>")
+        _ensure_crest(mock_client, "bucket", 42, CREST_URL)
+        mock_client.put_object.assert_not_called()
+        assert "team 42" in caplog.text
+        assert "302" in caplog.text
 
 
 class TestIngest:
@@ -173,7 +229,7 @@ class TestIngest:
         },
     )
     def test_get_client_returns_s3_client(self) -> None:
-        client = get_client()
+        client = get_s3_client()
         assert client is not None
 
 
@@ -405,20 +461,12 @@ _S3_ENV_NAMES = (
     "S3_REGION",
     "S3_SECURE",
     "S3_FOOTBALL_BUCKET",
-    "S3_LEARNING_BUCKET",
-    "MINIO_ENDPOINT",
-    "MINIO_ACCESS_KEY",
-    "MINIO_SECRET_KEY",
-    "MINIO_REGION",
-    "MINIO_SECURE",
-    "MINIO_BUCKET",
-    "MINIO_LEARNING_BUCKET",
 )
 
 
 @pytest.fixture
 def s3_env(monkeypatch: pytest.MonkeyPatch):
-    """Start every object-store test from an empty S3/MinIO environment."""
+    """Start every object-store test from an empty S3 environment."""
     for name in _S3_ENV_NAMES:
         monkeypatch.delenv(name, raising=False)
 
@@ -452,42 +500,68 @@ class TestObjectStore:
             region="garage",
         )
 
-    def test_legacy_minio_names_still_work(self, s3_env, caplog: pytest.LogCaptureFixture) -> None:
-        import football.object_store as store
+    @pytest.mark.parametrize(
+        ("error", "missing"),
+        [
+            (s3_error("NoSuchKey"), True),
+            (s3_error("NoSuchBucket"), True),
+            (s3_error("InternalError"), False),
+            (s3_error("AccessDenied"), False),
+            (OSError("refused"), False),
+        ],
+    )
+    def test_only_no_such_file_means_missing(self, error: Exception, missing: bool) -> None:
+        assert is_missing(error) is missing
+
+    def test_store_trouble_says_whether_the_page_should_tell_of_it(self) -> None:
+        assert StoreTrouble("no answer").untold is False
+        assert StoreTrouble("no answer", untold=True).untold is True
+        assert str(StoreTrouble("no answer")) == "no answer"
+
+    def test_the_caller_can_bring_its_own_time_limits(self, s3_env) -> None:
+        s3_env(S3_ENDPOINT="127.0.0.1:3900", S3_ACCESS_KEY="k", S3_SECRET_KEY="s")  # pragma: allowlist secret
+        pool = urllib3.PoolManager()
+        with patch("football.object_store.Minio") as mock_minio:
+            get_s3_client(http_client=pool)
+        assert mock_minio.call_args.kwargs["http_client"] is pool
+
+    def test_the_endpoint_and_keys_are_enough(self, s3_env) -> None:
+        from football.object_store import connection_settings, is_configured
+
+        s3_env(S3_ENDPOINT="s3.example.com", S3_ACCESS_KEY="key", S3_SECRET_KEY="secret")  # pragma: allowlist secret
+        assert is_configured()
+        assert connection_settings() == {
+            "endpoint": "s3.example.com",
+            "secure": True,
+            "access_key": "key",
+            "secret_key": "secret",  # pragma: allowlist secret
+            "region": None,
+        }
+
+    def test_the_old_minio_names_are_not_read(self, s3_env) -> None:
+        from football.object_store import football_bucket, is_configured
 
         s3_env(
             MINIO_ENDPOINT="minio.example.com",
             MINIO_ACCESS_KEY="key",
             MINIO_SECRET_KEY="secret",  # pragma: allowlist secret
-            MINIO_BUCKET="old-football",
-            MINIO_LEARNING_BUCKET="old-learning",
+            MINIO_BUCKET="old",
         )
-        store._warned_legacy.clear()
-        with patch("football.object_store.Minio") as mock_minio, caplog.at_level("WARNING"):
-            store.get_s3_client()
-        assert store.is_configured()
-        assert store.football_bucket() == "old-football"
-        assert store.learning_bucket() == "old-learning"
-        mock_minio.assert_called_once_with(
-            "minio.example.com",
-            access_key="key",
-            secret_key="secret",  # pragma: allowlist secret
-            secure=True,
-            region=None,
-        )
-        assert "MINIO_ENDPOINT is deprecated" in caplog.text
+        assert not is_configured()
+        assert football_bucket() == "football"
 
-    def test_s3_names_win_over_legacy(self, s3_env) -> None:
+    def test_the_bucket_can_be_renamed(self, s3_env) -> None:
         from football.object_store import football_bucket
 
-        s3_env(S3_FOOTBALL_BUCKET="new", MINIO_BUCKET="old")
-        assert football_bucket() == "new"
+        s3_env(S3_FOOTBALL_BUCKET="pulls")
+        assert football_bucket() == "pulls"
 
-    def test_bucket_defaults(self, s3_env) -> None:
-        from football.object_store import football_bucket, learning_bucket
+    def test_bucket_default(self, s3_env) -> None:
+        from football.object_store import football_bucket
 
         assert football_bucket() == "football"
-        assert learning_bucket() == "learning"
+        s3_env(S3_FOOTBALL_BUCKET="")  # as in .env.example: the same as unset
+        assert football_bucket() == "football"
 
     @pytest.mark.parametrize(
         ("endpoint", "secure_env", "expected_host", "expected_secure"),
@@ -599,6 +673,8 @@ class TestSeasons:
         from football.seasons import season_label
 
         assert season_label(2026) == "2026/27"
+        assert season_label(2026, "split") == "2026/27"
+        assert season_label(2026, "calendar") == "2026"
         assert season_label(1999) == "1999/00"
 
     def test_resolve_season_defaults_to_current(self) -> None:

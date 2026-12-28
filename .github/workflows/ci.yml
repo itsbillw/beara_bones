@@ -2,8 +2,17 @@ name: CI
 
 on:
   push:
-    branches: [main, "modernization/**"]
+    branches: [main]
   pull_request:
+
+# The jobs only read the repo; nothing here needs a token that can write.
+permissions:
+  contents: read
+
+# A newer push to the same branch or PR supersedes a run still in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -11,6 +20,7 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       DB_HOST: 127.0.0.1
     services:
@@ -28,21 +38,25 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
 
       - name: Set up Python
         run: uv python install 3.14
 
+      # --locked fails if uv.lock is out of step with pyproject.toml, as make deploy's install does.
       - name: Install dependencies
-        run: uv sync
+        run: uv sync --locked
 
+      # Runs the pre-commit stage only; make test is a pre-push hook, and the tests run below.
       - name: Lint
-        run: SKIP=test-all uv run pre-commit run --all-files
+        run: uv run pre-commit run --all-files
 
       - name: Install the Postgres 17 client (pg_dump, for the backup test)
         run: |
@@ -55,19 +69,86 @@ jobs:
           sudo apt-get install -y postgresql-client-17
           echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
 
-      - name: Django tests
+      # The site's tests and the pipeline's (the real dlt, Soda and dbt chain), under coverage;
+      # fails below fail_under in pyproject.toml.
+      - name: Tests with coverage
         env:
-          DJANGO_SETTINGS_MODULE: beara_bones.settings.dev
           TZ: UTC
-        run: uv run python beara_bones/manage.py test home data learning
-
-      - name: Pipeline tests (includes the real Soda and dbt chain)
-        env:
           SODA_CORE_TELEMETRY_ENABLED: "false"
-        run: uv run pytest tests/ -q
+        run: make coverage
+
+      # As the web service runs it (.venv-web): without dbt, Soda, dlt or DuckDB.
+      - name: Test the site without the pipeline's packages
+        run: make test-site
+
+  dbt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.14
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # Structure rules (naming, layers, tests and docs on every model); the SQL's own rules are in Lint.
+      - name: Check the dbt project's structure
+        run: make dbt-checks
+
+      # .github/workflows/dbt-docs.yml publishes them from main; here they only have to build.
+      - name: Build the dbt docs
+        run: make dbt-docs
+
+  store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.14
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Install rclone (the off-site backup uses it)
+        run: sudo apt-get update && sudo apt-get install -y rclone
+
+      # The other tests use an in-memory stand-in; these check that it behaves like the real store.
+      - name: Test against a real S3 store (Garage)
+        run: make test-store
+
+  js:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # With the runner's own Node: these checks are all it is for, and the site itself needs none.
+      - name: Lint, type-check and test the JavaScript
+        run: make test-js
 
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       DB_HOST: 127.0.0.1
     services:
@@ -85,25 +166,74 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
 
       - name: Set up Python
         run: uv python install 3.14
 
+      # --locked fails if uv.lock is out of step with pyproject.toml, as make deploy's install does.
       - name: Install dependencies
-        run: uv sync
+        run: uv sync --locked
 
       - name: Install Chromium
         run: uv run playwright install --with-deps chromium
 
       - name: Browser smoke tests
         env:
-          DJANGO_SETTINGS_MODULE: beara_bones.settings.dev
-          E2E: "1"
           TZ: UTC
-        run: uv run python beara_bones/manage.py test e2e
+        run: make test-e2e
+
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DB_HOST: 127.0.0.1
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: beara
+          POSTGRES_PASSWORD: beara # pragma: allowlist secret
+          POSTGRES_DB: beara
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U beara"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.14
+
+      # --locked fails if uv.lock is out of step with pyproject.toml, as make deploy's install does.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # The runner comes with Node and Chrome.
+      - name: Check the pages against their speed budgets
+        run: make lighthouse
+
+      - name: Keep the reports of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lighthouse
+          path: .lighthouseci/
+          include-hidden-files: true

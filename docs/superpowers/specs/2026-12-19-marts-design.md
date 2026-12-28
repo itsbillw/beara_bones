@@ -1,6 +1,6 @@
 # Project D: the football logic moves into dbt marts, and the site reads them
 
-_Design, 19 December 2026. Rebased on `main` at `d909c27` (after PR #61). Background: `docs/reviews/2026-12-18-repo-review.md`, sections 3.5, 5.4, 5.6, 5.8 and 9, and Project C's design (`2026-12-19-raw-layer-design.md`), whose `fixtures_current` model this project builds on._
+_Design, 19 December 2026. Rebased on `main` at `d909c27` (after PR #61). Background: the repo review of 2026-12-18 (now only in git history), sections 3.5, 5.4, 5.6, 5.8 and 9, and Project C's design (`2026-12-19-raw-layer-design.md`), whose `fixtures_current` model this project builds on._
 
 ## Intent
 
@@ -222,12 +222,12 @@ Any other difference is a bug in the marts, fixed before D2.
 
 ### 7. Rollout on the Pi
 
-Each PR's description carries its steps, written for `bill@itsbillw.eu` and `~/website/beara_bones`, in as few blocks as possible, each command saying what it proves and what good looks like.
+Each PR's description carries its steps, written for the Pi, in as few blocks as possible, each command saying what it proves and what good looks like.
 
 **D1** (marts, publish, parity; the site still reads the old code):
 
 ```
-cd ~/website/beara_bones && git pull && make deploy
+cd /srv/beara_bones && git pull && make deploy
 cd beara_bones && uv run --no-dev python manage.py rebuild_football_from_storage   # good: "... 0 failed"; site rows and marts now come from the same pulls, and it publishes at the end
 uv run --no-dev python manage.py publish_marts                       # good: "published 12 tables, N rows in Xs", X under 90 s (ruling R12: dbt is 52 of the Pi's 61 s, so the per-league fallback can't help) (a timed rerun of the publish)
 sudo apt install -y nodejs                                           # temporary, for the next line only
@@ -240,7 +240,7 @@ If the parity check shows differences, paste only its output: each difference is
 **D2** (the site switches; old logic deleted), after D1's check is clean:
 
 ```
-cd ~/website/beara_bones && git pull && make deploy                  # backs up, then drops data_fixture
+cd /srv/beara_bones && git pull && make deploy                  # backs up, then drops data_fixture
 cd beara_bones && uv run --no-dev python manage.py publish_marts     # good: same table count, row counts as D1, X under 90 s (ruling R12: dbt is 52 of the Pi's 61 s, so the per-league fallback can't help)
 ```
 

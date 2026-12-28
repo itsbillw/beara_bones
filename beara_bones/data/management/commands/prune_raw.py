@@ -4,7 +4,9 @@ passed pull of every league-season. --dry-run deletes nothing. Prints a count; -
 Takes the pipeline lock.
 """
 
-from django.core.management.base import BaseCommand, CommandError
+from typing import Any
+
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from football import retention
 from football.locking import PipelineLock
@@ -15,14 +17,14 @@ from football.warehouse import duckdb_path
 class Command(BaseCommand):
     help = "Delete raw pulls older than the retention period (keeps each league-season's newest passed pull)"
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
             "--dry-run",
             action="store_true",
             help="Count the pulls that would be deleted (-v 2 lists them); delete nothing.",
         )
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         dry_run = options["dry_run"]
         lock = PipelineLock()
         if not lock.acquire():

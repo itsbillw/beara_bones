@@ -3,8 +3,14 @@
 from django.apps import apps
 
 # Passed to ``dumpdata --exclude``: rebuilt by migrate (contenttypes, permissions), disposable
-# (sessions) or tied to the old database's queue (task rows).
-CUTOVER_EXCLUDES: tuple[str, ...] = ("contenttypes", "auth.permission", "sessions", "django_tasks_database")
+# (sessions, axes' sign-in attempt records) or tied to the old database's queue (task rows).
+CUTOVER_EXCLUDES: tuple[str, ...] = (
+    "contenttypes",
+    "auth.permission",
+    "sessions",
+    "axes",
+    "django_tasks_database",
+)
 
 
 def model_counts() -> dict[str, int]:

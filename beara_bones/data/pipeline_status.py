@@ -5,11 +5,16 @@ from typing import Any
 
 from django.utils import timezone
 
-from data.models import League, PipelineRun, Season
+from data.models import League, PipelineRun, Season, season_label_for
 from data.pipeline_runner import INTERRUPTED_SUMMARY, latest_successful_run
 from football.locking import lock_info
 
 STALE_LOCK_MAX_AGE = timedelta(hours=2)
+
+
+def _season_label(league_id: int | None, year: int | None) -> str:
+    """The season's label in the league's calendar ("2025/26" or "2025"); '' without a season."""
+    return season_label_for(league_id, year) if year is not None else ""
 
 
 def _league_name(league_id: int | None) -> str | None:
@@ -19,19 +24,36 @@ def _league_name(league_id: int | None) -> str | None:
     return league.name if league else f"League {league_id}"
 
 
-def _serialize_run(run: PipelineRun, *, live: bool) -> dict:
+# The order football.stages runs its steps in; the panel lists timings in it.
+STEP_ORDER = ("pull", "dlt", "dbt", "soda", "decide", "current")
+
+
+def _timings_text(timings: dict[str, float]) -> str:
+    """'pull 1.2s · dlt 0.4s · dbt 2.0s' in step order (unknown steps last); '' when there are none."""
+    order = {step: index for index, step in enumerate(STEP_ORDER)}
+    steps = sorted(timings, key=lambda step: (order.get(step, len(order)), step))
+    return " · ".join(f"{step} {timings[step]:.1f}s" for step in steps)
+
+
+def _serialize_run(run: PipelineRun, *, live: bool) -> dict[str, Any]:
     """``live`` is False when no run holds the lock: a RUNNING row then belongs to a dead process."""
     interrupted = run.status == PipelineRun.Status.RUNNING and not live
     return {
         "id": run.id,
         "league_id": run.league_id,
         "season_year": run.season_year,
+        "season_label": _season_label(run.league_id, run.season_year),
         "league_name": _league_name(run.league_id),
         "source": run.source,
         "status": PipelineRun.Status.FAILED if interrupted else run.status,
         "error_summary": INTERRUPTED_SUMMARY if interrupted else run.error_summary,
         "started_at": run.started_at.isoformat() if run.started_at else None,
         "finished_at": run.finished_at.isoformat() if run.finished_at else None,
+        "batch_id": str(run.batch_id) if run.batch_id else None,
+        "pull_id": run.pull_id,
+        "rows": run.rows,
+        "timings": run.timings,
+        "timings_text": _timings_text(run.timings or {}),
     }
 
 
@@ -56,7 +78,7 @@ def _batch_size(info: dict[str, Any] | None) -> int | None:
         return None
 
 
-def get_pipeline_status() -> dict:
+def get_pipeline_status() -> dict[str, Any]:
     """
     Return a JSON-serializable snapshot of pipeline activity.
 
@@ -84,6 +106,7 @@ def get_pipeline_status() -> dict:
 
     total_pairs = _batch_size(info)
     if total_pairs is None:
+        # One current season per league (its calendar's); current() is None only when there are no seasons.
         total_pairs = League.objects.count() * (1 if Season.objects.current() else 0)
 
     starts = [run.started_at for run in running_runs]
@@ -91,7 +114,10 @@ def get_pipeline_status() -> dict:
         starts.append(lock_started)
     batch_start = min(starts) if starts else None
     batch_runs: list[PipelineRun] = []
-    if batch_start is not None:
+    batch_id = (info or {}).get("batch_id") if running else None
+    if batch_id:
+        batch_runs = list(PipelineRun.objects.filter(batch_id=batch_id).order_by("started_at"))
+    elif batch_start is not None:  # a lock without a batch id: a run on code from before batch ids
         batch_runs = list(
             PipelineRun.objects.filter(started_at__gte=batch_start).order_by(
                 "started_at",
@@ -108,6 +134,7 @@ def get_pipeline_status() -> dict:
         current = {
             "league_id": active.league_id,
             "season_year": active.season_year,
+            "season_label": _season_label(active.league_id, active.season_year),
             "league_name": _league_name(active.league_id),
         }
 
@@ -115,6 +142,7 @@ def get_pipeline_status() -> dict:
         {
             "league_id": run.league_id,
             "season_year": run.season_year,
+            "season_label": _season_label(run.league_id, run.season_year),
             "league_name": _league_name(run.league_id),
             "summary": run.error_summary,
         }

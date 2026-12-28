@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from dlt.common.schema.typing import TSchemaContractDict
 
 os.environ.setdefault("RUNTIME__DLTHUB_TELEMETRY", "false")
+os.environ.setdefault("DLT_USE_JSON", "simplejson")  # not orjson, while its faults are unfixed (ADR-0021)
 
 logger = logging.getLogger(__name__)
 
@@ -181,7 +182,7 @@ def delete_pulls(db_path: Path, pull_ids: list[str]) -> None:
         con.close()
 
 
-def _stringify_source_fields(item: dict) -> dict:
+def _stringify_source_fields(item: dict[str, Any]) -> dict[str, Any]:
     """A copy of `item` with the value at every SOURCE_FIELDS path as text (None stays None)."""
     out = copy.deepcopy(item)
     for path in SOURCE_FIELDS.values():
@@ -214,7 +215,7 @@ def load_pull(
     league: int,
     season: int,
     pulled_at: datetime,
-    pages: list[dict],
+    pages: list[dict[str, Any]],
     *,
     legacy_import: bool = False,
 ) -> list[GateFailure]:
@@ -256,7 +257,7 @@ def load_pull(
                 }
 
     @dlt.resource(name="pulls", write_disposition="append", columns=_PULL_COLUMNS, schema_contract=SCHEMA_CONTRACT)
-    def pulls() -> Iterator[dict]:
+    def pulls() -> Iterator[dict[str, Any]]:
         yield {
             "pull_id": pull_id,
             "league": league,

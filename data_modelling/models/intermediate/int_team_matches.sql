@@ -9,15 +9,33 @@ with played as (
 
 sides as (
     select
-        league, season, fixture_id, date, seq,
-        home_key as team_key, away_key as opponent_key, true as is_home,
-        goals_home as gf, goals_away as ga, shown_hth as ht_gf, shown_hta as ht_ga
+        league,
+        season,
+        fixture_id,
+        date,
+        seq,
+        home_key as team_key,
+        away_key as opponent_key,
+        true as is_home,
+        goals_home as gf,
+        goals_away as ga,
+        shown_hth as ht_gf,
+        shown_hta as ht_ga
     from played
     union all
     select
-        league, season, fixture_id, date, seq,
-        away_key, home_key, false,
-        goals_away, goals_home, shown_hta, shown_hth
+        league,
+        season,
+        fixture_id,
+        date,
+        seq,
+        away_key,
+        home_key,
+        false,
+        goals_away,
+        goals_home,
+        shown_hta,
+        shown_hth
     from played
 )
 

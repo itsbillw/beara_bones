@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from football.elo import EloGame, rate
+from football.elo import EloGame, rate, rate_together
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures" / "marts"
@@ -171,3 +171,54 @@ def test_days_are_taken_as_given(days):
 
 def test_no_games_gives_nothing():
     assert rate([]) == ([], [])
+
+
+TOP, BELOW = 39, 40
+START_AT = {TOP: 1500, BELOW: 1275}
+
+
+def game(season, day, home, away, home_goals, away_goals) -> EloGame:
+    return EloGame(season, day, day, home, away, home_goals, away_goals)
+
+
+def opening(result, league, team, season) -> int:
+    """The club's first rating of that season in that league."""
+    points, _ = result[league]
+    return next(p.rating for p in points if (p.team, p.season) == (team, season))
+
+
+def near(rating):
+    return pytest.approx(rating, abs=1)  # ratings are published whole
+
+
+LEAGUES = {
+    TOP: [game(2010, 1, 1, 2, 3, 0), game(2011, 400, 1, 3, 1, 1), game(2012, 800, 1, 4, 2, 0)],
+    BELOW: [game(2011, 390, 2, 4, 0, 2), game(2012, 790, 2, 5, 1, 0), game(2013, 1200, 3, 5, 1, 0)],
+}
+
+
+def test_a_club_keeps_its_rating_when_it_changes_league():
+    result = rate_together(LEAGUES, START_AT)
+    last = {(lg, p.team, p.season): p.rating for lg, (points, _) in result.items() for p in points}
+    assert opening(result, TOP, 1, 2010) == opening(result, TOP, 2, 2010) == 1500  # the first season of all
+    assert opening(result, BELOW, 2, 2011) == near(1275 + 0.8 * (last[TOP, 2, 2010] - 1275))  # went down
+    assert opening(result, TOP, 4, 2012) == near(1500 + 0.8 * (last[BELOW, 4, 2011] - 1500))  # went up
+    assert opening(result, BELOW, 4, 2011) == opening(result, BELOW, 5, 2012) == 1275  # new to both
+    assert opening(result, TOP, 3, 2011) == 1275  # new to both, and joins the top one
+    assert opening(result, BELOW, 3, 2013) == 1275  # a season in neither
+
+
+def test_each_league_has_its_own_series_and_season_dates():
+    result = rate_together(LEAGUES, START_AT)
+    assert [p.seq for p in result[BELOW][0] if p.team == 2] == [0, 1, 2, 3]
+    assert [(s.season, s.start_day, s.end_day) for s in result[TOP][1]] == [
+        (2010, 1, 1),
+        (2011, 400, 400),
+        (2012, 800, 800),
+    ]
+
+
+def test_in_the_first_season_of_all_each_league_has_its_own_start():
+    result = rate_together({TOP: [game(2010, 1, 1, 2, 1, 1)], BELOW: [game(2010, 1, 3, 4, 1, 1)]}, START_AT)
+    assert opening(result, TOP, 1, 2010) == 1500
+    assert opening(result, BELOW, 3, 2010) == 1275
