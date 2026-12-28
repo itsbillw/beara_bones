@@ -11,7 +11,7 @@
 5. **The chances move more than the design said.** It said they "may shift a little". West Ham's chance of going straight up goes from 9.5% to 17.2%, and Burnley's of going down from 46.9% to 38.8%. [`ratings.md`](ratings.md) has the biggest change of each kind. Most clubs hardly move.
 6. **The nightly update is about 4.8% slower,** measured on this computer, against a limit of 5%. The Pi took 82.5 seconds on 27 December, so it may take about 86. The limit there is 90. Read the real time after the first update.
 7. **The project map now calls browser testing "Good",** up from "Fair". That was a builder's judgement: change it back if you disagree.
-8. **The pull request takes its release steps from** [the deployment guide](../../deployment.md), not from the plan, whose own copy is older.
+8. **The pull request takes its release steps from** [the deployment plan](deployment-plan.md), and links to it by commit, as going back takes the plan out of the project. The build plan's own copy is older.
 
 ## Rulings I made
 
