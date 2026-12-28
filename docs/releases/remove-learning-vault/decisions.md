@@ -15,6 +15,11 @@ Kept during the build, which is finished. The owner approved the design on 28 De
 - **Two checks in the file store's gate that badges alone can't trigger any more stay, with their tests.** The design says that badges behave exactly as today, and the checks cost nothing. If wrong: a few lines too many.
 - **`main` was merged in before the last test run,** as the footer fix (#103) changed the same footer. If wrong: nothing to undo.
 - **The work moved to the branch `claude/magical-einstein-clvkie`,** because it went on in a new session. If wrong: a branch to rename.
+- **Nobody changed `uv.lock` in the second session,** as its version of uv was older than the one that wrote the file. If wrong: nothing to undo.
+- **No pull request before `/release-check`,** as `CLAUDE.md` and the approved plan say, although the owner's usual rule is to open one once a reviewer approves. If wrong: a pull request some hours later.
+- **The mark for an answer that broke off (`StoreTrouble.broke_off`) went, and the one for trouble nobody was told of (`untold`) stayed.** Only the vault read the first; the alerts still read the second. If wrong: one unused mark.
+- **The database change waits for its turn without a time limit.** It needs the accounts table for a moment. No page holds it for long, and a limit could make a good release fail. If wrong: signed-in pages wait until the other query ends.
+- **The "something went wrong" page has no "Owner sign-in".** It works without the site's own layout on purpose, and it never had a sign-in link. If wrong: one link to add.
 
 For the notes on going back:
 

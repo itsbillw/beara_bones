@@ -1260,12 +1260,22 @@ The site had a private library of notes and PDFs, called the learning vault. It 
 **After going back, two things about the backups:**
 
 - The restore test fails until the next nightly backup has run, as the newest one has no vault tables. That is expected.
-- If the clean-up was done already, the nightly backup fails as well, because the version before also copies the vault's bucket. Give it an empty one:
+- If the clean-up was done already, the nightly backup fails as well, because the version before also copies the vault's bucket. Give it an empty one. First find the name of the site's key:
+
+  ```bash
+  garage key list
+  ```
+
+  A good answer is a table with the columns "ID", "Created", "Name" and "Expiration", below a few lines marked "INFO". If it lists more than one key, run `garage bucket info football`. Under "KEYS FOR THIS BUCKET" it shows the site's key. Then make the bucket, with your key's name in place of `beara-bones`:
 
   ```bash
   garage bucket create learning
   garage bucket allow --read --write --owner learning --key beara-bones
   ```
+
+  Good: the last answer shows your key with "RWO" under "KEYS FOR THIS BUCKET". "Bucket already exists" from the first command is fine: run the second. "Access key not found" or "2 matching keys": use the key's ID instead of its name. It begins with `GK`. "Permission denied": put `sudo` and a space in front of each `garage` command.
+
+**To remove the vault again later,** the database change needs a new file name. The database remembers the old name, even after going back. **Pressing Revert on the revert is not enough:** it brings the file back under its old name. The seven tables would then stay, with whatever was added in between ([ADR-0030](adr/0030-the-learning-vault-is-removed.md), and the notes at the top of `beara_bones/home/migrations/0002_drop_learning_vault.py`). Ask a Claude Code session on this project to do the removal, and show it this paragraph.
 
 ## dbt docs on GitHub Pages
 

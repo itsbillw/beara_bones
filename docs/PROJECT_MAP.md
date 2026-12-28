@@ -12,7 +12,7 @@ This file is public. Some security details are left out on purpose and were give
 
 - The football pages are in good shape. The site also had a private library of notes, which has been removed ([ADR-0030](adr/0030-the-learning-vault-is-removed.md)).
 - Merging to `main` puts code live by itself, probably within 40 minutes in the daytime. There is no rehearsal copy.
-- Most releases can be undone with the **Revert** button on GitHub. A release that removes stored data can't, and the steps for that have never been practised.
+- Most releases can be undone with the **Revert** button on GitHub. **Don't press it for a release that removes stored data, unless that release's guide says that you can.** [The notes library's removal](deployment.md#the-learning-vaults-removal-once-after-the-release-that-removes-it) is one that can: the library comes back empty. For any other such release, the steps back have never been practised.
 - The most urgent job is to prove that the backups work.
 
 ## 1. What it does and its main parts
