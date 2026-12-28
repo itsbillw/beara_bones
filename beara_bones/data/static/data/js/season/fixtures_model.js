@@ -148,10 +148,22 @@ const PLAYED_WORDS = {
   PEN: "decided on penalties",
 };
 
+/**
+ * A play-off round's name, without the supplier's name for the play-offs before it.
+ *
+ * @param {string} name
+ */
+export function roundName(name) {
+  return name
+    .replace(/^.* - /, "")
+    .replace(/^semi[- ]finals?$/i, "Semi-final")
+    .replace(/^finals$/i, "Final");
+}
+
 /** @param {Game} game @param {Kind} kind */
 function labelOf(game, kind) {
   const label = [
-    game.name,
+    game.name && roundName(game.name),
     game.leg === 1 ? "first leg" : game.leg === 2 ? "second leg" : null,
     game.rearranged ? "rearranged" : null,
     kind === "played" ? PLAYED_WORDS[game.status] : KIND_WORDS[kind],
@@ -253,12 +265,21 @@ export function canChange(fixtures, index, now) {
   );
 }
 
-/* Rearranged games of other matchweeks that are due before the opening page ends. */
+/* Whether a score on the page may have changed since the last update. */
+/** @param {Page} page @param {Date} now */
+export function scoresAreOld(page, now) {
+  return page.games.some((g) =>
+    ["in play", "awaiting"].includes(kindOf(g, now)),
+  );
+}
+
+/* Rearranged games of other matchweeks that are due by the end of the opening page's last day. */
 /** @param {Fixtures} fixtures @param {Date} now @returns {Game[]} */
 export function alsoComing(fixtures, now) {
   const opening = fixtures.pages[fixtures.open];
-  const end = opening.to;
-  if (!end) return [];
+  if (!opening.to) return [];
+  const end = new Date(opening.to);
+  end.setHours(24, 0, 0, 0); // midnight where the visitor is
   return fixtures.pages
     .filter((page) => page !== opening)
     .flatMap((page) => page.games)

@@ -387,6 +387,30 @@ class ClubLineTests(RatingsTestCase):
         self.assertEqual(self.asked, ["39/11", "40/11"])
         self.assertNoBrowserErrors()
 
+    def test_the_back_button_asks_only_for_the_club_it_shows(self) -> None:
+        with self.subTest("back to the Team tab"):
+            self.open_team(39, 2025, BURNLEY)
+            self.assert_joined("Burnley")
+            self.page.locator("#fd-tab-overview").click()
+            # A club that isn't in the season picked gives way to the leader: Leicester, then Leeds.
+            self.pick(40, 2025)
+            self.pick(40, 2024)
+            self.page.go_back()
+            self.assert_joined("Burnley")
+            self.assertEqual(self.asked, ["39/12", "40/12"])
+        with self.subTest("back to the Overview"):
+            self.open(39, 2025)
+            self.page.locator("#fd-table").get_by_role("button", name="Burnley").click()
+            self.pick(40, 2025)
+            self.pick(40, 2024)
+            self.assert_joined("Leeds")
+            self.asked.clear()
+            self.page.go_back()
+            expect(self.page.locator("#fd-tab-team-name")).to_have_text("Burnley")
+            self.page.wait_for_load_state("networkidle")
+            self.assertEqual(self.asked, [])  # its chart isn't on show
+        self.assertNoBrowserErrors()
+
     def test_a_club_from_one_league_asks_for_nothing(self) -> None:
         self.open_team(39, 2025, ARSENAL)
         self.assert_one_league(START)

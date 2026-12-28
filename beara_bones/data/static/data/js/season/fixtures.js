@@ -13,6 +13,7 @@ import {
   kindOf,
   movesOf,
   rowOf,
+  scoresAreOld,
   tagOf,
 } from "./fixtures_model.js";
 import { tableTeamButton } from "./table.js";
@@ -30,6 +31,8 @@ const fullDateFmt = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
   month: "long",
 });
+
+const weekdayFmt = new Intl.DateTimeFormat(undefined, { weekday: "short" });
 
 /** @type {import("./fixtures_model.js").Fixtures | null} */
 let fixtures = null;
@@ -130,16 +133,21 @@ function aim(name, page, word, none) {
 function gameRow(game, now, opening) {
   const { middle, label, extra, winner } = rowOf(game, now);
   const next = opening && kindOf(game, now) === "to come";
-  const day = (format) => (game.when ? format.format(game.when) : "Date TBC");
+  const { when } = game;
+  const day = (text) => (when ? text(when) : "Date TBC");
   return el(
     "li",
     { class: `fd-fix-row${next ? " is-next" : ""}` },
-    el("span", { class: "fd-fix-day", text: day(longDateFmt) }),
-    el("span", { class: "fd-fix-day-short", text: day(dateFmt) }),
+    el("span", { class: "fd-fix-day", text: day(longDateFmt.format) }),
+    // The stylesheet keeps the line break: the weekday goes above the date.
+    el("span", {
+      class: "fd-fix-day-short",
+      text: day((d) => `${weekdayFmt.format(d)}\n${dateFmt.format(d)}`),
+    }),
     side(game.home, "home", winner),
     el("span", {
       class: "fd-fix-mid",
-      text: middle ?? timeFmt.format(game.when),
+      text: middle ?? timeFmt.format(when),
     }),
     side(game.away, "away", winner),
     label ? el("span", { class: "fd-fix-label", text: label }) : null,
@@ -163,11 +171,21 @@ function side(id, where, winner) {
 function linesAfter(index, now) {
   const facts = state.data.fixtures;
   const { pages, open } = fixtures;
-  const playoffs = pages[index].round === null;
+  const page = pages[index];
+  const playoffs = page.round === null;
   // The last matchweek, or the play-offs: no matchweek comes after.
   const ending = !pages[index + 1] || pages[index + 1].round === null;
   const also = index === open ? alsoComing(fixtures, now) : [];
   const lines = [
+    scoresAreOld(page, now) &&
+      "Scores aren't live. This page updates once a night.",
+    pages[index + 1]?.round === null &&
+      el("button", {
+        type: "button",
+        class: "fd-fix-jump",
+        text: "See the play-offs",
+        onclick: seePlayoffs,
+      }),
     also.length > 0 && ["Also coming up: ", also.map(alsoGame)],
     canChange(fixtures, index, now) && "Dates and times can change",
     playoffs &&
@@ -196,7 +214,9 @@ function alsoGame(game, i) {
     teamButton(clubs.get(game.home)),
     " v ",
     teamButton(clubs.get(game.away)),
-    `, ${fullDateFmt.format(game.when)} (matchweek ${game.round})`,
+    `, ${fullDateFmt.format(game.when)}`,
+    game.status !== "TBD" && `, ${timeFmt.format(game.when)}`,
+    ` (matchweek ${game.round})`,
   ];
 }
 
@@ -219,6 +239,12 @@ function step(by) {
   if (fixtures.pages[shown + by]) turn(shown + by);
 }
 
+/* The play-offs come after the last matchweek, whose link this is. */
+function seePlayoffs() {
+  step(1);
+  pick.focus(); // the link has gone
+}
+
 part("prev").addEventListener("click", () => {
   step(-1);
 });
@@ -233,4 +259,8 @@ part("jump").addEventListener("click", (event) => {
   if (event.detail > 1) return;
   turn(shown === fixtures.open ? fixtures.results : fixtures.open);
   pick.focus(); // the words just pressed have changed or gone
+});
+// A page just turned may have put a club under the pointer: a double click mustn't open it too.
+card.addEventListener("click", (event) => {
+  if (event.detail > 1) event.stopPropagation();
 });

@@ -2,7 +2,6 @@ import { state } from "./state.js";
 import { clear, crest, el, fmt, ordinal, svg } from "./dom.js";
 import { currentTable } from "./model.js";
 import { hideTip, showTip } from "./tooltip.js";
-import { selectTeam } from "./team.js";
 
 export function renderScatter() {
   const model = state.model;
@@ -192,7 +191,7 @@ export function renderScatter() {
     g.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        selectTeam(r.id, true);
+        g.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       }
     });
     s.appendChild(g);

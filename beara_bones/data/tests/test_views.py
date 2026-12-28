@@ -40,6 +40,12 @@ class DataViewTests(TestCase):
         self.assertIn(f'data-tables-url="{reverse("data:season_tables_api")}"', html)
         self.assertNotContains(response, "plotly")
 
+    def test_the_page_s_description_doesn_t_promise_live_scores(self) -> None:
+        """Search engines show it, and the page updates once a night."""
+        response = self.client.get("/data")
+        self.assertContains(response, 'content="An animated season race, league table, team form,')
+        self.assertNotRegex(response.content.decode(), r'<meta[^>]*content="[^"]*\blive\b')
+
     def test_data_page_opens_on_overview_tab(self) -> None:
         html = self.client.get(reverse("data:data")).content.decode()
         self.assertIn('aria-controls="fd-panel-overview" aria-selected="true"', html)

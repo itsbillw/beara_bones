@@ -12,6 +12,7 @@ export const state = {
   team: null,
   picked: false,
   teamSeen: false,
+  opened: null, // the Overview's link that last opened a club: {link, card, id, data}; see team.js
   focus: null,
   playing: false,
   h2hOpponent: null,

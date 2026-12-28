@@ -87,7 +87,7 @@ export function renderKpis() {
       kpi(
         card ? "In play at the last update" : "Live now",
         playing + (playing === 1 ? " game" : " games"),
-        "Scores update with the pipeline",
+        "Scores update once a night",
         "live",
       ),
     );
