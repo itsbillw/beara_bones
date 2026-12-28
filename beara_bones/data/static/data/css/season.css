@@ -1121,8 +1121,59 @@ tr.fd-zone--rel .fd-col-pos {
     font-size: 0.9rem;
   }
 
+  /* A browser's own font can be much wider than most, and then the space beside the code
+     gives way, never the code: the gap after the crest, the gaps before the marks, and the
+     cell's right-hand padding. Each gap is an item of its own here, because flex layout
+     shrinks items and leaves `gap` as it is. The shrink factors share the squeeze about evenly. */
   .fd-club {
-    gap: 0.3rem;
+    --fd-mark-gap: 0.3rem;
+    gap: 0;
+    max-width: calc(100% + 0.25rem);
+    margin-right: -0.25rem;
+  }
+
+  .fd-table .fd-club .fd-team-link {
+    gap: 0;
+    max-width: none;
+  }
+
+  .fd-club .fd-team-link::before {
+    content: "";
+    flex: 0 1 auto;
+    width: 0.35rem;
+    order: 1;
+  }
+
+  .fd-club:has(.fd-star)::before,
+  .fd-club:has(.fd-letters)::after {
+    content: "";
+    flex: 0 12 auto;
+    width: var(--fd-mark-gap);
+  }
+
+  .fd-club .fd-crest,
+  .fd-club .fd-team-short {
+    flex: none;
+  }
+
+  .fd-club .fd-team-short {
+    order: 2;
+  }
+
+  .fd-club:has(.fd-star)::before {
+    order: 1;
+  }
+
+  .fd-club .fd-star {
+    order: 2;
+  }
+
+  .fd-club:has(.fd-letters)::after {
+    order: 3;
+  }
+
+  .fd-club .fd-letters {
+    order: 4;
   }
 
   .fd-table th,
@@ -1190,7 +1241,7 @@ tr.fd-zone--rel .fd-col-pos {
   }
 
   .fd-club {
-    gap: 0.2rem;
+    --fd-mark-gap: 0.2rem;
   }
 }
 

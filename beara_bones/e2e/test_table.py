@@ -4,6 +4,7 @@ that use points, over the made-up story.
 E2E=1 uv run pytest beara_bones/e2e/test_table.py
 """
 
+import itertools
 import math
 import re
 from collections.abc import Callable
@@ -34,6 +35,19 @@ def dock(payload: dict[str, Any], team: int, *lines: list[Any]) -> None:
 def facts(**changed: Any) -> Callable[[dict[str, Any]], None]:
     """Change some of a season's facts."""
     return lambda payload: payload["table_facts"].update(changed)
+
+
+# A browser's own font can be much wider than this computer's (DejaVu Sans, on Ubuntu). Where the code is
+# narrower than it is there, 2.6 times the text size, extra space between the table's letters makes it up.
+WIDEN_THE_FONT = """() => {
+    const code = [...document.querySelectorAll("#fd-table .fd-team-short")].find((c) => c.textContent === "WOL");
+    const range = document.createRange();
+    range.selectNodeContents(code);
+    const ems = range.getBoundingClientRect().width / parseFloat(getComputedStyle(code).fontSize);
+    const style = document.createElement("style");
+    style.textContent = `#fd-table, #fd-table button { letter-spacing: ${Math.max(0, 2.6 - ems) / 3}em; }`;
+    document.head.append(style);
+}"""
 
 
 class TableTestCase(StoryTestCase):
@@ -270,8 +284,12 @@ class TableTests(TableTestCase):
 
         self.stub(40, 2024, change)
         # The full name from 541 pixels up, its code below; 381 is the narrowest screen with five results.
-        for width in (1280, 541, 390, 381, 380, 360, 320):
-            with self.subTest(width=width):
+        widths = (1280, 541, 390, 381, 380, 360, 320)
+        for font, width in itertools.product(("this computer's", "a wide one"), widths):
+            if font == "a wide one" and width == widths[0]:
+                self.page.set_viewport_size({"width": 360, "height": 900})  # the code shows, to be measured
+                self.page.evaluate(WIDEN_THE_FONT)
+            with self.subTest(font=font, width=width):
                 self.page.set_viewport_size({"width": width, "height": 900})
                 # Under reduced motion, a new width's text sizes take a few moments to reach every element.
                 self.page.wait_for_function("() => !document.getAnimations().some(a => a instanceof CSSTransition)")
@@ -311,8 +329,11 @@ class TableTests(TableTestCase):
                             });
                             return found.map((problem) => `${code.textContent}: ${problem}`);
                         });
+                        const wolves = [...table.querySelectorAll(".fd-team-short")]
+                            .find((code) => code.textContent === "WOL");
                         return {
                             wrong,
+                            wolves: box(wolves).width / parseFloat(getComputedStyle(wolves).fontSize),
                             marks: table.querySelectorAll(".fd-star, .fd-letters").length,
                             heights: new Set([...table.querySelectorAll("tbody tr")].map((r) => box(r).height)).size,
                             form: [...table.querySelector("tbody tr").querySelectorAll(".fd-pill")]
@@ -323,6 +344,8 @@ class TableTests(TableTestCase):
                     }"""
                 )
                 self.assertEqual(fit["wrong"], [])
+                if font == "a wide one" and width <= 540:
+                    self.assertGreaterEqual(fit["wolves"], 2.58, "no wider than DejaVu Sans, so nothing is tried")
                 self.assertEqual(fit["marks"], 8)  # six clubs with letters, two with an asterisk
                 self.assertEqual(fit["heights"], 1, "a row with marks is as high as the others")
                 self.assertEqual(fit["form"], 3 if width <= 380 else 5)
