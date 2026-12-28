@@ -60,7 +60,7 @@ def store_down(request: HttpRequest) -> HttpResponse:
     raise StoreTrouble("no usable answer")
 
 
-def file_not_saved(request: HttpRequest) -> HttpResponse:
+def trouble_nobody_told(request: HttpRequest) -> HttpResponse:
     raise StoreTrouble("no usable answer", untold=True)
 
 
@@ -82,7 +82,7 @@ urlpatterns = [
     path("database-stopping/", database_stopping),
     path("database-too-slow/", database_too_slow),
     path("store-down/", store_down),
-    path("file-not-saved/", file_not_saved),
+    path("trouble-nobody-told/", trouble_nobody_told),
     path("question-called-bad/", question_called_bad),
     path("broken-after-store-trouble/", broken_after_store_trouble),
 ]
@@ -242,10 +242,10 @@ class ErrorAlertTests(SimpleTestCase):
         self.assertEqual(self.client.get("/store-down/").status_code, 500)
         self.assertEqual(self._texts(), [])
 
-    def test_a_file_that_cannot_be_saved_is_sent_as_a_failed_page(self) -> None:
-        """If reading still works, as with a full disk, the gate has no lasting trouble to tell of."""
+    def test_store_trouble_nobody_told_the_owner_of_is_sent_as_a_failed_page(self) -> None:
+        """Some failures are no trouble to the gate, so it tells the owner nothing of them."""
         for _ in range(2):
-            self.assertEqual(self.client.get("/file-not-saved/").status_code, 500)
+            self.assertEqual(self.client.get("/trouble-nobody-told/").status_code, 500)
         (text,) = self._texts()
         self.assertIn("StoreTrouble in ", text)
 
