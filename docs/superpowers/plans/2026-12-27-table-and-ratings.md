@@ -975,6 +975,8 @@ Not automatic, and said so at `/release-check`: a real phone, a real screen read
 
 ## Releasing and going back
 
+**Use the steps in [docs/deployment.md](../../deployment.md#the-correct-table-and-shared-ratings-once-after-the-release-that-adds-them), also for the pull request's description.** What follows is the plan they were made from.
+
 One pull request, after `/release-check` and the owner's approval. These steps also go in its description, because an undo takes them out of the guide. At `/release-check` the platform-engineer turns them into the full deployment plan, from [the last release's](../../releases/fixtures-widget/deployment-plan.md): its tables "If step 7 doesn't say 15" and "Which one?" are reused, with 15 changed to 17 and 12 to 15.
 
 **Before merging,** the owner reads the words and sources of the nine lines listed in `deductions.md`.

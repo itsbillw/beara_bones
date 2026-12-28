@@ -69,7 +69,9 @@ seeds:
       - name: league_above
         description: API-Football id of the league above
       - name: clubs_up
-        description: How many clubs go up to it at the end of a season
+        description: >
+          How many clubs go up to it at the end of a season, the same in every season. Another number here would take
+          "Went up" and its letters away from past seasons, so don't change it: it needs a range of seasons first.
       - name: rating_gap
         description: >
           How many points lower this league's Elo ratings start than those of the league above. The two leagues share

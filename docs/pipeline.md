@@ -69,7 +69,7 @@ Some facts are in no download, so people keep them by hand. The lists are in [`d
 **To change a list, on GitHub:**
 
 1. Open the list (the links above lead to its part of this page, and [this folder](https://github.com/itsbillw/beara_bones/tree/main/data_modelling/seeds) has the files), and press the pencil, "Edit this file".
-2. Add your line under the last one, or change the line that is wrong. Press Enter once at the end of your line, and leave no spaces after it. Leave the first line of the list as it is.
+2. Add your line under the last one, or change the line that is wrong. If you added a line, press Enter once at its end. The list must end with exactly one line break. Leave no spaces after a line, and leave the first line of the list as it is.
 3. Press **Commit changes**, choose "Create a new branch for this commit and start a pull request", and press **Propose changes**, then **Create pull request**. A pull request is a change that waits for its checks and for you.
 4. Wait for the checks, about 10 minutes. If the one called `check` fails, open it and look for the words of your line: the message beside them says what is wrong. If it says "Fixing" and the name of the list, the reason is that line break, or a stray space at the end of a line. Nothing has gone live. Correct the list in the same pull request, and the checks run again.
 5. When all are green, press **Merge pull request**. The site shows the change after that night's update.
@@ -159,6 +159,8 @@ league,league_above,clubs_up,rating_gap
 
 Only a league listed here has a "Went up" line. Both leagues must be on the site. List each league once, as a repeat stops every update.
 
+**Don't change `clubs_up`, the number of clubs that go up.** It applies to every season, so a new number takes facts away from the past ones. In a trial with 4 instead of 3, a finished season lost its "Went up" line and its P letters. If the league now sends up another number, tell Claude: the list first needs a range of seasons, as the coloured places have.
+
 A new line changes more than that line:
 
 - The lower league's play-offs page: a finished season opens on it, and it no longer says that the games decide who stays.
@@ -185,7 +187,7 @@ Four checks run in each update. They never stop it, and nobody gets a message ([
 | ----------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `warn_deductions_on_the_wrong_club` | `fct_points_deductions`  | A line of `points_deductions.csv` has a club id that isn't in that league and season, or another name for it. **With an unknown id the points don't come off anybody. With another name they do come off the club with that id, perhaps the wrong one.** Correct the id or the name                                        |
 | `warn_unexplained_relegation`       | `fct_standings_by_round` | A club went down without finishing at the bottom of our table. A points deduction is probably missing: look for the ruling and add its line. If the league decided it another way, as Spain does between level clubs, add a `table` note to `league_notes.csv` instead. That explains it on the page, and the warning goes |
-| `warn_odd_team_moves`               | `int_team_moves`         | A "Went up" or "Went down" line has the wrong number of clubs, and is left off the page. If the league now sends up another number, change `clubs_up` in `league_ladder.csv`                                                                                                                                               |
+| `warn_odd_team_moves`               | `int_team_moves`         | A "Went up" or "Went down" line has the wrong number of clubs, and is left off the page. If the league now sends up another number, tell Claude. [Don't change `clubs_up`](#which-league-is-above-which), which would take facts away from past seasons                                                                    |
 | `warn_shared_team_codes`            | `dim_team_season`        | Two clubs in one league have the same code. Give one of them its own in `team_codes.csv`                                                                                                                                                                                                                                   |
 
 ## Load real data

@@ -1279,7 +1279,7 @@ This release gives the league table its points deductions, right places and lett
    - **Telegram says "Deploying … failed" and "It needs you": don't wait.** The new version is in place but doesn't work properly. [Go back on the Pi](#going-back-from-this-release), also if the page opens.
    - Telegram says "Deploying … failed" and "The site is back on …": the site is well again, with OLD. Press **Revert** on the pull request and merge the new one, or the next merge brings this release again. Then tell Claude.
    - Telegram says "is not deployed": nothing has gone live, and nothing is broken. Tell Claude.
-   - No message, and the code OLD still shows after an hour: tell Claude. Don't press **Refresh pipeline**.
+   - Any other message, or none, and the code OLD still shows after an hour: tell Claude. Don't press **Refresh pipeline**.
 
 3. **Wait 5 minutes. Sign in to the site, open the football page and press Refresh pipeline** at the top. Reload the page when "Running" goes away.
 
@@ -1330,7 +1330,7 @@ This release gives the league table its points deductions, right places and lett
 - The football page doesn't open, twice, 5 minutes apart.
 - A section below the league table is empty, also 10 minutes later.
 - Telegram says "Football publish failed".
-- Telegram says "a page of the site failed" a second time, with "data", "football" or "address not known" in its line "Page:". One such message during an update can be a false alarm: somebody loaded the page just as the tables changed. After the first, do steps 5 and 6. If what they say is there, carry on, and show Claude the message later. If not, go back.
+- Telegram says "a page of the site failed" a second time, with "data", "football" or "address not known" in its line "Page:". One such message during an update can be a false alarm: somebody loaded the page just as the tables changed. After the first, once step 4 says 17, do steps 5 and 6. If what they say is there, carry on, and show Claude the message later. If not, go back.
 
 The Pi's own check won't tell you: `/healthz` doesn't notice a broken football page.
 
@@ -1341,8 +1341,9 @@ The Pi's own check won't tell you: `/healthz` doesn't notice a broken football p
 **Code, on GitHub:**
 
 1. Open the pull request on GitHub, press **Revert**, and create the new pull request that it offers.
-2. Merge that one when its checks are green. Allow 15 to 35 minutes, plus the Pi's own time, and only between 07:00 and 22:45 Spain time.
-3. When the bottom of the football page shows the code of this second merge, do "Data" below.
+2. Merge that one when its checks are green, usually after about 10 minutes. If a check fails, run it again once. If it fails again, or GitHub says that it can't revert, tell Claude.
+3. Reload the football page now and then. Allow 15 to 35 minutes, plus the Pi's own time, and only between 07:00 and 22:45 Spain time. If the bottom still shows NEW an hour after the merge, tell Claude. If the page stops opening, go back on the Pi.
+4. When the bottom of the football page shows the code of this second merge, do "Data" below.
 
 **Code, on the Pi** (quicker, but not between 23:30 and 05:00 Spain time):
 
