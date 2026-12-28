@@ -242,7 +242,7 @@ Found by using a private copy of the site as each type of user. We have no visit
 15. Dagster runs the nightly update. Do you want to keep the simple timer as the way back?
 16. Do you have a spare machine that could be a staging copy, and can anyone else sign in to the Pi if you're away?
 
-There is no `docs/STAKEHOLDERS.md` yet, so we couldn't check any of this against what people have been promised.
+When this was written there was no list of stakeholders, so none of it was checked against what people have been promised. There is one now: [STAKEHOLDERS.md](STAKEHOLDERS.md).
 
 ## 9. Work that was put off
 
