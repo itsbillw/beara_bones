@@ -12,23 +12,24 @@
 
 ## Where the build stands
 
-| Task      | State                             | Commits              |
-| --------- | --------------------------------- | -------------------- |
-| 1         | Done, reviewed and pushed         | `34de566`            |
-| 2         | Done, reviewed and pushed         | `07dcce7`, `7762336` |
-| 3         | Done, reviewed and pushed         | `2bf1f33`, `43388e3` |
-| 4         | Done, reviewed and pushed         | `8ae851e`, `2881516` |
-| 5         | Done, reviewed and pushed         | `43e945b`            |
-| 6         | Done, reviewed and pushed         | `f9943a4`, `c04be24` |
-| 7         | Done and reviewed, but for Step 5 | `79d8978`            |
-| 8         | Done, reviewed and pushed         | `0309848`            |
-| 9         | Done, reviewed and pushed         | `829c1d2`, `0c0e415` |
-| 10        | Done, reviewed and pushed         | `c37a47a`            |
-| 11 and 12 | Not finished. Start with Task 11  |                      |
+| Task | State                             | Commits              |
+| ---- | --------------------------------- | -------------------- |
+| 1    | Done, reviewed and pushed         | `34de566`            |
+| 2    | Done, reviewed and pushed         | `07dcce7`, `7762336` |
+| 3    | Done, reviewed and pushed         | `2bf1f33`, `43388e3` |
+| 4    | Done, reviewed and pushed         | `8ae851e`, `2881516` |
+| 5    | Done, reviewed and pushed         | `43e945b`            |
+| 6    | Done, reviewed and pushed         | `f9943a4`, `c04be24` |
+| 7    | Done and reviewed, but for Step 5 | `79d8978`            |
+| 8    | Done, reviewed and pushed         | `0309848`            |
+| 9    | Done, reviewed and pushed         | `829c1d2`, `0c0e415` |
+| 10   | Done, reviewed and pushed         | `c37a47a`            |
+| 11   | Done, reviewed and pushed         | `9907cca`, `6aaada3` |
+| 12   | Not finished. Start here          |                      |
 
 **The owner said to carry on, on 27 December 2026,** and Task 11 is confirmed: the supplier's standings give Wigan 47 points. Task 7's check on the real seasons (Step 5) waits until this environment can reach the live site.
 
-**Last checks:** `make test` before Task 7: 1,353 passed, 113 skipped. On Task 7's code (`79d8978`): the data and pipeline tests (965 passed, 17 skipped), the type check and the dbt structure checks. On Task 8's (`0309848`): all the site's tests (833 passed, 97 skipped), and the site without the pipeline (423 passed). On Task 9's: the JavaScript tests (73), the browser tests (115 passed, 1 skipped at `829c1d2`; the ratings, accessibility and smoke files again at `0c0e415`) and the speed limits. On Task 10's (`c37a47a`): the JavaScript tests (76), every browser test (132 passed, 1 skipped), the site's data tests (373 passed) and the speed limits, with 97.96 KB of scripts.
+**Last checks:** `make test` before Task 7: 1,353 passed, 113 skipped. On Task 7's code (`79d8978`): the data and pipeline tests (965 passed, 17 skipped), the type check and the dbt structure checks. On Task 8's (`0309848`): all the site's tests (833 passed, 97 skipped), and the site without the pipeline (423 passed). On Task 9's: the JavaScript tests (73), the browser tests (115 passed, 1 skipped at `829c1d2`; the ratings, accessibility and smoke files again at `0c0e415`) and the speed limits. On Task 10's (`c37a47a`): the JavaScript tests (76), every browser test (132 passed, 1 skipped), the site's data tests (373 passed) and the speed limits, with 97.96 KB of scripts. On Task 11's (`9907cca`): the data and pipeline tests (1,007 passed, 17 skipped); at `6aaada3` its own tests again, and the site without the pipeline (423 passed).
 
 The branch is `claude/kind-bohr-iinfi2`. Nothing is live and no pull request is open. To pick the build up in a new session, follow [the pick-up notes](../../releases/table-and-ratings/resume.md). Every decision made so far is in [`decisions.md`](../../releases/table-and-ratings/decisions.md). Earlier reviews added a few lines to later tasks: each is marked **Carried over**.
 
@@ -905,16 +906,16 @@ test("play-off rounds have short names", () => {
 - Produces: `official_points(league: int, season: int, *, http: httpx.Client | None = None) -> tuple[dict[int, int], int | None]`, from one `GET /v3/standings?league=&season=`: points by club id, and how many requests the key has left, if the supplier says. **One try, no repeats.** Several groups are joined; a club in two of them has its highest total. It raises `OutOfRequests` when the supplier says "too many requests", and `ExtractError` for any other failure.
 - Produces: `manage.py compare_points [--league N] [--season YYYY] [--current]`.
 
-- [ ] **Step 1: Write the failing tests,** with a stand-in for the supplier (`httpx.MockTransport`).
+- [x] **Step 1: Write the failing tests,** with a stand-in for the supplier (`httpx.MockTransport`).
   - It lists each club whose points differ, with both totals, and each club that only one side has.
   - It says first how many requests it will make, never makes more, and waits a second between them.
   - It holds the pipeline's lock, as `football/ingest.py` does, and refuses to start while another football job has it.
   - It stops at once when the supplier says "too many requests"; when the first answer shows fewer requests left than it still needs plus 50; and after three failures in a row. It says why, and what it found so far. One failed season is named, and the rest go on.
   - The key never appears in what it prints or logs, also when a request fails.
   - It writes nothing: no file, no table, no raw pull.
-- [ ] **Step 2: See them fail, build, run** `uv run pytest tests beara_bones/data -q -n auto`, `make test-site` and `make typecheck`. Our side reads the last `overall` table of each season, one statement per table.
-- [ ] **Step 3: Write in `docs/pipeline.md`** when to run it (in the morning, never near the nightly update), the command, what a difference means, and what it can't find: a deduction that was given back.
-- [ ] **Step 4: Commit** "Compare our points with the supplier's tables on request", then push.
+- [x] **Step 2: See them fail, build, run** `uv run pytest tests beara_bones/data -q -n auto`, `make test-site` and `make typecheck`. Our side reads the last `overall` table of each season, one statement per table.
+- [x] **Step 3: Write in `docs/pipeline.md`** when to run it (in the morning, never near the nightly update), the command, what a difference means, and what it can't find: a deduction that was given back.
+- [x] **Step 4: Commit** "Compare our points with the supplier's tables on request", then push.
 
 ---
 

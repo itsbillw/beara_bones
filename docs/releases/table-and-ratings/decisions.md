@@ -36,6 +36,8 @@ Each says what was decided, why, and what it costs if it was wrong. In the order
 21. the browser's Back and Forward change the club only while the Team tab is hidden, in both directions — the plan said to pick the club first every time, but that would only have moved the wasted request to the other direction — nothing if wrong, both directions are tested.
 22. the fixtures card ignores the second click of a double click — after "See the play-offs" the page changes under the pointer, and the second click could open a club nobody chose — if wrong, one line in fixtures.js.
 23. a finished season with a result that never came still says "Scores aren't live. This page updates once a night." — those are the design's words for any game waiting for its result — if wrong, one condition in fixtures_model.js.
+24. in the comparison command, a season that the supplier has no table for is named as "not compared", but isn't a failure: it doesn't count towards the three in a row, and the command still ends normally — several old seasons in a row could lack one, and stopping there would hide the rest — if wrong, one condition in compare_points.py.
+25. the comparison command checks how many requests the key has left after every answer that says so, not only after the first — the nightly update needs them, and another program may be using the same key — nothing if wrong.
 
 ## Deferred minors
 
@@ -65,3 +67,7 @@ Small points from the reviews that nobody has fixed. The final review of the who
 22. From before this work: the browser's Forward button to the Team tab leaves the keyboard on something hidden. The design covers opening a club and Back.
 23. When the fixtures card is missing, the top tile says "Live now" above "Scores update once a night". "Live now" is from before this work.
 24. From before this work: Back after a change of season restores the old address, but not the old season. Read in the code, not tried.
+25. Task 11: the comparison command has never read a real answer from the supplier. Its shape comes from the supplier's documentation. The guide says to start with `--league 40 --season 2019`: one request, and Wigan shouldn't be listed.
+26. Task 11: if the supplier words a used-up daily allowance without "rate", the command stops after three failures instead of at once. The check is shared with the nightly download, so it stays as it is.
+27. Task 11: with a missing or badly typed key, the command still says how many requests it will make, then reports three failures, although nothing was sent. The reason is on each line.
+28. From before this work: the nightly download writes the supplier's key to its log if the key has a stray space or line end and `LOG_LEVEL=DEBUG` is set. Both are unusual. The new command refuses such a key instead.
