@@ -4,8 +4,8 @@
 
 ## For the owner, before the release
 
-1. **Read the nine lines** in [`deductions.md`](deductions.md) that say "match-fixing case", "false accounting" and the like about a named club. Napoli in 2012/13 were cleared on appeal, and for three matchweeks the page will still say "match-fixing case", then "later given back".
-2. **France 2019/20.** The page colours 18th place "Relegation play-off", the rule of that season. The play-off was called off when the season stopped, and Nîmes stayed up. One more sentence in that season's note would say so.
+1. **Read the nine lines** in [`deductions.md`](deductions.md) that say "match-fixing case", "false accounting" and the like about a named club, and open their sources. Napoli's penalty in 2012/13 was overturned on appeal, and since 28 December 2026 the page says so, in the owner's words.
+2. **France 2019/20: answered.** The page colours 18th place "Relegation play-off", the rule of that season, but the play-off was called off and Nîmes stayed up. On 28 December 2026 the owner had a sentence added to that season's note that says so.
 3. **The supplier's tables: answered.** On 27 December 2026 the owner looked at the supplier's test page. Its standings give Wigan 47 points in league 40, season 2019, so they include deductions, and Task 11 is built.
 4. **Sources.** Nobody could open the articles from here. Every deduction rests on what web searches said about a named page, and most published final tables are Wikipedia's.
 5. **The chances move more than the design said.** It said they "may shift a little". West Ham's chance of going straight up goes from 9.5% to 17.2%, and Burnley's of going down from 46.9% to 38.8%. [`ratings.md`](ratings.md) has the biggest change of each kind. Most clubs hardly move.
