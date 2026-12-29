@@ -63,11 +63,6 @@ def _env(name: str) -> str | None:
     return os.environ.get(name) or None
 
 
-def is_configured() -> bool:
-    """True when an endpoint and both keys are set (otherwise callers may fall back to local files)."""
-    return all(_env(k) for k in ("S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY"))
-
-
 def football_bucket() -> str:
     return _env("S3_FOOTBALL_BUCKET") or "football"
 

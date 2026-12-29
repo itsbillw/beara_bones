@@ -21,3 +21,11 @@ models:
       - unique:
           arguments:
             column_name: "league_season || '-' || fixture_id"
+    columns:
+      - name: fixture_id
+        description: API-Football fixture id
+        data_tests:
+          # A finished game belongs to one league and season only.
+          - unique:
+              config:
+                where: "status_short in ('FT', 'AET', 'PEN') and goals_home is not null and goals_away is not null"

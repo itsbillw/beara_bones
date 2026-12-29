@@ -18,7 +18,7 @@ import logging
 import os
 import re
 import shutil
-import subprocess  # nosec B404
+import subprocess
 import sys
 import time
 from datetime import UTC, datetime
@@ -304,7 +304,7 @@ class Deployer:
     def _make(self, commit: str) -> bool:
         logger.info("Running make deploy for %s", _short(commit))
         try:
-            return subprocess.run(["make", "deploy"], cwd=self.root, check=False).returncode == 0  # nosec B603 B607
+            return subprocess.run(["make", "deploy"], cwd=self.root, check=False).returncode == 0
         except OSError as exc:
             logger.error("make deploy: %s", exc)
             return False
@@ -393,7 +393,7 @@ class Deployer:
 
     def _systemctl(self, *args: str) -> str:
         command = ["systemctl", *args]
-        return subprocess.run(command, capture_output=True, text=True, check=False).stdout.strip()  # nosec B603
+        return subprocess.run(command, capture_output=True, text=True, check=False).stdout.strip()
 
     def _worker_wanted(self) -> bool:
         """Whether the worker should be running: anything but stopped or never set up, as in the Makefile."""
@@ -411,7 +411,7 @@ class Deployer:
 
         Read from the rules: `sudo -l <command>` also says yes to a command that needs a password.
         """
-        listing = subprocess.run(["sudo", "-n", "-l"], capture_output=True, text=True, check=False)  # nosec B603 B607
+        listing = subprocess.run(["sudo", "-n", "-l"], capture_output=True, text=True, check=False)
         systemctl = shutil.which("systemctl")
         if listing.returncode != 0 or systemctl is None:
             return False
@@ -453,7 +453,7 @@ class Deployer:
 
     def _git(self, *args: str, timeout: int = 60) -> str:
         env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-        result = subprocess.run(  # nosec B603 B607
+        result = subprocess.run(
             ["git", *args], cwd=self.root, env=env, capture_output=True, text=True, timeout=timeout, check=False
         )
         if result.returncode != 0:

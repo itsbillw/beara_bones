@@ -3,7 +3,7 @@
 import itertools
 import json
 import os
-import subprocess  # nosec B404
+import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -299,7 +299,7 @@ def test_dbt_releases_the_warehouse_file(tmp_path):
     assert _dbt(tmp_path, [_row()]) == []
     db = tmp_path / "football.duckdb"
     code = f"import duckdb; duckdb.connect({str(db)!r}).execute('CREATE TABLE probe (a INT)')"
-    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)  # nosec B603
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr[-500:]
 
 
@@ -363,7 +363,7 @@ def test_freshness_releases_the_warehouse_file(tmp_path):
     db = _outcomes(tmp_path / "f.duckdb", ("passed", 2))
     run_freshness(db)
     code = f"import duckdb; duckdb.connect({str(db)!r}).execute('CREATE TABLE probe (a INT)')"
-    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)  # nosec B603
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr[-500:]
 
 

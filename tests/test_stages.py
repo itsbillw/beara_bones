@@ -160,9 +160,9 @@ def test_failed_gate_writes_failed_outcome_and_skips_crests_and_current(monkeypa
 
 
 def test_failed_current_build_after_the_pass_raises(monkeypatch, tmp_path):
-    current_fail = GateFailure("dbt", "unique_fct_fixtures", "1 duplicate")
+    current_fail = GateFailure("dbt", "unique_fixtures_current", "1 duplicate")
     h = Harness(monkeypatch, tmp_path, current=[current_fail])
-    with pytest.raises(stages.CurrentBuildFailed, match="unique_fct_fixtures"):
+    with pytest.raises(stages.CurrentBuildFailed, match="unique_fixtures_current"):
         h.run()
     assert h.calls[-2:] == ["crests", f"dbt {h.pull_id} select {POST_LOAD_SELECT}"]
     assert _outcome(h.client, h.pull_id)["status"] == "passed"  # the pass stands
@@ -455,7 +455,6 @@ def test_rebuild_into_deleted_warehouse_refills_without_duplicates(monkeypatch, 
         assert result.pull_id == first.pull_id
         # Current after the first rebuild already, and no duplicates after the second.
         assert chain.query("SELECT count(*) FROM main.fixtures_current") == [(4,)]
-        assert chain.query("SELECT count(*) FROM main.fct_fixtures") == [(2,)]
     assert chain.query("SELECT count(*) FROM raw_api_football.fixtures") == [(4,)]
     assert chain.query("SELECT count(*) FROM raw_api_football.pull_outcomes") == [(1,)]
     # The rebuild wrote nothing to the bucket: one outcome, from the API run.
@@ -494,9 +493,9 @@ def test_dbt_failure_leaves_no_stale_under_test_for_soda(monkeypatch, tmp_path):
 
 
 def test_post_load_build_never_builds_the_serving_marts():
-    """A mart failure must stop only the publish (spec §3.1), never fail a league-season: the post-load
-    build selects fixtures_current and fct_fixtures; the marts (and their seed) are the publisher's."""
-    assert POST_LOAD_SELECT.split() == ["fixtures_current", "fct_fixtures"]
+    """A mart failure must stop only the publish, never fail a league-season: the post-load build
+    selects fixtures_current alone; the marts (and their seeds) are the publisher's."""
+    assert POST_LOAD_SELECT.split() == ["fixtures_current"]
     assert not set(POST_LOAD_SELECT.split()) & set(SERVING_MARTS)
 
 
@@ -507,7 +506,7 @@ def test_the_update_reloads_every_hand_kept_list():
 def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
     chain = Chain(monkeypatch, tmp_path)
     assert chain.run().loaded
-    assert chain.query("SELECT count(*) FROM main.fct_fixtures") == [(2,)]
+    assert chain.query("SELECT count(*) FROM main.fixtures_current") == [(4,)]
     built = {name for (name,) in chain.query("SELECT table_name FROM information_schema.tables")}
     assert not built & {
         *SERVING_MARTS,

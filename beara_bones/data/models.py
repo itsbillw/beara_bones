@@ -96,10 +96,6 @@ class Season(models.Model):
     def __str__(self) -> str:
         return self.display
 
-    @property
-    def is_finished(self) -> bool:
-        return not (self.is_current or self.is_current_calendar)
-
     def save(self, *args: Any, **kwargs: Any) -> None:
         from django.db import transaction
 

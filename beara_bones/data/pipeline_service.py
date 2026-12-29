@@ -1,7 +1,7 @@
 """Enqueue and track football pipeline jobs."""
 
 import logging
-import subprocess  # nosec B404
+import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -35,7 +35,7 @@ def _subprocess_refresh(source: str, seasons: list[int] | None) -> dict[str, str
         return {"status": "already_running", "message": "Pipeline already in progress or waiting to start"}
     repo_root = Path(settings.BASE_DIR).parent
     season_args = [arg for year in seasons or [] for arg in ("--season", str(year))]
-    subprocess.Popen(  # nosec B603
+    subprocess.Popen(
         [
             _pipeline_python(),
             "beara_bones/manage.py",
@@ -106,7 +106,7 @@ def _subprocess_rebuild() -> dict[str, str]:
     if is_locked():
         return {"status": "already_running", "message": "Pipeline already in progress or waiting to start"}
     repo_root = Path(settings.BASE_DIR).parent
-    subprocess.Popen(  # nosec B603
+    subprocess.Popen(
         [_pipeline_python(), "beara_bones/manage.py", "rebuild_football_from_storage"],
         cwd=str(repo_root),
         start_new_session=True,

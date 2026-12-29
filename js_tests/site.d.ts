@@ -14,7 +14,6 @@ declare const Feedback: {
 
 interface Window {
   Feedback: typeof Feedback;
-  itsbillwTheme: Record<string, unknown>;
 }
 
 interface ParentNode {

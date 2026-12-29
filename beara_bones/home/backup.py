@@ -17,7 +17,7 @@ import gzip
 import os
 import re
 import shutil
-import subprocess  # nosec B404
+import subprocess
 import tempfile
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -60,7 +60,7 @@ def _server_version_num() -> int:
 def _client_major(dump: str) -> tuple[int, str]:
     """The major version of ``pg_dump``, and the version line it printed."""
     try:
-        result = subprocess.run([dump, "--version"], capture_output=True, text=True, check=False)  # nosec B603
+        result = subprocess.run([dump, "--version"], capture_output=True, text=True, check=False)
     except OSError as exc:
         raise BackupFailed(f"could not run {dump}: {exc}") from exc
     line = result.stdout.strip()
@@ -116,7 +116,7 @@ def backup_database(
                 gzip.GzipFile(fileobj=raw, mode="wb") as out,
             ):
                 try:
-                    proc = subprocess.Popen(  # nosec B603
+                    proc = subprocess.Popen(
                         [
                             dump,
                             "--no-password",

@@ -7,7 +7,7 @@ They keep the state of the timer and of Dagster in files, and one of them fails,
 
 import os
 import socket
-import subprocess  # nosec B404
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -78,7 +78,7 @@ class Pi:
             "FAULT_ON": "1" if on else "",
         }
         command = ["bash", "-c", f"export SCRIPT_PID=$$; exec bash scripts/dagster.sh {to}"]
-        return subprocess.run(  # nosec B603
+        return subprocess.run(
             command, cwd=self.root, env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL
         )
 

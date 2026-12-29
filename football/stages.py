@@ -59,7 +59,7 @@ class GatesFailed(RuntimeError):
 
 
 class CurrentBuildFailed(RuntimeError):
-    """The dbt build of fixtures_current and fct_fixtures failed after the pull passed."""
+    """The dbt build of fixtures_current failed after the pull passed."""
 
     def __init__(self, pull_id: str, failures: list[GateFailure]) -> None:
         lines = "\n".join(str(failure) for failure in failures)
@@ -105,7 +105,7 @@ def run_league_season(
     Otherwise an API pull gets an `_outcome.json` (passed, failed, or empty when the API returned no
     fixtures); a RAW re-check never changes an old pull's outcome. An empty pull skips dlt and the gates.
     On a pass the outcome is written first, then the warehouse outcome and crests, then a dbt build of
-    fixtures_current and fct_fixtures makes the pull current (raising CurrentBuildFailed if it fails;
+    fixtures_current makes the pull current (raising CurrentBuildFailed if it fails;
     the pass stands). That ends the stage: the site reads the serving marts, which the publish at the
     end of the run builds and swaps in, so a passed pull reaches the site only then.
     """
@@ -185,8 +185,8 @@ def run_league_season(
     result.loaded = True
     timings["decide"] = time.monotonic() - started
 
-    # The gate build ran before the outcome was recorded; rebuild fixtures_current (and fct_fixtures)
-    # now that this pull has passed. The pass stands either way.
+    # The gate build ran before the outcome was recorded; rebuild fixtures_current now
+    # that this pull has passed. The pass stands either way.
     started = time.monotonic()
     current_failures = run_dbt(db_path, pull.pull_id, select=POST_LOAD_SELECT)
     timings["current"] = time.monotonic() - started

@@ -91,6 +91,21 @@ def test_failed_old_pull_does_not_fail_later_runs(tmp_path):
     assert _query(db, "SELECT count(*) FROM main.fixtures_under_test") == [(2,)]
 
 
+@pytest.mark.parametrize(("status", "goals", "failed"), [("FT", 1, True), ("NS", None, False)])
+def test_a_finished_game_in_two_seasons_fails(tmp_path, status, goals, failed):
+    db = tmp_path / "football.duckdb"
+    pulled_at = datetime(2025, 8, 18, 6, 0, tzinfo=UTC)
+    for season in (2024, 2025):
+        item = _item(7, home=goals, away=goals)
+        item["league"]["season"] = season
+        item["fixture"]["status"]["short"] = status
+        pull_id = make_pull_id(LEAGUE, season, pulled_at)
+        assert load_pull(db, pull_id, LEAGUE, season, pulled_at, [_page() | {"response": [item]}]) == []
+        record_outcome(db, pull_id, "passed")
+    failures = [f.check for f in run_dbt(db, None, select="+fixtures_current")]
+    assert failures == (["unique_fixtures_current_fixture_id"] if failed else [])
+
+
 def _outcome(db: Path, pull_id: str, status: str, decided_at: datetime) -> None:
     """An outcome row with an exact decided_at (record_outcome stamps the time itself)."""
     record_outcome(db, "setup", "failed")  # creates the table

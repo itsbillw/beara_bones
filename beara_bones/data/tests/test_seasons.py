@@ -48,7 +48,7 @@ class CurrentSeasonTests(TestCase):
         self.assertEqual(list(Season.objects.filter(is_current=True)), [self.now])
         self.assertEqual(Season.objects.current(), self.now)
         self.old.refresh_from_db()
-        self.assertTrue(self.old.is_finished)
+        self.assertFalse(self.old.is_current)
 
     def test_calendar_current_falls_back_to_newest_when_none_flagged(self) -> None:
         self.assertEqual(Season.objects.current("calendar"), self.now)

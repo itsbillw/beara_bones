@@ -264,7 +264,7 @@ def test_game_state_has_a_league_row_and_a_row_per_team(tmp_path):
 
 
 def test_elo_marts_equal_the_python_series_with_every_stage_and_negative_keys(tmp_path):
-    from tests.test_elo import _series_of  # noqa: PLC0415
+    from tests.test_elo import _series_of
 
     db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages"), (39, 2025): _page("league39_six_teams")})
     some_fc = team_key(None, "Some FC")
@@ -380,7 +380,7 @@ def test_elo_name_is_the_last_name_seen_for_the_team_in_the_league(tmp_path):
 
 def _elo_model():
     """The int_elo_ratings Python model's module, loaded from its file as dbt-duckdb does."""
-    import importlib.util  # noqa: PLC0415
+    import importlib.util
 
     path = Path(__file__).resolve().parent.parent / "data_modelling" / "models" / "intermediate" / "int_elo_ratings.py"
     spec = importlib.util.spec_from_file_location("int_elo_ratings", path)
@@ -440,7 +440,7 @@ def _synthetic_matches(con, *, seasons: int, teams: int) -> None:
 
 def test_elo_model_builds_twenty_thousand_points_in_seconds():
     """Guard: the model builds its relation in bulk (row-by-row inserts took ~1.2 ms a row)."""
-    import time  # noqa: PLC0415
+    import time
 
     con = duckdb.connect()
     _synthetic_matches(con, seasons=26, teams=20)

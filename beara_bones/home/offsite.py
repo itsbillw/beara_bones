@@ -23,7 +23,7 @@ import gzip
 import os
 import re
 import shutil
-import subprocess  # nosec B404
+import subprocess
 import tempfile
 import zlib
 from collections.abc import Mapping, Sequence
@@ -79,7 +79,7 @@ def _store_env() -> dict[str, str]:
 
 def _run(argv: Sequence[str], env: Mapping[str, str] | None = None, ok: tuple[int, ...] = (0,)) -> str:
     try:
-        result = subprocess.run(  # nosec B603
+        result = subprocess.run(
             list(argv), env=dict(env) if env is not None else None, capture_output=True, text=True, check=False
         )
     except OSError as exc:

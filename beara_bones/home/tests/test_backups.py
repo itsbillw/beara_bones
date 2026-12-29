@@ -5,7 +5,7 @@ import json
 import os
 import re
 import shutil
-import subprocess  # nosec B404
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -46,7 +46,7 @@ sys.exit(code)
 
 
 def _pg_dump_major(path: str) -> int | None:
-    out = subprocess.run([path, "--version"], capture_output=True, text=True, check=False).stdout  # nosec B603
+    out = subprocess.run([path, "--version"], capture_output=True, text=True, check=False).stdout
     found = re.search(r"\)\s*(\d+)", out)
     return int(found.group(1)) if found else None
 

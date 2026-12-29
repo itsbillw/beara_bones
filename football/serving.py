@@ -70,7 +70,7 @@ SERVING_INDEXES: dict[str, list[tuple[str, ...]]] = {
 @dataclass
 class PublishResult:
     """`seconds` is the whole publish: `dbt_seconds` (build and test the marts) plus `copy_seconds`
-    (copy, index, swap). Only the copy shrinks if publishing changed leagues alone (spec §3's fallback)."""
+    (copy, index, swap). Only the copy shrinks, if only the changed leagues were published."""
 
     rows: dict[str, int]
     seconds: float

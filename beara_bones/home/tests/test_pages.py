@@ -102,11 +102,6 @@ class HomeViewTests(TestCase):
         self.assertContains(response, 'data-theme-choice="dark"')
         self.assertContains(response, "dataset.theme")
 
-    def test_base_template_sets_theme_cookie_inline(self) -> None:
-        response = self.client.get(reverse("home:index"))
-        self.assertContains(response, "itsbillw-theme=")
-        self.assertContains(response, "document.documentElement.dataset.theme")
-
 
 class SelfHostedServicesTests(TestCase):
     """Landing tiles and navbar dropdown both render from SELF_HOSTED_SERVICES."""

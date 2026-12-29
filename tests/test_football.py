@@ -501,10 +501,9 @@ class TestObjectStore:
         assert mock_minio.call_args.kwargs["http_client"] is pool
 
     def test_the_endpoint_and_keys_are_enough(self, s3_env) -> None:
-        from football.object_store import connection_settings, is_configured
+        from football.object_store import connection_settings
 
         s3_env(S3_ENDPOINT="s3.example.com", S3_ACCESS_KEY="key", S3_SECRET_KEY="secret")  # pragma: allowlist secret
-        assert is_configured()
         assert connection_settings() == {
             "endpoint": "s3.example.com",
             "secure": True,
@@ -512,18 +511,6 @@ class TestObjectStore:
             "secret_key": "secret",  # pragma: allowlist secret
             "region": None,
         }
-
-    def test_the_old_minio_names_are_not_read(self, s3_env) -> None:
-        from football.object_store import football_bucket, is_configured
-
-        s3_env(
-            MINIO_ENDPOINT="minio.example.com",
-            MINIO_ACCESS_KEY="key",
-            MINIO_SECRET_KEY="secret",  # pragma: allowlist secret
-            MINIO_BUCKET="old",
-        )
-        assert not is_configured()
-        assert football_bucket() == "football"
 
     def test_the_bucket_can_be_renamed(self, s3_env) -> None:
         from football.object_store import football_bucket
@@ -567,9 +554,8 @@ class TestObjectStore:
         assert kwargs["secure"] is expected_secure
 
     def test_unconfigured_raises(self, s3_env) -> None:
-        from football.object_store import ObjectStoreNotConfigured, get_s3_client, is_configured
+        from football.object_store import ObjectStoreNotConfigured, get_s3_client
 
-        assert not is_configured()
         with pytest.raises(ObjectStoreNotConfigured):
             get_s3_client()
 

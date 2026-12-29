@@ -181,7 +181,6 @@ function leagueGameStateOf(row) {
     leaderWon: g.leader_won,
     leaderDrew: g.leader_drew,
     leaderLost: g.leader_lost,
-    levelAtHt: g.level_at_ht,
     firstHalfGoals: g.first_half_goals,
     secondHalfGoals: g.second_half_goals,
   };

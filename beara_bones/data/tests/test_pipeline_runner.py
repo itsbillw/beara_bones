@@ -123,10 +123,10 @@ class PipelineRunnerTests(TestCase):
     def test_records_a_failed_current_build(self) -> None:
         from football.stages import CurrentBuildFailed
 
-        run = self._failed_run(CurrentBuildFailed("p3", [GateFailure("dbt", "fct_fixtures", "boom")]))
+        run = self._failed_run(CurrentBuildFailed("p3", [GateFailure("dbt", "fixtures_current", "boom")]))
         self.assertEqual(run.status, PipelineRun.Status.FAILED)
         self.assertEqual(run.pull_id, "p3")
-        self.assertEqual(run.failures, [{"tool": "dbt", "check": "fct_fixtures", "detail": "boom"}])
+        self.assertEqual(run.failures, [{"tool": "dbt", "check": "fixtures_current", "detail": "boom"}])
 
     def test_other_errors_record_only_the_message(self) -> None:
         run = self._failed_run(RuntimeError("s3 down"))

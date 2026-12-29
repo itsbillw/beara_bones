@@ -1,6 +1,6 @@
 version: 2
 
-# Hand-made inputs for these marts, ported in Project D from the page's JavaScript (season.js
+# Hand-made inputs for these marts, carried over from the page's old JavaScript (season.js
 # buildSnapshots, buildModel's walk, tableAt; removed once the page read the marts). "As the JS"
 # below means as that code did.
 # Matchweek tests mock int_matches; table tests mock int_matches (the teams and their names),
@@ -194,7 +194,7 @@ unit_tests:
   - name: fct_standings_tie_break_points_then_gd_then_gf_then_name_in_locale_order
     description: >
       Points, then goal difference, then goals scored, then the name in locale order: Málaga (1-0) before
-      Mallorca (1-0) on a full tie, in every view (Review Focus 1). Ipswich (3 pts, gd -2) is above Fulham
+      Mallorca (1-0) on a full tie, in every view. Ipswich (3 pts, gd -2) is above Fulham
       (0 pts, gd -1): points come before goal difference. Expected orders - overall and form (no team has
       played more than six): Hull, Everton, Málaga, Mallorca, Ipswich, Fulham, Cardiff, Derby; home: Hull,
       Everton, then Ipswich, Málaga, Mallorca (all 1-0 home wins), then the teams with no home game; away:
