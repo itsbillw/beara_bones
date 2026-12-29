@@ -2,7 +2,7 @@
 
 **Status:** reviewed by the [product trio](../../releases/no-lost-data/trio-review.md), approved by the owner on 29 December 2026. **Lane:** high care, because both parts decide what gets deleted.
 
-The owner made the main decisions on 29 December 2026. Everything marked _my call_ was Claude's proposal. The owner approved those too.
+The owner made the main decisions on 29 December 2026. Everything marked _my call_ was Claude's proposal. The owner approved those too. The [plan review](../../releases/no-lost-data/plan-review.md) brought four more decisions the same day, and they are worked in below.
 
 ## Why
 
@@ -42,17 +42,17 @@ The new steps load the backup beside the live database, and then swap their name
 **Before the steps,** the guide says:
 
 - When not to restore. Football results can be rebuilt without it (`make rebuild-football`). After a release that removed something from the database, stop and ask Claude.
-- What it costs: accounts, settings and the history of runs since the backup. Football results aren't lost.
+- What it costs: accounts, settings and the history of runs since the backup. Everybody has to sign in again, with the password from the day of the backup. Football results aren't lost.
 - Which backup to take: the newest from before the trouble. File names are in UTC, not Spain time.
 - To copy that backup somewhere else first. Only the newest ten are kept, and every release makes one.
-- Which steps to skip after losing the Pi, when there is no live database.
+- What is different after losing the Pi, when there is no live database.
 
 **The steps:**
 
 1. Pause automatic releases, with the block that the guide already has. Not between 23:30 and 05:00, when the nightly jobs run. Check that no football update is running.
 2. Check the backup with one command. It prints `WHOLE` or `BAD`. It looks for damage, and for the words "PostgreSQL database dump complete" near the end. **Both are needed.** Tried: a sound file with half a backup in it passed the first check, and loaded without an error. After `BAD`, take the next older backup.
-3. Load it into a new, empty database, as the database's administrator. The site stays up.
-4. Bring the new database up to the running version. If this fails, nothing has changed yet.
+3. Load it into a new, empty database, as the site's own database user. Loaded as the administrator, anything harmful hidden in a backup would run with full rights. The site stays up.
+4. Bring the new database up to the running version, and sign everybody out of it. Otherwise an old signed-in browser would work again. If this fails, nothing has changed yet.
 5. Compare the two: the tables, the users and the leagues.
 6. Stop the site, its worker and Dagster (which runs the nightly update). Leave the timers alone: at these hours none of them touches the live database.
 7. Swap the names in one command that does all or nothing. If something is still connected, the swap refuses, and the guide shows how to see what it is.
@@ -149,12 +149,14 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=171
 
 ## What it doesn't do
 
-The owner decided to leave out the first four.
+The owner decided to leave out the first six.
 
 - **The first download of a season** has nothing to be compared with. A cut-short one is accepted, as today. The next whole download replaces it, because it has more games. A past season isn't updated every night, so it stays short until somebody fetches it again.
 - **Changed results.** If a score changes, or a few results are withdrawn, that is accepted, because it may be the supplier correcting a mistake.
 - **Going back after a release that removed something from the database.** That also needs the old version of the code. The guide goes on saying: stop, and work it out with Claude.
 - **Putting an earlier download back.** The guide says to download the season again. If the answer is still short, stop and ask Claude: the full copy is kept.
+- **Small losses that add up.** Each download is compared with the copy in use, so a season could shrink by up to 5% several times. Only unplayed games and a few withdrawn results can go that way, and the fullest copy is kept.
+- **Past seasons after the football data file is lost.** As today, the next update then takes them off the site, until somebody runs `make rebuild-football`. The guide says so. It is a separate job.
 - **An emptied file store.** Then there is nothing to compare with, as with a first download (_my call_).
 - **A dead disk.** Only a copy on another disk covers that. The project's own off-site backup wasn't set up on 29 December. The owner uses DietPi's backup to an external drive instead. On 29 December that drive had the site's newest database copies and the folder with the football files. Nobody has tried to restore from it. It is a separate job.
 

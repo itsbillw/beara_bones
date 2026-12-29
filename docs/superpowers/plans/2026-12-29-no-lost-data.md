@@ -10,7 +10,7 @@
 
 **Spec:** [the design](../specs/2026-12-29-no-lost-data-design.md), approved by the owner on 29 December 2026. Criterion numbers below are its numbers.
 
-**Reviewed:** [the plan review](../../releases/no-lost-data/plan-review.md), 29 December 2026. Four questions for the owner are at the end.
+**Reviewed:** [the plan review](../../releases/no-lost-data/plan-review.md), 29 December 2026. **Approved by the owner** the same day, with the four decisions at the end.
 
 **Lane:** high care.
 
@@ -555,14 +555,14 @@ The first row that fits gives the last paragraph:
 | 7         | B1          | 15        | B2     |
 | 8         | B1          | 16        | B1     |
 
-## Questions for the owner
+## The owner's decisions
 
-The first two change the approved design. The last two are things left out. Nothing here is decided yet.
+The owner said yes to all four on 29 December 2026. The design has been changed to match.
 
-1. **Load a backup as the site's own database user, not as the administrator?** Recommended: yes. The design says "as the database's administrator". Anything harmful hidden in a backup would then run with full rights. As the site's user it can't, and the load no longer asks for a password.
-2. **Sign everybody out during a restore, and warn that the old password is back?** Recommended: yes. Otherwise a browser that you had signed out, or a password that you had changed, works again.
-3. **Leave out small losses that add up?** Recommended: yes. A season could shrink by up to 5% several times in a row. Only unplayed games and a few withdrawn results can go that way, and the fullest copy is kept.
-4. **Leave out past seasons after the football data file is lost?** Recommended: yes, as a separate job. Already true today: if that file is lost, the next update takes past seasons off the site until somebody runs `make rebuild-football`. The guide will say so.
+1. **Load a backup as the site's own database user, not as the administrator.** Anything harmful hidden in a backup would then run with full rights. As the site's user it can't, and the load no longer asks for a password.
+2. **Sign everybody out during a restore, and warn that the old password is back.** Otherwise a browser that you had signed out, or a password that you had changed, works again.
+3. **Leave out small losses that add up.** A season could shrink by up to 5% several times in a row. Only unplayed games and a few withdrawn results can go that way, and the fullest copy is kept.
+4. **Leave out past seasons after the football data file is lost,** as a separate job. Already true today: if that file is lost, the next update takes past seasons off the site until somebody runs `make rebuild-football`. The guide will say so.
 
 ## Small things that the design doesn't spell out
 
