@@ -99,9 +99,9 @@ The guide will also say what a restore costs: whatever was added since the backu
 
 ## What it doesn't do
 
-- **The first download of a season** has nothing to be compared with. A cut-short one is accepted, as today.
-- **Changed results.** If a score changes, or a result becomes "not played", that is accepted, because the supplier corrects mistakes that way.
-- **Going back after a release that removed something from the database.** That also needs the old version of the code. The guide goes on saying: stop, and work it out with Claude. _The owner hasn't been asked yet._
+- **The first download of a season** has nothing to be compared with. A cut-short one is accepted, as today. The next whole download replaces it, because it has more games. (_My call._)
+- **Changed results.** If a score changes, or a result becomes "not played", that is accepted, because it may be the supplier correcting a mistake. (_My call._)
+- **Going back after a release that removed something from the database.** That also needs the old version of the code. The guide goes on saying: stop, and work it out with Claude. The owner decided on 29 December 2026 to leave this out.
 
 ## Undoing it
 
