@@ -11,6 +11,7 @@ ends. The shell is an interactive one, so that a command that stops leaves the n
 """
 
 import gzip
+import itertools
 import os
 import re
 import shlex
@@ -96,9 +97,13 @@ def _boxes_in(text: str) -> list[str]:
     return [textwrap.dedent(box) for _, box in boxes]
 
 
+def _part(heading: str) -> str:
+    return next(part for name, part in _parts().items() if name.startswith(heading))
+
+
 def _boxes(heading: str) -> list[str]:
     """The grey boxes under the heading that begins like this."""
-    return _boxes_in(next(part for name, part in _parts().items() if name.startswith(heading)))
+    return _boxes_in(_part(heading))
 
 
 def _box(heading: str, words: str) -> str:
@@ -365,6 +370,19 @@ def test_the_copy_of_the_backup_is_private(server: Server) -> None:
     assert server.copy.stat().st_mode & 0o777 == 0o700
 
 
+def test_an_older_spare_is_found_before_anything_begins(server: Server) -> None:
+    """It would stop step 7, when the site is down already. The site's own user can see it."""
+    box = _box("Step 0.", "before_restore_")
+    assert "sudo" not in box
+    assert _part("Step 0.").index(box.strip()) < _part("Step 0.").index("F=FILE")
+    server.make_database(server.db)
+    assert server.type(box).splitlines()[-1] == "NOTHING LEFT"
+    server.make_database(server.before)
+    assert server.type(box).splitlines()[-1] == server.before
+    server.make_database(server.restored)
+    assert server.type(box).splitlines()[-1] == f"{server.before}, {server.restored}"
+
+
 def test_the_pause_and_the_football_lock(server: Server) -> None:
     pause, football = _boxes("Step 1.")
     assert football == _boxes("Step 6.")[0]
@@ -423,6 +441,25 @@ def test_the_load_runs_as_the_sites_user(server: Server) -> None:
     server.write_backup(extra=f"COPY (SELECT 1) TO PROGRAM 'touch {server.root}/harm';")
     server.choose()
     assert server.load() == "LOAD FAILED"
+
+
+@pytest.mark.parametrize("there", [False, True], ids=["no such user", "another user of the server"])
+def test_a_backup_of_another_user_has_an_answer_of_its_own(server: Server, there: bool) -> None:
+    """As on a new Pi, set up with another name. An older backup would fail in the same way."""
+    owner = server.admin.info.user if there else f"{server.db}-old"
+    server.make_database(server.db, "the live one")
+    server.write_backup(extra=f'ALTER TABLE public.marker OWNER TO "{owner}";')
+    server.choose()
+    assert "WHOLE" in server.type(*_boxes("Step 2."))
+    server.create_restored()
+    assert server.load() == "LOAD FAILED"
+    said = re.search(r"ERROR: +(.*)", (server.copy / "load.log").read_text())
+    assert said and owner in said[1]
+    answers = [line for line in _part("Step 3.").splitlines() if said[1].replace(owner, "…") in line]
+    assert len(answers) == 1, said[1]
+    assert "LOAD FAILED" in answers[0] and "#after-losing-the-pi" in answers[0]
+    assert "take the next older file" not in answers[0]
+    assert server.ask(server.db, "SELECT name FROM marker") == "the live one"
 
 
 def test_a_second_load_does_not_disturb_the_first(server: Server) -> None:
@@ -523,6 +560,34 @@ def test_the_password_can_be_changed_before_the_swap(ready: tuple[Server, str]) 
     password = "SELECT password FROM auth_user WHERE username = 'owner'"
     assert server.ask(server.restored, password)
     assert not server.ask(server.db, password)
+
+
+def test_the_old_users_name_is_read_before_the_new_user_is_made(ready: tuple[Server, str]) -> None:
+    """After losing the Pi. A backup made by the site, and one whose user has a name that needs quotes."""
+    server, _ = ready
+    part = _part("After losing the Pi")
+    box = _box("After losing the Pi", "OWNER TO")
+    assert part.index(box.strip()) < part.index("(#requirements)")
+
+    def answer(box: str) -> list[str]:
+        lines = server.type(box).splitlines()
+        return lines[lines.index(server.db) + 1 :]  # what comes after the first block's own answer
+
+    assert answer(_boxes("After losing the Pi")[0]) == []
+    old = server.home / "old-backups"
+    assert old.stat().st_mode & 0o777 == 0o700
+    (made,) = (server.root / "backups").glob(f"{server.db}*")
+    shutil.copy(made, old)
+    assert answer(box) == [server.user]
+    (old / "a-damaged-one.sql.gz").touch()  # the first of them, and gunzip reads nothing after it by itself
+    assert answer(box)[-1] == server.user
+    (old / "a-damaged-one.sql.gz").unlink()
+    (old / "another.sql.gz").write_bytes(gzip.compress(b'ALTER TABLE public.marker OWNER TO "the-old-site";\n'))
+    assert answer(box) == sorted([server.user, "the-old-site"])
+    made.unlink()
+    shutil.rmtree(server.root / "data")
+    assert answer(_box("After losing the Pi", "mv ")) == []
+    assert made.exists() and (server.root / "data/football").is_dir() and not old.exists()
 
 
 def test_the_live_databases_size_is_shown(ready: tuple[Server, str]) -> None:
@@ -627,6 +692,91 @@ def test_where_am_i_tells_the_states_apart(loaded: Server) -> None:
     assert not server.copy.exists()
 
 
+def _advice(names: set[str], load: str, last: str, pause: str, copy: str) -> str:
+    """The table of "Where am I?", read as a person would: the first row that fits what the box shows."""
+    facts = {
+        "The live name isn't in the list": "live" not in names,
+        "`Load: RUNNING`": load == "RUNNING",
+        "Live and `before_restore_…`": names == {"live", "before"},
+        "`before_restore_…` is in the list, in any other case": "before" in names,
+        "Live and `restored_…`": names == {"live", "restored"},
+        "Only live": names == {"live"},
+        "`Last load: LOADED`": last == "LOADED",
+        "another `Last load`": last != "LOADED",
+        "the pause is `ON`": pause == "ON",
+        "the pause is `off`": pause == "off",
+        "the copy of the backup is there": copy == "there",
+        "the copy isn't there": copy == "not there",
+        "you were in step 9": False,  # only the reader knows
+    }
+    rows = re.findall(r"^\| (.+?) +\| (.+?) +\|$", _part("Where am I?"), re.MULTILINE)[2:]
+    assert len(rows) > 5
+    return next(advice for shown, advice in rows if all(facts[words] for words in shown.split(", and ")))
+
+
+def _look(server: Server) -> tuple[str, str]:
+    """Type the box of "Where am I?": the site's own word, and what the table says to do."""
+    lines = server.type(*_boxes("Where am I?")).splitlines()[1:]
+    shown = dict(line.split(": ", 1) for line in lines if ": " in line)
+    known = {server.db: "live", server.restored: "restored", server.before: "before"}
+    names = {known[line] for line in lines if line in known}
+    advice = _advice(names, shown["Load"], shown["Last load"], shown["Pause"], shown["Copy of the backup"])
+    return shown["Site, worker, Dagster"].split()[0], advice
+
+
+STEP_4, STEP_8, LATER = "#step-4-make-the", "#step-8-start-the", "#later-delete-the"
+
+
+def test_where_am_i_has_an_answer_for_every_state() -> None:
+    spares = [set[str](), {"restored"}, {"before"}, {"restored", "before"}]
+    loads, lasts = ("RUNNING", "not running"), ("LOADED", "LOAD FAILED", "none")
+    for state in itertools.product(spares, loads, lasts, ("ON", "off"), ("there", "not there")):
+        spare, load, last, pause, copy = state
+        advice = _advice({"live", *spare}, load, last, pause, copy)
+        to_step_8 = spare == {"before"} and last == "LOADED" and pause == "ON" and load != "RUNNING"
+        assert ("You have swapped" in advice) == to_step_8, state
+        if "before" in spare and load != "RUNNING":
+            assert (STEP_8 if to_step_8 else LATER) in advice, state
+        assert "(#what-stop-means)" in _advice(spare, load, last, pause, copy)  # without the live one
+    before_the_table = _part("Where am I?").split("| What it shows")[0].split("```")[-1]
+    assert "isn't `active`" in before_the_table and "(#give-up-before-the-swap)" in before_the_table
+
+
+def test_an_older_spare_is_not_taken_for_a_swap(server: Server) -> None:
+    """An earlier restore left its old database and its log, and the reader has passed over that in step 0."""
+    server.make_database(server.db, "the live one")
+    server.make_database(server.before, "an older one")
+    server.write_backup()
+    server.copy.mkdir()
+    (server.copy / "load.log").write_text("LOADED\n")
+    server.choose()
+    server.type(_boxes("Step 1.")[0])
+    site, advice = _look(server)
+    assert site == "active" and "You have swapped" not in advice and LATER in advice
+    # Nor after a load whose new database has been deleted again.
+    server.create_restored()
+    assert server.load() == "LOADED"
+    assert server.type(_box("Step 3.", "dropdb")).splitlines()[-1] == "DELETED"
+    assert "You have swapped" not in _look(server)[1]
+
+
+def test_an_older_spare_never_leaves_the_site_down(loaded: Server) -> None:
+    """Found only by the swap: the way out starts the site, deletes the older one, and goes on."""
+    server = loaded
+    server.make_database(server.before, "an older one")
+    shown = server.type(_box("Step 6.", "systemctl stop"), _box(*SWAP))
+    assert "already exists" in shown and shown.splitlines()[-1] == "NOT SWAPPED"
+    site, advice = _look(server)
+    assert site == "inactive" and LATER in advice
+    before_the_table = _part("Where am I?").split("| What it shows")[0].split("```")[-1]
+    assert "isn't in the list" not in before_the_table  # it is started whatever the list shows
+    server.type(_box("Give up", "systemctl start"))
+    assert _look(server) == ("active", advice)
+    server.type(_box("Later:", "dropdb"))
+    assert STEP_4 in _look(server)[1]
+    assert server.holds() == {server.db: "the live one", server.restored: "the backup"}
+
+
 @pytest.mark.parametrize("how", ["signed in again", "in another folder"])
 def test_without_the_name_every_database_command_refuses(loaded: Server, how: str) -> None:
     server = loaded
@@ -641,7 +791,7 @@ def test_without_the_name_every_database_command_refuses(loaded: Server, how: st
     for box in boxes:
         shown = server.type(*before, box, first=False, folder=server.root)
         assert "type the first block again" in shown, box
-        assert not re.search(r"^(LOADED|CREATED|READY|SWAPPED|DELETED|GIVEN UP)", shown, re.MULTILINE), box
+        assert not re.search(r"^(LOADED|CREATED|READY|SWAPPED|DELETED|GIVEN UP|NOTHING LEFT)", shown, re.MULTILINE), box
     assert "postgres" not in server.calls()
     assert server.holds() == holds
     assert server.paused() and (server.copy / "backup.sql.gz").exists()
