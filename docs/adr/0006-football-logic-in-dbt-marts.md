@@ -10,7 +10,7 @@ Standings, tie-breaks, matchweeks, streaks, records, Elo and head-to-head were c
 
 Every deterministic football fact is a dbt model: staging → intermediate → marts, with unit tests for the logic (tie-breaks, cutoffs, streaks, Elo), generic tests on keys, and enforced contracts on every mart the site reads (tagged `serving`). Elo is computed in a dbt Python model (`int_elo_ratings`). The browser keeps only interactive work: the attack-and-defence fit, the Monte Carlo projection, drawing and interaction. The duplicated Python and JavaScript were deleted.
 
-A matchweek ends at midnight in London, for everybody. The page used to work it out in each visitor's own time zone, so two people could see different tables. London's time zone also handles the clock changes.
+A matchweek ends at midnight in London, for everybody. The page used to work it out in each visitor's own time zone, so two people could see different tables. London's time zone also handles the clock changes. Where too few games have a round number, weeks of seven days are used instead, and after a clock change those end an hour earlier or later.
 
 ## Consequences
 

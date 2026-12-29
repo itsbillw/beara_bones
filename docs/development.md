@@ -30,6 +30,7 @@ make install-hooks
 | `make test-store`    | Test against a real S3 store, Garage (needs Docker and rclone)                                 |
 | `make coverage`      | All tests, with a coverage report                                                              |
 | `make lint`          | Formatting, types and security checks, through pre-commit                                      |
+| `make dbt-checks`    | Check the structure of the football calculations (needs `hub.getdbt.com`)                      |
 | `make typecheck`     | Types only: strict for the site, pipeline and scripts, relaxed for tests                       |
 | `make lighthouse`    | Check the pages against their speed budgets (needs Chrome and Node)                            |
 | `make audit`         | Check the locked packages for known vulnerabilities ([ADR-0021](adr/0021-dependency-audit.md)) |

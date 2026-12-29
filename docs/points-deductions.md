@@ -69,7 +69,7 @@ What to know about some of these:
 
 ## Final points and places
 
-Every season on the live site, 109 of them, was built twice from the site's own saved results on 28 December 2026: "Before" is without the list, and "Now" is with it. **All 33 match a published table on both points and place.** Two of those seasons are still being played: the pages count 23 games for Southampton and 14 for Marseille, and so do ours. No tie needed explaining: Spain and Italy separate level clubs in their own way, but none of these clubs was affected.
+Every season on the live site, 109 of them, was built twice from the site's own saved results on 27 December 2026: "Before" is without the list, and "Now" is with it. **All 33 match a published table on both points and place.** Two of those seasons are still being played: the pages count 23 games for Southampton and 14 for Marseille, and so do ours. No tie needed explaining: Spain and Italy separate level clubs in their own way, but none of these clubs was affected.
 
 "Published" links the page that prints the points and the place. I searched one site at a time, or used a row only where the search named the page it came from. As above, I read what the search said about the page, not the page itself. **Most of these tables are Wikipedia's.** Only Portsmouth, Wigan in 2022/23, Metz, Nice, Lyon and Marseille have another publisher too, or instead. A second publisher for the others: not checked.
 
