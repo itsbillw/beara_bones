@@ -359,9 +359,10 @@ def test_a_mistyped_file_name_never_checks_an_earlier_copy(server: Server) -> No
     server.choose()
     assert "WHOLE" in server.type(*_boxes("Step 2."))
     assert "No such file" in server.choose("mistyped.sql.gz")
-    shown = server.type(*_boxes("Step 2."))
+    shown = server.type(*_boxes("Step 2."), *_boxes("Where am I?"))
     assert "BAD" in shown
     assert "WHOLE" not in shown
+    assert "Copy of the backup: not there" in shown
 
 
 def test_the_copy_of_the_backup_is_private(server: Server) -> None:
@@ -441,6 +442,14 @@ def test_the_load_runs_as_the_sites_user(server: Server) -> None:
     server.write_backup(extra=f"COPY (SELECT 1) TO PROGRAM 'touch {server.root}/harm';")
     server.choose()
     assert server.load() == "LOAD FAILED"
+
+
+def test_a_load_without_a_copy_of_the_backup_has_an_answer(server: Server) -> None:
+    server.make_database(server.db)
+    server.create_restored()
+    assert "No such file or directory" in server.type(_box("Step 3.", "nohup"))
+    answers = [line for line in _part("Step 3.").splitlines() if '"No such file or directory"' in line]
+    assert len(answers) == 1 and "(#step-0-sign-in-and-choose-the-backup)" in answers[0]
 
 
 @pytest.mark.parametrize("there", [False, True], ids=["no such user", "another user of the server"])
@@ -692,14 +701,15 @@ def test_where_am_i_tells_the_states_apart(loaded: Server) -> None:
     assert not server.copy.exists()
 
 
-def _advice(names: set[str], load: str, last: str, pause: str, copy: str) -> str:
-    """The table of "Where am I?", read as a person would: the first row that fits what the box shows."""
+def _advice(names: set[str], load: str, last: str, pause: str, copy: str, step_9: bool = False) -> str:
+    """The table of "Where am I?": the first row that fits what the box shows. Each row is taken at its word,
+    so "Live and `restored_…`" also fits when the third name is there."""
     facts = {
         "The live name isn't in the list": "live" not in names,
         "`Load: RUNNING`": load == "RUNNING",
-        "Live and `before_restore_…`": names == {"live", "before"},
-        "`before_restore_…` is in the list, in any other case": "before" in names,
-        "Live and `restored_…`": names == {"live", "restored"},
+        "All three names": names == {"live", "restored", "before"},
+        "Live and `before_restore_…`": {"live", "before"} <= names,
+        "Live and `restored_…`": {"live", "restored"} <= names,
         "Only live": names == {"live"},
         "`Last load: LOADED`": last == "LOADED",
         "another `Last load`": last != "LOADED",
@@ -707,7 +717,7 @@ def _advice(names: set[str], load: str, last: str, pause: str, copy: str) -> str
         "the pause is `off`": pause == "off",
         "the copy of the backup is there": copy == "there",
         "the copy isn't there": copy == "not there",
-        "you were in step 9": False,  # only the reader knows
+        "you were in step 9": step_9,  # only the reader knows
     }
     rows = re.findall(r"^\| (.+?) +\| (.+?) +\|$", _part("Where am I?"), re.MULTILINE)[2:]
     assert len(rows) > 5
@@ -730,14 +740,22 @@ STEP_4, STEP_8, LATER = "#step-4-make-the", "#step-8-start-the", "#later-delete-
 def test_where_am_i_has_an_answer_for_every_state() -> None:
     spares = [set[str](), {"restored"}, {"before"}, {"restored", "before"}]
     loads, lasts = ("RUNNING", "not running"), ("LOADED", "LOAD FAILED", "none")
-    for state in itertools.product(spares, loads, lasts, ("ON", "off"), ("there", "not there")):
-        spare, load, last, pause, copy = state
-        advice = _advice({"live", *spare}, load, last, pause, copy)
-        to_step_8 = spare == {"before"} and last == "LOADED" and pause == "ON" and load != "RUNNING"
-        assert ("You have swapped" in advice) == to_step_8, state
-        if "before" in spare and load != "RUNNING":
-            assert (STEP_8 if to_step_8 else LATER) in advice, state
-        assert "(#what-stop-means)" in _advice(spare, load, last, pause, copy)  # without the live one
+    for state in itertools.product(spares, loads, lasts, ("ON", "off"), ("there", "not there"), (True, False)):
+        spare, load, last, pause, copy, step_9 = state
+        advice = _advice({"live", *spare}, load, last, pause, copy, step_9)
+        swapped = spare == {"before"} and last == "LOADED" and load != "RUNNING"
+        assert ("You have swapped" in advice) == (swapped and pause == "ON"), state
+        assert ("restore is done" in advice) == (swapped and pause == "off"), state
+        if load == "RUNNING":
+            assert "again every few minutes" in advice, state
+        elif "before" in spare:
+            assert (STEP_8 if swapped and pause == "ON" else LATER) in advice, state
+        elif spare == {"restored"} and step_9:
+            assert "#step-9-only-if" in advice, state
+        elif spare == {"restored"} and last != "LOADED":  # nothing can be loaded without the copy
+            assert ("#step-3-load" in advice) == (copy == "there"), state
+            assert ("#give-up-before-the-swap" in advice) == (copy == "not there"), state
+        assert "(#what-stop-means)" in _advice(spare, load, last, pause, copy, step_9)  # without the live one
     before_the_table = _part("Where am I?").split("| What it shows")[0].split("```")[-1]
     assert "isn't `active`" in before_the_table and "(#give-up-before-the-swap)" in before_the_table
 
@@ -758,6 +776,21 @@ def test_an_older_spare_is_not_taken_for_a_swap(server: Server) -> None:
     assert server.load() == "LOADED"
     assert server.type(_box("Step 3.", "dropdb")).splitlines()[-1] == "DELETED"
     assert "You have swapped" not in _look(server)[1]
+
+
+def test_two_leftovers_end_in_a_clean_start(loaded: Server) -> None:
+    """Both old names are there. "Later" deletes the copy of the backup too, so nothing is left to load."""
+    server = loaded
+    server.make_database(server.before, "an older one")
+    box = _box("Step 0.", "before_restore_")
+    answer = _part("Step 0.").split("- A name that begins with `before_restore_`")[1].split("\n   - ")[0]
+    assert "`restored_`" in answer and "(#give-up-before-the-swap)" in answer
+    assert answer.index("oldest of its ten") < answer.index("Do the whole of")  # or it is too late to stop
+    server.type(_box("Later:", "dropdb"), _box("Later:", "rmdir"))
+    advice = _look(server)[1]
+    assert "#give-up-before-the-swap" in advice and "#step-3-load" not in advice
+    server.type(_box("Give up", "dropdb"))
+    assert server.type(box).splitlines()[-1] == "NOTHING LEFT"
 
 
 def test_an_older_spare_never_leaves_the_site_down(loaded: Server) -> None:
@@ -795,6 +828,33 @@ def test_without_the_name_every_database_command_refuses(loaded: Server, how: st
     assert "postgres" not in server.calls()
     assert server.holds() == holds
     assert server.paused() and (server.copy / "backup.sql.gz").exists()
+
+
+# --- After losing the Pi: the parts of the guide that set up a new one ---
+
+
+def test_every_place_for_the_database_users_name_is_listed() -> None:
+    """On a new Pi it must be the old one's name, wherever the setting up types it."""
+    guide = (REPO / "docs/deployment.md").read_text()
+    setting_up = "\n".join(_boxes_in(guide.split("\n## Requirements\n")[1].split("\n## Updating\n")[0]))
+    places = set(re.findall(r"(?<!\S)(?=(\S+)[ =]beara_bones(?![\w./]))", setting_up))
+    users = {"--pwprompt", "OWNER", "-U", "DB_USER", "-O"}
+    assert places == users | {"DATABASE", "DB_NAME", "beara_bones", "Description"}  # and names of other things
+    (listed,) = [line for line in _part("After losing the Pi").splitlines() if "database user the old name" in line]
+    assert [place for place in sorted(users | {"~/.pgpass"}) if place not in listed] == []
+
+
+def test_a_new_pi_sends_nothing_off_site_before_the_restore() -> None:
+    """Setting that part up runs it once: the empty database would become the newest backup."""
+    items = re.split(r"^(?=\d+\. )", _part("After losing the Pi"), flags=re.MULTILINE)[1:]
+    later = ["(#off-site-backups-and-the-restore-test)", "(#self-deploying)"]
+    (setting_up,) = [item for item in items if "(#requirements)" in item]
+    assert "Leave out" in setting_up and all(link in setting_up for link in later)
+    assert all(link in items[-1] for link in later)
+    # The old copies are fetched before that, by a part of its own.
+    assert "\n### Restoring from off-site\n" in (REPO / "docs/deployment.md").read_text()
+    assert "(#restoring-from-off-site)" in items[0]
+    assert not any(link in item for item in items if item not in (setting_up, items[-1]) for link in later)
 
 
 # --- Rules for the words of the boxes ---
