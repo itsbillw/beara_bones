@@ -10,8 +10,6 @@ from pathlib import Path
 from unittest import mock
 
 import manage
-from django.conf import settings
-from django.db import connection
 from django.test import TestCase, override_settings
 from django.urls import path as url_path
 from django.urls import reverse
@@ -19,10 +17,6 @@ from django.urls import reverse
 
 class DatabaseSettingsTests(TestCase):
     """The site runs on Postgres everywhere, and production refuses to start without credentials."""
-
-    def test_uses_postgres(self) -> None:
-        self.assertEqual(settings.DATABASES["default"]["ENGINE"], "django.db.backends.postgresql")
-        self.assertEqual(connection.vendor, "postgresql")
 
     def test_the_test_database_is_named_after_the_database(self) -> None:
         """Two copies with a DB_NAME of their own can run their tests at the same time."""

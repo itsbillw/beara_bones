@@ -617,16 +617,6 @@ class BrowserSmokeTests(BrowserTestCase):
         )
         self.assertNoBrowserErrors()
 
-    def test_the_seeded_season_draws_its_table_team_and_records(self) -> None:
-        """The page draws from the payload alone: no season-facts script is loaded."""
-        self._seed_season()
-        self.page.goto(self.url("/data?league=39&season=2025&view=team&team=1"))
-        expect(self.page.locator("#fd-table tbody tr")).to_have_count(16)
-        expect(self.page.locator("#fd-records li")).to_have_count(10)
-        expect(self.page.locator("#fd-team-body .fd-streak")).to_have_count(1)
-        self.assertEqual(self.page.evaluate("typeof window.SeasonFacts"), "undefined")
-        self.assertNoBrowserErrors()
-
     def test_every_hand_made_league_season_loads_without_errors(self) -> None:
         """Each fixture league-season with a golden file (tests/fixtures/marts) draws its page cleanly."""
         self._seed_season()

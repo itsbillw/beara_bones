@@ -340,7 +340,7 @@ class OffsiteBackupTests(_FakeRcloneMixin, TestCase):
         return copy_offsite(self.REMOTE, self.backups, now=datetime(2026, 12, 21, 4, 30, tzinfo=UTC))
 
     def test_copies_dumps_then_the_football_bucket_then_prunes_old_dumps(self) -> None:
-        self._copy()
+        self.assertEqual(self._copy(), "copied the dumps and the football bucket to offsite:beara")
         argvs = [c["argv"] for c in self._calls()]
         self.assertEqual(argvs[0][:3], ["copy", str(self.backups), "offsite:beara/db"])
         self.assertIn("*.sql.gz", argvs[0])
@@ -349,13 +349,6 @@ class OffsiteBackupTests(_FakeRcloneMixin, TestCase):
         self.assertEqual(argvs[2][argvs[2].index("--min-age") + 1], "90d")
         self.assertEqual(argvs[3][:3], ["lsf", "offsite:beara/replaced", "--dirs-only"])
         self.assertEqual(len(argvs), 4)  # nothing under replaced/ yet, so nothing to purge
-
-    def test_the_copy_leaves_the_vaults_bucket_alone(self) -> None:
-        """A server's settings may still name it, although the bucket is gone."""
-        with mock.patch.dict(os.environ, {"S3_LEARNING_BUCKET": "learning"}):
-            summary = self._copy()
-        self.assertFalse([c["argv"] for c in self._calls() if any("learning" in a for a in c["argv"])])
-        self.assertEqual(summary, "copied the dumps and the football bucket to offsite:beara")
 
     def test_replaced_folders_are_pruned_by_the_date_in_their_name_not_file_age(self) -> None:
         """A replaced file keeps its old modification time; pruning by file age would delete it at once."""

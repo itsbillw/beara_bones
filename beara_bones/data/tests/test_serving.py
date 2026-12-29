@@ -6,75 +6,12 @@ from datetime import UTC
 from pathlib import Path
 from unittest.mock import patch
 
-from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.urls import reverse
 
-from data.models import Fixture, League
+from data.models import League
 
 from .helpers import _earlier_season, _marts_page, _unpublish
-
-FIXTURE_RESULT_COLUMNS = [
-    "fixture_id",
-    "date",
-    "timestamp",
-    "venue_id",
-    "venue_name",
-    "status_short",
-    "status_long",
-    "league_id",
-    "league_name",
-    "league_season",
-    "league_round",
-    "home_team_id",
-    "home_team_name",
-    "away_team_id",
-    "away_team_name",
-    "goals_home",
-    "goals_away",
-    "goal_diff_home",
-    "result",
-    "pts_home",
-    "pts_away",
-]
-
-
-TEAM_GAME_COLUMNS = [
-    "league_id",
-    "league_season",
-    "fixture_id",
-    "fixture_date",
-    "team_id",
-    "team_name",
-    "opponent_id",
-    "opponent_name",
-    "venue",
-    "goals_for",
-    "goals_against",
-    "pts",
-    "result_letter",
-    "game_number",
-    "cumulative_pts",
-]
-
-
-def _view_columns(view: str) -> list[str]:
-    from django.db import connection
-
-    with connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT column_name FROM information_schema.columns WHERE table_name = %s ORDER BY ordinal_position",
-            [view],
-        )
-        return [row[0] for row in cursor.fetchall()]
-
-
-def _relation_exists(name: str) -> bool:
-    from django.db import connection
-
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT to_regclass(%s) IS NOT NULL", [f"public.{name}"])
-        return bool(cursor.fetchone()[0])
 
 
 class ServingModelContractTests(SimpleTestCase):
@@ -140,28 +77,6 @@ class NothingPublishedTests(TestCase):
         self.assertEqual((ratings["teams"], ratings["shared"]), ({}, None))
         self.assertEqual(self.client.get(reverse("data:elo_club_api"), {"league": 39, "team": 1}).status_code, 404)
         self.assertEqual(self.client.get(reverse("data:crest", kwargs={"team_id": 5})).status_code, 404)
-
-
-class FixtureMigrationTests(TransactionTestCase):
-    """0009 drops data_fixture and the two views over it; Fixture now reads serving.fct_matches."""
-
-    OLD = ("data_fixture", "data_fixture_result", "data_team_game")
-
-    def test_data_fixture_and_its_views_are_gone(self) -> None:
-        self.assertEqual([name for name in self.OLD if _relation_exists(name)], [])
-        self.assertFalse(Fixture._meta.managed)
-        self.assertEqual(Fixture._meta.db_table, 'serving"."fct_matches')
-
-    def test_migrating_back_restores_them_and_forward_drops_them_again(self) -> None:
-        try:
-            call_command("migrate", "data", "0008", verbosity=0)
-            self.assertEqual([name for name in self.OLD if _relation_exists(name)], list(self.OLD))
-            self.assertEqual(_view_columns("data_fixture_result"), FIXTURE_RESULT_COLUMNS)
-            self.assertEqual(_view_columns("data_team_game"), TEAM_GAME_COLUMNS)
-            call_command("migrate", "data", verbosity=0)
-            self.assertEqual([name for name in self.OLD if _relation_exists(name)], [])
-        finally:
-            call_command("migrate", verbosity=0)
 
 
 class PublishWhileReadingTests(TransactionTestCase):

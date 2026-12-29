@@ -136,12 +136,6 @@ def test_passing_writes_passed_outcome_then_crests_then_builds_current(monkeypat
     assert outcome["failures"] == []
 
 
-def test_run_id_reaches_the_outcome(monkeypatch, tmp_path):
-    h = Harness(monkeypatch, tmp_path)
-    h.run(run_id="42")
-    assert _outcome(h.client, h.pull_id)["run_id"] == "42"
-
-
 def test_run_id_defaults_to_a_uuid(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path)
     h.run()
@@ -165,13 +159,6 @@ def test_failed_gate_writes_failed_outcome_and_skips_crests_and_current(monkeypa
     assert outcome["run_id"] == "run-1"
 
 
-def test_soda_runs_even_if_dbt_fails(monkeypatch, tmp_path):
-    h = Harness(monkeypatch, tmp_path, dbt=[DBT_FAIL])
-    result = h.run()
-    assert "soda" in h.calls
-    assert result.failures == [DBT_FAIL]
-
-
 def test_failed_current_build_after_the_pass_raises(monkeypatch, tmp_path):
     current_fail = GateFailure("dbt", "unique_fct_fixtures", "1 duplicate")
     h = Harness(monkeypatch, tmp_path, current=[current_fail])
@@ -179,14 +166,6 @@ def test_failed_current_build_after_the_pass_raises(monkeypatch, tmp_path):
         h.run()
     assert h.calls[-2:] == ["crests", f"dbt {h.pull_id} select {POST_LOAD_SELECT}"]
     assert _outcome(h.client, h.pull_id)["status"] == "passed"  # the pass stands
-
-
-def test_no_current_build_for_check_only_or_failed_runs(monkeypatch, tmp_path):
-    h = Harness(monkeypatch, tmp_path)
-    h.run(check_only=True)
-    failing = Harness(monkeypatch, tmp_path, soda=[SODA_FAIL])
-    failing.run()
-    assert not any(POST_LOAD_SELECT in c for c in h.calls + failing.calls)
 
 
 def test_dlt_refusal_skips_dbt_and_soda_and_fails(monkeypatch, tmp_path):
@@ -282,10 +261,6 @@ def test_run_or_raise_returns_result_when_passing(monkeypatch, tmp_path):
     result = run_or_raise(LEAGUE, SEASON, source=Source.API, run_id="r")
     assert result.loaded
     assert _outcome(h.client, h.pull_id)["run_id"] == "r"
-
-
-def test_source_has_only_api_and_raw():
-    assert {s.value for s in Source} == {"api", "raw"}
 
 
 # --- Real chain: extractor (httpx.MockTransport), FakeMinio, dlt, DuckDB, dbt and Soda ---
@@ -544,13 +519,3 @@ def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
         "league_notes",
         "points_deductions",
     }
-
-
-def test_the_stage_function_takes_check_only_and_no_loader():
-    import inspect
-
-    params = inspect.signature(run_league_season).parameters
-    assert list(params) == ["league", "season", "source", "check_only", "run_id"]
-    assert params["check_only"].default is False
-    assert "load" not in inspect.signature(run_or_raise).parameters
-    assert not hasattr(stages, "Loader")

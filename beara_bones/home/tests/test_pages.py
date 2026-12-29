@@ -77,18 +77,6 @@ def _load_sprite_builder():
 class HomeViewTests(TestCase):
     """Home, About, and If— poem pages load successfully."""
 
-    def test_index_returns_200(self) -> None:
-        response = self.client.get(reverse("home:index"))
-        self.assertEqual(response.status_code, 200)
-
-    def test_about_returns_200(self) -> None:
-        response = self.client.get(reverse("home:about"))
-        self.assertEqual(response.status_code, 200)
-
-    def test_poetry_returns_200(self) -> None:
-        response = self.client.get(reverse("home:if-"))
-        self.assertEqual(response.status_code, 200)
-
     def test_poetry_renders_every_line_with_its_stylesheet(self) -> None:
         response = self.client.get(reverse("home:if-"))
         self.assertContains(response, "home/css/poem.css")

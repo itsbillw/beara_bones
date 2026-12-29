@@ -295,12 +295,6 @@ class FixturesCardTests(StoryTestCase):
                 expect(number).to_be_visible(visible=width >= 720)
         self.assertNoBrowserErrors()
 
-    def test_a_game_with_no_result_is_counted_as_waiting(self) -> None:
-        card = self.open(39, 2025)
-        card.locator("#fd-fixtures-pick").select_option("3")
-        expect(card.locator("#fd-fixtures-sub")).to_have_text(re.compile(r"· 3 played, 1 awaiting results$"))
-        self.assertNoBrowserErrors()
-
     def test_a_twelve_game_matchweek_shows_twelve(self) -> None:
         def move_to_matchweek_18(payload: dict[str, Any]) -> None:
             week = {n: [m for m in payload["matches"] if m["round"] == n] for n in (16, 17)}

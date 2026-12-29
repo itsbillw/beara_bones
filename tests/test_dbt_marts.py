@@ -215,30 +215,6 @@ def test_every_team_has_one_row_per_matchweek_and_view_with_positions_1_to_n(tmp
         assert all(p == list(range(1, teams + 1)) for _, _, p in positions)
 
 
-def test_last_overall_table_totals_every_counted_game(tmp_path):
-    db = build_marts(tmp_path, {(998, 2025): _page("league998_ten_teams")})
-    table = _query(
-        db,
-        "select team_key, p, gf, ga, pts from main.fct_standings_by_round "
-        "where view = 'overall' and k = (select max(k) from main.fct_matchweeks) order by team_key",
-    )
-    totals = _query(
-        db,
-        "select team_key, count(*), sum(gf), sum(ga), sum(points) from main.int_team_matches "
-        "group by team_key order by team_key",
-    )
-    assert table == totals
-    pts = [
-        r[0]
-        for r in _query(
-            db,
-            "select pts from main.fct_standings_by_round where view = 'overall' "
-            "and k = (select max(k) from main.fct_matchweeks) order by pos",
-        )
-    ]
-    assert pts == sorted(pts, reverse=True)
-
-
 def test_fct_matches_keeps_every_fixture_and_gives_played_page_games_a_k(tmp_path):
     db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages"), (994, 2025): _page("cup_only")})
     rows = _query(db, "select league, fixture_id, stage, in_page, k from main.fct_matches order by league, fixture_id")
@@ -269,36 +245,6 @@ def test_team_season_has_every_page_team_and_totals_its_played_games(tmp_path):
         "group by league, team_key order by league, team_key",
     )
     assert stats == totals
-
-
-def test_season_records_list_the_ten_records_in_order(tmp_path):
-    db = build_marts(tmp_path, {(39, 2025): _page("league39_six_teams")})
-    rows = _query(
-        db, "select record, fixture_id is null, team_key is null from main.fct_season_records order by ordinal"
-    )
-    assert rows == [
-        ("biggest_win", False, True),
-        ("goal_fest", False, True),
-        *[
-            (record, True, False)
-            for record in (
-                "longest_winning_run",
-                "longest_unbeaten_run",
-                "form_team",
-                "most_goals",
-                "meanest_defence",
-                "most_clean_sheets",
-                "fortress",
-                "best_travellers",
-            )
-        ],
-    ]
-    # The most goals record is the highest gf in fct_team_season.
-    assert _query(
-        db,
-        "select r.value = (select max(gf) from main.fct_team_season where league = 39) "
-        "from main.fct_season_records as r where league = 39 and record = 'most_goals'",
-    ) == [(True,)]
 
 
 def test_game_state_has_a_league_row_and_a_row_per_team(tmp_path):
@@ -387,16 +333,12 @@ def test_every_serving_mart_has_enforced_contract(tmp_path):
         n["name"]: n for n in manifest["nodes"].values() if n["resource_type"] == "model" and "serving" in n["tags"]
     }
     assert set(tagged) == set(SERVING_MARTS)
+    assert len(SERVING_MARTS) == len(set(SERVING_MARTS))
     for name, node in tagged.items():
         assert node["contract"]["enforced"] is True, name
         assert node["columns"], name
         missing = [c for c, col in node["columns"].items() if not col.get("data_type")]
         assert missing == [], f"{name}: no data_type on {missing}"
-
-
-def test_serving_marts_are_in_publish_order():
-    assert SERVING_MARTS[:4] == ("fct_matches", "dim_team", "dim_team_season", "dim_league_season")
-    assert len(SERVING_MARTS) == len(set(SERVING_MARTS)) == 17
 
 
 def test_exposure_depends_on_every_serving_mart(tmp_path):

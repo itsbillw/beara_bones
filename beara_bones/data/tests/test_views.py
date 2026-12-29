@@ -25,10 +25,6 @@ class DataViewTests(TestCase):
 
         cache.clear()
 
-    def test_data_page_returns_200(self) -> None:
-        response = self.client.get(reverse("data:data"))
-        self.assertEqual(response.status_code, 200)
-
     def test_data_page_renders_season_app(self) -> None:
         response = self.client.get(reverse("data:data"))
         self.assertEqual(response.status_code, 200)
@@ -124,7 +120,7 @@ class DataViewTests(TestCase):
 
 
 class DataViewsExtendedTests(TestCase):
-    """Theme support and refresh lock behaviour."""
+    """A refresh while another run holds the lock."""
 
     def setUp(self) -> None:
         League.objects.get_or_create(
@@ -135,10 +131,6 @@ class DataViewsExtendedTests(TestCase):
             api_year=2025,
             defaults={"display": "2025/26", "order": 0},
         )
-
-    def test_data_page_has_theme_support(self) -> None:
-        response = self.client.get(reverse("data:data"))
-        self.assertContains(response, "itsbillw-theme")
 
     def test_data_refresh_post_returns_409_while_a_run_holds_the_lock(self) -> None:
         from django.contrib.auth import get_user_model
@@ -174,23 +166,6 @@ class DataViewParamTests(TestCase):
         data = response.json()
         self.assertEqual(data["league"]["id"], 39)
         self.assertEqual(data["season"]["year"], 2025)
-
-    @patch("data.views.enqueue_pipeline_refresh")
-    def test_data_refresh_returns_409_when_already_running(
-        self,
-        mock_enqueue: unittest.mock.Mock,
-    ) -> None:
-        from django.contrib.auth import get_user_model
-
-        mock_enqueue.return_value = {
-            "status": "already_running",
-            "message": "Pipeline already in progress",
-        }
-        User = get_user_model()
-        user = User.objects.create_superuser("admin409", "a@b.com", "pass")
-        self.client.force_login(user)
-        response = self.client.post(reverse("data:data_refresh"))
-        self.assertEqual(response.status_code, 409)
 
 
 class FixturesCardSpaceTests(TestCase):

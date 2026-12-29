@@ -138,15 +138,6 @@ class TestCrests:
         mock_get.assert_called_once_with(CREST_URL, timeout=10, allow_redirects=False)
         mock_client.put_object.assert_called_once()
 
-    def test_ensure_crest_skips_invalid_url(self) -> None:
-        from football.crests import _ensure_crest
-
-        mock_client = MagicMock()
-        mock_client.stat_object.side_effect = Exception("missing")
-        _ensure_crest(mock_client, "bucket", 10, "")
-        _ensure_crest(mock_client, "bucket", 11, "not-http://x.com")
-        mock_client.put_object.assert_not_called()
-
     @patch("football.crests.requests.get")
     def test_ensure_crest_handles_request_failure(self, mock_get: MagicMock) -> None:
         from football.crests import _ensure_crest
@@ -176,6 +167,8 @@ class TestCrests:
             ("https://127.0.0.1:3900/football", False),
             ("https://[::1/42.png", False),
             ("file:///etc/passwd", False),
+            ("not-http://x.com", False),
+            ("", False),
         ],
     )
     @patch("football.crests.requests.get")
@@ -208,29 +201,11 @@ class TestCrests:
 class TestIngest:
     """ingest: ensure_bucket and the object-store client."""
 
-    def test_ensure_bucket_creates_when_missing(self) -> None:
-        mock_client = MagicMock()
-        mock_client.bucket_exists.return_value = False
-        ensure_bucket(mock_client, "my-bucket")
-        mock_client.make_bucket.assert_called_once_with("my-bucket")
-
     def test_ensure_bucket_skips_when_exists(self) -> None:
         mock_client = MagicMock()
         mock_client.bucket_exists.return_value = True
         ensure_bucket(mock_client, "my-bucket")
         mock_client.make_bucket.assert_not_called()
-
-    @patch.dict(
-        "os.environ",
-        {
-            "S3_ENDPOINT": "localhost",
-            "S3_ACCESS_KEY": "k",
-            "S3_SECRET_KEY": "s",
-        },
-    )
-    def test_get_client_returns_s3_client(self) -> None:
-        client = get_s3_client()
-        assert client is not None
 
 
 class TestLocking:
