@@ -10,11 +10,13 @@
 
 **Spec:** [the design](../specs/2026-12-29-no-lost-data-design.md), approved by the owner on 29 December 2026. Criterion numbers below are its numbers.
 
+**Reviewed:** [the plan review](../../releases/no-lost-data/plan-review.md), 29 December 2026. Four questions for the owner are at the end.
+
 **Lane:** high care.
 
 ## Global Constraints
 
-- Part A is pull request 1, and goes first. **Push no Part B commit until pull request 1 is merged.** Then restart the branch from `main` under the same name.
+- Part A is pull request 1, and goes first. **Start Part B only after pull request 1 is merged,** on the branch restarted from `main` under the same name. Built earlier, it would exist on one machine only.
 - No database change (migration) in either part. No new package. No new setting.
 - Test first: see each new test fail for the right reason before writing the code.
 - `uv` for everything, from the repo root. Never edit `tests/fixtures/marts/golden/` by hand. Never remove, skip or weaken a test.
@@ -29,10 +31,10 @@
 
 Five things that the design doesn't mention and that could catch somebody out. Each has a test in the task named.
 
-1. **A restore step typed twice, or in the wrong order.** Nothing may change, and the answer must say so. (A2)
+1. **A restore step typed twice, in the wrong order, or after the phone has signed in again.** Nothing may change, and the answer must say so. A password question must not swallow the next line. (A2, A3)
 2. **An old page after a restore.** Browsers keep a page under the number of its publish. A restored database counts from a lower number, so a number comes back and the browser shows its old page. (A2)
 3. **Refresh pressed three times in one afternoon, or a run over midnight.** That is one night, not three. (B5)
-4. **`make rebuild-football` between two refused nights.** It downloads nothing, so it must not restart the count or say "is updating again". (B5)
+4. **`make rebuild-football` between two refused nights.** It downloads nothing, so it must not restart the count or say "is updating again", then or weeks later. (B5)
 5. **Every league refused, a run of one league, or a failed publish.** The message must not say "The other 0 leagues are fine", or call leagues fine when nothing was published. (B5)
 
 ## Files
@@ -40,7 +42,7 @@ Five things that the design doesn't mention and that could catch somebody out. E
 | File                                                                                                | What it is for                                                       | Task   |
 | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------ |
 | `beara_bones/home/offsite.py`                                                                       | The restore test also looks for "dump complete"                      | A1     |
-| `docs/deployment.md`, `beara_bones/home/backup.py` (notes only)                                     | The new restore guide                                                | A2     |
+| `docs/deployment.md`, `beara_bones/home/backup.py` (notes only), the archived MariaDB guide         | The new restore guide                                                | A2     |
 | `tests/test_restore_guide.py` (new)                                                                 | Runs the guide's own commands                                        | A2     |
 | `docs/releases/no-lost-data/` (new files)                                                           | Trial results, deployment plans, decisions                           | A3, B8 |
 | `football/comparison.py` (new)                                                                      | What a copy holds, and whether to refuse a new one. No files, no web | B1     |
@@ -85,29 +87,88 @@ def test_a_cut_short_dump_in_a_sound_file_is_a_restore_failure(self) -> None:
 
 **Engineer:** platform-engineer. **Criteria:** 1, and the automated half of 3 and 4. **Before step 3,** ask the ux-expert one question: can somebody follow the draft from a phone?
 
-**Files:** Create `tests/test_restore_guide.py`. Modify `docs/deployment.md`, `beara_bones/home/backup.py` (its notes at the top), `docs/PROJECT_MAP.md`.
+**Files:** Create `tests/test_restore_guide.py`. Modify `docs/deployment.md`, `beara_bones/home/backup.py` (its notes at the top), `docs/PROJECT_MAP.md`, `docs/runbooks/archive/mariadb-to-postgres.md`.
 
 **Interfaces:** Produces the guide section `## Restore a database backup`, between "When the site is down" and "Alerts", with numbered parts `### Step 1.` to `### Step 10.`, then `### Where am I?`, `### Give up before the swap` and `### After losing the Pi`.
 
-**The commands.** Those marked ✓ were tried on 29 December on throwaway databases with Postgres 16. The builder writes the words around them. `${DB:?…}` makes a command stop and say so if the name isn't set, as after a dropped connection. Every `psql` that prints something has `-P pager=off`, or a long answer opens in a pager that a phone can't easily leave (tried).
+**Rules for every box in the guide,** each held by a test:
 
-| Step | Command                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | The block at the start of "When the site is down". Then `DB=$(sed -n 's/^DB_NAME=//p' .env \| tr -d "\"'")`, the same for `DBUSER` from `DB_USER`, and `echo "$DB $DBUSER"` ✓. The first name must be the one that the files in `backups/` begin with. `ls -l backups/`, then `mkdir -m 700 -p ~/restore && cp backups/FILE ~/restore/backup.sql.gz`. After every new sign-in, this block comes first again                                                                                                                                                                                                                                                     |
-| 1    | The guide's pause block. `flock -n data/football/.refresh.lock true && echo FREE \|\| echo BUSY` ✓                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| 2    | `bash -c "set -o pipefail; gunzip -c ~/restore/backup.sql.gz \| tail -n 12 \| grep -q 'PostgreSQL database dump complete' && echo WHOLE \|\| echo 'BAD: do not use this file'"` ✓                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| 3    | `df -h /var/lib/postgresql` and the live database's size: go on only with three times that size free. The guide's `CREATE DATABASE` line for `restored_$DB`, owned by `$DBUSER`. Then the load, in one block: `rm -f ~/restore/load.log`, then `sudo -v && nohup bash -c "set -o pipefail; gunzip -c ~/restore/backup.sql.gz \| sudo -n -u postgres psql -X -q -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -d restored_${DB:?type the first block again} && echo LOADED \|\| echo 'LOAD FAILED'" > ~/restore/load.log 2>&1 &`, then `tail -f ~/restore/load.log` ✓. Without the `rm`, the `LOADED` of an earlier try can be taken for this one (tried) |
-| 4    | `(cd beara_bones && DB_NAME="restored_${DB:?type the first block again}" DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run --no-dev python manage.py migrate)`. Then move the publish number past any that a browser has kept: `sudo -u postgres psql -X -At -P pager=off -d "restored_${DB:?type the first block again}" -c "SELECT setval(pg_get_serial_sequence('serving.publish_log', 'id'), extract(epoch FROM now())::bigint)"` ✓                                                                                                                                                                                                                   |
-| 5    | One loop over both names that prints the number of tables in `public`, of rows in `auth_user` and of rows in `data_league`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| 6    | The `flock` line again: it must say `FREE`. `sudo systemctl stop beara-web beara-worker beara-dagster.target`, then `systemctl is-active` for the same three                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| 7    | `sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 --single-transaction -c "ALTER DATABASE \"${DB:?type the first block again}\" RENAME TO \"before_restore_$DB\"" -c "ALTER DATABASE \"restored_$DB\" RENAME TO \"$DB\"" && echo SWAPPED \|\| echo 'NOT SWAPPED'` ✓. If it says that others are using the database, one `SELECT … FROM pg_stat_activity` shows who                                                                                                                                                                                                                                                                                                |
-| 8    | `sudo systemctl start` for the same three, `make publish-marts`, and only then the football page and the sign-in                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| 9    | Stop the three. Then step 7's command the other way round, ending in `SWAPPED BACK` or `NOT SWAPPED BACK` ✓. Start the three                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| 10   | `rm .deploy-hold`. When happy: `sudo -u postgres dropdb "before_restore_${DB:?type the first block again}"` and `rm -r ~/restore`, because the copy holds personal data                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+- **The administrator only creates, renames, deletes and lists databases.** Everything that opens the restored one runs as the site's own user, through `manage.py dbshell`. A backup is a list of commands, so loading it as the administrator would let a harmful one do anything (tried by the security review). `dbshell` takes the password from the settings, so no command line shows it.
+- **In a box with `sudo`, nothing comes on a line after it.** Join commands with `&&` instead. Otherwise a password question swallows the next line (tried).
+- **`${DB:?…}` guards every database command.** It stops and says so if the name isn't set, as after a new sign-in.
+- **`rm` names each file.** It never deletes "everything in a folder".
+- Every `psql` that prints something has `-P pager=off`, or a long answer opens in a pager that a phone can't easily leave (tried).
 
-"Where am I?" lists which of the three names exist, whether the three services run and whether the pause is on, with a table that says what each combination means and where to go. "Give up before the swap" is `sudo -u postgres dropdb --if-exists "restored_${DB:?type the first block again}"`, start the three, `rm .deploy-hold`: it is harmless after the swap, because that name is gone by then.
+**The commands.** Those marked ✓ were tried on 29 December on throwaway databases with Postgres 16. The builder writes the words around them.
 
-- [ ] **Step 1: Write the failing tests.** Take the commands out of the guide, as `_blocks` in `tests/test_self_deploy.py` does. Put a stand-in `sudo` first on `PATH` that drops `-u postgres`, `-n` and `-v`, give `psql` the test server through `PG*` variables, and run them in a temporary folder whose `.env` says `DB_NAME="zz_restore_guide"`, so no real database is ever named.
+Step 0, first box. After every new sign-in, it comes first again. The first name must be the one that the files in `backups/` begin with. ✓
+
+```bash
+cd /srv/beara_bones
+DB=$(sed -n 's/^DB_NAME=//p' .env | tr -d "\"'"); echo "$DB"
+site() { (cd beara_bones && DB_NAME="$1" DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run --no-dev python manage.py "${@:2}"); }
+```
+
+Step 0, second box, after `ls -l backups/`. A mistyped name can't leave an earlier copy behind. ✓
+
+```bash
+F=FILE
+mkdir -m 700 -p ~/beara-restore; rm -f ~/beara-restore/backup.sql.gz ~/beara-restore/name
+cp "backups/$F" ~/beara-restore/backup.sql.gz && echo "$F" > ~/beara-restore/name
+```
+
+Step 1. The guide's pause block, then `flock -n data/football/.refresh.lock true && echo FREE || echo BUSY`. ✓
+
+Step 2. The answer names the file. ✓
+
+```bash
+(set -o pipefail; gunzip -c ~/beara-restore/backup.sql.gz | tail -n 12 | grep -q 'PostgreSQL database dump complete') && echo "WHOLE: $(cat ~/beara-restore/name)" || echo "BAD: do not use $(cat ~/beara-restore/name)"
+```
+
+Step 3. First `df -h /var/lib/postgresql` and the live database's size (`site "$DB" dbshell`): go on only with three times that size free. Then create the database, with the live one's owner and language settings. ✓
+
+```bash
+echo "SELECT format('CREATE DATABASE %I OWNER %I TEMPLATE template0 ENCODING %L LC_COLLATE %L LC_CTYPE %L', 'restored_' || datname, pg_get_userbyid(datdba), pg_encoding_to_char(encoding), datcollate, datctype) FROM pg_database WHERE datname = :'db' \gexec" | sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -v db="${DB:?type the first block again}" && echo CREATED || echo 'NOT CREATED'
+```
+
+Then load it. No `sudo`, so no password. The load went on after the terminal was closed in the middle of it, and pasting the box twice did no harm. ✓ (with the development settings)
+
+```bash
+: "${DB:?type the first block again}"; nohup flock -n ~/beara-restore/load.lock bash -c "exec > ~/beara-restore/load.log 2>&1; set -o pipefail; cd beara_bones && gunzip -c ~/beara-restore/backup.sql.gz | DB_NAME=restored_$DB DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run --no-dev python manage.py dbshell -- -X -q -o /dev/null -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction && echo LOADED || echo 'LOAD FAILED'" > /dev/null 2>&1 & sleep 2; tail -f ~/beara-restore/load.log
+```
+
+It is one line on purpose: without the name, the whole line stops, so nobody sees the `LOADED` of an earlier try ✓. `VERBOSITY=terse` keeps the contents of a broken row, such as a scrambled password, off the screen. After `LOAD FAILED`: delete `restored_…` with the first command of "Give up", then step 3 again from its top.
+
+Step 4. The update, then three things before anybody can reach the restored database: sign every browser out, move the publish number past any that a browser has kept, and set the password if it has changed since the backup. ✓ (all but `changepassword`)
+
+```bash
+site "restored_${DB:?type the first block again}" migrate
+site "restored_${DB:?type the first block again}" dbshell -- -X -At -P pager=off -v ON_ERROR_STOP=1 -c "DELETE FROM django_session" -c "SELECT setval(pg_get_serial_sequence('serving.publish_log', 'id'), extract(epoch FROM now())::bigint)" && echo READY || echo 'NOT READY'
+```
+
+The guide says: "Your password is the one from the day of the backup. If you have changed it since, change it again now": `site "restored_${DB:?…}" changepassword NAME`.
+
+Step 5. One loop over both names with `site "$d" dbshell`: the number of tables and leagues, and **the names of the accounts**, not only how many. ✓
+
+| Step | Command                                                                                                                                                                                                                                                                                                                                                          |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 6    | The `flock` line again: it must say `FREE`. `systemctl is-active beara-web beara-worker beara-dagster.target`: write down which say `active`, and use only those from here on. `sudo systemctl stop` them, then `is-active` again                                                                                                                                |
+| 7    | `sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 --single-transaction -c "ALTER DATABASE \"${DB:?type the first block again}\" RENAME TO \"before_restore_$DB\"" -c "ALTER DATABASE \"restored_$DB\" RENAME TO \"$DB\"" && echo SWAPPED \|\| echo 'NOT SWAPPED'` ✓. If it says that others are using the database, one `SELECT … FROM pg_stat_activity` shows who |
+| 8    | On one line: `sudo systemctl start … && make publish-marts`. Only then the football page and the sign-in                                                                                                                                                                                                                                                         |
+| 9    | Only if something is wrong. If the pause is off already, put it on again. Stop the same ones, then step 7's command the other way round, ending in `SWAPPED BACK` or `NOT SWAPPED BACK` ✓. Start them. The rejected copy is called `restored_…` again, so this step ends with "Give up" below                                                                    |
+| 10   | `rm .deploy-hold`. The deletion comes later, under a heading of its own: see below                                                                                                                                                                                                                                                                               |
+
+**"Point of no return. After this you can't swap back."** Only when all four are true: the football page shows its table; you can sign in; one football update has finished well since the restore; and `make backup-db` has just saved a new copy. Then `sudo -u postgres dropdb "before_restore_${DB:?type the first block again}"`, and in a box of its own the deletion of `~/beara-restore`, because the copy holds personal data.
+
+**"Where am I?"** lists which of the three names exist, whether the services run, whether the pause is on, whether a load is running (`flock -n ~/beara-restore/load.lock true`) and whether `~/beara-restore` is still there. A table says what each combination means and where to go.
+
+**"Give up before the swap"** is `sudo -u postgres dropdb --if-exists "restored_${DB:?type the first block again}"`, start what step 6 stopped, `rm .deploy-hold`, and delete `~/beara-restore`, joined with `&&` so that a refusal stops the rest. It is harmless after the swap, because that name is gone by then. While a load is running, Postgres refuses it.
+
+- [ ] **Step 1: Write the failing tests.** Take the commands out of the guide, as `_blocks` in `tests/test_self_deploy.py` does.
+  - **Each test has database names of its own** with a random ending, as `pg_conninfo` in `tests/conftest.py` has. The tests run side by side. The names reach the commands through the `.env` of a temporary folder, which has a link to the real `beara_bones/` folder; no real database is ever named.
+  - A stand-in `sudo` comes first on `PATH`. It runs only `psql` and `dropdb`, against the test server through `PG*` variables. It writes down a `systemctl` call without running it, and fails on anything else.
+  - `tail -f` never ends, so leave that command out and wait for the log's last word.
+  - On GitHub (`GITHUB_ACTIONS` is set) the file fails if a Postgres tool is missing. It never skips there.
 
 ```python
 @pytest.mark.parametrize("kind, answer", [
@@ -117,6 +178,12 @@ def test_a_cut_short_dump_in_a_sound_file_is_a_restore_failure(self) -> None:
 def test_the_check_tells_a_whole_backup_from_a_bad_one(kind, answer, tmp_path): ...
     assert run_step(2, home=tmp_path).stdout.startswith(answer)
 
+def test_a_mistyped_file_name_never_checks_an_earlier_copy(...):  # step 0 twice, the second with a wrong name: step 2 says BAD
+def test_the_load_runs_as_the_sites_user(...):       # a line in the dump keeps `session_user` in a table: it is the site's user
+def test_a_second_load_does_not_disturb_the_first(...)  # pasted twice: one LOADED, every row once
+def test_nobody_is_signed_in_after_a_restore(...):   # after step 4, django_session is empty
+def test_giving_up_and_finishing_leave_no_copy_behind(...):  # give up, 9 and 10: no ~/beara-restore, no spare database
+
 def test_the_load_ends_in_one_clear_word(...):       # step 3: "LOADED"; with a dump cut in the middle, "LOAD FAILED"
 def test_the_swap_and_the_swap_back_change_the_names(...):  # steps 7 and 9, by asking which marker row each name holds
 def test_a_swap_that_fails_leaves_the_live_name(...):       # no restored_ database: "NOT SWAPPED", live still there
@@ -124,13 +191,19 @@ def test_a_step_typed_twice_changes_nothing(...):           # 7, 7: second says 
 def test_without_the_name_every_database_command_refuses(...): # DB not set: no database is made, renamed or deleted, and
                                                             # the load's log doesn't say LOADED from an earlier try
 def test_the_publish_number_never_comes_back(...):          # after step 4's line, the next publish_log id > 1_700_000_000
-def test_no_command_in_any_guide_deletes_the_live_database():  # in docs/**/*.md, dropdb and DROP DATABASE only
-                                                               # name restored_, before_restore_ or the restore test's own
+def test_the_rules_for_every_box():  # no line after a sudo line; sudo's psql never opens restored_; ${DB:?} in every database
+                                     # command; no rm with a wildcard
+def test_no_box_in_any_guide_deletes_the_live_database():  # the boxes and `code` in docs/**/*.md but not docs/superpowers and
+                                                           # docs/releases, which are plans and records: dropdb and DROP DATABASE
+                                                           # name only restored_, before_restore_, or a throwaway one that the
+                                                           # test lists by name with the reason (rehearsal_src, rehearsal_dst, and
+                                                           # nextcloud, a MariaDB database)
 ```
 
 - [ ] **Step 2: See them fail.** Run `uv run pytest tests/test_restore_guide.py`. Expected: FAIL, because the section doesn't exist, and the last one because the old steps delete the live database.
-- [ ] **Step 3: Write the guide.** Also cover, from the design: when not to restore; what it costs; which backup to take (names are in UTC); not between 23:30 and 05:00; after `BAD`, the next older backup; the timers are left alone; after losing the Pi there is no live database, so that part has a short list of its own: steps 2, 3 and 4, one rename of `restored_$DB` to `$DB`, and step 8.
-- [ ] **Step 4: Remove every other copy of the old steps.** Replace them under "Operations → Backups" by one line and a link. Correct the notes in `beara_bones/home/backup.py`, "Restoring from off-site", and in `docs/PROJECT_MAP.md` the lines on undoing a release that removed things, on what was never rehearsed, and in the table on how well backups are tested. `grep -rn "dropdb" docs beara_bones README.md` may only find the spare names.
+- [ ] **Step 3: Write the guide.** Also cover, from the design: when not to restore; what it costs, with the old password and the new sign-in; which backup to take (names are in UTC); begin by about 21:00, so that it is over by 23:30, and not before 05:00 (nobody has timed a load on the Pi); after `BAD`, the next older backup; the timers are left alone; beside step 3, "cut out anything personal" before sending a screenshot.
+  - **After losing the Pi:** set up the new one with the guide first. That makes the site's database user and an empty live database, so steps 0 and 2 to 8 work as they stand, and the empty one becomes the spare. Two differences: step 5 finds nothing to compare with, and step 8 runs `make rebuild-football` in place of `make publish-marts`, after the file store has been copied back. `make publish-marts` needs the football data file, which went with the Pi (tried: "Table with name stg_fixtures does not exist").
+- [ ] **Step 4: Remove every other copy of the old steps.** Replace them under "Operations → Backups" by one line and a link. Correct the notes in `beara_bones/home/backup.py`, "Restoring from off-site", and in `docs/PROJECT_MAP.md` the lines on undoing a release that removed things, on what was never rehearsed, and in the table on how well backups are tested. In `docs/runbooks/archive/mariadb-to-postgres.md`, remove "Before retrying after a rollback" with its box, which deletes the live database, and link its "restore a Postgres backup" to the new section. Don't exempt that file from the test.
 - [ ] **Step 5: See them pass.** Run `uv run pytest tests/test_restore_guide.py tests/test_self_deploy.py -n auto`. Expected: PASS.
 - [ ] **Step 6: Commit** "Restore a backup beside the live database, then swap", then push.
 
@@ -140,15 +213,18 @@ def test_no_command_in_any_guide_deletes_the_live_database():  # in docs/**/*.md
 
 **Files:** Create `docs/releases/no-lost-data/restore-trial.md`, `docs/releases/no-lost-data/deployment-plan-1-restore.md` (from `docs/templates/deployment-plan.md`) and `docs/releases/no-lost-data/decisions.md`.
 
-- [ ] **Step 1: Set up a private copy** in the scratch folder: a non-root user with `sudo`, a live-like database from `make backup-db` of the made-up demo season, **under another name than the guide's own examples**, the real site (Granian) against it, and a stand-in for `systemctl` that starts and stops it. Use Postgres 17 if the container can fetch it into the scratch folder (conda-forge has it). If not, use 16 and write that down.
+- [ ] **Step 1: Set up a private copy** in the scratch folder: a non-root user **whose `sudo` asks for a password**, a live-like database from `make backup-db` of the made-up demo season, **under another name than the guide's own examples**, the real site (Granian) against it, and a stand-in for `systemctl` that starts and stops it. Use Postgres 17 if the container can fetch it into the scratch folder (conda-forge has it). If not, use 16 and write that down.
 - [ ] **Step 2: Follow the guide literally,** as somebody who knows nothing else, and write down each command, its answer and where you hesitated:
+  - paste whole boxes into a real terminal. Repeat every step with `sudo` after `sudo -k`, which makes it forget the password. The automated tests can't find such faults
   - all ten steps with a good backup; the football page in a browser afterwards, with a screenshot (criterion 3)
   - each of the five bad backups: where the steps stop, and that the live database is untouched, by comparing its row counts before and after (criterion 2)
   - a swap while something is connected for longer than ten seconds, and one with a wrong name (criterion 4)
   - giving up before the swap, and swapping back after it
-  - closing the terminal in the middle of the load, and signing in again
+  - closing the terminal in the middle of the load, signing in again, and pasting the load a second time while it runs
+  - "After losing the Pi": a new, empty live database, no football data file, and a file store with the demo season
+  - an old password and an old signed-in browser: neither may work after the restore once the guide has been followed
 - [ ] **Step 3: Mend what went wrong in the guide,** and repeat the part that failed. Run Task A2's tests again.
-- [ ] **Step 4: Write the deployment plan.** No live setting changes. The Pi restarts the site, as after every merge. It offers the owner a rehearsal on the Pi of steps 0 to 5 and the give-up block, which leave the live database alone. The way back: revert the pull request, which brings back the steps that delete the live database first, so mend them instead if you can.
+- [ ] **Step 4: Write the deployment plan.** No live setting changes. The Pi restarts the site, as after every merge. It offers the owner a rehearsal on the Pi of steps 0 to 5 and the give-up block, which leave the live database alone. The way back, also in the pull request's description, because a revert takes the plan away: revert the pull request, which brings back the steps that delete the live database first, so mend them instead if you can.
 - [ ] **Step 5: Save "Rulings I made" and "Deferred minors"** word for word in `decisions.md`. Commit "Record the trial of the restore steps", then push.
 - [ ] **Step 6: Run everything on the final version:** `make coverage`, `make typecheck`, `make dbt-checks`, `make test-js`, `uv run pre-commit run --all-files`. Then ask the owner to run `/release-check`.
 
@@ -190,15 +266,15 @@ One refusal is one `GateFailure`: the first name that fits, in the order `EMPTY`
 | Case                    | `detail`                                                                                                                                                  |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 12 games instead of 380 | `The new download has 12 games, and ours has 380. 158 games with a result are missing.` ("1 game with a result is missing."; no second sentence for none) |
-| Results gone            | `The new download has 80 games with a result, and ours has 160.`                                                                                          |
+| Results gone            | `80 games that had a result no longer have one. The new download has 80 games with a result, and ours has 160.`                                           |
 | Empty                   | `The new download is empty, and ours has 380 games.`                                                                                                      |
 | Unreadable              | `Our copy couldn't be read (<why>). The new download has 380 games, 160 of them with a result.`                                                           |
 | Under what was accepted | `The new download has 160 games, and you accepted no fewer than 171.` The same for results                                                                |
 | Results not named       | `The new download has 80 games with a result, and ours has 160. To accept that, add ACCEPT_RESULTS=80.`                                                   |
 
-With `accept`: at least `accept.games` games must come. If the download has fewer games with a result than ours, or ours can't be read, `accept.results` must be given and met. An empty answer is refused whatever is accepted. With `ours` None or without games, only `accept` counts.
+With `accept`: at least `accept.games` games must come. If any game with a result in ours has none in the download, or ours can't be read, `accept.results` must be given and met. That is about which games, not how many: 10 lost and 12 new ones would otherwise pass unnoticed. An empty answer is refused whatever is accepted. With `ours` None or without games, only `accept` counts.
 
-- [ ] **Step 1: Write the failing tests** in `tests/test_comparison.py`. `_copy(games, results)` makes `Contents` with games 1 to n, the first `results` of them with a result.
+- [ ] **Step 1: Write the failing tests** in `tests/test_comparison.py`. `_copy(games, results)` makes `Contents` with games 1 to n, the first `results` of them with a result; `_ids(games, results)` names the games with a result.
 
 ```python
 @pytest.mark.parametrize(
@@ -214,6 +290,7 @@ With `accept`: at least `accept.games` games must come. If the download has fewe
         (_copy(380, 360), _copy(380, 380), RESULTS_GONE),
         (_copy(380, 9), _copy(380, 10), None),  # one of ten: over 5%, but under three
         (_copy(380, 7), _copy(380, 10), RESULTS_GONE),  # three of ten
+        (_ids(380, range(11, 113)), _ids(380, range(1, 101)), RESULTS_GONE),  # 10 of 100 lost, 12 new: more in all
         (_copy(0, 0), _copy(380, 160), EMPTY),
         (_copy(0, 0), _copy(0, 0), None),
         (_copy(0, 0), None, None),
@@ -258,9 +335,13 @@ def test_twelve_games_do_not_replace_380(self) -> None:
     self.assertEqual(self.newest_outcome(39)["status"], "failed")
 
 
-def test_a_download_after_the_data_file_is_lost(
-    self,
-) -> None: ...  # delete the DuckDB file: 12 games still refused, 380 load
+def test_a_download_after_the_data_file_is_lost(self) -> None:
+    self.download({39: self.full(39), 140: self.full(140)})
+    self.lose_the_data_file()
+    with self.assertRaisesMessage(CommandError, "1 league-season(s) failed"):
+        self.download({39: self.full(39)[:12], 140: self.full(140)})
+    self.assertEqual(self.served(39), (380, 161))  # refused, and still on the site: our stored copy was loaded again
+    self.assertEqual(self.served(140), (380, 161))
 ```
 
 - [ ] **Step 2: Write the failing unit tests** in `tests/test_stages.py` with `Chain` and `Harness`:
@@ -271,12 +352,14 @@ def test_a_download_after_the_data_file_is_lost(
   - `test_check_only_says_what_would_be_refused_and_writes_nothing`
   - `test_a_first_download_needs_no_copy`
   - `test_the_outcome_counts_the_games_with_a_result`
+  - `test_a_refusal_loads_our_copy_if_the_data_file_lacks_it`: `run_league_season(…, source=Source.RAW)` is called once then, and never if the data file has it or with `check_only`
+  - `test_a_long_error_is_cut`: a 6,000-character error from the store becomes one line of 200 characters, and the message still ends with the guide's address
 
   In `tests/test_raw_store.py`: `test_the_copy_in_use_is_found_without_reading_every_old_one`, with 90 copies of which the newest two failed, reads three outcome files at most.
 
 - [ ] **Step 3: See them fail.** `uv run pytest tests/test_stages.py tests/test_raw_store.py beara_bones/data/tests/test_refused_download.py -n auto`.
-- [ ] **Step 4: Implement.** Compare straight after the download, for `Source.API` only, before the "no fixtures" branch and before `load_pull`. A refusal takes the path of any other failure: `write_outcome(status="failed")`, a warning in the log, returned in `failures`. Its time counts as `pull`. Catch every error while finding or reading our copy, and pass its text to `unreadable`. `latest_passed_pull` lists the keys once, then reads outcomes from the newest until one says `passed`.
-- [ ] **Step 5: Write ADR-0031.** The decision and its limits; why the comparison comes first and reads the file store, not DuckDB; why "a game with a result" is written a second time in Python although football facts are dbt models (ADR-0006), and which test holds the two together; that accepting is by hand, with numbers; that only the 90-day clean-up deletes (ADR-0003); what isn't covered, from the design.
+- [ ] **Step 4: Implement.** Compare straight after the download, for `Source.API` only, before the "no fixtures" branch and before `load_pull`. A refusal takes the path of any other failure: `write_outcome(status="failed")`, a warning in the log, returned in `failures`. Its time counts as `pull`. Catch every error while finding or reading our copy, and pass its first line, at most 200 characters, to `unreadable`. After a refusal, if `pull_outcome` says that the data file doesn't hold our copy, load it by the `Source.RAW` route. Without that, a run after the data file is lost takes the refused league off the site, while the message says "The site still shows ours" (tried on today's code by the architecture review). `latest_passed_pull` lists the keys once, then reads outcomes from the newest until one says `passed`.
+- [ ] **Step 5: Write ADR-0031.** The decision and its limits; why the comparison comes first and reads the file store, not DuckDB; why "a game with a result" is written a second time in Python although football facts are dbt models (ADR-0006), and which test holds the two together; that accepting is by hand, with numbers; that only the 90-day clean-up deletes (ADR-0003); what isn't covered, from the design; and that small losses can add up, because each download is compared with the copy in use, not with the fullest (380 games, then 361, then 343). Only unplayed games and a few withdrawn results can go that way.
 - [ ] **Step 6: See them pass,** with `tests/test_real_store.py`'s target too, as storage code changed: `make test-store` (needs Docker; if it can't run here, write "not checked" in `decisions.md` and say so to the owner). Commit "Refuse a download that has lost games or results".
 
 ### Task B3: Keep the fullest copy for ever
@@ -297,12 +380,12 @@ def test_the_fullest_accepted_copy_is_kept_however_old(): ...  # old (160, 380),
 def test_results_count_before_games_and_newest_wins_a_tie(): ...  # (160, 380) beats (150, 384); two equal: the older goes
 def test_a_later_fuller_copy_replaces_the_old_fullest(): ...  # both past the limit: only the smaller goes
 def test_a_copy_that_cannot_be_counted_is_kept(): ...  # its fullness is None; and if the newest is None, all accepted ones stay
-def test_only_copies_that_might_go_are_counted(): ...  # 90 copies inside the limit: fullness is asked for 0 of them
+def test_only_copies_that_might_go_are_counted(): ...  # 90 copies inside the limit, or one old copy alone: asked for 0 of them
 def test_old_outcomes_without_a_results_count_are_counted_from_their_pages(): ...  # through prune_raw
 ```
 
 - [ ] **Step 2: See them fail.** `uv run pytest tests/test_retention.py`.
-- [ ] **Step 3: Implement.** For each league and season with an accepted copy past the limit, count those copies and the newest accepted one. Keep the newest, and the largest by (results, games, time). The rest go. Copies inside the limit needn't be counted: they stay anyway, and are compared when they reach it. Counting reads the outcome file, and the pages only if that lacks `"results"`. Existing tests pass a `fullness` that gives every copy the same size, and must still hold.
+- [ ] **Step 3: Implement.** For each league and season with **at least two accepted copies**, one of them past the limit, count those past it and the newest accepted one. A season's only copy stays without being counted: otherwise about 100 finished seasons would be read again at every update. Keep the newest, and the largest by (results, games, time). The rest go. Copies inside the limit needn't be counted: they stay anyway, and are compared when they reach it. Counting reads the outcome file, and the pages only if that lacks `"results"`. Existing tests pass a `fullness` that gives every copy the same size, and must still hold.
 - [ ] **Step 4: See them pass,** correct every sentence that says only the newest is kept, and commit "Never delete the fullest copy of a season".
 
 ### Task B4: Accept a real drop, after looking first
@@ -322,9 +405,10 @@ def test_old_outcomes_without_a_results_count_are_counted_from_their_pages(): ..
   - `test_the_numbers_reach_the_stage`: `run_or_raise` is called with `accept=Accept(171, 80)`
   - `test_an_accepted_download_still_passes_the_other_checks`: in `tests/test_stages.py`, a duplicate game in an accepted download fails
   - in `test_makefile.py`, through `make -n`: `pipeline` alone keeps `--league 39`; `pipeline ACCEPT_GAMES=171` has no `--league`, so the command refuses; all four values arrive
-  - `compare_download`: names our copy and the refused one with their dates, games and results; lists each club as `Dundalk: 36 of 36 missing`; ends with the exact `make pipeline … ACCEPT_GAMES=… ACCEPT_RESULTS=…` line, or for an empty answer "An empty answer can't be accepted."; says "Nothing was refused: our copy is the newest download." when that is so; asks the supplier nothing and writes nothing
+  - `compare_download`: "the refused one" is the newest failed download, newer than our copy, that `comparison.refuse` or `unreadable` still refuses. Test it with a later download that failed another check, and with a later check-only one, which has no outcome
+  - it names our copy and the refused one with their dates, games and results; lists each club as `Dundalk: 36 of 36 missing`; ends with the exact `make pipeline … ACCEPT_GAMES=… ACCEPT_RESULTS=…` line, or for an empty answer "An empty answer can't be accepted."; says "Nothing was refused: our copy is the newest download." when that is so; asks the supplier nothing and writes nothing
 - [ ] **Step 2: See them fail,** implement, and see them pass: `uv run pytest beara_bones/data/tests/test_run_command.py beara_bones/data/tests/test_compare_download.py tests/test_makefile.py tests/test_stages.py -n auto`.
-- [ ] **Step 3: Write "When a download is refused"** in `docs/pipeline.md`, for somebody who comes from the message on a phone: what happened and that visitors see nothing of it; wait up to three nights; sign in ([the block at the start](../../deployment.md#start-here)); look first; one club missing everywhere suggests that it left, games missing from every club suggest a cut-short answer; accept, or don't; a past season isn't tried again by itself, so download it again; an empty answer can't be accepted, so after three nights ask Claude; after accepting by mistake, download again, and if that is still short, stop and ask Claude, because the full copy is kept. Add both commands to the table under "Commands".
+- [ ] **Step 3: Write "When a download is refused"** in `docs/pipeline.md`, for somebody who comes from the message on a phone: what happened and that visitors see nothing of it; wait up to three nights; sign in ([the block at the start](../../deployment.md#start-here)); look first; one club missing everywhere suggests that it left, games missing from every club suggest a cut-short answer; accept, or don't; a past season isn't tried again by itself, so download it again; an empty answer can't be accepted, so after three nights ask Claude; after accepting by mistake, download again, and if that is still short, stop and ask Claude, because the full copy is kept; Uptime Kuma stays "down" until the next nightly update, also after accepting. Add both commands to the table under "Commands".
 - [ ] **Step 4: Commit** "Accept a smaller download by naming its size".
 
 ### Task B5: The message
@@ -345,12 +429,16 @@ def nights_refused(league: int, season: int, pull_id: str) -> int
 # run_message.py
 GUIDE = "https://github.com/itsbillw/beara_bones/blob/main/docs/pipeline.md#when-a-download-is-refused"
 def refused_message(refused: list[Refused], *, others: int, fine: bool, nightly: bool) -> str
-def over_message(pairs: list[Pair]) -> str     # "Premier League 2026/27 is updating again." one line each
+def is_over(league: int, season: int, pull_id: str) -> bool
+def over_message(pairs: list[Pair]) -> str     # one line each: "Premier League 2026/27 is updating again."; a past season
+                                               # "Premier League 2010/11 was updated."
 ```
 
 `Refused` holds the league and season, the check, the sentences and the night. `BatchRunner` gains `nightly: bool = False`, which `--scheduled` sets.
 
 **Counting nights.** Take this season's refused runs whose `pull_id` is later than that of the last successful run before `pull_id`, and up to `pull_id` itself. Pull ids of one season sort by time. Count the different nights among their start times, where a night runs from noon to noon in Spain. A rebuild reuses an old `pull_id`, so it changes nothing.
+
+**When it is over.** Say so after a run that itself downloaded (`Source.API`), loaded that season and published, if a refusal came after the last download before it that was loaded and published. A row in `serving.publish_log` with the run's batch id means published. So a night when the supplier was down, or when the publish failed, doesn't swallow the message, and a rebuild never sends it.
 
 **The words.** One season, first night, is the design's text exactly:
 
@@ -362,22 +450,27 @@ The new download has 12 games, and ours has 380. 158 games with a result are mis
 Nothing to do tonight: it tries again tomorrow. If a club has really left the league, or this goes on for three nights: <GUIDE>
 ```
 
-| Case                  | The last paragraph                                                                                                                                                               |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Second night          | `This is the second night. It tries again tomorrow. If a club has really left the league, or it goes on tomorrow: <GUIDE>`                                                       |
-| Third night and later | `This is night 3. Please look at what is missing: <GUIDE>`                                                                                                                       |
-| Not the nightly run   | `Nothing to do: tonight's update tries again. If a club has really left the league: <GUIDE>`                                                                                     |
-| A past season         | `It isn't tried again by itself. What to do: <GUIDE>`                                                                                                                            |
-| An empty answer       | `Nothing to do tonight: it tries again tomorrow. An empty answer can't be accepted. After three nights, ask Claude.` From the third night: `This is night 3. Please ask Claude.` |
+The first row that fits gives the last paragraph:
+
+| #   | Case                  | The last paragraph                                                                                                         | If the answer was empty                                                                                                     |
+| --- | --------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 1   | A past season         | `It isn't tried again by itself. What to do: <GUIDE>`                                                                      | `It isn't tried again by itself, and an empty answer can't be accepted. Please ask Claude.`                                 |
+| 2   | Third night and later | `This is night 3. Please look at what is missing: <GUIDE>`                                                                 | `This is night 3. An empty answer can't be accepted. Please ask Claude.`                                                    |
+| 3   | Not the nightly run   | `Nothing to do: tonight's update tries again. If a club has really left the league: <GUIDE>`                               | `Nothing to do: tonight's update tries again. An empty answer can't be accepted. After three nights, ask Claude.`           |
+| 4   | Second night          | `This is the second night. It tries again tomorrow. If a club has really left the league, or it goes on tomorrow: <GUIDE>` | `This is the second night. It tries again tomorrow. An empty answer can't be accepted. If it goes on tomorrow, ask Claude.` |
+| 5   | First night           | As above                                                                                                                   | `Nothing to do tonight: it tries again tomorrow. An empty answer can't be accepted. After three nights, ask Claude.`        |
 
 - [ ] **Step 1: Write the failing tests.** Whole texts, not parts of them:
-  - every row above, and the League of Ireland's label (`2026`, not `2026/27`)
+  - every row above in both columns, cases that fit two rows, and the League of Ireland's label (`2026`, not `2026/27`)
   - `others`: "The other league is fine." for one, nothing for none, "The other 101 seasons are fine." when the run has several seasons of a league, nothing if anything else failed or the publish failed (Review Focus 5)
   - several refused: one message, a paragraph for each, at most five and then "And 3 more.", the web address once, and under Telegram's 4,096 characters
   - a refusal and another failure in one run: one message, with today's `alert_text` for the other failure after it, unchanged
   - `test_three_refreshes_in_one_afternoon_are_one_night`, `test_a_run_over_midnight_is_one_night` (Review Focus 3)
   - `test_a_rebuild_between_two_nights_changes_nothing` (Review Focus 4)
   - `test_it_says_once_when_it_is_over`: refused, refused, loaded, loaded gives three messages, and the last is `over_message`
+  - `test_a_supplier_that_was_down_in_between_does_not_hide_the_end`: refused, no answer, loaded: the end is told
+  - `test_a_failed_publish_puts_the_end_off_by_a_night`: refused, loaded but not published, loaded: told on the last
+  - `test_a_rebuild_weeks_later_says_nothing`, and the words for a past season
   - `test_the_message_links_to_a_section_that_exists`, as in `tests/test_self_deploy.py`
   - a refused nightly run still ends in `CommandError`, so Uptime Kuma gets `down`; the same through Dagster in `beara_bones/orchestration/tests/test_recording.py`
 - [ ] **Step 2: See them fail,** implement, and see them pass: `uv run pytest beara_bones/data/tests/test_run_message.py beara_bones/data/tests/test_batch_runner.py beara_bones/data/tests/test_run_command.py beara_bones/orchestration -n auto`. `finish()` sends at most one message about failures and one that something is over. A check-only run sends none.
@@ -402,11 +495,12 @@ Nothing to do tonight: it tries again tomorrow. If a club has really left the le
 - [ ] **Step 1: Write the failing tests.** In `test_pipeline_status.py`: the shape of `last_batch` for each outcome; None while running; the order of `recent_runs` with one refused among seven; an interrupted run; runs without a batch id. In the browser: signed in as staff, press "Refresh pipeline", with the start replaced by one that writes the finished runs:
   - a refused league: notice, label, and the panel's first line with the reason under "Not updated"
   - a refresh that is still running at the first look, and one that is over before it (the page asks every 2.5 seconds)
+  - a refresh that never starts, and one whose request fails: no result of an earlier run in the label or the notice
   - a refresh without trouble still says "Pipeline refresh complete. Dashboard updated."
   - after a refusal, the page reloads the tables of the leagues that did update
-  - a league called `<b>x</b> & y` shows as those letters in the label, the notice and the panel
+  - a league called `<b>x</b> & y` shows as those letters in the label while it runs and afterwards, in the notice and in the panel
   - the reason can be reached by keyboard, and the page has no accessibility faults (as in `test_accessibility.py`)
-- [ ] **Step 2: See them fail,** implement, and see them pass: `uv run pytest beara_bones/data/tests/test_pipeline_status.py -n auto`, `make test-e2e`, `make test-js`. The script now tells a new run by `last_batch.id`, not by the first of `recent_runs`, whose order has changed. Put new text in with `textContent`.
+- [ ] **Step 2: See them fail,** implement, and see them pass: `uv run pytest beara_bones/data/tests/test_pipeline_status.py -n auto`, `make test-e2e`, `make test-js`. The script now tells a new run by `last_batch.id`, not by the first of `recent_runs`, whose order has changed. It remembers the id that it saw when the page opened, and shows a result only for another one, because `last_batch` stays filled for ever. In every state of the label, put names in with `textContent`.
 - [ ] **Step 3: Look at it yourself** at 375 and 1,280 pixels wide, light and dark, and keep the screenshots for `/release-check`.
 - [ ] **Step 4: Commit** "Show what a refresh refused, and why".
 
@@ -426,9 +520,23 @@ Nothing to do tonight: it tries again tomorrow. If a club has really left the le
 
 **Files:** Modify `docs/pipeline.md` ("What happens in a run", "When something fails", "When there is nothing to load"), `docs/deployment.md` ("Alerts"), `docs/PROJECT_MAP.md` (the cut-short answer is no longer accepted). Create `docs/releases/no-lost-data/deployment-plan-2-download.md`. Extend `docs/releases/no-lost-data/decisions.md`.
 
-- [ ] **Step 1: Correct the documents.** `grep -rn "nothing to load\|isn't checked, loaded or alerted\|cut-short" docs` must find nothing untrue.
-- [ ] **Step 2: Write the deployment plan.** No setting has to change for the release. After it: the next nightly run, or one press of Refresh, ends without a refusal; if a league is refused that first time, look first. The way back, in this order: set `FOOTBALL_RAW_RETENTION_DAYS=3650` in the Pi's `.env`, restart the worker and Dagster, then revert the pull request. Without the first step, the old clean-up could delete copies that the new rule kept.
-- [ ] **Step 3: Try the way back on a private copy:** the old code's `make prune-raw DRY_RUN=1` with that setting lists nothing. Save the answer in the plan.
+- [ ] **Step 1: Correct the documents.** `grep -rn "nothing to load\|isn't checked, loaded or alerted\|cut-short" docs` must find nothing untrue. Say in "When something fails" that after losing the football data file, `make rebuild-football` comes before the next update, or past seasons leave the site.
+- [ ] **Step 2: Write the deployment plan.** No setting has to change for the release. Press Refresh once in the daytime, then:
+
+  | What you see                                                                                            | What to do                                      |
+  | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+  | Every league updated                                                                                    | Nothing. It is healthy                          |
+  | One league refused                                                                                      | Don't go back. Follow "look first" in the guide |
+  | Every league refused, or "Our copy couldn't be read" for two or more, or the football page doesn't open | Go back                                         |
+
+  The way back, in this order, and also in the pull request's description, because a revert takes the plan away:
+  1. In the Pi's `.env`, write down the old value of `FOOTBALL_RAW_RETENTION_DAYS`, then set `FOOTBALL_RAW_RETENTION_DAYS=3650`.
+  2. Restart the worker and Dagster.
+  3. Revert the pull request.
+
+  Without the first step, the old clean-up could delete copies that the new rule kept. It only runs at the end of a football update, so a forgotten setting can still be made before the next one.
+
+- [ ] **Step 3: Try the way back on a private copy,** with two accepted copies of one season: a full one 100 days old and a smaller one 3 days old. The old code's `make prune-raw DRY_RUN=1` must list 1 without the setting and 0 with it. An empty store says 0 both times and proves nothing. Use a real file store if Docker runs, otherwise the tests' stand-in, and write down which. If neither works, leave the line blank and say so.
 - [ ] **Step 4: Run everything on the final version:** `make coverage`, `make test-site`, `make typecheck`, `make dbt-checks`, `make test-js`, `make test-e2e`, `uv run pre-commit run --all-files`. Write the counts down.
 - [ ] **Step 5: Save rulings and deferred minors,** commit "Plan the release of the download rule", push, and ask the owner to run `/release-check`.
 
@@ -447,13 +555,22 @@ Nothing to do tonight: it tries again tomorrow. If a club has really left the le
 | 7         | B1          | 15        | B2     |
 | 8         | B1          | 16        | B1     |
 
+## Questions for the owner
+
+The first two change the approved design. The last two are things left out. Nothing here is decided yet.
+
+1. **Load a backup as the site's own database user, not as the administrator?** Recommended: yes. The design says "as the database's administrator". Anything harmful hidden in a backup would then run with full rights. As the site's user it can't, and the load no longer asks for a password.
+2. **Sign everybody out during a restore, and warn that the old password is back?** Recommended: yes. Otherwise a browser that you had signed out, or a password that you had changed, works again.
+3. **Leave out small losses that add up?** Recommended: yes. A season could shrink by up to 5% several times in a row. Only unplayed games and a few withdrawn results can go that way, and the fullest copy is kept.
+4. **Leave out past seasons after the football data file is lost?** Recommended: yes, as a separate job. Already true today: if that file is lost, the next update takes past seasons off the site until somebody runs `make rebuild-football`. The guide will say so.
+
 ## Small things that the design doesn't spell out
 
 These are the plan's proposals. Approving the plan approves them.
 
 1. **Looking first is a small new command,** `make compare-download`. The design only says that the guide has such a step.
 2. **A copy that can't be read can be got past** by naming both numbers. Otherwise that league would stand still for ever.
-3. **Accepting needs `ACCEPT_RESULTS` whenever there are fewer results than before,** also when a club has left in mid-season. The look-first command prints the whole line to type.
+3. **Accepting needs `ACCEPT_RESULTS` whenever a result has gone,** also when a club has left in mid-season. The look-first command prints the whole line to type.
 4. **The restore moves the publish number up,** so that no browser shows an old page afterwards.
 5. **The restore test's hint is corrected** where it leaves out half of what it asks for.
 6. **The restore commands fill in the database's name themselves,** because a server's own name can differ from the guide's.
