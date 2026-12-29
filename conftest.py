@@ -7,6 +7,9 @@ from hypothesis import settings
 settings.register_profile("no_deadline", deadline=None)
 settings.load_profile("no_deadline")
 
+# No test reaches the internet, by accident or with somebody's real key.
+pytest_plugins = ["tests.no_internet"]
+
 
 @pytest.fixture(autouse=True)
 def _forget_store_trouble() -> None:
