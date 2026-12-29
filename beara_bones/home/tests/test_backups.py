@@ -586,7 +586,10 @@ class RestoreTestTests(_FakeRcloneMixin, TransactionTestCase):
         from home.offsite import OffsiteFailed
 
         (self.remote_root / "db" / "beara-20261220T043000Z.sql.gz").write_bytes(
-            gzip.compress(b"CREATE TABLE public.half (id int);\nTHIS IS NOT SQL;\n")
+            # It ends as a whole dump does, so that it gets as far as psql.
+            gzip.compress(
+                b"CREATE TABLE public.half (id int);\nTHIS IS NOT SQL;\n-- PostgreSQL database dump complete\n"
+            )
         )
         with self.assertRaisesMessage(OffsiteFailed, "psql"):
             self._restore(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
@@ -597,8 +600,10 @@ class RestoreTestTests(_FakeRcloneMixin, TransactionTestCase):
 
         self._dump(datetime(2026, 12, 20, 4, 30, tzinfo=UTC))
         self._drop_scratch()
-        with self.assertRaisesMessage(OffsiteFailed, "createdb"):
+        with self.assertRaisesMessage(OffsiteFailed, "createdb") as raised:
             restore_latest(self.REMOTE, self.live, self.scratch_name, now=datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
+        # Without the comment the next run would refuse the database, so the command must set it.
+        self.assertIn(f'{self.scratch_name} "beara restore test scratch"', str(raised.exception))
 
     def test_a_truncated_dump_is_a_restore_failure(self) -> None:
         from home.offsite import OffsiteFailed
@@ -606,6 +611,18 @@ class RestoreTestTests(_FakeRcloneMixin, TransactionTestCase):
         whole = self._dump(datetime(2026, 12, 20, 4, 30, tzinfo=UTC))
         whole.write_bytes(whole.read_bytes()[: len(whole.read_bytes()) // 2])
         with self.assertRaisesMessage(OffsiteFailed, "could not read"):
+            self._restore(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
+
+    def test_a_cut_short_dump_in_a_sound_file_is_a_restore_failure(self) -> None:
+        import gzip
+
+        from home.offsite import OffsiteFailed
+
+        whole = self._dump(datetime(2026, 12, 20, 4, 30, tzinfo=UTC))
+        text = gzip.decompress(whole.read_bytes())
+        end = text.index(b"-- PostgreSQL database dump complete")
+        whole.write_bytes(gzip.compress(text[:end]))  # every table and row is there: only the last lines are not
+        with self.assertRaisesMessage(OffsiteFailed, "is cut short"):
             self._restore(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
 
     def test_a_database_not_marked_as_scratch_is_never_emptied(self) -> None:
