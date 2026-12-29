@@ -668,7 +668,8 @@ def test_the_rules_for_every_box() -> None:
         lines = box.strip().splitlines()
         # A question, such as sudo's for the password, would swallow the next line.
         assert not any(re.search(r"\bsudo\b|changepassword", line) for line in lines[:-1]), box
-        assert not re.search(r"\\c(onnect)?\b", box), box  # psql's own way to open another database
+        # psql's own commands could open another database (\c), or run a file or a program (\i, \!).
+        assert set(re.findall(r"\\(\w+|!)", box)) <= {"gexec"}, box
         for line in lines if box != _first_block() else []:
             if re.search(r"sudo -u|dbshell|DB_NAME|\bsite ", line):
                 assert "${DB:?type the first block again}" in line, line
