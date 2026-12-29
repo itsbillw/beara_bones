@@ -25,6 +25,8 @@ The owner replied "Your picks and don't know for q8". The reasons are the ones g
 
 - **No season is short today.** The games of every season were counted on the live site. The League of Ireland has none before 2019, and our records already said that it starts there.
 - **The backup check was worded wrongly.** Confirmed: more lines follow "dump complete" in a good backup.
+- **The supplier hasn't dropped a Premier League game.** The owner ran the one command on the Pi: 17 seasons, all identical to the site.
+- **The off-site backup isn't set up.** The owner looked on the Pi: it has no timer for it or for the restore test, and no record that either ever ran.
 - **The Refresh button forgets a refusal.** Confirmed in `beara_bones/data/pipeline_status.py`: the result is only worked out while a run is going on.
 
 ## What happened to each finding

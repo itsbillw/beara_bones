@@ -143,7 +143,7 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=171
 
 ## The riskiest assumptions
 
-1. **The supplier never drops or renumbers a finished game.** If it does, a good download is refused, and that league stands still until somebody accepts it. The owner will run one command on the Pi that shows whether it has happened. The build doesn't wait for it. If it has happened, the rule changes before the release.
+1. **The supplier never drops or renumbers a finished game.** If it does, a good download is refused, and that league stands still until somebody accepts it. The owner tested this on the Pi on 29 December: the supplier's answers for all 17 Premier League seasons were identical to the site's. So no game there has gone or changed since our copies were downloaded. The other leagues weren't tested.
 2. **5% is a sensible limit.** It is a guess.
 3. **The restore steps work on the Pi.** Steps 1 to 5 can be rehearsed there, because they leave the live database alone.
 
@@ -156,7 +156,7 @@ The owner decided to leave out the first four.
 - **Going back after a release that removed something from the database.** That also needs the old version of the code. The guide goes on saying: stop, and work it out with Claude.
 - **Putting an earlier download back.** The guide says to download the season again. If the answer is still short, stop and ask Claude: the full copy is kept.
 - **An emptied file store.** Then there is nothing to compare with, as with a first download (_my call_).
-- **A dead disk.** Only the off-site backup covers that. Whether it is switched on isn't known. It is a separate job, and may matter more than this one.
+- **A dead disk.** Only the off-site backup covers that. On 29 December it wasn't set up on the Pi. It is a separate job, and matters more than this one.
 
 ## Undoing it
 
