@@ -156,7 +156,7 @@ The owner decided to leave out the first four.
 - **Going back after a release that removed something from the database.** That also needs the old version of the code. The guide goes on saying: stop, and work it out with Claude.
 - **Putting an earlier download back.** The guide says to download the season again. If the answer is still short, stop and ask Claude: the full copy is kept.
 - **An emptied file store.** Then there is nothing to compare with, as with a first download (_my call_).
-- **A dead disk.** Only a copy on another disk covers that. The project's own off-site backup wasn't set up on 29 December. The owner uses DietPi's backup to an external drive instead, and what it covers is being checked. It is a separate job.
+- **A dead disk.** Only a copy on another disk covers that. The project's own off-site backup wasn't set up on 29 December. The owner uses DietPi's backup to an external drive instead. It had the site's newest database copies on 29 December. Whether it has the football files wasn't looked at. It is a separate job.
 
 ## Undoing it
 
