@@ -25,14 +25,14 @@ There is no new setting, key, service or cost. No table that members use changes
 
 ## Before
 
-- [ ] All automated checks are green. _They passed on another computer on 28 December 2026, on version `29b20ed`: see [the evidence](evidence.md). Only papers have changed since. The test against a real file store and the check for known faults in packages weren't run there. No package changes in this release. GitHub's own checks run on the final version when the pull request opens: step 3._
+- [ ] All automated checks are green. _They passed on another computer on 28 December 2026, on version `29b20ed`: see the evidence, in git: `git show f9398f3:docs/releases/table-and-ratings/evidence.md`. Only papers have changed since. The test against a real file store and the check for known faults in packages weren't run there. No package changes in this release. GitHub's own checks run on the final version when the pull request opens: step 3._
 - [x] Evidence approved by the person releasing
 - [ ] Tried on staging by the person releasing. _Not possible: there is no staging copy._
 - [ ] Rollback rehearsed on staging. Date: \_\_\_\_ Time taken: \_\_\_\_ _Not rehearsed, neither on a staging copy nor on the Pi. On 28 December 2026 an AI tried it on a private copy on another computer: see "What was tried"._
 - [ ] Backup taken and restore tested (if data changes). Date: \_\_\_\_ _The Pi copies the database by itself during each release. No step here needs that copy. Whether a restore test has ever passed on the Pi isn't known here._
 - [ ] New settings and keys added to live. _None._
 - [ ] Anyone affected has been told, using stakeholder-summary.md. _There is no list of people to tell._
-- [x] You have read the words and sources of [the nine lines about named clubs](deductions.md#nine-lines-for-the-owner-to-read-before-release), such as "match-fixing case", and you are happy that the site says them in public.
+- [x] You have read the words and sources of [the nine lines about named clubs](../../points-deductions.md#nine-lines-that-say-something-serious-about-a-club), such as "match-fixing case", and you are happy that the site says them in public.
 - [ ] You have saved two links on your phone: the lasting one to this page, and [the guide "When the site is down"](https://github.com/itsbillw/beara_bones/blob/main/docs/deployment.md#when-the-site-is-down).
 
 ## Release steps
@@ -104,7 +104,7 @@ Take the first row that fits.
 | Telegram: "a page of the site failed", and its line "Page:" has "data", "football" or "address not known" in it   | One such message during the update can be a false alarm: somebody loaded the page just as the tables changed. Finish the live checks. If all are healthy, carry on, and show Claude the message later. If one isn't, or a second such message comes, **go to "Rollback".** |
 | Telegram: "a page of the site failed", with another page                                                          | It isn't about this release. Tell Claude, and carry on.                                                                                                                                                                                                                    |
 | One points deduction is wrong, or its words are                                                                   | It is no reason to go back. Tell Claude: it is one line in [the list](../../pipeline.md#points-taken-off-a-club).                                                                                                                                                          |
-| An update fails after you have gone back and merged again, with "columns specification is missing"                | Tell Claude. A saved working file has to go: [the guide](https://github.com/itsbillw/beara_bones/blob/main/docs/deployment.md#the-fixtures-card-once-after-the-release-that-adds-it) says which.                                                                           |
+| An update fails after you have gone back and merged again, with "columns specification is missing"                | Tell Claude. A saved working file has to go: [the guide](https://github.com/itsbillw/beara_bones/blob/main/docs/deployment.md#operations) says which, under "An update that fails after going back".                                                                       |
 
 ## Live checks, straight after
 

@@ -213,17 +213,36 @@ When this was written there was no list of stakeholders, so none of it was check
 
 ## 9. Work that was put off
 
-None of this is done, and none of it has a date. The list was moved here on 26 December 2026 from the papers of finished releases.
+None of this is done, and none of it has a date. The list was moved here from the papers of finished releases, on 26 and 29 December 2026. The papers themselves are [in git](https://github.com/itsbillw/beara_bones/tree/f9398f3/docs/releases).
 
 **To do once, after the first nightly backup that follows the release without the notes library**
 
 - Follow [the clean-up list](releases/remove-learning-vault/clean-up.md), which deletes the library's old files. When it is done, take this line out.
+- If Uptime Kuma watches an address with `/learning/` in it, point it at `https://itsbillw.eu/data` instead.
+
+**To do soon, for the football page**
+
+- Add Rotherham's missing 3 points, Championship 2014/15, to [the list of points deductions](pipeline.md#points-taken-off-a-club).
+- Run [the comparison with the supplier's tables](pipeline.md#compare-our-points-with-the-suppliers) for the first time. Start with `--league 40 --season 2019`: one request, and Wigan shouldn't be listed. Before comparing every season, check that the supplier allows about 110 extra requests and what they cost.
+- On a phone 320 pixels wide, "Half time" is almost wholly off the screen with some fonts, so it can't be tapped there. The row of table views should wrap or scroll.
+- With much larger text, the asterisks and letters in the league table cover the goal difference.
 
 **To do to keep the Pi safe and up to date**
 
+- Have the nightly download refuse a key with a stray space or line end, as the comparison command does. Until then, [don't set `LOG_LEVEL` to `DEBUG` on the server](deployment.md#operations).
+- Speed up the nightly update. It took 89.6 seconds before the league table's release, which was expected to bring it to between 86 and 94. The guide calls anything under 90 good, so a healthy night can look bad.
+- Have a release open the football page before it counts as a success. Today it only asks whether the site and its database answer.
+- Have the comparison command refuse to start between 23:30 and 05:00. Started then, it can make the nightly update fail. Only the guide says so.
+- Limit repeated requests to `/data/api/` in the web server, as is done for the sign-in page and the badges.
+- Make GitHub require the `audit` check before a merge, or say clearly when it is holding a release back. Today GitHub lets you merge when it has failed, but the Pi then refuses the version.
+- Have the "Pipeline activity" panel say when an update has finished. If the last step fails, every league can still say "Success" there.
+- Decide whether the owner's sign-in should ask for a second step, such as a code from a phone.
+- Put the steps that every release repeats into [the release template](templates/deployment-plan.md), and take out its staging boxes while there is no staging copy.
 - Send a message once a day while automatic releases are paused. A forgotten pause also holds back security fixes.
 - Write and try the steps to put back a single file of the file store.
 - Ask somebody qualified in data protection whether screenshots of the site's log may be shown to an AI service.
+- If you are in doubt about the words "match-fixing" or "false accounting" beside a named club, ask somebody qualified in media law.
+- Look whether the file store still has `processed/` files, left from before 19 December 2026. Nothing reads them, so decide whether they may go.
 - Ask somebody who knows Linux servers how far a fault in the site could reach into the Pi.
 - Say in the guide what the Pi never asks for, so that a false message stands out.
 - Link to the guide from the messages about a failed release, and say where to look in the message about the file store.
@@ -231,6 +250,33 @@ None of this is done, and none of it has a date. The list was moved here on 26 D
 - Stop a version that failed once from being tried again while going back. That can happen today, though rarely. It was found by reading only.
 - Try the guide once on a real phone: do its links open at the right heading, and can you paste a grey box and change a word in it? If you have done this, take the line out.
 
+**To test with three people**
+
+Two releases promised this test, for the fixtures card and for the league table, and it has no date. For the words "Top two", ask: "What is Birmingham's chance of promotion?" Nobody has tried the site in Safari or Firefox, on a real phone or with a screen reader (software that reads the page aloud) either, so let them use their own phones. Two things to put right first:
+
+- The rating chart shows a club's best rating, but not when it was. "When were Leeds at their strongest?" is one of the questions.
+- While a season waits for its P and R, the line under the table doesn't say what the letters mean. This matters again next summer.
+
 **To ask football followers**
 
+- Do the grey rows with a time in the fixtures card read as "still to come", or as switched off, or as a button?
 - Shown a table with 16 initials and 4 badges, do they think that something is broken?
+
+**Small faults on the football page**
+
+Found by reviewers in December 2026. Most are older than the releases that found them, and not all have been checked again.
+
+- Head to head can set a club against itself after a change of league or season.
+- The Team tab says "Loading ratings…" for ever if the ratings can't be loaded.
+- If you change the league and then the season quickly, the first answer can arrive last and win.
+- After a change of season, the browser's Back button restores the address but not the season.
+- "Season complete" can show too early, when the supplier hasn't listed the next play-off game yet.
+- An old season whose last result never came says "Final table", but still shows "Next up".
+- "Also coming up" leaves out a rearranged game that starts at the same time as the matchweek's last game.
+- The league table's "Next" and the Team tab's "Coming up" can name a postponed game.
+- In the five leagues that don't share a scale, a rating chart can lack its 1500 line.
+- On a computer, a long name ("Brighton & Hove Albion") runs out of the "Top of the table" box.
+- With a keyboard: opening a club puts you at the top of the page, a link can sit behind the header, and Forward to the Team tab can leave you on something hidden.
+- On a phone the ratings list cuts club names to a few letters, and at 320 pixels wide it shows none.
+- Footnotes about points don't link to their own source, and Juventus's for January to April 2023 doesn't say that 10 points came off again in May.
+- `itsbillw.eu/data/`, with a slash at the end, gives "Page not found".

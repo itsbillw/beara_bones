@@ -1,6 +1,6 @@
 # Fixtures and results on the Overview: design
 
-**Status:** Approved by the owner on 26 December 2026, with the five additions made after the trio review. The build plan is [here](../plans/2026-12-26-fixtures-widget.md). The owner chose the left-right pages from a clickable mock-up, then said yes to all four recommendations from the review. The reports, decisions and reasons are in [the trio review](../../releases/fixtures-widget/trio-review.md). Anything marked "my call" is a proposal the owner hasn't ruled on.
+**Status:** Approved by the owner on 26 December 2026, with the five additions made after the trio review. The build plan is in git: `git show f9398f3:docs/superpowers/plans/2026-12-26-fixtures-widget.md`. The owner chose the left-right pages from a clickable mock-up, then said yes to all four recommendations from the review. The reports, decisions and reasons are in the trio review, also in git: `git show f9398f3:docs/releases/fixtures-widget/trio-review.md`. Anything marked "my call" is a proposal the owner hasn't ruled on.
 
 **Lane:** Standard. It adds to a public page and to the football data. Nothing is deleted, and the nightly download doesn't change.
 

@@ -30,9 +30,17 @@ make install-hooks
 | `make test-store`    | Test against a real S3 store, Garage (needs Docker and rclone)                                 |
 | `make coverage`      | All tests, with a coverage report                                                              |
 | `make lint`          | Formatting, types and security checks, through pre-commit                                      |
+| `make dbt-checks`    | Check the structure of the football calculations (needs `hub.getdbt.com`)                      |
 | `make typecheck`     | Types only: strict for the site, pipeline and scripts, relaxed for tests                       |
 | `make lighthouse`    | Check the pages against their speed budgets (needs Chrome and Node)                            |
 | `make audit`         | Check the locked packages for known vulnerabilities ([ADR-0021](adr/0021-dependency-audit.md)) |
+
+Two of these need help in a cloud session, where parts of the internet are blocked:
+
+- **`make test-store`** works after `apt-get install rclone` and starting `dockerd`.
+- **`make dbt-checks`** downloads from `hub.getdbt.com`. If that is blocked, run it in a copy of the repo: clone tag `v1.4.1` of `dbt-labs/dbt-project-evaluator` and tag `1.3.0` of `dbt-labs/dbt-utils` from GitHub, name the two folders with `local:` in `dbt_checks/packages.yml`, and set the evaluator's own `packages.yml` to `packages: []`. Never commit those edits.
+
+Change `uv.lock` only with uv 0.13.5 or later. An older one, such as 0.11, writes the file in an older format.
 
 All the tests need Postgres running. To run only some, name a file, a class or a word:
 
@@ -66,6 +74,8 @@ They also check every page but the admin against the WCAG 2.2 A and AA accessibi
 ## The README's moving picture
 
 `docs/images/season-race.svg` is drawn from the site's own race chart. After changing the chart, load the demo league, start the site and run `uv run python scripts/build_readme_race.py`.
+
+The site's sharing pictures come from `scripts/build_site_images.py`. It uses whatever fonts the computer has, so drawing them again elsewhere can change how every word looks.
 
 ## Settings
 

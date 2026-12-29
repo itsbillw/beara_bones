@@ -1,6 +1,6 @@
 # ADR-0004: dlt, dbt and Soda are blocking gates that fail closed
 
-**Status:** Accepted (Project A, December 2026; backfilled). Design: `docs/superpowers/specs/2026-12-19-pipeline-gates-design.md`.
+**Status:** Accepted (Project A, December 2026; backfilled). The design is in git: `git show f9398f3:docs/superpowers/specs/2026-12-19-pipeline-gates-design.md`.
 
 ## Context
 

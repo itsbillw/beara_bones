@@ -110,6 +110,8 @@ league,season,team_id,name,points,applies_from,reason,source
 
 When you change one of these on purpose, the check fails and names the club, with "If you meant it, change FINISHED in this file too". Put the new number of points off there, in the same pull request. If you'd rather not touch that file, ask Claude to do it. A club that isn't in `FINISHED` needs no change there.
 
+What each source says is in [the points deductions, line by line](points-deductions.md).
+
 No check can find a new ruling in the season being played. Somebody has to notice it and add the line. [The comparison with the supplier's tables](#compare-our-points-with-the-suppliers) helps.
 
 ### The coloured places
