@@ -52,6 +52,7 @@ Compare the two columns with care. The script was written again, so it doesn't m
 - **The full tests run on each push,** not on each commit.
 - **The old data import, the `MINIO_*` settings and the old command name are gone.**
 - **The football sums are tested on many made-up results,** not only on chosen examples.
+- **`db_counts`, the command that helped with the move from MariaDB, is gone,** and so are the tests that added nothing.
 - **The tests can't reach the internet.** One that tries now fails and names the address. A full run was recorded first, with every program that it started: no test tried. The block is there for the next one, because a real request would use the owner's key and allowance. See [`tests/no_internet.py`](../../tests/no_internet.py).
 
 ## What is left
@@ -59,15 +60,9 @@ Compare the two columns with care. The script was written again, so it doesn't m
 In this order. None is urgent, and visitors would notice none of them.
 
 1. **Test the exact limits** in the four weakest parts of the table above. This is the only point that makes the tests better at their job.
-2. **Remove `db_counts`,** the command that helped with the move from MariaDB, with its tests. The move is finished.
-3. **Remove or join up tests that add nothing:**
-   - `test_ensure_bucket_creates_when_missing` is there twice, in `tests/test_football.py`.
-   - `test_get_client_returns_s3_client` checks only that something came back.
-   - `test_serving_marts_are_in_publish_order` repeats the start of a list.
-   - `FixtureMigrationTests` guards a database change that is long done.
-4. **Mend a test that depends on the computer's speed.** `test_elo_model_builds_twenty_thousand_points_in_seconds` fails if a build takes over 5 seconds, so it could fail on a busy computer.
-5. **Give old names a rest.** `test_matches_legacy_elo_…` and `test_short_names_match_python` are named after code that is gone.
-6. **Make fewer dbt runs, if the time starts to matter.** Most of the time still goes there: 91 of the 148 runs build every table again. Sharing builds between tests would save the most, but takes about a day, and shared data can make tests depend on each other. At 6 minutes it isn't worth it yet.
+2. **Mend a test that depends on the computer's speed.** `test_elo_model_builds_twenty_thousand_points_in_seconds` fails if a build takes over 5 seconds, so it could fail on a busy computer.
+3. **Give old names a rest.** `test_matches_legacy_elo_…` and `test_short_names_match_python` are named after code that is gone.
+4. **Make fewer dbt runs, if the time starts to matter.** Most of the time still goes there: 91 of the 148 runs build every table again. Sharing builds between tests would save the most, but takes about a day, and shared data can make tests depend on each other. At 6 minutes it isn't worth it yet.
 
 ## What not to do
 

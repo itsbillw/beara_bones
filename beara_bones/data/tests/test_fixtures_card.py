@@ -155,7 +155,7 @@ class FixturesCardTests(TestCase):
     def test_a_season_without_games_has_no_card(self) -> None:
         self.assertIsNone(self.card(39, 1999))
 
-    def test_facts_about_unknown_games_and_clubs_are_ignored(self) -> None:  # Review Focus 4
+    def test_facts_about_unknown_games_and_clubs_are_ignored(self) -> None:
         before = self.card(39, 2025), self.card(40, 2024)
         self.assertNotIn(None, before)
         with connection.cursor() as cursor:
@@ -193,7 +193,7 @@ class OpponentWithoutAnIdTests(TestCase):
     def setUp(self) -> None:
         cache.clear()
 
-    def test_an_opponent_without_an_id_shows_by_name(self) -> None:  # Review Focus 5
+    def test_an_opponent_without_an_id_shows_by_name(self) -> None:
         [club] = season_payload(78, 2023)["fixtures"]["clubs"]
         self.assertEqual((club["name"], club["crest"]), ("Hamburger SV", None))
 
@@ -242,7 +242,7 @@ class CardWithoutItsDataTests(TransactionTestCase):
                 cursor.execute(f"DROP TABLE serving.{table}")
         self.assert_all_works_without_a_card()
 
-    def test_facts_left_from_before_a_revert_stay_hidden(self) -> None:  # Review Focus 4
+    def test_facts_left_from_before_a_revert_stay_hidden(self) -> None:
         self.as_an_older_publish()  # the three tables are still there, with old facts
         self.assert_all_works_without_a_card()
 

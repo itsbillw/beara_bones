@@ -32,7 +32,7 @@ def _query(db: Path, sql: str) -> list:
         con.close()
 
 
-# Expected values are the short names the site showed before the marts (Project D).
+# Expected values are the short names the site showed before dbt worked them out.
 SHORT_NAMES = {
     "1. FC Köln": "1KÖ",
     "AC Milan": "AMI",
@@ -602,7 +602,7 @@ def test_the_coloured_places_follow_the_season(tmp_path):
             for league, season, zones in found} == places  # fmt: skip
 
 
-def test_a_list_kept_in_an_old_shape_is_replaced(tmp_path):  # Review Focus 1
+def test_a_list_kept_in_an_old_shape_is_replaced(tmp_path):
     db = build_marts(tmp_path, {(996, 2025): _page("names")})
     with duckdb.connect(str(db)) as con:
         con.execute("create or replace table main.table_places as select 1::bigint as league")
@@ -688,13 +688,13 @@ def test_a_deduction_changes_the_order(docked):
     assert places == {9: 1, 10: 2}  # 30 points less 12: level with the next club, on a better goal difference
 
 
-def test_a_season_not_begun_shows_points_below_zero(docked):  # Review Focus 4
+def test_a_season_not_begun_shows_points_below_zero(docked):
     assert _query(docked, "select k, pts, pos from main.fct_standings_by_round where league = 40 and season = 2026"
                           " and team_key = 41 and view = 'overall'") == [(0, -4, 6)]  # fmt: skip
     # Without the deduction every club is level, and Southampton is first by name.
 
 
-def test_a_new_ruling_counts_at_once_then_finds_its_matchweek(docked, tmp_path):  # Review Focus 3
+def test_a_new_ruling_counts_at_once_then_finds_its_matchweek(docked, tmp_path):
     assert _taken_off(docked, 61, 2026, 81) == {0: 0, 18: 1}  # 17 December, with matchweek 19 still to play
     later = _made_up(61, 2026, MARSEILLE, AUGUST_2026, now=datetime(2026, 12, 22, tzinfo=UTC))
     assert _taken_off(build_marts(tmp_path, {(61, 2026): later}, lists=MADE_UP), 61, 2026, 81) == {0: 0, 19: 1}

@@ -17,8 +17,8 @@ builder returns its empty result without touching them.
 Payload layout
 ==============
 
-``season_payload(league, season)`` has every key the season payload had before the marts (Project D), with
-the same values, as the golden files pin, plus the facts the page used to compute. Repeated rows are
+``season_payload(league, season)`` has every key the season payload had when the page worked the facts out for
+itself, with the same values, as the golden files pin, plus those facts. Repeated rows are
 arrays, not objects, to keep the embedded payload small; a "team" is a team key (``teams[].id``), an "m"
 is an index into ``matches``.
 

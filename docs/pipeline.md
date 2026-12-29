@@ -194,7 +194,12 @@ Four checks run in each update. They never stop it, and nobody gets a message ([
 
 ## Load real data
 
-You need an API-Football key from RapidAPI, in `.env` as `RAPIDAPI_KEY`. With `S3_ENDPOINT` left empty, the pulls are kept as local files under `data/football/`, which git ignores.
+You need two things in `.env`:
+
+- an API-Football key from RapidAPI, as `RAPIDAPI_KEY`
+- an S3 file store and its keys, in the `S3_*` settings. Every pull is kept there, so without a store the pipeline stops with `ObjectStoreNotConfigured`. [Object storage](deployment.md#2-object-storage) shows how to set up Garage.
+
+To see the football page without either, load the made-up demo league, as the [README](../README.md) shows.
 
 ```bash
 make pipeline                          # Premier League, current season
