@@ -55,7 +55,7 @@ class TableFactsTests(TestCase):
                     marked = {int(team) for team, found in letters.items() if letter in found}
                     self.assertEqual(marked, set(payload["fixtures"]["moves"][line]))
 
-    def test_deductions_and_notes(self) -> None:  # Review Focus 5: club 999 isn't in the season
+    def test_deductions_and_notes(self) -> None:  # club 999 isn't in the season
         with connection.cursor() as cursor:
             cursor.execute("INSERT INTO serving.fct_points_deductions VALUES"
                            " (40, 2024, 20, 3, 9, -6, 'broke spending rules'), (40, 2024, 999, 2, 3, 5, 'x'),"

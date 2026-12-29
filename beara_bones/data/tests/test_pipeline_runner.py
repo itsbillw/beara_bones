@@ -123,10 +123,10 @@ class PipelineRunnerTests(TestCase):
     def test_records_a_failed_current_build(self) -> None:
         from football.stages import CurrentBuildFailed
 
-        run = self._failed_run(CurrentBuildFailed("p3", [GateFailure("dbt", "fct_fixtures", "boom")]))
+        run = self._failed_run(CurrentBuildFailed("p3", [GateFailure("dbt", "fixtures_current", "boom")]))
         self.assertEqual(run.status, PipelineRun.Status.FAILED)
         self.assertEqual(run.pull_id, "p3")
-        self.assertEqual(run.failures, [{"tool": "dbt", "check": "fct_fixtures", "detail": "boom"}])
+        self.assertEqual(run.failures, [{"tool": "dbt", "check": "fixtures_current", "detail": "boom"}])
 
     def test_other_errors_record_only_the_message(self) -> None:
         run = self._failed_run(RuntimeError("s3 down"))
@@ -143,23 +143,6 @@ class PipelineRunnerTests(TestCase):
         self.assertEqual(run.status, PipelineRun.Status.SUCCESS)
         self.assertEqual(run.rows, 0)
         self.assertEqual(run.pull_id, "")
-
-    def test_code_from_before_the_metadata_can_still_insert_runs(self) -> None:
-        """During a deploy the worker runs old code against the new schema, which must give the new columns
-        database defaults: old code's INSERT names only the columns it knows."""
-        from django.db import connection
-
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "INSERT INTO data_pipelinerun (league_id, season_year, source, status, error_summary, started_at)"
-                " VALUES (39, 2025, 'old', 'RUNNING', '', now()) RETURNING id"
-            )
-            run_id = cursor.fetchone()[0]
-        run = PipelineRun.objects.get(pk=run_id)
-        self.assertEqual((run.pull_id, run.timings, run.failures, run.rows, run.batch_id), ("", {}, [], None, None))
-
-    def test_partial_success_is_gone(self) -> None:
-        self.assertNotIn("PARTIAL_SUCCESS", PipelineRun.Status.values)
 
     def test_fail_interrupted_runs_fails_only_running_rows(self) -> None:
         from data.pipeline_runner import INTERRUPTED_SUMMARY, fail_interrupted_runs

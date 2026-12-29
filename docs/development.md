@@ -89,7 +89,7 @@ Settings come from environment variables, read from `.env` in the repo root. `.e
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | Postgres connection; defaults `beara`, `beara`, `beara`, `127.0.0.1`, `5432` (production must set the name, user and password) |
 | `RAPIDAPI_KEY`                                            | API-Football access for the pipeline                                                                                           |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                  | Telegram alerts for failed pipeline runs, backups, deploys and pages of the live site (unset = log only)                       |
-| `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`           | S3 object store; leave the endpoint empty to use local files                                                                   |
+| `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`           | S3 object store. The pipeline needs it. Without it the site still runs, and clubs show their initials in place of a badge      |
 | `S3_REGION`, `S3_SECURE`                                  | Signing region and HTTPS for the object store                                                                                  |
 | `TASK_WORKER`                                             | `true` once a `db_worker` process runs background jobs                                                                         |
 | `DAGSTER_HOME`                                            | Where Dagster keeps its history; set = every refresh is recorded there (`scripts/dagster.sh` sets it)                          |

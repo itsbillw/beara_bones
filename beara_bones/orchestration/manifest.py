@@ -8,7 +8,7 @@ kept in DAGSTER_HOME under a name made from the project's files. A deploy that c
 import hashlib
 import json
 import os
-import subprocess  # nosec B404
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -59,7 +59,7 @@ def _parse(folder: Path) -> str:
         "--target-path", str(folder / "target"),
         "--log-path", str(folder / "logs"),
     ]  # fmt: skip
-    done = subprocess.run(command, capture_output=True, text=True, check=False)  # nosec B603
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
     if done.returncode:
         raise RuntimeError(f"dbt parse failed: {(done.stdout + done.stderr)[-1000:]}")
     return (folder / "target" / "manifest.json").read_text()

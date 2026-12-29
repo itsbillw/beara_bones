@@ -106,19 +106,14 @@ def test_backoff_exponential():
 
 def test_500_retries_five_attempts_then_raises():
     client = FakeMinio()
-    with pytest.raises(ExtractError):
-        run([httpx.Response(500)], client=client)
-    assert manifest_key(PULL_ID) not in client.objects
-
-
-def test_500_call_count():
     server = Server([httpx.Response(500)])
     http = httpx.Client(transport=httpx.MockTransport(server))
     with pytest.raises(ExtractError):
         pull_fixtures(
-            39, 2025, run_id="r", client=FakeMinio(), bucket=BUCKET, http=http, now=lambda: T0, sleep=lambda s: None
+            39, 2025, run_id="r", client=client, bucket=BUCKET, http=http, now=lambda: T0, sleep=lambda s: None
         )
     assert server.calls == 5
+    assert manifest_key(PULL_ID) not in client.objects
 
 
 def test_connection_error_retried():
@@ -207,14 +202,3 @@ def test_first_page_sends_no_page_parameter():
     assert first == {"league": "39", "season": "2025"}
     assert second == {"league": "39", "season": "2025", "page": "2"}
     assert pull.manifest["params"] == {"league": 39, "season": 2025}
-
-
-def test_single_page_league_season_against_an_api_that_rejects_page():
-    def api(request: httpx.Request) -> httpx.Response:
-        if "page" in request.url.params:
-            return httpx.Response(200, content=body(1, 1, errors={"page": "The Page field do not exist."}))
-        return ok(1, 1)
-
-    http = httpx.Client(transport=httpx.MockTransport(api))
-    pull = pull_fixtures(39, 2026, run_id="r", client=FakeMinio(), bucket=BUCKET, http=http, now=lambda: T0)
-    assert len(pull.pages) == 1

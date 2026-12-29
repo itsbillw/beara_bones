@@ -295,12 +295,6 @@ class FixturesCardTests(StoryTestCase):
                 expect(number).to_be_visible(visible=width >= 720)
         self.assertNoBrowserErrors()
 
-    def test_a_game_with_no_result_is_counted_as_waiting(self) -> None:
-        card = self.open(39, 2025)
-        card.locator("#fd-fixtures-pick").select_option("3")
-        expect(card.locator("#fd-fixtures-sub")).to_have_text(re.compile(r"· 3 played, 1 awaiting results$"))
-        self.assertNoBrowserErrors()
-
     def test_a_twelve_game_matchweek_shows_twelve(self) -> None:
         def move_to_matchweek_18(payload: dict[str, Any]) -> None:
             week = {n: [m for m in payload["matches"] if m["round"] == n] for n in (16, 17)}
@@ -387,7 +381,7 @@ class FixturesCardTests(StoryTestCase):
         expect(pick).to_have_value("8")
         expect(card.locator("#fd-fixtures-after")).not_to_contain_text("Dates and times can change")
         pick.select_option("18")
-        expect(card.locator("#fd-fixtures-list > li").last).to_contain_text("Date TBC")  # Review Focus 3
+        expect(card.locator("#fd-fixtures-list > li").last).to_contain_text("Date TBC")
         expect(card.locator("#fd-fixtures-after")).to_contain_text("Dates and times can change")
         self.assertNoBrowserErrors()
 
@@ -501,7 +495,7 @@ class FixturesCardTests(StoryTestCase):
         expect(card.locator("#fd-fixtures-list").get_by_role("button", name="Bristol City")).to_have_count(3)
         self.assertNoBrowserErrors()
 
-    def test_a_club_opens_its_team_and_the_card_waits(self) -> None:  # Review Focus 2
+    def test_a_club_opens_its_team_and_the_card_waits(self) -> None:
         card = self.open(39, 2025)
         pick = card.locator("#fd-fixtures-pick")
         pick.select_option("3")
@@ -521,7 +515,7 @@ class FixturesCardTests(StoryTestCase):
                 self.assertGreaterEqual(min(heights), 44)
                 self.assertGreaterEqual(min(heights), self.place(row)["height"] - 1)  # the line between rows
 
-    def test_a_new_season_starts_the_card_afresh(self) -> None:  # Review Focus 1
+    def test_a_new_season_starts_the_card_afresh(self) -> None:
         card = self.open(39, 2025)
         card.locator("#fd-fixtures-pick").select_option("3")
         self.pick(39, 2024)

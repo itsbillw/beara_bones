@@ -9,7 +9,7 @@ Each exits 0 for yes and 1 for no.
 """
 
 import json
-import subprocess  # nosec B404
+import subprocess
 import sys
 import time
 import urllib.request
@@ -110,7 +110,7 @@ def _launch() -> str:
     run_id = str(uuid.uuid4())
     dagster = str(Path(sys.executable).with_name("dagster"))
     command = [dagster, "job", "launch", "-w", str(workspace), "-j", "refresh", "--run-id", run_id]
-    done = subprocess.run(command, capture_output=True, text=True, check=False)  # nosec B603
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
     if done.returncode:
         raise NotReady(f"the refresh could not start: {(done.stdout + done.stderr)[-1000:]}")
     return run_id

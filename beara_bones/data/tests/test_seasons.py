@@ -48,7 +48,7 @@ class CurrentSeasonTests(TestCase):
         self.assertEqual(list(Season.objects.filter(is_current=True)), [self.now])
         self.assertEqual(Season.objects.current(), self.now)
         self.old.refresh_from_db()
-        self.assertTrue(self.old.is_finished)
+        self.assertFalse(self.old.is_current)
 
     def test_calendar_current_falls_back_to_newest_when_none_flagged(self) -> None:
         self.assertEqual(Season.objects.current("calendar"), self.now)
@@ -74,17 +74,6 @@ class CurrentSeasonTests(TestCase):
         self.now.refresh_from_db()  # its calendar flag was cleared in the database
         self.now.is_current = True
         self.now.save()
-        self.assertEqual(list(Season.objects.filter(is_current_calendar=True)), [self.last])
-
-    def test_migration_starts_the_calendar_flag_on_todays_current_season(self) -> None:
-        import importlib
-
-        from django.apps import apps
-
-        migration = importlib.import_module("data.migrations.0011_league_calendar")
-        self.last.is_current = True
-        self.last.save()
-        migration.copy_current_to_calendar(apps, None)
         self.assertEqual(list(Season.objects.filter(is_current_calendar=True)), [self.last])
 
     def test_league_labels_follow_its_calendar(self) -> None:

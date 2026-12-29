@@ -349,7 +349,6 @@ class ClubLineTests(RatingsTestCase):
         self.assertEqual(self.asked, ["39/11", "39/11"])
 
     def test_a_slow_line_never_shows_under_another_club(self) -> None:
-        """Review Focus 2."""
         held = self.hold(CLUB_LINE)
         self.open_team(39, 2025, LEEDS)
         self.assert_one_league(START, LOADING.format("Championship"))

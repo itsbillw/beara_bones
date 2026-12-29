@@ -1,7 +1,7 @@
 """Which commit this process is running."""
 
 import functools
-import subprocess  # nosec B404
+import subprocess
 from pathlib import Path
 
 from django.conf import settings

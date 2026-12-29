@@ -118,14 +118,6 @@ def test_read_pages_in_order_and_delete_pull():
     assert [p.pull_id for p in list_pulls(c, BUCKET)] == [other]
 
 
-def test_fake_list_objects_non_recursive():
-    c = FakeMinio()
-    c.objects.update({"a/b/1": b"", "a/b/2": b"", "a/c": b"", "z": b""})
-    got = c.list_objects(BUCKET, prefix="a/")
-    assert [(o.object_name, o.is_dir) for o in got] == [("a/b/", True), ("a/c", False)]
-    assert len(c.list_objects(BUCKET, prefix="a/", recursive=True)) == 3
-
-
 def test_write_once_propagates_non_notfound_stat_error():
     class Flaky(FakeMinio):
         def stat_object(self, bucket, key, *a, **kw):

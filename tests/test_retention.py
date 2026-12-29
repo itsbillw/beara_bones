@@ -33,12 +33,8 @@ def _ids(pulls):
 
 
 def test_newest_passed_pull_is_kept_however_old():
-    old = _info(39, 2025, 400)
+    old = _info(39, 2022, 10 * 365)  # a finished season's last good pull
     assert retention.plan_prune([old], TODAY, 90) == []
-
-
-def test_finished_seasons_only_passed_pull_is_kept_for_years():
-    assert retention.plan_prune([_info(39, 2022, 3 * 365)], TODAY, 90) == []
 
 
 @pytest.mark.parametrize("state", ["failed", "unfinished", "unchecked"])

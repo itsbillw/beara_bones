@@ -292,7 +292,7 @@ def test_the_points_list_is_sound():
     assert _points_problems(rows("points_deductions")) == []
 
 
-# League, season, club id: the points off at the end, for every finished season in the spec's table.
+# League, season, club id: the points off at the end, for the finished seasons in the list.
 FINISHED = {
     (39, 2023, 45): 8, (39, 2023, 65): 4, (40, 2011, 1355): 10, (40, 2018, 54): 9, (40, 2019, 61): 12,
     (40, 2020, 74): 6, (40, 2021, 69): 21, (40, 2021, 53): 6, (40, 2022, 53): 6, (40, 2022, 61): 6,

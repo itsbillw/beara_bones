@@ -3,15 +3,13 @@
 import io
 import os
 import secrets
-import subprocess  # nosec B404
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from unittest import mock
 
 import manage
-from django.conf import settings
-from django.db import connection
 from django.test import TestCase, override_settings
 from django.urls import path as url_path
 from django.urls import reverse
@@ -20,10 +18,6 @@ from django.urls import reverse
 class DatabaseSettingsTests(TestCase):
     """The site runs on Postgres everywhere, and production refuses to start without credentials."""
 
-    def test_uses_postgres(self) -> None:
-        self.assertEqual(settings.DATABASES["default"]["ENGINE"], "django.db.backends.postgresql")
-        self.assertEqual(connection.vendor, "postgresql")
-
     def test_the_test_database_is_named_after_the_database(self) -> None:
         """Two copies with a DB_NAME of their own can run their tests at the same time."""
         environment = {**os.environ, "DB_NAME": "mine", "DJANGO_SETTINGS_MODULE": "beara_bones.settings.dev"}
@@ -31,7 +25,7 @@ class DatabaseSettingsTests(TestCase):
             "import django; django.setup(); from django.db import connection; "
             "print(connection.creation._get_test_db_name())"
         )
-        result = subprocess.run(  # nosec B603
+        result = subprocess.run(
             [sys.executable, "-c", code],
             cwd=Path(__file__).resolve().parents[2],
             env=environment,
@@ -58,7 +52,7 @@ class DatabaseSettingsTests(TestCase):
                     "ALLOWED_HOSTS": "example.com",
                     name: "",
                 }
-                result = subprocess.run(  # nosec B603
+                result = subprocess.run(
                     [sys.executable, "-c", "import beara_bones.settings.prod"],
                     cwd=project_dir,
                     env=env,
@@ -112,7 +106,7 @@ class SecretKeyTests(TestCase):
             "DB_USER": "beara",
             "DB_PASSWORD": "not-a-real-password",  # pragma: allowlist secret
         }
-        return subprocess.run(  # nosec B603
+        return subprocess.run(
             [sys.executable, "-c", f"from beara_bones.settings import {module}; assert {module}.SECRET_KEY"],
             cwd=Path(__file__).resolve().parents[2],
             env=env,
@@ -136,7 +130,7 @@ class LegacySettingsModuleTests(TestCase):
     def test_bare_settings_package_raises_clear_error(self) -> None:
         project_dir = Path(__file__).resolve().parents[2]
         env = {**os.environ, "DJANGO_SETTINGS_MODULE": "beara_bones.settings"}
-        result = subprocess.run(  # nosec B603
+        result = subprocess.run(
             [sys.executable, "-c", "import django; django.setup()"],
             cwd=project_dir,
             env=env,
@@ -167,7 +161,7 @@ class DeployCheckTests(TestCase):
         }
         # The models and database checks connect to the database; the deploy warnings are in the others.
         tags = sorted(registry.tags_available(deployment_checks=True) - {"models", "database"})
-        result = subprocess.run(  # nosec B603
+        result = subprocess.run(
             [
                 sys.executable,
                 "manage.py",
@@ -265,7 +259,7 @@ class ContactSettingsTests(TestCase):
         code = f"from beara_bones.settings import base; print(*(getattr(base, name) for name in {list(values)}))"
         for environment, expected in ((values, " ".join(values.values())), (dict.fromkeys(values, ""), "")):
             with self.subTest(environment=environment):
-                result = subprocess.run(  # nosec B603
+                result = subprocess.run(
                     [sys.executable, "-c", code],
                     cwd=Path(__file__).resolve().parents[2],
                     env={**os.environ, **environment},

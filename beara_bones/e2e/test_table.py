@@ -248,7 +248,7 @@ class TableTests(TableTestCase):
         self.assertIn("league table", self.errors[0])
 
     def test_a_table_of_clubs_on_zero_or_less_draws(self) -> None:
-        """A season that hasn't kicked off, with a deduction from the start (Review Focus 4)."""
+        """A season that hasn't kicked off, with a deduction from the start."""
         self.stub(78, 2025, lambda p: dock(p, 31, [0, 4, "went into administration"]))
         rows = self.page.locator("#fd-table tbody tr")
         expect(rows).to_have_count(2)

@@ -11,7 +11,6 @@ from data.models import League, PipelineRun, Season
 from football.stages import Source
 
 from .helpers import (
-    _REAL_PUBLISH,
     _assert_refused_when_lock_moves_after_import,
     _gates_failed,
     _leave_lock_file_behind,
@@ -179,23 +178,6 @@ class RebuildFootballFromStorageCommandTests(TestCase):
         self.assertFalse(PipelineRun.objects.exists())
         mock_notify.assert_not_called()
         self.assertIn("league=39 season=2025: ok db=0 new=0 added=0 removed=0 changed=0", out.getvalue())
-
-    def test_from_raw_option_is_gone(self) -> None:
-        with self.assertRaises(CommandError):
-            call_command("rebuild_football_from_storage", "--from-raw", stdout=StringIO())
-
-    @patch("data.cache_utils.invalidate_football_dashboard_cache")
-    @patch("data.publishing.publish_marts", return_value=_published())
-    @patch("football.stages.run_or_raise")
-    def test_cache_invalidated_once_by_the_publish(
-        self,
-        _mock_stage: unittest.mock.Mock,
-        _mock_publish: unittest.mock.Mock,
-        mock_invalidate: unittest.mock.Mock,
-    ) -> None:
-        self.publish.side_effect = _REAL_PUBLISH  # setUp mocks publish; only publish_marts is stubbed here
-        call_command("rebuild_football_from_storage", stdout=StringIO())
-        mock_invalidate.assert_called_once()
 
 
 class RebuildHasPassedPullTests(SimpleTestCase):

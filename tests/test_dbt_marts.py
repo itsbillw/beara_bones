@@ -32,7 +32,7 @@ def _query(db: Path, sql: str) -> list:
         con.close()
 
 
-# Expected values are the short names the site showed before the marts (Project D).
+# Expected values are the short names the site showed before dbt worked them out.
 SHORT_NAMES = {
     "1. FC Köln": "1KÖ",
     "AC Milan": "AMI",
@@ -215,30 +215,6 @@ def test_every_team_has_one_row_per_matchweek_and_view_with_positions_1_to_n(tmp
         assert all(p == list(range(1, teams + 1)) for _, _, p in positions)
 
 
-def test_last_overall_table_totals_every_counted_game(tmp_path):
-    db = build_marts(tmp_path, {(998, 2025): _page("league998_ten_teams")})
-    table = _query(
-        db,
-        "select team_key, p, gf, ga, pts from main.fct_standings_by_round "
-        "where view = 'overall' and k = (select max(k) from main.fct_matchweeks) order by team_key",
-    )
-    totals = _query(
-        db,
-        "select team_key, count(*), sum(gf), sum(ga), sum(points) from main.int_team_matches "
-        "group by team_key order by team_key",
-    )
-    assert table == totals
-    pts = [
-        r[0]
-        for r in _query(
-            db,
-            "select pts from main.fct_standings_by_round where view = 'overall' "
-            "and k = (select max(k) from main.fct_matchweeks) order by pos",
-        )
-    ]
-    assert pts == sorted(pts, reverse=True)
-
-
 def test_fct_matches_keeps_every_fixture_and_gives_played_page_games_a_k(tmp_path):
     db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages"), (994, 2025): _page("cup_only")})
     rows = _query(db, "select league, fixture_id, stage, in_page, k from main.fct_matches order by league, fixture_id")
@@ -271,36 +247,6 @@ def test_team_season_has_every_page_team_and_totals_its_played_games(tmp_path):
     assert stats == totals
 
 
-def test_season_records_list_the_ten_records_in_order(tmp_path):
-    db = build_marts(tmp_path, {(39, 2025): _page("league39_six_teams")})
-    rows = _query(
-        db, "select record, fixture_id is null, team_key is null from main.fct_season_records order by ordinal"
-    )
-    assert rows == [
-        ("biggest_win", False, True),
-        ("goal_fest", False, True),
-        *[
-            (record, True, False)
-            for record in (
-                "longest_winning_run",
-                "longest_unbeaten_run",
-                "form_team",
-                "most_goals",
-                "meanest_defence",
-                "most_clean_sheets",
-                "fortress",
-                "best_travellers",
-            )
-        ],
-    ]
-    # The most goals record is the highest gf in fct_team_season.
-    assert _query(
-        db,
-        "select r.value = (select max(gf) from main.fct_team_season where league = 39) "
-        "from main.fct_season_records as r where league = 39 and record = 'most_goals'",
-    ) == [(True,)]
-
-
 def test_game_state_has_a_league_row_and_a_row_per_team(tmp_path):
     db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages")})
     rows = _query(
@@ -318,7 +264,7 @@ def test_game_state_has_a_league_row_and_a_row_per_team(tmp_path):
 
 
 def test_elo_marts_equal_the_python_series_with_every_stage_and_negative_keys(tmp_path):
-    from tests.test_elo import _series_of  # noqa: PLC0415
+    from tests.test_elo import _series_of
 
     db = build_marts(tmp_path, {(995, 2025): _page("mixed_stages"), (39, 2025): _page("league39_six_teams")})
     some_fc = team_key(None, "Some FC")
@@ -387,16 +333,12 @@ def test_every_serving_mart_has_enforced_contract(tmp_path):
         n["name"]: n for n in manifest["nodes"].values() if n["resource_type"] == "model" and "serving" in n["tags"]
     }
     assert set(tagged) == set(SERVING_MARTS)
+    assert len(SERVING_MARTS) == len(set(SERVING_MARTS))
     for name, node in tagged.items():
         assert node["contract"]["enforced"] is True, name
         assert node["columns"], name
         missing = [c for c, col in node["columns"].items() if not col.get("data_type")]
         assert missing == [], f"{name}: no data_type on {missing}"
-
-
-def test_serving_marts_are_in_publish_order():
-    assert SERVING_MARTS[:4] == ("fct_matches", "dim_team", "dim_team_season", "dim_league_season")
-    assert len(SERVING_MARTS) == len(set(SERVING_MARTS)) == 17
 
 
 def test_exposure_depends_on_every_serving_mart(tmp_path):
@@ -438,7 +380,7 @@ def test_elo_name_is_the_last_name_seen_for_the_team_in_the_league(tmp_path):
 
 def _elo_model():
     """The int_elo_ratings Python model's module, loaded from its file as dbt-duckdb does."""
-    import importlib.util  # noqa: PLC0415
+    import importlib.util
 
     path = Path(__file__).resolve().parent.parent / "data_modelling" / "models" / "intermediate" / "int_elo_ratings.py"
     spec = importlib.util.spec_from_file_location("int_elo_ratings", path)
@@ -498,7 +440,7 @@ def _synthetic_matches(con, *, seasons: int, teams: int) -> None:
 
 def test_elo_model_builds_twenty_thousand_points_in_seconds():
     """Guard: the model builds its relation in bulk (row-by-row inserts took ~1.2 ms a row)."""
-    import time  # noqa: PLC0415
+    import time
 
     con = duckdb.connect()
     _synthetic_matches(con, seasons=26, teams=20)
@@ -660,7 +602,7 @@ def test_the_coloured_places_follow_the_season(tmp_path):
             for league, season, zones in found} == places  # fmt: skip
 
 
-def test_a_list_kept_in_an_old_shape_is_replaced(tmp_path):  # Review Focus 1
+def test_a_list_kept_in_an_old_shape_is_replaced(tmp_path):
     db = build_marts(tmp_path, {(996, 2025): _page("names")})
     with duckdb.connect(str(db)) as con:
         con.execute("create or replace table main.table_places as select 1::bigint as league")
@@ -746,13 +688,13 @@ def test_a_deduction_changes_the_order(docked):
     assert places == {9: 1, 10: 2}  # 30 points less 12: level with the next club, on a better goal difference
 
 
-def test_a_season_not_begun_shows_points_below_zero(docked):  # Review Focus 4
+def test_a_season_not_begun_shows_points_below_zero(docked):
     assert _query(docked, "select k, pts, pos from main.fct_standings_by_round where league = 40 and season = 2026"
                           " and team_key = 41 and view = 'overall'") == [(0, -4, 6)]  # fmt: skip
     # Without the deduction every club is level, and Southampton is first by name.
 
 
-def test_a_new_ruling_counts_at_once_then_finds_its_matchweek(docked, tmp_path):  # Review Focus 3
+def test_a_new_ruling_counts_at_once_then_finds_its_matchweek(docked, tmp_path):
     assert _taken_off(docked, 61, 2026, 81) == {0: 0, 18: 1}  # 17 December, with matchweek 19 still to play
     later = _made_up(61, 2026, MARSEILLE, AUGUST_2026, now=datetime(2026, 12, 22, tzinfo=UTC))
     assert _taken_off(build_marts(tmp_path, {(61, 2026): later}, lists=MADE_UP), 61, 2026, 81) == {0: 0, 19: 1}

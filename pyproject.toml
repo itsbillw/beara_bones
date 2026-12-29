@@ -101,7 +101,6 @@ omit = [
     "*/e2e/*",
     "beara_bones/manage.py",
     "beara_bones/beara_bones/settings/*",
-    "beara_bones/beara_bones/asgi.py",
     "beara_bones/beara_bones/wsgi.py",
 ]
 
@@ -158,10 +157,6 @@ target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
-ignore = ["B008"]
-
-[tool.ruff.lint.per-file-ignores]
-"beara_bones/*/management/commands/*.py" = ["B023", "B904", "E501"]
 
 [tool.ruff.format]
 quote-style = "double"

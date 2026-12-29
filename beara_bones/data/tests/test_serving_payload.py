@@ -168,7 +168,7 @@ class ServingPayloadTests(TestCase):
                     self.assertEqual(row[8], sorted(row[8]))  # oldest first: matches are in date, fixture_id order
 
     def test_accented_names_tied_sort_in_locale_order_in_every_view(self) -> None:
-        """Review Focus 1: Málaga and Mallorca, both 1-0 winners at matchweek 1, then 1-1 with each other."""
+        """Málaga and Mallorca, both 1-0 winners at matchweek 1, then 1-1 with each other."""
         from data.serving_payload import season_payload, season_tables
 
         payload = season_payload(992, 2025)
@@ -290,7 +290,7 @@ class ServingPayloadTests(TestCase):
                     self.assertEqual((r["goals_for"], r["goals_against"], r["points"]), (gf, ga, pts))
                     self.assertEqual(r["goal_difference"], gf - ga)
                     self.assertEqual(len(r["form"]), len(form))
-        # Review Focus 1: in a full tie the teaser now sorts names as the page does.
+        # In a full tie the teaser sorts names as the page does.
         self.assertEqual([r["team"] for r in serving_payload.teaser(992, 2025, 2)], ["Málaga", "Mallorca"])
 
     def test_payloads_are_cached(self) -> None:
@@ -395,11 +395,9 @@ class ServingPayloadTests(TestCase):
                 response = self.client.get(reverse("data:season_api"), {"league": league, "season": year})
                 self.assertEqual(response.json(), golden["season_payload"])
 
-    # The payload budget (spec Global Constraint: under 2x the pre-marts payload, gzipped; ADR-0013
-    # gates seasons of 100+ games). D1's parity check measured synthetic_380 (league 980, 2024) with the
-    # old builder, data.season.season_payload, as 5,588 bytes gzipped (task-10 report), the ADR-0013 layout as
-    # 1.80x. The embedded payload is 10,215 bytes today (1.83x), the fixtures card's and the league table's
-    # facts included, pinned below (2% slack for zlib versions).
+    # The payload budget (ADR-0013): under twice the size, gzipped, that it had before dbt worked the facts
+    # out, for seasons of 100 or more games. For synthetic_380 (league 980, 2024) that was 5,588 bytes. It is
+    # 10,215 bytes today (1.83x), pinned below (2% slack for zlib versions).
     OLD_PAYLOAD_GZIP_980_2024 = 5_588
     PAYLOAD_GZIP_980_2024 = 10_215
     MAX_PAYLOAD_RATIO = 2.0

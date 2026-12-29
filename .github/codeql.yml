@@ -1,3 +1,0 @@
-# What CodeQL reads (.github/workflows/codeql.yml): our own code, not the copies of other people's.
-paths-ignore:
-  - "**/vendor/**"

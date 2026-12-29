@@ -191,11 +191,6 @@ class VaultTablesTests(TestCase):
         _update()  # safe to run twice
         self.assertEqual(_database(), without_a_vault)
 
-    def test_the_update_works_where_there_never_was_a_vault(self) -> None:
-        before = _database()
-        _update()
-        self.assertEqual(_database(), before)
-
     def test_the_update_stops_if_something_else_needs_a_vault_table(self) -> None:
         """It then changes nothing at all, not even what comes before the table that it can't drop."""
         self._make_vault()

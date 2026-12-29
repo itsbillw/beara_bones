@@ -156,7 +156,7 @@ def _assert_refused_when_lock_moves_after_import(test: SimpleTestCase, command: 
             call_command(command, stdout=StringIO())
 
 
-# --- The serving marts read back (Task 9) ----------------------------------------------
+# --- The serving marts read back -------------------------------------------------------
 
 MARTS_FIXTURES = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "marts"
 

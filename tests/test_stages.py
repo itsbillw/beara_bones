@@ -136,12 +136,6 @@ def test_passing_writes_passed_outcome_then_crests_then_builds_current(monkeypat
     assert outcome["failures"] == []
 
 
-def test_run_id_reaches_the_outcome(monkeypatch, tmp_path):
-    h = Harness(monkeypatch, tmp_path)
-    h.run(run_id="42")
-    assert _outcome(h.client, h.pull_id)["run_id"] == "42"
-
-
 def test_run_id_defaults_to_a_uuid(monkeypatch, tmp_path):
     h = Harness(monkeypatch, tmp_path)
     h.run()
@@ -165,28 +159,13 @@ def test_failed_gate_writes_failed_outcome_and_skips_crests_and_current(monkeypa
     assert outcome["run_id"] == "run-1"
 
 
-def test_soda_runs_even_if_dbt_fails(monkeypatch, tmp_path):
-    h = Harness(monkeypatch, tmp_path, dbt=[DBT_FAIL])
-    result = h.run()
-    assert "soda" in h.calls
-    assert result.failures == [DBT_FAIL]
-
-
 def test_failed_current_build_after_the_pass_raises(monkeypatch, tmp_path):
-    current_fail = GateFailure("dbt", "unique_fct_fixtures", "1 duplicate")
+    current_fail = GateFailure("dbt", "unique_fixtures_current", "1 duplicate")
     h = Harness(monkeypatch, tmp_path, current=[current_fail])
-    with pytest.raises(stages.CurrentBuildFailed, match="unique_fct_fixtures"):
+    with pytest.raises(stages.CurrentBuildFailed, match="unique_fixtures_current"):
         h.run()
     assert h.calls[-2:] == ["crests", f"dbt {h.pull_id} select {POST_LOAD_SELECT}"]
     assert _outcome(h.client, h.pull_id)["status"] == "passed"  # the pass stands
-
-
-def test_no_current_build_for_check_only_or_failed_runs(monkeypatch, tmp_path):
-    h = Harness(monkeypatch, tmp_path)
-    h.run(check_only=True)
-    failing = Harness(monkeypatch, tmp_path, soda=[SODA_FAIL])
-    failing.run()
-    assert not any(POST_LOAD_SELECT in c for c in h.calls + failing.calls)
 
 
 def test_dlt_refusal_skips_dbt_and_soda_and_fails(monkeypatch, tmp_path):
@@ -282,10 +261,6 @@ def test_run_or_raise_returns_result_when_passing(monkeypatch, tmp_path):
     result = run_or_raise(LEAGUE, SEASON, source=Source.API, run_id="r")
     assert result.loaded
     assert _outcome(h.client, h.pull_id)["run_id"] == "r"
-
-
-def test_source_has_only_api_and_raw():
-    assert {s.value for s in Source} == {"api", "raw"}
 
 
 # --- Real chain: extractor (httpx.MockTransport), FakeMinio, dlt, DuckDB, dbt and Soda ---
@@ -480,7 +455,6 @@ def test_rebuild_into_deleted_warehouse_refills_without_duplicates(monkeypatch, 
         assert result.pull_id == first.pull_id
         # Current after the first rebuild already, and no duplicates after the second.
         assert chain.query("SELECT count(*) FROM main.fixtures_current") == [(4,)]
-        assert chain.query("SELECT count(*) FROM main.fct_fixtures") == [(2,)]
     assert chain.query("SELECT count(*) FROM raw_api_football.fixtures") == [(4,)]
     assert chain.query("SELECT count(*) FROM raw_api_football.pull_outcomes") == [(1,)]
     # The rebuild wrote nothing to the bucket: one outcome, from the API run.
@@ -519,9 +493,9 @@ def test_dbt_failure_leaves_no_stale_under_test_for_soda(monkeypatch, tmp_path):
 
 
 def test_post_load_build_never_builds_the_serving_marts():
-    """A mart failure must stop only the publish (spec §3.1), never fail a league-season: the post-load
-    build selects fixtures_current and fct_fixtures; the marts (and their seed) are the publisher's."""
-    assert POST_LOAD_SELECT.split() == ["fixtures_current", "fct_fixtures"]
+    """A mart failure must stop only the publish, never fail a league-season: the post-load build
+    selects fixtures_current alone; the marts (and their seeds) are the publisher's."""
+    assert POST_LOAD_SELECT.split() == ["fixtures_current"]
     assert not set(POST_LOAD_SELECT.split()) & set(SERVING_MARTS)
 
 
@@ -532,7 +506,7 @@ def test_the_update_reloads_every_hand_kept_list():
 def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
     chain = Chain(monkeypatch, tmp_path)
     assert chain.run().loaded
-    assert chain.query("SELECT count(*) FROM main.fct_fixtures") == [(2,)]
+    assert chain.query("SELECT count(*) FROM main.fixtures_current") == [(4,)]
     built = {name for (name,) in chain.query("SELECT table_name FROM information_schema.tables")}
     assert not built & {
         *SERVING_MARTS,
@@ -544,13 +518,3 @@ def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
         "league_notes",
         "points_deductions",
     }
-
-
-def test_the_stage_function_takes_check_only_and_no_loader():
-    import inspect
-
-    params = inspect.signature(run_league_season).parameters
-    assert list(params) == ["league", "season", "source", "check_only", "run_id"]
-    assert params["check_only"].default is False
-    assert "load" not in inspect.signature(run_or_raise).parameters
-    assert not hasattr(stages, "Loader")

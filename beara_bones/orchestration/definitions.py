@@ -5,7 +5,7 @@ job and its schedule.
 
 import os
 import shutil
-import subprocess  # nosec B404
+import subprocess
 
 import dagster as dg
 import django
@@ -15,7 +15,7 @@ if not apps.ready:
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "beara_bones.settings.dev")
     django.setup()
 
-from orchestration import assets, runs  # noqa: E402
+from orchestration import assets, runs
 
 TIMER = "beara-refresh.timer"
 
@@ -24,7 +24,7 @@ def _timer_is_on() -> bool:
     systemctl = shutil.which("systemctl")
     if systemctl is None:
         return False
-    done = subprocess.run([systemctl, "is-active", "--quiet", TIMER], check=False)  # nosec B603
+    done = subprocess.run([systemctl, "is-active", "--quiet", TIMER], check=False)
     return done.returncode == 0
 
 
