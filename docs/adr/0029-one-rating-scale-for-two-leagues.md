@@ -20,8 +20,8 @@ The 225 points come from a trial on 15,000 games, made for [the design](../super
 ## Consequences
 
 - A club has one unbroken line through both leagues. A season in neither is still a gap, and the club starts again after it.
-- **The ratings are no better at predicting results.** A fair test, on seasons that weren't used to choose the numbers, found no difference that we could measure. The unbroken line is the reason to do it.
+- **The ratings are no better at predicting results.** A fair test, on seasons that weren't used to choose the numbers, found no difference that we could measure. The unbroken line is the reason to do it. (The sums themselves were checked: a second version, written separately, gave the same number in all 30,486 rows.)
 - Championship ratings read about 200 points lower than before, in every season.
-- **The Premier League's average isn't 1500,** nor is the Championship's 1275. Clubs take their points with them when they move, so the averages drift. No caption may say that 1500 is average in these two leagues.
+- **The Premier League's average isn't 1500,** nor is the Championship's 1275. Clubs take their points with them when they move, so the averages drift. On 28 December 2026 the average club stood at 1533 in the Premier League and 1290 in the Championship. No caption may say that 1500 is average in these two leagues.
 - `rating_scale` is empty until a season's first game is played, because a season without a game has no ratings. To ask whether a league shares a scale, look at all of its seasons.
 - A new line in the list changes the ratings of both of its leagues, in every season.

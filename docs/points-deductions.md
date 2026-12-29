@@ -1,12 +1,14 @@
 # The points deductions, line by line
 
-This is the evidence for [`points_deductions.csv`](../../../data_modelling/seeds/points_deductions.csv): 47 rulings, about 33 seasons of one club or another. [ADR-0028](../../adr/0028-points-deductions-kept-by-hand.md) says why the list is kept by hand.
+This is the evidence for [`points_deductions.csv`](../data_modelling/seeds/points_deductions.csv): 47 rulings, about 33 seasons of one club or another. [ADR-0028](adr/0028-points-deductions-kept-by-hand.md) says why the list is kept by hand, and [the pipeline guide](pipeline.md#points-taken-off-a-club) how to add a line.
 
-**How it was checked, on 27 December 2026.** This network couldn't open the articles, so everything here comes from what web searches said about them. The words in quotes are the ones the search gave for that source. Quotes in Italian and French have the English after them. Each amount and each reason was found in a named source. No line was left out. Some sources differ from the list, and the notes below say where: Bologna's first point, Ajaccio, Almería, Metz, Wigan in 2023, and the pages under "Pages that print another total". None of them changed a line. "Not checked" means exactly that.
+**The list isn't complete.** On 29 December 2026 a line was found to be missing: Rotherham lost 3 points in the Championship 2014/15 for fielding a player who wasn't allowed to play ([RTÉ](https://www.rte.ie/sport/soccer/2015/0424/696478-rotherham-hit-with-three-point-deduction)). They stayed up, so the nightly check, which only looks at who went down, couldn't notice. There may be others like it.
 
-## Nine lines for the owner to read before release
+**How it was checked, on 27 December 2026.** This network couldn't open the articles, so everything here comes from what web searches said about them. The words in quotes are the ones the search gave for that source. Quotes in Italian and French have the English after them. Each amount and each reason was found in a named source. Some sources differ from the list, and the notes below say where: Bologna's first point, Ajaccio, Almería, Metz, Wigan in 2023, and the pages under "Pages that print another total". None of them changed a line. "Not checked" means exactly that.
 
-These say "match-fixing case", "false accounting", "inflated transfer values" or "spied on opponents' training" about a named club. The page will show the words in the third column. Napoli's two rulings and Juventus's three are each one entry here.
+## Nine lines that say something serious about a club
+
+These say "match-fixing case", "false accounting", "inflated transfer values" or "spied on opponents' training" about a named club. The page shows the words in the third column. Napoli's two rulings and Juventus's three are each one entry here.
 
 | Season           | Club        | Words shown                                              | What the source says                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ---------------- | ----------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -22,7 +24,7 @@ These say "match-fixing case", "false accounting", "inflated transfer values" or
 
 Two things to weigh:
 
-- **Napoli's penalty was overturned,** and the page says so. The owner added "points deduction overturned on appeal" on 28 December 2026. For the three matchweeks when the two points were off, the page will say "2 points taken off (match-fixing case, points deduction overturned on appeal), later given back". After that it says nothing about them.
+- **Napoli's penalty was overturned,** and the page says so. For the three matchweeks when the two points were off, it says "2 points taken off (match-fixing case, points deduction overturned on appeal), later given back". After that it says nothing about them.
 - **Juventus's sources say "false accounting" and "capital gains".** "Inflated transfer values" is the plainer form that the design chose for the same charge.
 
 ## Every other line
@@ -60,14 +62,14 @@ Points given back have a minus. "From the start" lines are dated 1 July. Each so
 
 What to know about some of these:
 
-- **Ajaccio.** The design says that sources differ between one point and two. Three newsrooms (Europe 1, Ouest-France and RTBF) agree on two, plus a third that was suspended. An encyclopedia page says two, one of them suspended. Only two gives the published final table, so the list has two. The ruling came in the summer before the season.
-- **Almería.** A judge of the Spanish federation ordered the deduction on 27 February 2015. The federation's table showed it from then, and the league's didn't. The appeal kept it open until the season was over. The list uses the date after the last game, as the design says. So the matchweeks in between show the league's table, and the last one the federation's.
+- **Ajaccio.** Sources differ between one point and two. Three newsrooms (Europe 1, Ouest-France and RTBF) agree on two, plus a third that was suspended. An encyclopedia page says two, one of them suspended. Only two gives the published final table, so the list has two. The ruling came in the summer before the season.
+- **Almería.** A judge of the Spanish federation ordered the deduction on 27 February 2015. The federation's table showed it from then, and the league's didn't. The appeal kept it open until the season was over. The list uses the date after the last game. So the matchweeks in between show the league's table, and the last one the federation's.
 - **Metz.** One source dates the appeal ruling to 3 March 2017. The sources differ on what was left suspended, not on the two points coming back.
 - **Wigan, 2023.** Some summaries mention only the first three points. The final total settles it: 45 points won, 39 in the table.
 
 ## Final points and places
 
-Every season on the live site, 109 of them, was built twice from the site's own saved results: once with the live version and once with this change. "Before" is the live version. **All 33 match a published table on both points and place.** Two of those seasons are still being played: the pages count 23 games for Southampton and 14 for Marseille, and so do ours. No tie needed explaining: Spain and Italy separate level clubs in their own way, but none of these clubs was affected.
+Every season on the live site, 109 of them, was built twice from the site's own saved results on 28 December 2026: "Before" is without the list, and "Now" is with it. **All 33 match a published table on both points and place.** Two of those seasons are still being played: the pages count 23 games for Southampton and 14 for Marseille, and so do ours. No tie needed explaining: Spain and Italy separate level clubs in their own way, but none of these clubs was affected.
 
 "Published" links the page that prints the points and the place. I searched one site at a time, or used a row only where the search named the page it came from. As above, I read what the search said about the page, not the page itself. **Most of these tables are Wikipedia's.** Only Portsmouth, Wigan in 2022/23, Metz, Nice, Lyon and Marseille have another publisher too, or instead. A second publisher for the others: not checked.
 
@@ -126,15 +128,3 @@ The three clubs at the bottom, with their points. In all six seasons they are no
 | 2021/22 | Reading 47, Peterborough 37, Barnsley 30        | Peterborough 37, Derby 34, Barnsley 30           | [Wikipedia](https://en.wikipedia.org/wiki/2021%E2%80%9322_EFL_Championship) |
 | 2022/23 | Cardiff 49, Wigan 45, Blackpool 44              | Reading 44, Blackpool 44, Wigan 39               | [Wikipedia](https://en.wikipedia.org/wiki/2022%E2%80%9323_EFL_Championship) |
 | 2025/26 | Blackburn 52, Oxford 47, Sheffield Wednesday 18 | Oxford 47, Leicester 46, Sheffield Wednesday 0   | [Wikipedia](https://en.wikipedia.org/wiki/2025%E2%80%9326_EFL_Championship) |
-
-## What else moved
-
-Nothing. The league table has 406,230 rows in both versions. 2,388 of them changed, all in the overall view and all in the 23 seasons with a deduction. Only points and places changed. The other 86 seasons are the same, row for row. Every club's name in the list is the supplier's name for that number, so the new nightly warning stays quiet.
-
-## The nightly check for a missing line, and the champions
-
-Each night `warn_unexplained_relegation` compares who went down with who finished at the bottom. It was run on the same 109 seasons, 102 of which have clubs known to have gone down.
-
-- **With the list and the notes as they are, it lists nothing.**
-- **With the three table notes taken out, it lists two clubs:** Elche in La Liga 2014/15 and Mallorca in La Liga 2025/26. Both are explained by a note and not by a deduction. The third table note, on Ligue 1 2019/20, is about places that nobody went down from.
-- **Every one of the 103 finished seasons has one champion.** In three of them the top two were level on points (Premier League 2011/12, Bundesliga 2022/23 and Championship 2024/25). None of those leagues has a note on how it separates level clubs, so goal difference decides, as in our table. No finished season in Spain or Italy had its top two level.

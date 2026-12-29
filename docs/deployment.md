@@ -618,6 +618,7 @@ Notes:
 - **`X-Forwarded-Proto`** is required: the production settings trust it to know a request arrived over HTTPS.
 - **`X-Real-IP`** is required too: the production settings read the client's address from it for the login lockout (`TRUST_X_REAL_IP`). That is safe because NGINX overwrites it on every request and the app server listens only on `127.0.0.1` (or a local socket).
 - **Login lockout:** besides the rate limit, Django (django-axes) locks a username out for 15 minutes after five wrong passwords from one address; trying again meanwhile doesn't extend it. A success clears the count. To lift a lockout early: `uv run --no-dev python manage.py axes_reset_username <username>` with the username in lower case (attempts are stored that way), or `axes_reset` for all, from `beara_bones/` with the production settings.
+- **A forgotten password:** from `beara_bones/`, run `uv run --no-dev python manage.py changepassword <username>` and type the new password twice. Nothing shows while you type. A good answer is "Password changed successfully". If five wrong tries have locked the account, lift the lockout as above.
 
 NGINX runs as `www-data`, which must be able to read the static files. This prints `readable` if it can:
 
@@ -1170,6 +1171,7 @@ Good to know:
 - Each message normally comes once. On a full disk, each of the site's two processes may send its own.
 - If only saving in the store fails, the pages look as usual and these messages don't come. The site's log says "Could not store sized crest". You hear of it from the nightly update, which saves its downloads there.
 - If the whole disk is full, the site can't keep its own copies either, and the "a page of the site failed" message comes, with `OSError` in it. Make room first.
+- One "a page of the site failed" message during a football update can be a false alarm: somebody loaded the page just as the tables changed. Open the football page. If it is healthy, carry on. A second such message isn't one.
 - If the store answers, but calls the site's questions bad, badges that the site hasn't kept show initials, and the site sends no message. The log has the reason after "The file store gave no usable answer": `BadRequest` usually points to a wrong `S3_REGION` in `.env`. `NoSuchBucket` points to a bucket that is gone, or to a wrong name in `S3_FOOTBALL_BUCKET`.
 - A badge whose file is damaged, if the site hasn't kept it, shows initials, and no message comes. The log says `ProtocolError`, as the store began to answer and broke off. The other badges aren't affected. [Replacing a crest by hand](#operations) says how to put a good file in its place; the [off-site copy](#off-site-backups-and-the-restore-test) has one, under `football/crests/`. If every file fails like this, it is the store: go by the steps above.
 - The first message needs two failed tries, at least a minute and at most an hour apart, with no answer in between. So silence doesn't prove that the store is well: if hardly anyone visits, the message can come late or not at all. The time in it is when the site first noticed, not when the store stopped. Until the all-clear has come, no second message is sent, even if the store was back in between and nobody asked it. Two short failures within the hour, with nobody asking the store in between, count as one outage. Very rarely, the time of a short failure that is over stays behind for up to an hour, and a message in that hour comes early, with that time.
@@ -1215,7 +1217,7 @@ dbt builds the football facts as marts on top of the warehouse's `fixtures_curre
   - `fct_points_deductions`: a deduction with the wrong club id or name.
 - **Cache:** Django's file-based cache in `beara_bones/cache/` holds season data and service statuses, up to 1,000 entries for 10 minutes each. Crests have their own cache in `beara_bones/cache/crests/` (2,000 entries), so serving crests can't push the season data out; only teams in `serving.dim_team` get one, other ids get a 404. It keeps real crests for good, so that they show even when the object store is away, and the initials of a team without a crest for a day. The third cache, `beara_bones/cache/file_store_notes/`, holds the site's notes about an object store in trouble (see [Alerts](#alerts)). Deleting `beara_bones/cache/` clears all three; deleting only `crests/` leaves the other two alone. The football JSON APIs send an `ETag` (the latest publish, the cache version, the deployed commit and the query) and `Cache-Control: public, no-cache`, so browsers check on every load and get a cheap `304` when nothing changed. Clearing the cache resets the cache version, so if you clear it after changing a league's calendar, also save that league again: otherwise a browser could be told an older copy is still current. The commit comes from `git rev-parse HEAD` in the checkout; set `RELEASE_ID` in `.env` if the site ever runs without one.
 - **Replacing a crest by hand:** the site never looks for a newer one, so its copies must go too. In the `football` bucket, replace `crests/team_<id>.png` and delete its small copies, `crests/team_<id>_64.webp` and `crests/team_<id>_160.webp`. Then clear the site's own copies with `rm -r beara_bones/cache/crests`; they come back as people visit. Browsers keep the old crest for up to a day.
-- **Logs:** `journalctl -u beara-web` and `journalctl -u beara-worker`. Server errors appear there with their tracebacks; `LOG_LEVEL` in `.env` (default `INFO`) sets how much else does.
+- **Logs:** `journalctl -u beara-web` and `journalctl -u beara-worker`. Server errors appear there with their tracebacks; `LOG_LEVEL` in `.env` (default `INFO`) sets how much else does. Don't set it to `DEBUG` on the server: if the supplier's key has a stray space or line end, the nightly download would write the key to the log.
 - **Backups:** `make backup-db` writes `backups/<database>-<UTC time>.sql.gz`, readable only by the deploy user, and keeps the newest 10. `make deploy` makes one each time. The dump is plain SQL made by `pg_dump`. The password reaches it through a private temporary `PGPASSFILE`, so it never appears in the process list, and `backup_db` refuses to run if `pg_dump` is older than the server (an apt upgrade can leave the client behind; install `postgresql-client-17` to fix it). The dumps live on the same disk as the database; the nightly off-site copy and the twice-monthly restore test (see [Off-site backups and the restore test](#off-site-backups-and-the-restore-test)) cover that.
 
   To restore one, stop the services and load it into an empty database. The dump has no `DROP` statements, so recreate the database first:
@@ -1230,29 +1232,21 @@ dbt builds the football facts as marts on top of the warehouse's `fixtures_curre
 
 - **Uptime monitoring (optional):** point `UPTIME_KUMA_URL` and `UPTIME_KUMA_STATUS_SLUG` at a public [Uptime Kuma](https://github.com/louislam/uptime-kuma) status page, and the homepage shows a live status dot for each service on it.
 - **Live vitals (optional):** with [Netdata](https://www.netdata.cloud) running on the same machine, set `NETDATA_URL=http://127.0.0.1:19999` and the About page shows CPU, temperature, memory, uptime, disk and network figures, refreshed every 30 seconds. The app reads Netdata server-side and caches it for 15 seconds, so Netdata doesn't need to be reachable from outside.
+- **An update that fails after going back and forward again,** with "enforced contract, columns specification is missing": delete `/srv/beara_bones/data/football/dbt/target/partial_parse.msgpack` (dbt's saved reading of the project, beside the data file) and run the update again:
+
+  ```bash
+  rm /srv/beara_bones/data/football/dbt/target/partial_parse.msgpack
+  ```
+
+  This has only been seen with two copies of the project sharing that file, never with one folder updated in place, as on the Pi.
+
 - **CSP problems after a deploy:** set `CSP_REPORT_ONLY=true` to log violations in the browser console without blocking anything, while you find the cause.
-
-### The fixtures card (once, after the release that adds it)
-
-Follow [its deployment plan](releases/fixtures-widget/deployment-plan.md): the steps, what you should see, when to go back and how. The same steps are in the pull request's description, because a revert takes the plan out of the project.
-
-**The Pi can't go back by itself this time.** Its automatic way back is off whenever a release has a migration (a recorded database change), and this one has two. They change no existing table, so going back by hand is safe. If the site doesn't open at all, follow [part 4 of "When the site is down"](#4-go-back-to-the-version-before), which mustn't be started between 23:30 and 05:00.
-
-**The server's own check won't tell you.** `/healthz` doesn't notice a broken football page, so look at the page yourself.
-
-**If an update fails after going back and forward again** with "enforced contract, columns specification is missing", delete `/srv/beara_bones/data/football/dbt/target/partial_parse.msgpack` (dbt's saved reading of the project, beside the data file) and run the update again:
-
-```bash
-rm /srv/beara_bones/data/football/dbt/target/partial_parse.msgpack
-```
-
-This has only been seen with two copies of the project sharing that file, never with one folder updated in place, as on the Pi.
 
 ### The correct table and shared ratings (once, after the release that adds them)
 
 Follow [its deployment plan](releases/table-and-ratings/deployment-plan.md): the steps, what you should see, when to go back and how. The same steps are in the pull request's description, because a revert takes the plan out of the project.
 
-**The Pi can't go back by itself this time,** as with [the fixtures card](#the-fixtures-card-once-after-the-release-that-adds-it), because this release has two migrations. They change no existing table, so going back by hand is safe. Nor will the server's own check tell you that the football page is broken: look at the page yourself.
+**The Pi can't go back by itself this time.** Its automatic way back is off whenever a release has a migration (a recorded database change), and this one has two. They change no existing table, so going back by hand is safe. Nor will the server's own check tell you that the football page is broken: look at the page yourself.
 
 ### The learning vault's removal (once, after the release that removes it)
 

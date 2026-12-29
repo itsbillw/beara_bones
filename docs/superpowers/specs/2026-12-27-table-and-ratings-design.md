@@ -1,6 +1,6 @@
 # A correct league table, and ratings that follow a club: design
 
-**Status:** Approved by the owner on 27 December 2026, after the trio review. Earlier that day the owner asked for one bundle, agreed to the three parts below, and chose the hand-kept list of points deductions. The owner then said yes to all four questions from the [trio review](../../releases/table-and-ratings/trio-review.md), and this version has the changes. "My call" marks a choice the owner hasn't seen.
+**Status:** Approved by the owner on 27 December 2026, after the trio review. Earlier that day the owner asked for one bundle, agreed to the three parts below, and chose the hand-kept list of points deductions. The owner then said yes to all four questions from the trio review (in git: `git show f9398f3:docs/releases/table-and-ratings/trio-review.md`), and this version has the changes. "My call" marks a choice the owner hasn't seen.
 
 **Lane:** Standard. It changes a public page and the football data. Nothing is deleted, and the nightly download doesn't change.
 

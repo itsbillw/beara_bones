@@ -1,6 +1,6 @@
 # ADR-0003: Raw API pulls are written once and never changed
 
-**Status:** Accepted (Project C, December 2026; backfilled). Design: `docs/superpowers/specs/2026-12-19-raw-layer-design.md`.
+**Status:** Accepted (Project C, December 2026; backfilled). The design is in git: `git show f9398f3:docs/superpowers/specs/2026-12-19-raw-layer-design.md`.
 
 ## Context
 
@@ -9,6 +9,8 @@ API-Football's answers change over time and its quota is small. Rebuilding the w
 ## Decision
 
 Each pull is stored byte for byte in S3 under `raw/api_football/fixtures/league=…/season=…/pulled_at=…/`: its pages, a `_manifest.json` written after the last page, and an `_outcome.json` written once when the gates decide. `football/raw_store.py` is the only module that knows the layout. No key is written twice (`write_once`, which fails closed when S3's answer is ambiguous); only retention deletes, and only whole pulls.
+
+dlt can also fetch from an API by itself. That was ruled out, because the project wanted a downloader of its own as well as dlt. No other reason was written down.
 
 ## Consequences
 

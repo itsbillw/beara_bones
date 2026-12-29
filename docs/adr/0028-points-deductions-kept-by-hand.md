@@ -8,7 +8,7 @@ A league sometimes takes points off a club: for breaking its spending rules, say
 
 ## Decision
 
-- **A list in the repo,** `data_modelling/seeds/points_deductions.csv`. Each line is one ruling: the league, the season, the club, the points, the date, the reason in a few plain words, and a source. Points given back are a line of their own, with a minus.
+- **A list in the repo,** `data_modelling/seeds/points_deductions.csv`. Each line is one ruling: the league, the season, the club, the points, the date, the reason in a few plain words, and a source. What each source says is in [the points deductions, line by line](../points-deductions.md). Points given back are a line of their own, with a minus.
 - **Points come off from their date,** never from the start of a season that was already being played. `fct_points_deductions` works out the matchweek: the first that ends on or after the date. A ruling newer than every matchweek counts in the latest table at once.
 - **Only the overall table changes.** The home, away, last-six and half-time tables stay as played. No published table gains or loses a column.
 - **The form of the list is checked before a merge,** by `tests/test_lists.py`: real dates, whole points, a reason, a source, no line twice. The same tests pin the points taken off in finished seasons, so a slip in an old line is caught too.
