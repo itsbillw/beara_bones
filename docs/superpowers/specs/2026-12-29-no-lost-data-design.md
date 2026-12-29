@@ -1,8 +1,8 @@
 # No lost data: cut-short downloads and database restores
 
-**Status:** reviewed by the [product trio](../../releases/no-lost-data/trio-review.md), waiting for the owner's approval. **Lane:** high care, because both parts decide what gets deleted.
+**Status:** reviewed by the [product trio](../../releases/no-lost-data/trio-review.md), approved by the owner on 29 December 2026. **Lane:** high care, because both parts decide what gets deleted.
 
-The owner made the main decisions on 29 December 2026. Everything marked _my call_ is Claude's proposal, not something the owner decided.
+The owner made the main decisions on 29 December 2026. Everything marked _my call_ was Claude's proposal. The owner approved those too.
 
 ## Why
 
@@ -156,7 +156,7 @@ The owner decided to leave out the first four.
 - **Going back after a release that removed something from the database.** That also needs the old version of the code. The guide goes on saying: stop, and work it out with Claude.
 - **Putting an earlier download back.** The guide says to download the season again. If the answer is still short, stop and ask Claude: the full copy is kept.
 - **An emptied file store.** Then there is nothing to compare with, as with a first download (_my call_).
-- **A dead disk.** Only the off-site backup covers that. On 29 December it wasn't set up on the Pi. It is a separate job, and matters more than this one.
+- **A dead disk.** Only a copy on another disk covers that. The project's own off-site backup wasn't set up on 29 December. The owner uses DietPi's backup to an external drive instead, and what it covers is being checked. It is a separate job.
 
 ## Undoing it
 
