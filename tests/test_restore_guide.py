@@ -1,0 +1,727 @@
+"""
+Tests of the guide to restoring a backup ("Restore a database backup" in docs/deployment.md): they type its
+own commands.
+
+Each test has a small server of its own: a project folder with a `.env`, a home folder, and stand-ins for
+`sudo`, `systemctl` and `make`. The databases are real ones on the test server, with a random ending in their
+names and an owner of their own, so the tests can run side by side and never touch another database.
+
+Two things are changed in what is typed: the settings, as production's need secrets, and `tail -f`, which never
+ends. The shell is an interactive one, so that a command that stops leaves the next line to run, as at a prompt.
+"""
+
+import gzip
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import textwrap
+import time
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+import psycopg
+import pytest
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
+
+from football.locking import PipelineLock
+from football.serving import ensure_serving_schema
+
+REPO = Path(__file__).resolve().parents[1]
+STAMP = "20261228T033000Z"
+
+DUMP = """\
+--
+-- PostgreSQL database dump
+--
+
+CREATE TABLE marker (name text);
+CREATE TABLE loaded_by AS SELECT session_user AS name;
+{extra}
+COPY marker (name) FROM stdin;
+the backup
+\\.
+
+--
+-- PostgreSQL database dump complete
+--
+
+"""
+
+# The real one runs anything as the administrator. This one runs two database tools, keeps a note of the
+# services, and refuses everything else.
+SUDO = """\
+#!/bin/bash
+echo "sudo $*" >> "$STAND_INS/calls"
+case "$1 $2 $3" in
+  "-u postgres psql" | "-u postgres dropdb") shift 2; exec env {admin} "$@" ;;
+  "systemctl start "* | "systemctl stop "*) for unit in "${{@:3}}"; do echo "$2" > "$STAND_INS/$unit"; done ;;
+  *) echo "the stand-in for sudo doesn't run: $*" >&2; exit 97 ;;
+esac
+"""
+
+SYSTEMCTL = """\
+#!/bin/bash
+case "$*" in
+  "show -p WorkingDirectory --value beara-self-deploy") cat "$STAND_INS/project" ;;
+  "is-active "*) for unit in "${@:2}"; do
+      [ "$(cat "$STAND_INS/$unit" 2> /dev/null)" = start ] && echo active || echo inactive
+    done ;;
+  *) echo "the stand-in for systemctl doesn't do: $*" >&2; exit 97 ;;
+esac
+"""
+
+MAKE = """\
+#!/bin/bash
+echo "make $*" >> "$STAND_INS/calls"
+"""
+
+
+# --- Reading the guide ---
+
+
+def _parts() -> dict[str, str]:
+    """The restore guide: the text under each `### ` heading, by heading."""
+    text = (REPO / "docs/deployment.md").read_text()
+    section = text.split("\n## Restore a database backup\n")[1].split("\n## ")[0]
+    return {part.splitlines()[0]: part for part in re.split(r"^### ", section, flags=re.MULTILINE)[1:]}
+
+
+def _boxes_in(text: str) -> list[str]:
+    boxes = re.findall(r"^( *)```\w*\n(.*?)^\1```$", text, re.DOTALL | re.MULTILINE)
+    return [textwrap.dedent(box) for _, box in boxes]
+
+
+def _boxes(heading: str) -> list[str]:
+    """The grey boxes under the heading that begins like this."""
+    return _boxes_in(next(part for name, part in _parts().items() if name.startswith(heading)))
+
+
+def _box(heading: str, words: str) -> str:
+    """The one box there with these words in it."""
+    (box,) = [box for box in _boxes(heading) if words in box]
+    return box
+
+
+def _first_block() -> str:
+    return _box("Step 0.", "DB=$(")
+
+
+def _all_boxes() -> list[str]:
+    return [box for part in _parts().values() for box in _boxes_in(part)]
+
+
+# --- A server to type on ---
+
+
+def _need_the_tools(server_version: int) -> None:
+    """The commands use the machine's own tools. On GitHub they must be there: a skip would hide it."""
+    missing = [tool for tool in ("bash", "dropdb", "flock", "pg_dump", "psql", "uv") if not shutil.which(tool)]
+    if "pg_dump" not in missing:
+        version = subprocess.run(["pg_dump", "--version"], capture_output=True, text=True, check=True).stdout
+        found = re.search(r"\) (\d+)", version)
+        if not found or int(found[1]) < server_version // 10000:
+            missing.append(f"a pg_dump as new as the server ({version.strip()})")
+    if missing:
+        reason = f"the restore guide's tests need {', '.join(missing)}"
+        if os.getenv("GITHUB_ACTIONS"):
+            pytest.fail(reason)
+        pytest.skip(reason)
+
+
+class Server:
+    def __init__(self, tmp: Path, admin: psycopg.Connection) -> None:
+        self.admin, self.db = admin, f"guide_{uuid.uuid4().hex[:12]}"
+        self.user, self.password = f"{self.db}_site", uuid.uuid4().hex
+        self.restored, self.before = f"restored_{self.db}", f"before_restore_{self.db}"
+        self.root, self.home, self.stand_ins = tmp / "project", tmp / "home", tmp / "stand-ins"
+        self.copy = self.home / "beara-restore"
+        for folder in (self.root / "backups", self.root / "data/football", self.home, self.stand_ins / "bin"):
+            folder.mkdir(parents=True)
+        (self.root / "beara_bones").symlink_to(REPO / "beara_bones")
+        (self.root / ".env").write_text(f'DB_USER=somebody\nDB_NAME="{self.db}"\n')
+        (self.root / "deploys.log").touch()
+        self.backup = self.root / f"backups/{self.db}-{STAMP}.sql.gz"
+
+        info = admin.info
+        account = {"PGHOST": info.host, "PGPORT": str(info.port), "PGUSER": info.user, "PGPASSWORD": info.password}
+        settings = " ".join(f"{key}={shlex.quote(value)}" for key, value in account.items())
+        scripts = {"sudo": SUDO.format(admin=f"{settings} PGDATABASE=postgres"), "systemctl": SYSTEMCTL, "make": MAKE}
+        for name, script in scripts.items():
+            (self.stand_ins / "bin" / name).write_text(script)
+            (self.stand_ins / "bin" / name).chmod(0o755)
+        (self.stand_ins / "project").write_text(f"{self.root}\n")
+        (self.stand_ins / "calls").touch()
+        for unit in ("beara-web", "beara-worker", "beara-dagster.target"):
+            (self.stand_ins / unit).write_text("start\n")
+
+        self.env = {
+            **{key: value for key, value in os.environ.items() if not key.startswith("PG")},
+            "DB_HOST": info.host,
+            "DB_NAME": "the-guide-must-name-it",
+            "DB_PASSWORD": self.password,
+            "DB_PORT": str(info.port),
+            "DB_USER": self.user,
+            "HISTFILE": "/dev/null",
+            "HOME": str(self.home),
+            "PATH": f"{self.stand_ins / 'bin'}:{os.environ['PATH']}",
+            "PS1": "",
+            "STAND_INS": str(self.stand_ins),
+            "UV_NO_SYNC": "1",  # the tests share one environment, which no command may change
+        }
+        admin.execute(
+            sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(sql.Identifier(self.user), sql.Literal(self.password))
+        )
+
+    def close(self) -> None:
+        for name in self.databases():
+            self.admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
+        self.admin.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(self.user)))
+
+    def type(self, *boxes: str, first: bool = True, folder: Path | None = None) -> str:
+        """Sign in, type the first block and then these boxes; everything that the screen shows."""
+        text = "\n".join([_first_block(), *boxes] if first else boxes)
+        text = text.replace("beara_bones.settings.prod", "beara_bones.settings.test").replace("tail -f", "cat")
+        shell = subprocess.run(
+            ["bash", "--noprofile", "--norc", "--noediting", "-i"],
+            input=f"{text}\n",
+            cwd=folder or self.home,
+            env=self.env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=120,
+            check=False,
+            start_new_session=True,  # or an interactive shell takes the terminal away from pytest
+        )
+        return shell.stdout.removesuffix("exit\n")  # what the shell itself says when the typing ends
+
+    def choose(self, name: str | None = None) -> str:
+        """Step 0, from the name of the file on."""
+        named = _box("Step 0.", "F=FILE").replace("FILE", name or self.backup.name)
+        return self.type(named, _box("Step 0.", "cp "))
+
+    def create_restored(self) -> str:
+        return self.type(_box("Step 3.", "CREATE DATABASE"))
+
+    def load(self) -> str:
+        """Step 3's load; its last word."""
+        self.type(_box("Step 3.", "nohup"))
+        return self.wait_for_the_load()
+
+    def wait_for_the_load(self) -> str:
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            text = (self.copy / "load.log").read_text() if (self.copy / "load.log").exists() else ""
+            if text.endswith(("LOADED\n", "LOAD FAILED\n")):
+                return text.splitlines()[-1]
+            time.sleep(0.05)
+        raise AssertionError(f"the load never ended: {text!r}")
+
+    def write_backup(self, text: str | None = None, extra: str = "") -> None:
+        self.backup.write_bytes(gzip.compress((text or DUMP.format(extra=extra)).encode()))
+
+    def conninfo(self, name: str) -> str:
+        info = self.admin.info
+        return make_conninfo(host=info.host, port=info.port, user=self.user, password=self.password, dbname=name)
+
+    def connect(self, name: str) -> psycopg.Connection:
+        """As the site's own user."""
+        return psycopg.connect(self.conninfo(name), autocommit=True)
+
+    def ask(self, name: str, question: str) -> str:
+        with self.connect(name) as conn:
+            row = conn.execute(question).fetchone()
+        assert row is not None
+        return str(row[0])
+
+    def make_database(self, name: str, marker: str | None = None) -> None:
+        self.admin.execute(
+            sql.SQL("CREATE DATABASE {} OWNER {} TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C'").format(
+                sql.Identifier(name), sql.Identifier(self.user)
+            )
+        )
+        if marker:
+            with self.connect(name) as conn:
+                conn.execute("CREATE TABLE marker (name text)")
+                conn.execute("INSERT INTO marker VALUES (%s)", [marker])
+
+    def databases(self) -> set[str]:
+        rows = self.admin.execute("SELECT datname FROM pg_database WHERE datname LIKE %s", [f"%{self.db}%"])
+        return {row[0] for row in rows}
+
+    def holds(self) -> dict[str, str]:
+        """What each database has in its marker table."""
+        return {name: self.ask(name, "SELECT string_agg(name, ' and ') FROM marker") for name in self.databases()}
+
+    def paused(self) -> bool:
+        return (self.root / ".deploy-hold").exists()
+
+    def calls(self) -> str:
+        return (self.stand_ins / "calls").read_text()
+
+
+@contextmanager
+def _new_server(tmp: Path) -> Iterator[Server]:
+    conninfo = make_conninfo(
+        host=os.getenv("DB_HOST", "127.0.0.1"),
+        port=os.getenv("DB_PORT", "5432"),
+        user=os.getenv("DB_USER", "beara"),
+        password=os.getenv("DB_PASSWORD", "beara"),
+        dbname="postgres",
+    )
+    with psycopg.connect(conninfo, autocommit=True) as admin:
+        _need_the_tools(admin.info.server_version)
+        server = Server(tmp, admin)
+        try:
+            yield server
+        finally:
+            server.close()
+
+
+@pytest.fixture
+def server(tmp_path: Path) -> Iterator[Server]:
+    with _new_server(tmp_path) as new:
+        yield new
+
+
+@pytest.fixture
+def loaded(server: Server) -> Server:
+    """After step 3: the live database, a backup loaded beside it, and the pause on."""
+    server.make_database(server.db, "the live one")
+    server.make_database(server.restored, "the backup")
+    server.write_backup()
+    server.choose()
+    (server.copy / "load.log").write_text("LOADED\n")
+    (server.copy / "load.lock").touch()
+    (server.root / ".deploy-hold").touch()
+    return server
+
+
+# --- Steps 0 to 2: which database, which backup, and is it whole? ---
+
+
+def test_the_first_block_finds_the_project_and_the_live_name(server: Server) -> None:
+    assert server.type("pwd").splitlines()[-2:] == [server.db, str(server.root)]
+
+
+def test_the_first_block_works_before_self_deploying_is_set_up(server: Server) -> None:
+    """As on a new Pi. The folder is then the one that the guide uses throughout."""
+    (server.stand_ins / "project").write_text("\n")
+    block = _first_block()
+    assert "/srv/beara_bones" in block
+    shown = server.type(block.replace("/srv/beara_bones", str(server.root)), "pwd", first=False)
+    assert shown.splitlines()[-2:] == [server.db, str(server.root)]
+
+
+@pytest.mark.parametrize(
+    ("kind", "answer"),
+    [
+        ("good", "WHOLE"),
+        ("cut", "BAD"),
+        ("damaged", "BAD"),
+        ("missing", "BAD"),
+        ("empty", "BAD"),
+        ("half a backup in a sound file", "BAD"),
+    ],
+)
+def test_the_check_tells_a_whole_backup_from_a_bad_one(server: Server, kind: str, answer: str) -> None:
+    server.write_backup(extra="".join(f"-- {uuid.uuid4()}\n" for _ in range(2000)))
+    whole = server.backup.read_bytes()
+    if kind == "cut":
+        server.backup.write_bytes(whole[: len(whole) // 2])
+    elif kind == "damaged":  # all the words are there, and only the checksum at the end can tell
+        server.backup.write_bytes(whole[:-8] + bytes([whole[-8] ^ 0xFF]) + whole[-7:])
+    elif kind == "missing":
+        server.backup.unlink()
+    elif kind == "empty":
+        server.backup.write_bytes(b"")
+    elif kind == "half a backup in a sound file":
+        text = gzip.decompress(whole).decode()
+        server.write_backup(text[: len(text) // 2])
+    server.choose()
+    last = server.type(*_boxes("Step 2.")).splitlines()[-1]
+    assert last.startswith(answer)
+    assert (server.backup.name in last) == (kind != "missing")
+
+
+def test_a_mistyped_file_name_never_checks_an_earlier_copy(server: Server) -> None:
+    server.write_backup()
+    server.choose()
+    assert "WHOLE" in server.type(*_boxes("Step 2."))
+    assert "No such file" in server.choose("mistyped.sql.gz")
+    shown = server.type(*_boxes("Step 2."))
+    assert "BAD" in shown
+    assert "WHOLE" not in shown
+
+
+def test_the_copy_of_the_backup_is_private(server: Server) -> None:
+    server.write_backup()
+    server.choose()
+    assert server.copy.stat().st_mode & 0o777 == 0o700
+
+
+def test_the_pause_and_the_football_lock(server: Server) -> None:
+    pause, football = _boxes("Step 1.")
+    assert football == _boxes("Step 6.")[0]
+    server.type(pause)
+    assert server.paused()
+    lock = server.root / "data/football/.refresh.lock"
+    assert server.type(football).splitlines()[-1] == "FREE"
+    with PipelineLock(lock):
+        assert server.type(football).splitlines()[-1] == "BUSY"
+
+
+# --- Step 3: load it beside the live database ---
+
+
+def test_the_new_database_has_the_live_ones_owner_and_language(server: Server) -> None:
+    server.make_database(server.db)
+    assert server.create_restored().splitlines()[-1] == "CREATED"
+    question = (
+        "SELECT pg_get_userbyid(datdba) || ' ' || pg_encoding_to_char(encoding) || ' ' || datcollate || ' ' || datctype"
+        " FROM pg_database WHERE datname = current_database()"
+    )
+    assert server.ask(server.restored, question) == server.ask(server.db, question)
+    assert server.create_restored().splitlines()[-1] == "NOT CREATED"
+
+
+@pytest.mark.parametrize(
+    ("kind", "word"), [("good", "LOADED"), ("cut", "LOAD FAILED"), ("cut in a sound file", "LOAD FAILED")]
+)
+def test_the_load_ends_in_one_clear_word(server: Server, kind: str, word: str) -> None:
+    server.make_database(server.db, "the live one")
+    accounts = "CREATE TABLE account (name text, password text, email text);\nCOPY account FROM stdin;\n"
+    server.write_backup(extra=f"{accounts}owner\ta-scrambled-password\towner@example.com\n\\.\n")
+    whole = server.backup.read_bytes()
+    if kind == "cut":  # after the last command, so that Postgres sees nothing wrong
+        server.backup.write_bytes(whole[:-8])
+    elif kind == "cut in a sound file":  # in the middle of a row
+        server.write_backup(gzip.decompress(whole).decode().split("\towner@")[0])
+    server.choose()
+    server.create_restored()
+    assert server.load() == word
+    assert server.ask(server.db, "SELECT name FROM marker") == "the live one"
+    if kind == "cut in a sound file":
+        assert "a-scrambled-password" not in (server.copy / "load.log").read_text()  # it is for a screenshot
+        assert server.ask(server.restored, "SELECT count(*) FROM pg_tables WHERE tableowner = session_user") == "0"
+
+
+def test_the_load_runs_as_the_sites_user(server: Server) -> None:
+    """A backup is a list of commands: run by the administrator, a harmful one could do anything."""
+    server.make_database(server.db)
+    server.write_backup()
+    server.choose()
+    server.create_restored()
+    assert server.load() == "LOADED"
+    assert server.ask(server.restored, "SELECT name FROM loaded_by") == server.user
+    server.type(_box("Step 3.", "dropdb"), _box("Step 3.", "CREATE DATABASE"))
+    server.write_backup(extra=f"COPY (SELECT 1) TO PROGRAM 'touch {server.root}/harm';")
+    server.choose()
+    assert server.load() == "LOAD FAILED"
+
+
+def test_a_second_load_does_not_disturb_the_first(server: Server) -> None:
+    """Pasted again while it runs, as after a dropped connection. Nor can anybody delete the copy under it."""
+    server.make_database(server.db, "the live one")
+    server.write_backup(extra="SELECT pg_advisory_lock(1);")
+    server.choose()
+    server.create_restored()
+    (server.root / ".deploy-hold").touch()
+    with server.connect(server.restored) as holding:
+        holding.execute("SELECT pg_advisory_lock(1)")
+        server.type(_box("Step 3.", "nohup"))
+        assert "Load: RUNNING" in server.type(*_boxes("Where am I?"))
+        server.type(_box("Step 3.", "nohup"))
+        shown = server.type(_box("Give up", "dropdb"))
+        assert "2 other sessions" in shown  # this test's own, and one load
+        assert shown.splitlines()[-1] == "NOT GIVEN UP"
+        assert server.paused() and server.copy.is_dir()
+    assert server.wait_for_the_load() == "LOADED"
+    assert (server.copy / "load.log").read_text().count("LOADED") == 1
+    assert server.holds() == {server.db: "the live one", server.restored: "the backup"}
+
+
+# --- Steps 4 and 5, with the site's own tables and a backup made by the site ---
+
+
+@pytest.fixture(scope="module")
+def ready(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Server, str]]:
+    """After step 4: the server, and what step 4 showed. Two accounts, one made since the backup."""
+    with _new_server(tmp_path_factory.mktemp("restore")) as server:
+        server.make_database(server.db)
+
+        def manage(*command: str) -> None:
+            env = {**server.env, "DB_NAME": server.db, "DJANGO_SETTINGS_MODULE": "beara_bones.settings.test"}
+            subprocess.run(
+                ["uv", "run", "python", "manage.py", *command],
+                cwd=REPO / "beara_bones",
+                env=env,
+                check=True,
+                capture_output=True,
+            )
+
+        manage("migrate")
+        ensure_serving_schema(server.conninfo(server.db))
+        with server.connect(server.db) as conn:
+            conn.execute("INSERT INTO serving.publish_log (run_id, rows, seconds) VALUES ('before', '{}', 1)")
+            conn.execute("INSERT INTO django_session VALUES ('an-old-browser', 'data', now() + interval '1 week')")
+            account = (
+                "INSERT INTO auth_user (username, password, is_superuser, first_name, last_name, email, is_staff,"
+                " is_active, date_joined) VALUES (%s, '', false, '', '', '', false, true, now())"
+            )
+            conn.execute(account, ["owner"])
+            manage("backup_db", "--dir", str(server.root / "backups"))
+            conn.execute(account, ["newcomer"])
+        (made,) = (server.root / "backups").iterdir()
+        server.choose(made.name)
+        assert "WHOLE" in server.type(*_boxes("Step 2."))
+        server.create_restored()
+        assert server.load() == "LOADED"
+        yield server, server.type(_box("Step 4.", " migrate"), _box("Step 4.", "django_session"))
+
+
+def test_the_restored_database_is_brought_up_to_date(ready: tuple[Server, str]) -> None:
+    server, shown = ready
+    assert "No migrations to apply" in shown
+    assert shown.splitlines()[-1] == "READY"
+
+
+def test_nobody_is_signed_in_after_a_restore(ready: tuple[Server, str]) -> None:
+    server, _ = ready
+    count = "SELECT count(*) FROM django_session"
+    assert server.ask(server.restored, count) == "0"
+    assert server.ask(server.db, count) == "1"
+
+
+def test_the_publish_number_never_comes_back(ready: tuple[Server, str]) -> None:
+    """A browser keeps a page under the number of its publish. A number used twice would bring back an old page."""
+    server, _ = ready
+    publish = "INSERT INTO serving.publish_log (run_id, rows, seconds) VALUES ('after', '{}', 1) RETURNING id"
+    assert int(server.ask(server.restored, publish)) > 1_700_000_000
+
+
+def test_the_comparison_shows_who_the_accounts_are(ready: tuple[Server, str]) -> None:
+    server, _ = ready
+    shown = server.type(*_boxes("Step 5."))
+    live, restored = [part.split(server.db)[1] for part in shown.split("database ")[1:]]
+    assert "newcomer, owner" in live
+    assert "owner" in restored and "newcomer" not in restored
+    tables = [re.search(r"tables +\| (\d+)", part) for part in (live, restored)]
+    assert tables[0] and tables[1] and int(tables[0][1]) == int(tables[1][1]) > 10
+
+
+def test_the_password_can_be_changed_before_the_swap(ready: tuple[Server, str]) -> None:
+    server, _ = ready
+    (server.home / "typed").write_text("a new long password\n" * 2)
+    box = _box("Step 4.", "changepassword").replace("NAME", "owner").strip()
+    assert "Password changed successfully" in server.type(f"{box} < ~/typed")
+    password = "SELECT password FROM auth_user WHERE username = 'owner'"
+    assert server.ask(server.restored, password)
+    assert not server.ask(server.db, password)
+
+
+def test_the_live_databases_size_is_shown(ready: tuple[Server, str]) -> None:
+    server, _ = ready
+    assert re.search(r"The live database: \d+ [kMG]B", server.type(_box("Step 3.", "pg_database_size")))
+
+
+# --- Steps 6 to 10: the swap, the way back, and the end ---
+
+SWAP, SWAP_BACK = ("Step 7.", "RENAME"), ("Step 9.", "RENAME")
+
+
+def test_the_swap_and_the_swap_back_change_the_names(loaded: Server) -> None:
+    server = loaded
+    shown = server.type(_box("Step 6.", "systemctl stop"), _boxes("Step 6.")[-1])
+    assert shown.splitlines()[-3:] == ["inactive"] * 3
+    assert server.type(_box(*SWAP)).splitlines()[-1] == "SWAPPED"
+    assert server.holds() == {server.db: "the backup", server.before: "the live one"}
+    server.type(_box("Step 8.", "systemctl start"))
+    services = "beara-web beara-worker beara-dagster.target"
+    assert server.calls().endswith(f"sudo systemctl start {services}\nmake publish-marts\n")
+    assert server.type(_box(*SWAP_BACK)).splitlines()[-1] == "SWAPPED BACK"
+    assert server.holds() == {server.db: "the live one", server.restored: "the backup"}
+
+
+def test_a_swap_that_fails_leaves_the_live_name(server: Server) -> None:
+    server.make_database(server.db, "the live one")
+    assert server.type(_box(*SWAP)).splitlines()[-1] == "NOT SWAPPED"
+    assert server.holds() == {server.db: "the live one"}
+
+
+def test_a_swap_while_somebody_is_connected_says_who(loaded: Server) -> None:
+    server = loaded
+    with server.connect(server.db) as conn:
+        conn.execute("SET application_name = 'a forgotten window'")
+        shown = server.type(_box(*SWAP))
+        assert "is being accessed by other users" in shown
+        assert shown.splitlines()[-1] == "NOT SWAPPED"
+        assert "a forgotten window" in server.type(_box("Step 7.", "pg_stat_activity"))
+    assert server.holds() == {server.db: "the live one", server.restored: "the backup"}
+
+
+def test_a_step_typed_twice_changes_nothing(loaded: Server) -> None:
+    server = loaded
+    server.type(_box(*SWAP))
+    assert server.type(_box(*SWAP)).splitlines()[-1] == "NOT SWAPPED"
+    swapped = {server.db: "the backup", server.before: "the live one"}
+    assert server.holds() == swapped
+    server.type(_box("Give up", "dropdb"))
+    assert server.holds() == swapped
+    server.type(_box(*SWAP_BACK))
+    assert server.type(_box(*SWAP_BACK)).splitlines()[-1] == "NOT SWAPPED BACK"
+    assert server.holds() == {server.db: "the live one", server.restored: "the backup"}
+
+
+def test_giving_up_leaves_no_copy_behind(loaded: Server) -> None:
+    server = loaded
+    server.type(_box("Step 6.", "systemctl stop"))
+    shown = server.type(_box("Give up", "systemctl start"), _box("Give up", "dropdb"), _boxes("Step 6.")[-1])
+    assert shown.splitlines()[-4:] == ["GIVEN UP", *["active"] * 3]
+    assert server.holds() == {server.db: "the live one"}
+    assert not server.copy.exists() and not server.paused()
+    assert server.type(_box("Give up", "dropdb")).splitlines()[-1] == "GIVEN UP"  # twice does no harm
+
+
+def test_swapping_back_leaves_no_copy_behind(loaded: Server) -> None:
+    server = loaded
+    server.type(_box(*SWAP))
+    server.type(_box(*SWAP_BACK), _box("Give up", "dropdb"))
+    assert server.holds() == {server.db: "the live one"}
+    assert not server.copy.exists() and not server.paused()
+
+
+def test_finishing_leaves_no_copy_behind(loaded: Server) -> None:
+    server = loaded
+    server.type(_box(*SWAP))
+    server.type(*_boxes("Step 10."))
+    assert not server.paused()
+    later = "Later:"
+    assert "make backup-db" in _boxes(later)[0]
+    assert server.type(_box(later, "dropdb")).splitlines()[-1] == "DELETED"
+    server.type(_box(later, "rmdir"))
+    assert server.holds() == {server.db: "the backup"}
+    assert not server.copy.exists()
+
+
+def test_where_am_i_tells_the_states_apart(loaded: Server) -> None:
+    server = loaded
+    box = "\n".join(_boxes("Where am I?"))
+    services = "Site, worker, Dagster: active active active"
+    before = ["Pause: ON", "Copy of the backup: there", "Load: not running", "Last load: LOADED", services]
+    assert server.type(box).splitlines()[-7:] == [*before, server.db, server.restored]
+    server.type(_box("Step 6.", "systemctl stop"), _box(*SWAP))
+    shown = server.type(box).splitlines()[-3:]
+    assert shown == ["Site, worker, Dagster: inactive inactive inactive", server.before, server.db]
+    server.type(_box(*SWAP_BACK), _box("Give up", "dropdb"))
+    shown = server.type(box).splitlines()[-6:]
+    assert shown[:4] == ["Pause: off", "Copy of the backup: not there", "Load: not running", "Last load: none"]
+    assert shown[5:] == [server.db]
+    assert not server.copy.exists()
+
+
+@pytest.mark.parametrize("how", ["signed in again", "in another folder"])
+def test_without_the_name_every_database_command_refuses(loaded: Server, how: str) -> None:
+    server = loaded
+    server.make_database(server.before, "an older one")
+    holds = server.holds()
+    before = []
+    if how == "in another folder":  # the first block found no .env, so the name is empty
+        (server.stand_ins / "project").write_text(f"{server.home}\n")
+        before = [_first_block()]
+    boxes = [box for box in _all_boxes() if re.search(r"sudo -u|dbshell|site \"|DB", box) and box != _first_block()]
+    assert len(boxes) > 10
+    for box in boxes:
+        shown = server.type(*before, box, first=False, folder=server.root)
+        assert "type the first block again" in shown, box
+        assert not re.search(r"^(LOADED|CREATED|READY|SWAPPED|DELETED|GIVEN UP)", shown, re.MULTILINE), box
+    assert "postgres" not in server.calls()
+    assert server.holds() == holds
+    assert server.paused() and (server.copy / "backup.sql.gz").exists()
+
+
+# --- Rules for the words of the boxes ---
+
+
+def _commands(box: str) -> list[list[str]]:
+    """The box's commands, one list of words for each, cut at `&&`, `||`, `|`, `;`, `&` and brackets."""
+    lexer = shlex.shlex(box.replace("\n", ";"), posix=True, punctuation_chars=True)
+    lexer.whitespace_split, lexer.commenters = True, ""
+    commands: list[list[str]] = [[]]
+    for word in lexer:
+        if set(word) <= set("&|;(){}"):
+            commands.append([])
+        else:
+            commands[-1].append(word)
+    return [command for command in commands if command]
+
+
+def test_the_rules_for_every_box() -> None:
+    boxes = _all_boxes()
+    assert len(boxes) > 25
+    for box in boxes:
+        lines = box.strip().splitlines()
+        # A question, such as sudo's for the password, would swallow the next line.
+        assert not any(re.search(r"\bsudo\b|changepassword", line) for line in lines[:-1]), box
+        assert not re.search(r"\\c(onnect)?\b", box), box  # psql's own way to open another database
+        for line in lines if box != _first_block() else []:
+            if re.search(r"sudo -u|dbshell|DB_NAME|\bsite ", line):
+                assert "${DB:?type the first block again}" in line, line
+            if re.search(r"psql|dbshell", line) and "SELECT" in line and "gexec" not in line:
+                assert "-P pager=off" in line, line  # a phone can't easily leave a pager
+        for command in _commands(box):
+            if command[0] == "rm":
+                assert not re.search(r"[*?$\[]", " ".join(command)), command  # each file by its name
+                assert all(option == "-f" for option in command[1:] if option.startswith("-")), command
+            if "sudo" in command and "systemctl" not in command:
+                _only_the_list_of_databases(command)
+
+
+def _only_the_list_of_databases(command: list[str]) -> None:
+    """The administrator creates, renames, deletes and lists databases, and never opens the restored one."""
+    assert command[:3] == ["sudo", "-u", "postgres"], command
+    tool, words = command[3], command[4:]
+    if tool == "dropdb":
+        assert [word for word in words if not word.startswith("-")][0].startswith(("restored_", "before_restore_"))
+        return
+    assert tool == "psql" and "-X" in words, command
+    while words:
+        option = words.pop(0)
+        assert option in {"-X", "-q", "-x", "-At", "-v", "-P", "-c", "--single-transaction"}, command
+        if option in {"-v", "-P", "-c"}:
+            words.pop(0)
+
+
+# Databases that a guide may delete although their names don't begin like a spare one's, and why.
+THROWAWAY = {
+    "rehearsal_src": "made and deleted by the rehearsal on a laptop",
+    "rehearsal_dst": "made and deleted by the rehearsal on a laptop",
+    "nextcloud": "another program's old database, in MariaDB",
+}
+
+
+def test_no_box_in_any_guide_deletes_the_live_database() -> None:
+    """Plans and records are left out: nobody follows them."""
+    guides = [
+        path
+        for path in sorted((REPO / "docs").rglob("*.md"))
+        if not path.is_relative_to(REPO / "docs/superpowers") and not path.is_relative_to(REPO / "docs/releases")
+    ]
+    assert REPO / "docs/runbooks/archive/mariadb-to-postgres.md" in guides
+    found = []
+    for path in guides:
+        text = path.read_text()
+        code = _boxes_in(text) + re.findall(r"`([^`\n]+)`", text)
+        for piece in code:
+            piece = re.sub(r"\$\{DB:\?[^}]*\}", "$DB", piece)
+            names = re.findall(r"\bDROP\s+DATABASE\s+(?:IF\s+EXISTS\s+)?[\\\"'`]*([\w$]*)", piece, re.IGNORECASE)
+            names += re.findall(r"\bdropdb\b(?:\s+-\S+)*\s+[\"']?([\w$]*)", piece)
+            found += [(path.name, name) for name in names]
+    wrong = [(guide, name) for guide, name in found if name not in {"restored_$DB", "before_restore_$DB", *THROWAWAY}]
+    assert not wrong
+    assert {name for _, name in found} == {"restored_$DB", "before_restore_$DB", *THROWAWAY}

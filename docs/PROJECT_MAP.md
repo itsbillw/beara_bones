@@ -122,9 +122,9 @@ It can be done sooner by someone who can sign in to the Pi: follow [part 4 of "W
 **C. The database changed.** It depends on the change:
 
 - **It only added things:** use B. Part 4, which B links to, recognises such a change and goes on. If it stopped you over the database, yours is the other kind. The old code ran against the newest such change when we tried it.
-- **It removed or reshaped things:** don't revert, unless the guide says that you can, as it does for [the notes library](deployment.md#the-learning-vaults-removal-once-after-the-release-that-removes-it). The old code would look for data that has gone, pages would fail, and the Pi would still call it a success (tried). The database copy made just before the release has to be restored, and **anything added since then is lost**. The [restore steps](deployment.md#operations) leave out pausing releases, stopping Dagster and going back to the old code first. So don't begin with them: work out the full steps with Claude first.
+- **It removed or reshaped things:** don't revert, unless the guide says that you can, as it does for [the notes library](deployment.md#the-learning-vaults-removal-once-after-the-release-that-removes-it). The old code would look for data that has gone, pages would fail, and the Pi would still call it a success (tried). The database copy made just before the release has to be restored, and **anything added since then is lost**. The [restore steps](deployment.md#restore-a-database-backup) alone don't do it. They keep the new version of the code, which takes the same things out of the restored copy again. So don't begin with them: work out the full steps with Claude first.
 
-**Never rehearsed, as far as the project shows:** any undo on the real Pi, or restoring the database as part of one.
+**Never rehearsed, as far as the project shows:** any undo on the real Pi, restoring the database there, or restoring it as part of an undo. Tests type the commands of the [restore steps](deployment.md#restore-a-database-backup), on throwaway databases.
 
 ## 5. How well it is tested
 
@@ -132,14 +132,14 @@ It can be done sooner by someone who can sign in to the Pi: follow [part 4 of "W
 
 - There are about 1,600 automated tests, 137 of them in a real browser. None failed here on 28 December 2026.
 - We let bad football data through on purpose, to see if the tests would notice. Nine of them did.
-- A plain `make test` can skip 11 backup tests without saying so loudly, if the machine's database tool is older than version 17. GitHub has the right version and runs them.
+- A plain `make test` can skip the tests of backups and of the restore steps without saying so loudly, if the machine's database tool is older than version 17. GitHub has the right version and runs them.
 
 | Area                                        | How well tested                                                         |
 | ------------------------------------------- | ----------------------------------------------------------------------- |
 | Football data checks, tables and publishing | Strong                                                                  |
 | Automatic releases                          | Strong, but on stand-ins, never a real server                           |
 | Sign-in and lockout                         | Good                                                                    |
-| Backups and restore                         | Good for the database; nothing opens a restored file                    |
+| Backups and restore                         | Good for the database and restoring it; nothing opens a restored file   |
 | Football page in the browser                | Good for the league table, ratings and fixtures card; fair for the rest |
 
 **Important areas with no tests:**

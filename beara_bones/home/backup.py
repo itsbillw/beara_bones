@@ -9,8 +9,8 @@ values loaded from ``.env``.)
 ``pg_dump`` must be at least as new as the server, or the dump is refused. Dumps are plain
 SQL, private (0600), and only the newest ``keep`` are kept.
 
-Restore one, with the services stopped, using:
-``gunzip -c backups/<file>.sql.gz | psql -h 127.0.0.1 -U <user> <db>``.
+To restore one, follow "Restore a database backup" in docs/deployment.md. It loads the dump beside the live
+database and then swaps the names, so a bad dump can't cost the live one.
 """
 
 import gzip

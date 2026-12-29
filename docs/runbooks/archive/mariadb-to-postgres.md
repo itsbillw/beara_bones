@@ -199,14 +199,7 @@ sudo systemctl start beara-worker beara-web
 
 `git reset --hard` keeps the Pi on `main` at the old commit, instead of a detached HEAD that would make a later `git pull` or `make deploy` fail. The `collectstatic` rebuilds the old code's static files, as `make deploy` does.
 
-**Before retrying after a rollback**, empty the Postgres database: it now holds migrated tables and perhaps part of the data. Drop it, create it again with the same command as in [Install Postgres](../../deployment.md#install-postgres), and start again from step 2 (step 1 is already done; `createuser` would fail because the role exists):
-
-```bash
-sudo -u postgres dropdb beara_bones
-sudo -u postgres psql -c "CREATE DATABASE beara_bones OWNER beara_bones ENCODING 'UTF8' LC_COLLATE 'en_US.UTF-8' LC_CTYPE 'en_US.UTF-8' TEMPLATE template0"
-```
-
-Once the site is live on Postgres and taking writes, MariaDB is stale, and going back would lose those writes. After go-live, fix forward, or restore a Postgres backup (see Backups under Operations). Do not roll back to MariaDB.
+Once the site is live on Postgres and taking writes, MariaDB is stale, and going back would lose those writes. After go-live, fix forward, or [restore a Postgres backup](../../deployment.md#restore-a-database-backup). Do not roll back to MariaDB.
 
 **10. Later, as a separate decision:** [remove MariaDB](#removing-mariadb-later).
 

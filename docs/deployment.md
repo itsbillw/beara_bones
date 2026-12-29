@@ -2,6 +2,8 @@
 
 **Is the site down, or did the Pi send you here?** Go to [When the site is down](#when-the-site-is-down).
 
+**Do you want to go back to an earlier copy of the database?** Go to [Restore a database backup](#restore-a-database-backup).
+
 How to run beara_bones in production on a single Linux host. The reference deployment is a Raspberry Pi 4, but nothing here depends on ARM: any machine that runs Python 3.14 works the same way.
 
 ```
@@ -427,7 +429,7 @@ A night missed while the server was off is made up for when it starts, and a ref
 `make deploy` and `make backup-db` keep gzipped dumps in `backups/`, on the same disk as the database and the object store. Two more timers get copies off the Pi and prove they restore:
 
 - **Nightly, 04:30:** `offsite_backup` makes a fresh dump, then copies `backups/*.sql.gz` and the `football` bucket (the raw pulls and crests) to an rclone remote. It only copies, never syncs, so a bucket emptied by mistake can't empty its backup. A file that changed is kept, before being replaced, under `replaced/<UTC time>/`. Off-site dumps older than 90 days are pruned, and so are files replaced more than 90 days ago.
-- **Twice a month:** `restore_test` fetches the newest off-site dump, loads it with `psql` into a scratch database, checks that every table is there with users and a publish in it, and empties the scratch database again. It fails if the newest dump is over 36 hours old, which also catches a nightly copy that has quietly stopped.
+- **Twice a month:** `restore_test` fetches the newest off-site dump, loads it with `psql` into a scratch database, checks that every table is there with users and a publish in it, and empties the scratch database again. It refuses a dump that was cut short, which lacks the words "PostgreSQL database dump complete" at its end. It also fails if the newest dump is over 36 hours old, which catches a nightly copy that has quietly stopped.
 
 Both send a Telegram alert when they fail and report to their own Uptime Kuma push monitor.
 
@@ -505,7 +507,7 @@ Good is a last line like `Copied the dumps and the football bucket to offsite:be
 
 **4. Kuma.** Add two push monitors, as for the nightly refresh: one for the backup (interval 93600 seconds, 26 hours) with its URL in `.env` as `BACKUP_PUSH_URL`, and one for the restore test (interval 1468800 seconds, 17 days; Kuma doesn't accept intervals much longer than that) as `RESTORE_TEST_PUSH_URL`. Retries 0 for both.
 
-**Restoring from off-site** after losing the Pi: install rclone and paste the saved remote configuration (`rclone config file` shows where it lives), then `rclone copy offsite:beara/db backups/` for the dumps, and copy `offsite:beara/football` (the raw pulls and crests, which `rebuild_football_from_storage` rebuilds the warehouse from) back into a new bucket of the same name, for example with `rclone copy offsite:beara/football <store-remote>:football`. Restore the newest dump as in [Operations](#operations).
+**Restoring from off-site** after losing the Pi: install rclone and paste the saved remote configuration (`rclone config file` shows where it lives), then `rclone copy offsite:beara/db backups/` for the dumps, and copy `offsite:beara/football` (the raw pulls and crests, which `rebuild_football_from_storage` rebuilds the warehouse from) back into a new bucket of the same name, for example with `rclone copy offsite:beara/football <store-remote>:football`. Then restore the newest dump: [After losing the Pi](#after-losing-the-pi) has the order of the steps.
 
 ## 5. NGINX
 
@@ -1140,6 +1142,459 @@ The site has probably recovered, so don't restart it.
    | "On hold"                                                              | The pause is on. If you have stopped, [that still holds](#what-stop-means): leave it on. If you went back to an older version, and haven't yet merged a fix or reverted every pull request in the list of [part 4](#4-go-back-to-the-version-before), step 6, go on there with those that are left. Otherwise do the last block of [part 3](#3-release-the-new-version-by-hand) |
    | Anything else, such as "failed before" or "abc1234 is not deployed: …" | The site is fine, and the line says why nothing new is released. If it names something for you to do and you can't tell what: [stop](#what-stop-means)                                                                                                                                                                                                                          |
 
+## Restore a database backup
+
+**Have you begun already, and signed in again or lost your place?** Type [the first block](#step-0-sign-in-and-choose-the-backup), then go to [Where am I?](#where-am-i)
+
+The **database** is where the site keeps its accounts, its settings and the history of its football updates. A **backup** is a copy of it, made at one moment. To **restore** a backup is to put that copy in the place of the database that the site uses now. This page calls that one **the live database**.
+
+These steps load the backup beside the live database, look at it there, and then swap the two names. The live database isn't deleted, so a bad backup can't cost you anything. Until the swap, in step 7, you can [give up](#give-up-before-the-swap) at any point. After it, you can swap back.
+
+### Is a restore what you need?
+
+- **Accounts or settings were deleted or spoiled, and you can't put them right by hand:** yes.
+- **Football results are wrong or missing:** no. They can be built again without a restore. Type [the first block](#step-0-sign-in-and-choose-the-backup), then `make rebuild-football`.
+- **The site is down:** not yet. Go to [When the site is down](#when-the-site-is-down) first, which finds out why.
+- **A release removed or changed something in the database:** no. Step 4 would do the same to the backup. [Stop](#what-stop-means), and ask Claude.
+- **You have paused the releases already,** for example because you went back to an older version of the site: [stop](#what-stop-means), and ask Claude. The end of these steps takes the pause off, and the Pi would bring the newer version back.
+- **The Pi or its disk is lost:** go to [After losing the Pi](#after-losing-the-pi).
+
+**What it costs:**
+
+- Changes to accounts and settings since the backup are lost, and so is the history of football updates since then. Football results aren't: step 8 builds them again.
+- Everybody has to sign in again, with the password from the day of the backup.
+- The site is down from step 6 to step 8.
+
+**When to begin:** between 05:00 and about 21:00 Spain time. The nightly jobs run from 23:30 to 05:00, and you must be done by then. Nobody has timed a restore on the Pi, so 21:00 is a guess.
+
+**Good to know:**
+
+- You can copy each grey box whole. Type one box at a time, and wait until you can type again.
+- Many boxes end in a word in capitals, such as `CREATED`. The list below the box says what to do then. Lines that begin with `INFO` or `warning`, and "could not change directory", don't matter.
+- "type the first block again" in an answer: nothing was done. Type [the first block](#step-0-sign-in-and-choose-the-backup), then the same box again.
+- `sudo` runs a command as the Pi's administrator. It may ask for a password: see [Good to know](#good-to-know) further up.
+- If an answer isn't in the list: [stop](#what-stop-means). Before the swap, the site isn't affected.
+- The project's automatic checks type these commands on throwaway databases. Nobody has done a whole restore on the Pi.
+
+### Step 0. Sign in, and choose the backup
+
+1. **Sign in to the Pi and type this, the first block.** It is needed again after every new sign-in, also after a dropped connection:
+
+   ```bash
+   cd "$(systemctl show -p WorkingDirectory --value beara-self-deploy | grep . || echo /srv/beara_bones)"
+   DB=$(sed -n 's/^DB_NAME=//p' .env | tr -d "\"'"); echo "$DB"
+   site() { (cd beara_bones && DB_NAME="$1" DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run --no-dev python manage.py "${@:2}"); }
+   ```
+
+   It goes to the project's folder and prints the name of the live database, such as `beara_bones`. The other boxes put that name in by themselves.
+
+   - One name: go on.
+   - "No such file or directory": the project is in another folder. Type `cd`, a space and that folder's name, then the last two lines of the box.
+   - "Permission denied": you are signed in as another user than the project's. Sign in as that one, and type the box again.
+
+2. **See which backups there are:**
+
+   ```bash
+   ls -l backups/
+   ```
+
+   Each line ends in a file's name, such as `beara_bones-20261228T033000Z.sql.gz`. That is the database's name, the date (28 December 2026) and the time (03:30). **The time is in UTC, not Spain time.** Spain is one hour ahead of UTC in winter, and two in summer.
+
+   - The names begin with the name that the first block printed: choose the newest file from before the trouble began.
+   - They begin with another name: [stop](#what-stop-means).
+   - None is old enough: the Pi keeps only the newest ten. If you have an older one somewhere else, copy it into `backups/` first.
+
+3. **Say which one you chose.** Type this with your file's whole name in place of FILE, without spaces:
+
+   ```bash
+   F=FILE
+   ```
+
+   It prints nothing.
+
+4. **Copy it to a safe place.** Every release makes a new backup and removes the oldest, so yours could go while you work:
+
+   ```bash
+   mkdir -m 700 -p ~/beara-restore; rm -f ~/beara-restore/backup.sql.gz ~/beara-restore/name
+   cp "backups/${F:?do item 3 first}" ~/beara-restore/backup.sql.gz && echo "$F" > ~/beara-restore/name
+   ```
+
+   - It prints nothing: go on to step 1. The copy is in `~/beara-restore`, a folder that only you can open. The `~` stands for your own folder on the Pi.
+   - "No such file or directory", or "do item 3 first": do items 3 and 4 again.
+
+### Step 1. Pause the releases
+
+The Pi installs new versions by itself, and that would get in the way now. An empty file called `.deploy-hold`, **the pause**, stops it. Nothing reminds you of the pause, so set a reminder on your phone.
+
+1. **Put the pause on:**
+
+   ```bash
+   ls deploys.log && touch .deploy-hold
+   systemctl is-active beara-self-deploy
+   ```
+
+   - `deploys.log`, then `inactive` or `failed`: the pause is on, and the Pi isn't at work. Go on. `failed` only means that its last look found something wrong.
+   - `activating`: the Pi is at work. Wait a minute and type the last line again. If it still says so after 45 minutes: [stop](#what-stop-means).
+   - "No such file or directory": you are in another folder, and there is no pause. Type [the first block](#step-0-sign-in-and-choose-the-backup), then this box again.
+
+2. **See whether a football update is running:**
+
+   ```bash
+   flock -n data/football/.refresh.lock true && echo FREE || echo BUSY
+   ```
+
+   - `FREE`: none is running. Go on to step 2.
+   - `BUSY`: wait ten minutes and type it again. If it still says so after two hours: [stop](#what-stop-means).
+
+### Step 2. Check the backup
+
+This looks for damage, and for the words that every whole backup ends with:
+
+```bash
+(set -o pipefail; gunzip -c ~/beara-restore/backup.sql.gz | tail -n 12 | grep -q 'PostgreSQL database dump complete') && echo "WHOLE: $(cat ~/beara-restore/name)" || echo "BAD: do not use $(cat ~/beara-restore/name)"
+```
+
+- `WHOLE`, and the name of the file that you chose: go on to step 3.
+- `WHOLE`, and another name: go back to [step 0](#step-0-sign-in-and-choose-the-backup), item 3.
+- `BAD`: the file is damaged, cut short or missing. Nothing is lost, as the live database hasn't been touched. Go back to [step 0](#step-0-sign-in-and-choose-the-backup), item 3, and take the next older file. If there is none, [give up](#give-up-before-the-swap) and ask Claude.
+
+### Step 3. Load it beside the live database
+
+The site stays up during this step.
+
+1. **Is there room on the disk?**
+
+   ```bash
+   df -h /var/lib/postgresql
+   site "${DB:?type the first block again}" dbshell -- -X -At -P pager=off -c "SELECT 'The live database: ' || pg_size_pretty(pg_database_size(current_database()))"
+   ```
+
+   The first answer has the free room, under `Avail`. The last line has the size of the live database. `G` or `GB` is a thousand times `M` or `MB`.
+
+   - At least three times that size is free: go on.
+   - Less: delete nothing to make room. [Give up](#give-up-before-the-swap), and ask Claude.
+
+2. **Make a new, empty database.** Its name is `restored_` and then the live name:
+
+   ```bash
+   echo "SELECT format('CREATE DATABASE %I OWNER %I TEMPLATE template0 ENCODING %L LC_COLLATE %L LC_CTYPE %L', 'restored_' || datname, pg_get_userbyid(datdba), pg_encoding_to_char(encoding), datcollate, datctype) FROM pg_database WHERE datname = :'db' \gexec" | sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -v db="${DB:?type the first block again}" && echo CREATED || echo 'NOT CREATED'
+   ```
+
+   - `CREATED`: go on.
+   - `NOT CREATED`, with "already exists" above it: one is left from an earlier try. Delete it with the box below, then type the box above again.
+   - `NOT CREATED`, with anything else above it: [stop](#what-stop-means).
+
+   **Only to delete one that is left over:**
+
+   ```bash
+   sudo -u postgres dropdb --if-exists "restored_${DB:?type the first block again}" && echo DELETED || echo 'NOT DELETED'
+   ```
+
+   - `DELETED`: go on as you were told.
+   - `NOT DELETED`, with "is being accessed by other users" above it: a load is still running. Wait for its last word, as item 3 says.
+
+3. **Load the backup into it:**
+
+   ```bash
+   : "${DB:?type the first block again}"; nohup flock -n ~/beara-restore/load.lock bash -c "exec > ~/beara-restore/load.log 2>&1; set -o pipefail; cd beara_bones && gunzip -c ~/beara-restore/backup.sql.gz | DB_NAME=restored_$DB DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run --no-dev python manage.py dbshell -- -X -q -o /dev/null -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction && echo LOADED || echo 'LOAD FAILED'" > /dev/null 2>&1 & sleep 2; tail -f ~/beara-restore/load.log
+   ```
+
+   A line such as `[1] 12345` may come first, and then nothing for some minutes. Wait until the last line says `LOADED` or `LOAD FAILED`.
+
+   **If the connection drops, the load goes on.** Sign in, type [the first block](#step-0-sign-in-and-choose-the-backup), and then only `tail -f ~/beara-restore/load.log`. Typing the box again while the load is running does no harm: a line with `Exit 1` only says that it is running already.
+
+   To type again, press Ctrl and C. No Ctrl key? Close the app, sign in and type the first block. Both stop only the lines, not the load.
+
+   - `LOADED`: go on to step 4.
+   - `LOAD FAILED`: the live database hasn't been touched. Take a screenshot of the lines above it for Claude, and **cut out anything personal**, such as a name or an e-mail address. Then delete the new database with the second box of item 2, and do this step again from item 1. If it fails again, delete it once more and take the next older file, from [step 0](#step-0-sign-in-and-choose-the-backup), item 3.
+   - Neither after an hour: [stop](#what-stop-means). The site isn't affected.
+
+### Step 4. Make the restored database ready
+
+1. **Bring it up to the version that the site runs:**
+
+   ```bash
+   site "restored_${DB:?type the first block again}" migrate
+   ```
+
+   - The last line is "No migrations to apply." or ends in `OK`: go on. (A migration is a recorded change of the database.)
+   - "Error" in the last lines: [give up](#give-up-before-the-swap), and ask Claude.
+
+2. **Sign everybody out of it.** Otherwise a browser that was signed in on the day of the backup would be let in again. The same box makes sure that no browser shows an old football page that it has kept:
+
+   ```bash
+   site "restored_${DB:?type the first block again}" dbshell -- -X -At -P pager=off -v ON_ERROR_STOP=1 -c "DELETE FROM django_session" -c "SELECT setval(pg_get_serial_sequence('serving.publish_log', 'id'), extract(epoch FROM now())::bigint)" && echo READY || echo 'NOT READY'
+   ```
+
+   - `READY`: go on.
+   - `NOT READY`: type the box again. If it says so again, [give up](#give-up-before-the-swap), and ask Claude.
+
+3. **Your password is the one from the day of the backup. If you have changed it since, change it again now.** Otherwise the old one works again, also for somebody who shouldn't have it. Type this with the name that you sign in with in place of NAME:
+
+   ```bash
+   site "restored_${DB:?type the first block again}" changepassword NAME
+   ```
+
+   It asks for the new password twice, and nothing shows while you type.
+
+   - "Password changed successfully": go on to step 5.
+   - "does not exist": the name is mistyped. Step 5 lists the names.
+   - A line that says what is wrong with the new password: it asks again by itself.
+   - "Aborting": nothing has changed. Type the box again.
+
+### Step 5. Compare the two
+
+```bash
+for d in "${DB:?type the first block again}" "restored_$DB"; do site "$d" dbshell -- -X -x -P pager=off -c "SELECT current_database() AS database, (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public') AS tables, (SELECT count(*) FROM data_league) AS leagues, (SELECT string_agg(username, ', ' ORDER BY username) FROM auth_user) AS accounts"; done
+```
+
+First comes the live database, then the restored one. Look at the restored one:
+
+- It has as many `tables` as the live one, the `leagues` that the site had on the day of the backup, and under `accounts` only names that you know, yours among them: go on to step 6.
+- It has a name that you don't know: somebody may have got in. [Give up](#give-up-before-the-swap), and ask Claude.
+- Something is missing from it: [give up](#give-up-before-the-swap). Then begin again with another backup, or ask Claude.
+- Only the live one gives an "ERROR": that can be the trouble that you are mending. Go by the restored one alone.
+
+### Step 6. Stop the site
+
+**Don't begin this step after 23:00 Spain time.** Leave everything as it is, and go on here after 05:00. The site is up, and the restored database can wait.
+
+1. **Check again that no football update is running.** It must say `FREE`. If it says `BUSY`, wait ten minutes and type it again:
+
+   ```bash
+   flock -n data/football/.refresh.lock true && echo FREE || echo BUSY
+   ```
+
+2. **See what is running:**
+
+   ```bash
+   systemctl is-active beara-web beara-worker beara-dagster.target
+   ```
+
+   It prints three words, in this order: the site, its worker (which runs the updates that you start yourself) and Dagster (which runs the nightly one). **Write down which of the three say `active`.** `activating` or `failed` counts too: that one should be running. Leave the names of the others out of every box from here on.
+
+3. **Stop them.** The site is down from now until step 8:
+
+   ```bash
+   sudo systemctl stop beara-web beara-worker beara-dagster.target
+   ```
+
+4. **Check that they have stopped:**
+
+   ```bash
+   systemctl is-active beara-web beara-worker beara-dagster.target
+   ```
+
+   - None says `active`: go on to step 7.
+   - One still does: do items 3 and 4 again. If it still does, [give up](#give-up-before-the-swap), and ask Claude.
+
+### Step 7. Swap the names
+
+The live database gets `before_restore_` in front of its name, and the restored one gets the live name. Either both happen or neither:
+
+```bash
+sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 --single-transaction -c "ALTER DATABASE \"${DB:?type the first block again}\" RENAME TO \"before_restore_$DB\"" -c "ALTER DATABASE \"restored_$DB\" RENAME TO \"$DB\"" && echo SWAPPED || echo 'NOT SWAPPED'
+```
+
+- `SWAPPED`: go on to step 8.
+- `NOT SWAPPED`: nothing has changed. Look at the line above it:
+  - "is being accessed by other users": something is still connected. Go on below this list.
+  - "does not exist" or "already exists": go to [Where am I?](#where-am-i)
+  - Anything else: [give up](#give-up-before-the-swap), which starts the site again, and ask Claude.
+
+**Only if something is still connected,** this shows what it is:
+
+```bash
+echo "SELECT datname AS database, usename AS account, application_name AS program, backend_start AS since FROM pg_stat_activity WHERE datname IN (:'db', 'restored_' || :'db', 'before_restore_' || :'db')" | sudo -u postgres psql -X -x -P pager=off -v ON_ERROR_STOP=1 -v db="${DB:?type the first block again}"
+```
+
+- "(0 rows)": it has gone. Swap again.
+- `program` is `psql`: a window in which you typed something is still open. Close it, and swap again.
+- `program` is `pg_dump`: a backup is being made. Wait five minutes, and swap again.
+- `program` is empty: it is probably the site, its worker or Dagster. Do step 6 again from item 2, and swap again.
+- Anything else, or it is still there after the third try: [give up](#give-up-before-the-swap), and tell Claude what the answer says.
+
+### Step 8. Start the site, and look
+
+This starts the site, and builds the football tables again from the data on the Pi. Until then they are as old as the backup:
+
+```bash
+sudo systemctl start beara-web beara-worker beara-dagster.target && make publish-marts
+```
+
+It takes a few minutes. Look at the last lines:
+
+- One begins with "published 17 tables", or another number: go on.
+- "Another pipeline run is in progress": wait ten minutes, and type only `make publish-marts`.
+- Anything else: type only `make publish-marts`. If that fails too, the site works, with the football results from the day of the backup. [Stop](#what-stop-means), and show Claude the last lines.
+
+**Only now look at the site:**
+
+1. Reload the [football page](#what-the-words-mean). It must show its league table.
+2. Sign in, with the password from step 4.
+
+- Both work: go on to step 10.
+- One of them doesn't: wait two minutes and try again. If it still doesn't, go on to step 9.
+
+### Step 9. Only if something is wrong: swap back
+
+This puts the old database back as it was. What has changed on the site since step 8 is lost.
+
+1. If you have taken the pause off already, do [step 1](#step-1-pause-the-releases) again.
+
+2. **Stop the site again,** with the same names as in step 6:
+
+   ```bash
+   sudo systemctl stop beara-web beara-worker beara-dagster.target
+   ```
+
+3. **Swap back:**
+
+   ```bash
+   sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 --single-transaction -c "ALTER DATABASE \"${DB:?type the first block again}\" RENAME TO \"restored_$DB\"" -c "ALTER DATABASE \"before_restore_$DB\" RENAME TO \"$DB\"" && echo 'SWAPPED BACK' || echo 'NOT SWAPPED BACK'
+   ```
+
+   - `SWAPPED BACK`: go on.
+   - `NOT SWAPPED BACK`: nothing has changed. Do what [step 7](#step-7-swap-the-names) says about the line above it. Only where it says to give up, do item 4 instead, and then [stop](#what-stop-means).
+
+4. **Start the site:**
+
+   ```bash
+   sudo systemctl start beara-web beara-worker beara-dagster.target
+   ```
+
+   Give it two minutes, reload the football page, and sign in again. If it doesn't open, go to [When the site is down](#when-the-site-is-down).
+
+5. **Delete the copy that you rejected.** It is called `restored_…` again. Do item 2 of [Give up](#give-up-before-the-swap), which takes the pause off too. Then tell Claude what was wrong.
+
+### Step 10. Take the pause off
+
+```bash
+rm .deploy-hold
+ls .deploy-hold deploys.log
+```
+
+- It lists `deploys.log`, and says that there is no `.deploy-hold`: the restore is done.
+- It finds neither: you are in another folder, and the pause is still on. Type [the first block](#step-0-sign-in-and-choose-the-backup), then this box again.
+- Anything else: [stop](#what-stop-means).
+
+Two things are left on the Pi: the old database, and the copy of the backup. Both hold personal data, so don't keep them longer than you need. Set a reminder on your phone for tomorrow, to do the next part.
+
+### Later: delete the old database
+
+**Point of no return. After this you can't swap back.** Go on only when all four are true:
+
+1. The football page shows its league table.
+
+2. You can sign in.
+
+3. One football update has finished well since the restore. The nightly one runs at 23:45. [How this works](https://itsbillw.eu/data/how-it-works) lists the newest runs: they must be from after the restore, and say "Passed". (On another server, use its own address.)
+
+4. A new backup has just been saved. Type [the first block](#step-0-sign-in-and-choose-the-backup), then this. It must end in "Backed up the database to" and a file's name:
+
+   ```bash
+   make backup-db
+   ```
+
+**Now delete the old database:**
+
+```bash
+sudo -u postgres dropdb "before_restore_${DB:?type the first block again}" && echo DELETED || echo 'NOT DELETED'
+```
+
+- `DELETED`: go on.
+- `NOT DELETED`, with "does not exist" above it: it has gone already. Go on.
+- Anything else: [stop](#what-stop-means). The site isn't affected.
+
+**Then delete the copy of the backup:**
+
+```bash
+rm -f ~/beara-restore/backup.sql.gz ~/beara-restore/name ~/beara-restore/load.log ~/beara-restore/load.lock && rmdir ~/beara-restore
+```
+
+It prints nothing, or "No such file or directory" if the copy has gone already. Then you are done.
+
+### Where am I?
+
+Type [the first block](#step-0-sign-in-and-choose-the-backup), then this. It changes nothing:
+
+```bash
+[ -e .deploy-hold ] && echo "Pause: ON" || echo "Pause: off"
+[ -d ~/beara-restore ] && echo "Copy of the backup: there" || echo "Copy of the backup: not there"
+[ ! -e ~/beara-restore/load.lock ] || flock -n ~/beara-restore/load.lock true && echo "Load: not running" || echo "Load: RUNNING"
+echo "Last load: $(tail -n 1 ~/beara-restore/load.log 2> /dev/null || echo none)"
+echo "Site, worker, Dagster: $(systemctl is-active beara-web beara-worker beara-dagster.target | paste -sd ' ')"
+echo "SELECT datname FROM pg_database WHERE datname IN (:'db', 'restored_' || :'db', 'before_restore_' || :'db') ORDER BY 1" | sudo -u postgres psql -X -At -P pager=off -v ON_ERROR_STOP=1 -v db="${DB:?type the first block again}"
+```
+
+The last lines are the names of the databases that exist. "Live" is the name that the first block printed.
+
+**If the first of the three words is `inactive`, and `before_restore_…` isn't in the list,** the site is down for nothing. Start it with item 1 of [Give up](#give-up-before-the-swap). Step 6 stops it again.
+
+Then take the first row that fits:
+
+| What it shows                                           | What it means, and where to go                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The live name isn't in the list                         | This shouldn't happen. [Stop](#what-stop-means)                                                                                                                                                                                                                                                     |
+| `Load: RUNNING`                                         | The backup is being loaded. Type `tail -f ~/beara-restore/load.log`, and go on in [step 3](#step-3-load-it-beside-the-live-database), item 3                                                                                                                                                        |
+| All three names                                         | `before_restore_…` is left from an earlier restore, and is in the way of step 7. Go to [Later](#later-delete-the-old-database). If all four things there are true, delete it with the box for that, but keep the copy of the backup. Then look here again. If they aren't: [stop](#what-stop-means) |
+| Live and `before_restore_…`, and the site is `inactive` | You have swapped. Go to [step 8](#step-8-start-the-site-and-look)                                                                                                                                                                                                                                   |
+| Live and `before_restore_…`, and the pause is `ON`      | You have swapped, and the site runs. Type `make publish-marts`, and go on in [step 8](#step-8-start-the-site-and-look)                                                                                                                                                                              |
+| Live and `before_restore_…`, and the pause is `off`     | The restore is done. Only [Later](#later-delete-the-old-database) is left                                                                                                                                                                                                                           |
+| Live and `restored_…`, after `SWAPPED BACK`             | Go to [step 9](#step-9-only-if-something-is-wrong-swap-back), item 4                                                                                                                                                                                                                                |
+| Live and `restored_…`, and `Last load: LOADED`          | The backup is loaded, and you haven't swapped. Go to [step 4](#step-4-make-the-restored-database-ready). Doing it twice does no harm                                                                                                                                                                |
+| Live and `restored_…`, and another `Last load`          | The load failed or hasn't begun. Delete `restored_…` with the second box of [step 3](#step-3-load-it-beside-the-live-database), item 2. Then do step 3 from item 1                                                                                                                                  |
+| Only live, and the copy of the backup is there          | Nothing is loaded. Go to [step 1](#step-1-pause-the-releases). If you were in [Later](#later-delete-the-old-database), only its last box is left                                                                                                                                                    |
+| Only live, and the copy isn't there                     | No restore is under way. If the pause is `ON` because of one, do [step 10](#step-10-take-the-pause-off)                                                                                                                                                                                             |
+
+### Give up before the swap
+
+This deletes the restored database and the copy of the backup, and takes the pause off. The live database isn't touched. After the swap it doesn't bring the old database back: do [step 9](#step-9-only-if-something-is-wrong-swap-back) for that.
+
+1. **Only if you stopped the site in step 6,** start it again, with the same names:
+
+   ```bash
+   sudo systemctl start beara-web beara-worker beara-dagster.target
+   ```
+
+2. **Clear up:**
+
+   ```bash
+   sudo -u postgres dropdb --if-exists "restored_${DB:?type the first block again}" && rm -f .deploy-hold ~/beara-restore/backup.sql.gz ~/beara-restore/name ~/beara-restore/load.log ~/beara-restore/load.lock && { [ ! -d ~/beara-restore ] || rmdir ~/beara-restore; } && echo 'GIVEN UP' || echo 'NOT GIVEN UP'
+   ```
+
+   - `GIVEN UP`: everything is as it was before you began. Reload the football page, to be sure. If it doesn't open, do item 1, and give it two minutes.
+   - `NOT GIVEN UP`, with "is being accessed by other users" above it: the backup is still being loaded. Wait for the last word of `tail -f ~/beara-restore/load.log`, then type this box again.
+   - Anything else: [stop](#what-stop-means).
+
+### After losing the Pi
+
+There is no live database to protect then, so the steps are nearly the same:
+
+1. **Set up the new Pi with this guide,** from [Requirements](#requirements) to [Check it](#6-check-it). That makes the site's database user and an empty live database. Leave [Self-deploying](#self-deploying) until the restore is done.
+
+2. **Make two folders that a new Pi doesn't have.** Type [the first block](#step-0-sign-in-and-choose-the-backup), then:
+
+   ```bash
+   mkdir -m 700 -p backups; mkdir -p data/football
+   ```
+
+3. **Bring back your copies:** the database backups into `backups/`, and the football files into the file store. If they are off-site, [Restoring from off-site](#off-site-backups-and-the-restore-test) says how. If they are on a drive, copy them from there.
+
+4. **Do step 0, and leave out step 1.** The names of the files may begin with another name than the first block prints. That is the old Pi's name for its database, and does no harm here.
+
+5. **Do steps 2 to 7.** Step 5 has nothing to compare with. The live database holds only what the setting up put into it, or gives an "ERROR", so look at the restored one alone.
+
+6. **Do step 8 with this box in place of its own.** The file that `make publish-marts` needs went with the old Pi, so this builds everything again from the football files:
+
+   ```bash
+   sudo systemctl start beara-web beara-worker beara-dagster.target && make rebuild-football
+   ```
+
+   Nobody has timed it. If the connection drops, sign in, type the first block, and then only `make rebuild-football`. Good is a last line with "0 failed; published 17 tables", or another number of tables. Then look at the site, as step 8 says.
+
+7. **Leave out step 10,** as there is no pause. The empty database is now the spare: [delete it](#later-delete-the-old-database) when the four things there are true. Then set up [Self-deploying](#self-deploying).
+
 ## Alerts
 
 A failed pipeline run sends one Telegram message per run, and so does a failed backup or deploy. A page of the live site that fails sends one too ([ADR-0025](adr/0025-alerts-for-site-errors.md)). To set it up:
@@ -1220,15 +1675,7 @@ dbt builds the football facts as marts on top of the warehouse's `fixtures_curre
 - **Logs:** `journalctl -u beara-web` and `journalctl -u beara-worker`. Server errors appear there with their tracebacks; `LOG_LEVEL` in `.env` (default `INFO`) sets how much else does. Don't set it to `DEBUG` on the server: if the supplier's key has a stray space or line end, the nightly download would write the key to the log.
 - **Backups:** `make backup-db` writes `backups/<database>-<UTC time>.sql.gz`, readable only by the deploy user, and keeps the newest 10. `make deploy` makes one each time. The dump is plain SQL made by `pg_dump`. The password reaches it through a private temporary `PGPASSFILE`, so it never appears in the process list, and `backup_db` refuses to run if `pg_dump` is older than the server (an apt upgrade can leave the client behind; install `postgresql-client-17` to fix it). The dumps live on the same disk as the database; the nightly off-site copy and the twice-monthly restore test (see [Off-site backups and the restore test](#off-site-backups-and-the-restore-test)) cover that.
 
-  To restore one, stop the services and load it into an empty database. The dump has no `DROP` statements, so recreate the database first:
-
-  ```bash
-  sudo systemctl stop beara-web beara-worker
-  sudo -u postgres dropdb beara_bones
-  sudo -u postgres psql -c "CREATE DATABASE beara_bones OWNER beara_bones ENCODING 'UTF8' LC_COLLATE 'en_US.UTF-8' LC_CTYPE 'en_US.UTF-8' TEMPLATE template0"
-  gunzip -c backups/<file>.sql.gz | psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U beara_bones beara_bones
-  sudo systemctl start beara-web beara-worker
-  ```
+  To restore one, follow [Restore a database backup](#restore-a-database-backup).
 
 - **Uptime monitoring (optional):** point `UPTIME_KUMA_URL` and `UPTIME_KUMA_STATUS_SLUG` at a public [Uptime Kuma](https://github.com/louislam/uptime-kuma) status page, and the homepage shows a live status dot for each service on it.
 - **Live vitals (optional):** with [Netdata](https://www.netdata.cloud) running on the same machine, set `NETDATA_URL=http://127.0.0.1:19999` and the About page shows CPU, temperature, memory, uptime, disk and network figures, refreshed every 30 seconds. The app reads Netdata server-side and caches it for 15 seconds, so Netdata doesn't need to be reachable from outside.
