@@ -548,9 +548,11 @@ def test_the_swap_and_the_swap_back_change_the_names(loaded: Server) -> None:
     assert server.holds() == {server.db: "the live one", server.restored: "the backup"}
 
 
-def test_a_swap_that_fails_leaves_the_live_name(server: Server) -> None:
+@pytest.mark.parametrize(("step", "answer"), [(SWAP, "NOT SWAPPED"), (SWAP_BACK, "NOT SWAPPED BACK")])
+def test_a_swap_that_fails_leaves_the_live_name(server: Server, step: tuple[str, str], answer: str) -> None:
+    """With nothing to put in its place. The first of the two renames works by itself, so it must be undone."""
     server.make_database(server.db, "the live one")
-    assert server.type(_box(*SWAP)).splitlines()[-1] == "NOT SWAPPED"
+    assert server.type(_box(*step)).splitlines()[-1] == answer
     assert server.holds() == {server.db: "the live one"}
 
 
