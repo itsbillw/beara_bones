@@ -2,8 +2,9 @@
 
 A pytest plugin, loaded by the root conftest.py. A try to connect or to look up a name fails as it would
 offline. The test then fails too, because code that expects trouble may hide the error. This computer stays
-open: the tests' servers, the file store and Postgres run on it. Only Python's own connections are seen, not
-those of the browser or of programs that a test starts.
+open: the tests' servers, the file store and Postgres run on it. Only this Python program's connections are
+seen, not those of the browser or of programs that a test starts. A try made after a test has finished, such
+as in tearDownClass or a late thread, is refused too, but the next test gets the blame.
 """
 
 import ipaddress

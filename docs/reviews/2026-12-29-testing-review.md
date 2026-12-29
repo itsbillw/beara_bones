@@ -20,10 +20,10 @@ The first review asked why the tests took more than 15 minutes on the Raspberry 
 | Full run, without the browser tests | 7 min 20 s, one at a time                     | 5 min 58 s, side by side   |
 | Browser tests                       | 60 s                                          | 3 min 17 s, side by side   |
 | Code that the tests run             | 94%, but the command always ended in an error | 95%, and the command works |
-| dbt runs in one full run            | 93                                            | 150                        |
+| dbt runs in one full run            | 93                                            | 148                        |
 | dbt's own unit tests                | 28                                            | 34                         |
 
-dbt is the program that works out the football tables. Times are from a cloud computer with four cores, not the Pi. On GitHub the same tests take about 12 minutes.
+dbt is the program that works out the football tables. Times are from a cloud computer with four cores, not the Pi. On GitHub the full run without the browser tests takes 5 to 13 minutes.
 
 A few tests are counted more than once here: one test function can run with several inputs.
 
@@ -35,7 +35,7 @@ The check makes one small mistake at a time in the code, such as `<` for `<=` or
 | ---------------------------------------------------- | ----------- | --------------- | ------------------------------------------------------------- |
 | Team ratings (`football/elo.py`)                     | 100%        | 46 of 46 (100%) | Nothing                                                       |
 | Run summaries (`data/batch_report.py`)               | 88%         | 18 of 18 (100%) | Nothing                                                       |
-| Which season is current (`football/seasons.py`)      | 58%         | 16 of 17 (94%)  | Nothing that matters                                          |
+| Which season is current (`football/seasons.py`)      | 58%         | 16 of 17 (94%)  | Little                                                        |
 | Raw downloads (`football/raw_store.py`)              | 82%         | 51 of 57 (89%)  | Little                                                        |
 | Clearing out old downloads (`football/retention.py`) | 81%         | 19 of 22 (86%)  | Little                                                        |
 | Downloading (`football/extract.py`)                  | 67%         | 44 of 61 (72%)  | When to warn that the supplier's allowance is nearly used up  |
@@ -67,7 +67,7 @@ In this order. None is urgent, and visitors would notice none of them.
    - `FixtureMigrationTests` guards a database change that is long done.
 4. **Mend a test that depends on the computer's speed.** `test_elo_model_builds_twenty_thousand_points_in_seconds` fails if a build takes over 5 seconds, so it could fail on a busy computer.
 5. **Give old names a rest.** `test_matches_legacy_elo_…` and `test_short_names_match_python` are named after code that is gone.
-6. **Make fewer dbt runs, if the time starts to matter.** Most of the time still goes there: 71 of the 150 runs build every table again. Sharing builds between tests would save the most, but takes about a day, and shared data can make tests depend on each other. At 6 minutes it isn't worth it yet.
+6. **Make fewer dbt runs, if the time starts to matter.** Most of the time still goes there: 91 of the 148 runs build every table again. Sharing builds between tests would save the most, but takes about a day, and shared data can make tests depend on each other. At 6 minutes it isn't worth it yet.
 
 ## What not to do
 
@@ -80,10 +80,10 @@ In this order. None is urgent, and visitors would notice none of them.
 - The Pi's own time for a full run.
 - The mistakes check on the rest of the code: it covers nine files.
 - Every test by eye. The lists above come from searches and from checking each point of the first review.
-- The internet block doesn't see the browser, or programs that aren't written in Python.
+- The internet block doesn't see the browser, or any other program that a test starts.
 
 ## How it was measured
 
 - **Times and counts:** `make coverage`, `make test-site` and `make test-e2e`, one after another, with the internet block on.
-- **dbt runs and internet attempts:** one full run with a small recorder in every Python program. The recorder was tried on two real attempts first, and saw both. Twelve database tests couldn't start in that run, because of its settings, so `tests/test_serving.py` was recorded again by itself. The 150 is the sum of the two.
+- **dbt runs and internet attempts:** one full run with a small recorder in every Python program. The recorder was tried on two real attempts first, and saw both. Twelve database tests couldn't start in that run, because of its settings, so `tests/test_serving.py` was recorded again by itself. The 148 counts each test once.
 - **Mistakes check:** a script that changes one thing in a scratch copy, runs that part's tests, and puts it back.

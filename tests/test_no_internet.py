@@ -46,6 +46,15 @@ def test_this_computer_is_open(host):
         socket.create_connection((host, server.getsockname()[1]), timeout=5).close()
 
 
+def test_a_socket_file_is_open(tmp_path):
+    """Postgres can be reached through one."""
+    path = str(tmp_path / "s")
+    with socket.socket(socket.AF_UNIX) as server, socket.socket(socket.AF_UNIX) as client:
+        server.bind(path)
+        server.listen()
+        client.connect(path)
+
+
 def test_a_test_that_hides_the_error_still_fails(pytester, monkeypatch, request):
     monkeypatch.setenv("PYTHONPATH", str(request.config.rootpath))
     pytester.makepyfile("""
