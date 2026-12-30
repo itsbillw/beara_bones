@@ -213,6 +213,7 @@ class Command(BaseCommand):
             stage_source=stages.Source.RAW if options.get("from_storage") else stages.Source.API,
             check_only=options.get("check_only", False),
             accept=accept,
+            nightly=scheduled,
             verbosity=options.get("verbosity", 1),
             before_publish=self._prune_raw,
             closing_note=(lambda: str(self._freshness())) if scheduled else None,

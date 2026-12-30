@@ -170,7 +170,17 @@ class RefusedDownloadTests(TransactionTestCase):
         self.assertEqual(self.copy_in_use(39), first_pull)
         self.assertEqual(self.newest_outcome(39)["status"], "failed")
         [message] = self.sent
-        self.assertIn("comparison: Fewer games than before", message)
+        self.assertEqual(
+            message,
+            "Premier League 2025/26 wasn't updated. The other league is fine.\n\n"
+            "The new download has 12 games, and ours has 380. 149 games with a result are missing. "
+            "The site still shows ours.\n\n"
+            "Nothing to do: tonight's update tries again. If a club has really left the league: "
+            "https://github.com/itsbillw/beara_bones/blob/main/docs/pipeline.md#when-a-download-is-refused",
+        )
+        self.sent.clear()
+        self.download({39: self.full(39), 140: changed})
+        self.assertEqual(self.sent, ["Premier League 2025/26 is updating again."])
 
     def test_the_line_that_compare_download_gives_is_accepted(self) -> None:
         self.download({39: self.full(39), 140: self.full(140)})

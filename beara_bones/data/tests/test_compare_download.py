@@ -327,7 +327,7 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
                 self.assertEqual(
                     str(caught.exception),
                     "The refused download can't be read (a stored file is missing or damaged), so there is nothing "
-                    "to accept. Wait for the next update. If that is refused too, ask Claude.",
+                    "to accept. Download it again, or wait for the next update. If that is refused too, ask Claude.",
                 )
 
     def test_we_have_no_copy_of_the_season(self) -> None:

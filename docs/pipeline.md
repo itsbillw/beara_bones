@@ -260,7 +260,7 @@ This part is for somebody who has had a message about a refused download, and ma
 | "had a result no longer have one"                 | The games are there, but some scores have gone                                                             |
 | "The new download is empty"                       | No games at all. [It can't be accepted](#an-empty-answer)                                                  |
 | "(a stored file is missing or damaged)"           | Our copy couldn't be read, so nothing was compared. Ask Claude                                             |
-| "(the file store didn't answer)"                  | Our copy couldn't be read, so nothing was compared. Wait a night                                           |
+| "(the file store didn't answer)"                  | Our copy couldn't be read, so nothing was compared. Wait a night. If it says so again, ask Claude          |
 | "(the log says why)"                              | Our copy couldn't be read, so nothing was compared. Wait a night. If it says so again, ask Claude          |
 | "you accepted no fewer than"                      | You tried to accept, and the supplier sent less than you typed. [Look](#look-first) again                  |
 | "To accept that, add ACCEPT_RESULTS=80"           | You typed the number of games only, and results have gone too. [Look](#look-first), and use the line there |
@@ -268,6 +268,8 @@ This part is for somebody who has had a message about a refused download, and ma
 ### Wait first
 
 **For the season being played, wait up to three nights.** The nightly update tries it again. If the supplier only sent a short answer, a later night brings the full one, and you need do nothing. The league stands still until then: new results don't show. After three nights, [look](#look-first).
+
+Each night's message says which night it is. A night runs from noon to noon in Spain, so pressing Refresh again doesn't add one. When the league loads again, one more message says so: "Premier League 2026/27 is updating again."
 
 **A past season isn't tried again by itself.** To try it once more:
 
@@ -308,8 +310,8 @@ This part is for somebody who has had a message about a refused download, and ma
 
 It shows our copy and the refused download, with their dates, games and results, and why it was refused. Then it lists, for each club, how many of its games are missing:
 
-- **One club missing far more than the others,** such as `Dundalk: 16 of 36 missing` where the others miss 1 or 2: it may have left, so check the league's own site. A club that leaves in mid-season can keep the games it has played.
-- **Many games missing from every club:** probably a cut-short answer. Don't accept it.
+- **One club is in every missing game,** such as `Dundalk: 16 of 36 missing` where the missing games are all Dundalk's and the others miss 1 or 2: it may have left, so check the league's own site. A club that leaves in mid-season can keep the games it has played.
+- **Even one other game is missing too, and every club has lost games:** probably a cut-short answer. The command says "DON'T ACCEPT THIS". Don't. If you aren't sure, ask Claude.
 - **Every game is there, but results have gone:** check some of those scores on the league's own site.
 - **Our copy says "it can't be read":** nothing could be compared, and there is no list of clubs. The words in brackets say what to do, as in the table above.
 

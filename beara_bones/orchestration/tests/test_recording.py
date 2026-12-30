@@ -327,6 +327,22 @@ class NightlyRunTests(DagsterTestCase):
                 self.assertTrue(self._nightly().success)
         self.assertEqual(self._pushed()[0], "up")
 
+    def test_a_refused_download_is_told_and_tells_kuma(self) -> None:
+        refused = _gates_failed("comparison: Fewer games than before: The new download has 12 games, and ours has 380.")
+        refused.result.pull_id = "league=39/season=2025/pulled_at=20260101T224500Z"
+        self.stage.side_effect = lambda league, season, **_kwargs: (
+            self._raise(refused) if league == 39 else self._stage(league, season)
+        )
+        self.assertFalse(self._nightly().success)
+        self.assertEqual(self._pushed(), ("down", "1 league-season(s) failed"))
+        self.notify.assert_called_once()
+        message = self.notify.call_args.args[0]
+        self.assertTrue(message.startswith("Premier League 2025/26 wasn't updated. The other league is fine."))
+        self.assertIn("Nothing to do tonight", message)
+
+    def _raise(self, error: Exception) -> None:
+        raise error
+
     def test_a_failure_tells_kuma(self) -> None:
         self.fails = {39}
         self.assertFalse(self._nightly().success)

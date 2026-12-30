@@ -19,7 +19,7 @@ import urllib3
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.utils import timezone
 
-from data.models import League, season_label_for
+from data.refusals import season_name
 from football import object_store
 from football.comparison import Contents, contents, missing_by_club, refuse, unreadable
 from football.gates import GateFailure
@@ -33,7 +33,7 @@ ONE_EACH = (
 )
 REFUSED_DAMAGED = (
     f"The refused download can't be read ({DAMAGED}), so there is nothing to accept. "
-    "Wait for the next update. If that is refused too, ask Claude."
+    "Download it again, or wait for the next update. If that is refused too, ask Claude."
 )
 SURE = (
     "Only if you're sure the drop is real, type the line below. "
@@ -64,12 +64,6 @@ def _failed(what: str, error: Exception) -> str:
     """Log the whole error; the plain reason for it."""
     logger.warning("Could not read %s: %s: %s", what, type(error).__name__, error)
     return plain_reason(error)
-
-
-def _name(league: int, season: int) -> str:
-    """As the site names them; the league's number if it isn't in Admin."""
-    name = League.objects.filter(id=league).values_list("name", flat=True).first() or f"League {league}"
-    return f"{name} {season_label_for(league, season)}"
 
 
 def _downloaded(pull: PullInfo) -> str:
@@ -168,7 +162,7 @@ class Command(BaseCommand):
             except Exception as exc:  # whatever went wrong, we can't tell what a download would lose
                 why = _failed(f"our copy of league={league} season={season}", exc)
 
-        answer = [_name(league, season), ""]
+        answer = [season_name(league, season), ""]
         if ours is None and why is None:
             answer.append("We have no copy of this season yet, so there is nothing to compare with.")
             self.stdout.write("\n".join(answer))

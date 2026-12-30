@@ -1,13 +1,15 @@
 """
 One run over many league-seasons, as both loading commands do it (run_football_pipeline and
 rebuild_football_from_storage): take the lock, put each league-season through football.stages, publish the
-marts once if anything loaded, print a short report and send one alert if anything failed.
+marts once if anything loaded, print a short report and send one alert if anything failed. A refused
+download gets words of its own, and one more message says when it is over (data.run_message, ADR-0031).
 
 The commands decide which league-seasons to run and where the pulls come from; everything else is here.
 
 With DAGSTER_HOME set, the same steps run as a Dagster job, which records them (orchestration.runs, ADR-0024).
 """
 
+import logging
 import os
 import uuid
 from collections.abc import Callable, Iterator
@@ -17,13 +19,15 @@ from dataclasses import dataclass, field
 from django.core.management.base import CommandError, OutputWrapper
 from django.core.management.color import Style
 
-from data import publishing
+from data import publishing, run_message
 from data.batch_report import BatchReport, quiet_pipeline_logs
 from data.pipeline_runner import alert_text, fail_interrupted_runs, run_with_pipeline_run
 from football import notify, stages
 from football.comparison import Accept
 from football.locking import PipelineLock
 from football.serving import PublishResult
+
+logger = logging.getLogger(__name__)
 
 Pair = tuple[int, int]  # league id, season start year
 
@@ -54,6 +58,7 @@ class BatchRunner:
     run_source: str = ""  # recorded on the PipelineRun rows; the trigger if empty
     check_only: bool = False  # run the gates and show the differences; decide, record and publish nothing
     accept: Accept | None = None  # a real drop that the owner accepts (ADR-0031); never with check_only
+    nightly: bool = False  # the run that comes every night; a message about a refusal says what comes next
     verbosity: int = 1
     # Says whether a league-season has a passed pull; those without are skipped. Unset, a missing pull is a failure.
     has_pull: Callable[[int, int], bool] | None = None
@@ -192,7 +197,7 @@ class BatchRunner:
             self._publish_failed = self.published is None or not self.published.published
 
     def finish(self) -> str:
-        """The last step: print the report and alert; the summary line, or CommandError if anything failed."""
+        """The last step: print the report and tell; the summary line, or CommandError if anything failed."""
         for heading, lines in self._report.grouped():
             self._warn(heading)
             for line in lines:
@@ -201,14 +206,43 @@ class BatchRunner:
         if self.closing_note:
             summary += f"; {self.closing_note()}"
         self.stdout.write(summary)
+        if not self.check_only:
+            if self._failed:
+                self._tell_what_failed()
+            self._tell_what_is_over()  # before any error below, so that other trouble doesn't swallow it
         if self._failed:
-            if not self.check_only:
-                notify.notify(alert_text(self.trigger, self._failed, len(self._pairs)))
             raise CommandError(f"{len(self._failed)} league-season(s) failed")
         if self._publish_failed:
             raise CommandError("Publish failed; the previous serving tables are still in place.")
         self.stdout.write(self.style.SUCCESS(f"{self.name} completed."))
         return summary
+
+    def _tell_what_failed(self) -> None:
+        try:
+            text = run_message.failure_message(
+                self._batch_id,
+                trigger=self.trigger,
+                failed=self._failed,
+                pairs=self._pairs,
+                publish_failed=self._publish_failed,
+                nightly=self.nightly,
+            )
+        except Exception:  # the alert matters more than its words
+            logger.exception("Could not write the message about a refused download; sending the plain alert")
+            text = alert_text(self.trigger, self._failed, len(self._pairs))
+        notify.notify(text)
+
+    def _tell_what_is_over(self) -> None:
+        """Only a run that downloaded and published can end a run of refusals. A failure here is told."""
+        if self.stage_source is not stages.Source.API or self.published is None or not self.published.published:
+            return
+        try:
+            over = run_message.over_pairs(self._batch_id)
+            if over:
+                notify.notify(run_message.over_message(over))
+        except Exception as exc:
+            logger.exception("Could not tell whether a refused download is over")
+            notify.notify(f"Football pipeline: couldn't tell whether a refused league is updating again: {exc}")
 
     @property
     def _verbose(self) -> bool:
