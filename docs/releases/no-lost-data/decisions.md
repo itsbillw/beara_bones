@@ -1,8 +1,8 @@
 # No lost data, pull request 1: decisions made during the build
 
-This is the record of what Claude, as the lead, decided while the restore guide was being built, without asking the owner first. Each ruling ends with what it costs if it was wrong. Any of them can be changed.
+This is the record of what Claude, as the lead, decided while the restore guide was being built and checked for release, without asking the owner first. Each ruling ends with what it costs if it was wrong. Any of them can be changed.
 
-A1 to A3 are the three tasks of [the plan](../../superpowers/plans/2026-12-29-no-lost-data.md). "The wave" is the one round of mends after the review of the whole branch. The `task-…` files that some lines name are the build's working papers, which aren't in the repository.
+A1 to A3 are the three tasks of [the plan](../../superpowers/plans/2026-12-29-no-lost-data.md). "The wave" is the one round of mends after the review of the whole branch, before the release check. The `task-…` files that some lines name are the build's working papers, which aren't in the repository.
 
 **The ones most worth a look:**
 
@@ -10,6 +10,8 @@ A1 to A3 are the three tasks of [the plan](../../superpowers/plans/2026-12-29-no
 - **Ruling 6:** after losing the Pi, the new Pi's database user must have the old one's name. The plan had missed that.
 - **Rulings 15 and 17:** the release plan recommends switching on the snapshots of Garage, the store of the football files, but gives no steps. That is for the owner to decide.
 - **Ruling 18:** the final review ran on the same model as the earlier reviews. The stronger one needs paid credits.
+- **Ruling 21 (a):** a backup file that somebody has tampered with could run commands on the Pi as the site's own user, though not as its administrator. The guide says to use only a file that has always been in your own hands. The security reviewer asks for the owner's yes to this one.
+- **Rulings 32 and 33:** the last small faults that the release check found wait for pull request 2. One of them could mislead somebody who takes two wrong steps after a swap.
 
 ## Rulings I made
 
@@ -42,6 +44,13 @@ Word for word, in the order they were made.
 - Ruling 25: the test picks the line by its beginning, `site()`, not by its place; no check in it changes. The plan's line 3 then names that commit, as "anything but papers" changed; the lasting links keep naming the guide's version, c54e610 — cost if wrong: none for users.
 - Ruling 26: the optional mend that this re-review offers for step 1 stays undone — a Minor doesn't start another round, and each change to the guide moves its lasting links — cost if wrong: somebody who carries on after a failed first block could put the pause in the wrong folder and believe that it is on; a release in the middle can't harm the data, as the swap refuses while the site is connected.
 - Ruling 27: the lead read this last diff (one line of a test chosen by its beginning, one word in the plan) in place of sending a reviewer, and runs every check again on the final version — cost if wrong: a slip in five lines; /release-check still follows.
+- Ruling 28: the release check's conditions and its cheap findings are mended in one round before the pull request: "Give up" refuses after a swap; an intruder's way in; a stolen Pi; closed accounts that come back; the football check from another folder; the load box typed twice; press Enter; the plan's last column on a phone; the oldest-of-ten warning moves to "Later"; rclone's file to keep; a date for kept copies; a folder's name that acts as a command; what `WHOLE` doesn't say; and the open minors about "Give up" and step 1. The guide changes anyway, so its links move once — cost if wrong: a longer re-check.
+- Ruling 29: the reviewers' two other proposals stay undone: moving step 3's box that deletes to the end of the step (many answers point at it by its place, and the trial's answers led back), and naming 17.6 as the lowest version of the database tools (it guards against a harmful administrator of the old server, who is the owner) — cost if wrong: one more wrong box typed in step 3, with a way back in the guide.
+- Ruling 30: the implementer's two mends beyond the brief stay (the load box typed in another folder; the warning against closing your own account): both are one sentence and follow from the brief's own points — cost if wrong: two sentences too many.
+- Ruling 31: "swapped" means that `before_restore_…` is there and `restored_…` isn't, so somebody who swaps and then makes a new `restored_…` can still "give up" that second one: it deletes only that copy — cost if wrong: the pause comes off while the first restore isn't finished.
+- Ruling 32: the small points of the second look go into pull request 2, which changes this guide's file anyway, and not into another round now: every reviewer says that they can wait, and each change to the guide means new links and a new check of everything — cost if wrong: until then, the guide has a few sentences that could be better; none can cost data.
+- Ruling 33 (corrects ruling 32): "none can cost data" was too strong. After a swap, somebody who types step 3's box again by mistake and then gives up is told GIVEN UP, and only the question in "Where am I?" and the four checks in "Later" keep them from deleting the original. It still waits for pull request 2, where "Give up" gets a safer look: nothing in the guide sends a reader that way, and it takes two wrong steps and a passed-over warning — cost if wrong: the changes made since the backup are gone for good.
+- Ruling 34: one sentence of stakeholder-summary.md is the qa-engineer's, not the product-advisor's: "a few sentences could be clearer" said too little — cost if wrong: none.
 
 ## Deferred minors
 
@@ -50,15 +59,24 @@ Word for word. Line numbers are those of the day on which each was written.
 ### Still open
 
 - Task A3: minor (deferred): a restore test in a database server without UTF-8 says that the scratch database "isn't marked as one", which misleads (older code, not from this work).
-- Final review: minor (deferred): "Give up", item 1 (`systemctl start`) has no "what you should see".
-- Final review: minor (deferred): "Give up" typed from another folder after the first block would say GIVEN UP and leave the pause on (from reading, not tried). Step 10 guards against that with `ls`, "Give up" doesn't.
-- Final review: minor (deferred): the trial's record doesn't say that three boxes changed after the trial; the deployment plan does.
 - Final review: minor (deferred): `keep` (first block) overwrites a kept file of the same name; two copies without a `name` file are both kept as backup.sql.gz.
 - Final review: minor (deferred): step 0, item 3's `cp ~/kept-backups/* backups/` overwrites a file of the same name in backups/.
 - Final review: minor (deferred): "Give up" says "no longer in `backups/`" also when a file of that name is there with other contents.
 - Final review: minor (deferred): the guide's "An AI tester has followed these steps" speaks of the boxes before three of them changed.
-- Final review: minor (deferred): step 1's new answer doesn't say that the first block must have printed a name before `touch deploys.log`. Proposed: "If the first block printed a name, and this box still says so: this Pi has never released anything by itself yet."
 - Final review: minor (deferred): parts "Start here" and 3 of "When the site is down" also look for `deploys.log`; on a new Pi before its first release "Start here" ends in "stop" (older text, not from this work).
+- Release check: minor (deferred): step 3's box that deletes stands between "make" and "load".
+- Release check: minor (deferred): "Requirements" names no lowest version of the database tools.
+- Release check: minor (deferred): "Where am I?" typed in another folder, with the first block typed earlier, says "Pause: off" also when it is on.
+- Release check: minor (deferred): a backup's own file name, copied from a drive and typed after `F=`, could act as a command.
+- Release check: minor (deferred): the first error line of a failed load can still show one bad value of a row.
+- Release check: minor (deferred): "Is a restore what you need?" has two answers that fit somebody who doesn't know how the accounts were lost: "yes" first, "not yet" second. The "not yet" line should come first.
+- Release check: minor (deferred): step 2's "only use a file that has always been in your own hands" belongs in step 0, item 3, where a file from somewhere else comes in.
+- Release check: minor (deferred): step 5's box for closing an account also closes the reader's own (the guide says "not yours"), `CLOSED` doesn't name the account, and a second `NOT CLOSED` has no way on.
+- Release check: minor (deferred): `(administrator)` in step 5 isn't explained.
+- Release check: minor (deferred): an account's name with an apostrophe, typed in step 5, could act as a command. The site refuses such names.
+- Release check: minor (deferred): after a theft, "Object storage" still says to copy the file store's old keys, the saved rclone configuration holds the old key of the off-site storage, and the list doesn't say to tell Claude what else ran on the Pi.
+- Release check: minor (deferred): after a swap, somebody who types step 3's box again by mistake makes a new `restored_…`, and "Give up" then says GIVEN UP although the first swap still stands (see ruling 31).
+- Release check: minor (deferred): the advice to cut out anything personal from a failed load's lines names only a name and an e-mail address, not a long row of letters and signs.
 
 ### Mended since
 
@@ -68,3 +86,7 @@ Word for word. Line numbers are those of the day on which each was written.
 - Task A3: minor (deferred): docs/releases/no-lost-data/restore-trial.md:3 says "The parts that went wrong were then done again with the mended text", without the exception that :47 makes.
 - Task A3: minor (deferred): the plan's line 3 calls 5f5c716 "checked"; the full suite last ran on ed29b35. The lead runs everything on the final version before asking for /release-check.
 - Task A3: minor (deferred): `cp .env.example .env` in the set-up leaves the file readable by other users of the Pi (older text, not from this work).
+- Final review: minor (deferred): "Give up", item 1 (`systemctl start`) has no "what you should see".
+- Final review: minor (deferred): "Give up" typed from another folder after the first block would say GIVEN UP and leave the pause on (from reading, not tried). Step 10 guards against that with `ls`, "Give up" doesn't.
+- Final review: minor (deferred): the trial's record doesn't say that three boxes changed after the trial; the deployment plan does.
+- Final review: minor (deferred): step 1's new answer doesn't say that the first block must have printed a name before `touch deploys.log`. Proposed: "If the first block printed a name, and this box still says so: this Pi has never released anything by itself yet."
