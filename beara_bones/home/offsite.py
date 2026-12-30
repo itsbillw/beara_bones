@@ -267,6 +267,8 @@ def restore_latest(
                     "--no-psqlrc",
                     "-v",
                     "ON_ERROR_STOP=1",
+                    "-v",
+                    "VERBOSITY=terse",  # or an error quotes the row that it is about
                     "--single-transaction",
                     *(["--host", str(live_db["HOST"])] if live_db.get("HOST") else []),
                     *(["--port", str(live_db["PORT"])] if live_db.get("PORT") else []),

@@ -595,6 +595,24 @@ class RestoreTestTests(_FakeRcloneMixin, TransactionTestCase):
             self._restore(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
         self.assertEqual(self._scratch_tables(), [])
 
+    def test_a_broken_row_is_a_restore_failure_that_does_not_show_the_row(self) -> None:
+        """The message goes further than the log, so it may say where the dump is broken, but not what is in it."""
+        import gzip
+
+        from home.offsite import OffsiteFailed
+
+        whole = self._dump(datetime(2026, 12, 20, 4, 30, tzinfo=UTC))
+        text = gzip.decompress(whole.read_bytes())
+        (row,) = [line for line in text.splitlines() if b"\tb@example.com\t" in line]
+        whole.write_bytes(gzip.compress(text.replace(row, row + b"\tone-column-too-many")))
+        with self.assertRaisesMessage(OffsiteFailed, "psql") as raised:
+            self._restore(datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
+        message = str(raised.exception)
+        self.assertRegex(message, r"dump\.sql:\d+: ERROR: ")
+        for value in row.decode().split("\t"):
+            if len(value) > 3:  # shorter ones, such as an id, can be in any message
+                self.assertNotIn(value, message)
+
     def test_a_missing_scratch_database_is_a_restore_failure_that_says_how_to_create_it(self) -> None:
         from home.offsite import OffsiteFailed, restore_latest
 
