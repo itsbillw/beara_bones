@@ -290,7 +290,7 @@ Pulls are kept for 90 days (`FOOTBALL_RAW_RETENTION_DAYS`). Two passed pulls of 
 - the newest, so a finished season stays
 - the fullest: the one with the most games with a result, then the most games. A tie goes to the newer one. So a smaller download that was accepted can't remove a full season ([ADR-0031](adr/0031-a-shrunken-download-is-refused.md)).
 
-A passed pull whose games can't be counted is kept too, and the log names it. If it is the newest one, every passed pull of that league-season is kept. Refused, failed, unfinished, unchecked and empty pulls go after 90 days. Every run except a check-only one tidies up at the end.
+The games are counted from the stored pages. A passed pull whose games can't be counted, or with no game to read, is kept too, and the log names it. If it is the newest one, every passed pull of that league-season is kept. Refused, failed, unfinished, unchecked and empty pulls go after 90 days. Every run except a check-only one tidies up at the end.
 
 ## Starting a new season
 

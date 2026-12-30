@@ -205,11 +205,10 @@ def run_league_season(
 
     started = time.monotonic()
     pull = _get_pull(league, season, source, run_id, client, bucket)
-    refusal = ours = results = None
+    refusal = ours = None
     have_copy = False
     if source is Source.API:
         new = contents(pull.pages)
-        results = len(new.results)
         refusal, ours, have_copy = _compare(client, bucket, league, season, new, accept)
     timings["pull"] = time.monotonic() - started
 
@@ -225,7 +224,6 @@ def run_league_season(
                 run_id=run_id,
                 rows=games,
                 failures=[str(refusal)],
-                results=results,
             )
         refused = [refusal]
         if have_copy and not check_only:
@@ -239,9 +237,7 @@ def run_league_season(
         # league-season, e.g. seasons before a league's coverage starts, or before fixtures are out.
         # Not a failure: nothing to check, load or alert on. A RAW re-check leaves the old outcome.
         if not check_only and source is Source.API:
-            write_outcome(
-                client, bucket, pull.pull_id, status="empty", run_id=run_id, rows=0, failures=[], results=results
-            )
+            write_outcome(client, bucket, pull.pull_id, status="empty", run_id=run_id, rows=0, failures=[])
         logger.info("Pull %s has no fixtures; nothing to check or load", pull.pull_id)
         return StageResult(league, season, source, 0, False, [], timings, pull_id=pull.pull_id, empty=True)
 
@@ -287,7 +283,6 @@ def run_league_season(
                 run_id=run_id,
                 rows=len(rows),
                 failures=[str(f) for f in failures],
-                results=results,
             )
         logger.warning("Pull %s failed the gates: %s", pull.pull_id, "; ".join(map(str, failures)))
         return result
@@ -295,9 +290,7 @@ def run_league_season(
     result.rows_under_test = rows
     started = time.monotonic()
     if source is Source.API:
-        write_outcome(
-            client, bucket, pull.pull_id, status="passed", run_id=run_id, rows=len(rows), failures=[], results=results
-        )
+        write_outcome(client, bucket, pull.pull_id, status="passed", run_id=run_id, rows=len(rows), failures=[])
     if source is Source.API or pull_outcome(db_path, pull.pull_id) is None:
         # A rebuild into an empty warehouse restores the outcome, so the build below makes it current.
         record_outcome(db_path, pull.pull_id, "passed")

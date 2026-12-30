@@ -2,7 +2,8 @@
 Raw-pull retention: keep 90 days of pulls (``FOOTBALL_RAW_RETENTION_DAYS``). However old, two
 accepted (``passed``) pulls of every (league, season) are never deleted: the newest, which keeps a
 finished season, and the fullest, so that a smaller download can't remove a full season (ADR-0031).
-A copy that can't be counted is kept too. Deleting can't be undone. Callers must hold ``PipelineLock``.
+Copies are counted from their stored pages, and one that can't be counted is kept too. Deleting can't be
+undone. Callers must hold ``PipelineLock``.
 """
 
 import logging
@@ -11,7 +12,6 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
-from typing import Any, TypeGuard
 
 from minio import Minio
 
@@ -37,21 +37,16 @@ def retention_days() -> int:
     return days
 
 
-def _is_count(value: Any) -> TypeGuard[int]:
-    return type(value) is int and value >= 0  # not a bool, a float or text
-
-
 def _fullness(client: Minio, bucket: str, pull: PullInfo) -> tuple[int, int] | None:
     """
     How full an accepted copy is, as (games with a result, games), or None if it can't be counted.
-    The outcome file says, or for one written before it did, or one that can't be trusted, the pages.
+    Its pages are read every time: a copy that can no longer be read must not be kept as the fullest
+    while a readable one goes. An accepted copy always held games, so none to read is damage.
     """
     try:
-        outcome = pull.outcome or {}
-        results, games = outcome.get("results"), outcome.get("rows")
-        if _is_count(results) and _is_count(games):
-            return results, games
         held = stored_contents(client, bucket, pull)
+        if not held.games:
+            raise ValueError("no game can be read from its pages")
         return len(held.results), len(held.games)
     except Exception as exc:  # whatever went wrong, we can't tell what deleting it would lose
         logger.warning(

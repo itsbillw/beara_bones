@@ -199,9 +199,7 @@ def write_outcome(
     run_id: str,
     rows: int,
     failures: list[str],
-    results: int | None = None,
 ) -> None:
-    """``results`` is the number of games with a result (football.comparison), written when given."""
     body = {
         "status": status,
         "decided_at": datetime.now(UTC).isoformat(),
@@ -209,8 +207,6 @@ def write_outcome(
         "rows": rows,
         "failures": failures,
     }
-    if results is not None:
-        body["results"] = results
     write_once(client, bucket, outcome_key(pull_id), json.dumps(body).encode("utf-8"))
 
 

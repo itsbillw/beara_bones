@@ -323,7 +323,8 @@ def test_a_shrunken_download_is_refused_before_it_is_loaded(monkeypatch, tmp_pat
     assert result.rows == 12
     assert set(result.timings) == {"pull"}
     outcome = _outcome(h.client, h.pull_id)
-    assert (outcome["status"], outcome["rows"], outcome["results"]) == ("failed", 12, 3)
+    assert (outcome["status"], outcome["rows"]) == ("failed", 12)
+    assert set(outcome or {}) == {"status", "decided_at", "run_id", "rows", "failures"}
     assert outcome["failures"] == [str(failure)]
 
 
@@ -439,18 +440,6 @@ def test_a_first_download_needs_no_copy(monkeypatch, tmp_path):
     h = _comparing(monkeypatch, tmp_path, comes=_games(12, 3))
     result = h.run()
     assert result.failures == [] and result.loaded
-
-
-def test_the_outcome_counts_the_games_with_a_result(monkeypatch, tmp_path):
-    h = _comparing(monkeypatch, tmp_path, comes=_games(12, 3))
-    h.run()
-    assert _outcome(h.client, h.pull_id)["results"] == 3
-
-
-def test_a_failed_gate_keeps_the_count_of_games_with_a_result(monkeypatch, tmp_path):
-    h = _comparing(monkeypatch, tmp_path, comes=_games(12, 3), soda=[SODA_FAIL])
-    h.run()
-    assert _outcome(h.client, h.pull_id)["results"] == 3
 
 
 @pytest.mark.parametrize(("in_data_file", "loads"), [(None, [Source.RAW]), ("passed", [])])

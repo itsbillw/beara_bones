@@ -24,7 +24,7 @@ A refusal is an ordinary gate failure ([ADR-0004](0004-fail-closed-gates.md)). T
 
 **A real drop is accepted by hand, with numbers.** The owner names the fewest games, and if results have gone the fewest games with a result, that they accept. There is no switch that turns the check off, and an empty answer is never accepted.
 
-**Nothing new deletes.** Only the 90-day clean-up deletes pulls ([ADR-0003](0003-write-once-raw-layer.md)), refused ones included. As a backstop it never deletes the fullest `passed` copy of a season: the one with the most games with a result, then the most games, then the newer. A copy that can't be counted is kept, and if that is the newest, so is every `passed` copy of that season.
+**Nothing new deletes.** Only the 90-day clean-up deletes pulls ([ADR-0003](0003-write-once-raw-layer.md)), refused ones included. As a backstop it never deletes the fullest `passed` copy of a season: the one with the most games with a result, then the most games, then the newer. It counts from the stored pages, so a copy that can no longer be read never stands in for one that can. A copy that can't be counted, or has no game to read, is kept, and if that is the newest, so is every `passed` copy of that season.
 
 ## Consequences
 

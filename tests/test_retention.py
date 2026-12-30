@@ -26,14 +26,14 @@ def _info(league, season, age_days, state="passed", *, extra=timedelta(0), size=
     if state in ("passed", "failed", "empty"):
         outcome = {"status": state}
         if size is not None:
-            outcome["results"], outcome["rows"] = size
+            outcome["size"] = size
     return PullInfo(make_pull_id(league, season, pulled_at), league, season, pulled_at, manifest, outcome)
 
 
 def _size(pull):
     """What plan_prune's `fullness` gives: (games with a result, games), or None if the copy can't be counted."""
     outcome = pull.outcome or {}
-    return (outcome["results"], outcome["rows"]) if "results" in outcome else None
+    return outcome.get("size")
 
 
 def _plan(pulls, fullness=_size):
@@ -162,9 +162,10 @@ def test_a_copy_inside_the_limit_is_not_counted_unless_it_is_the_newest():
 def _seed(client, league, season, age_days, state="passed"):
     info = _info(league, season, age_days, state)
     pid = info.pull_id
-    write_once(client, BUCKET, page_key(pid, 1), b"{}")
+    write_once(client, BUCKET, page_key(pid, 1), json.dumps(_pages(1, 1)[0]).encode())
     if info.manifest is not None:
-        write_once(client, BUCKET, manifest_key(pid), json.dumps(info.manifest).encode())
+        manifest = {**info.manifest, "pages": [{"number": 1}]}
+        write_once(client, BUCKET, manifest_key(pid), json.dumps(manifest).encode())
     if info.outcome is not None:
         write_once(client, BUCKET, outcome_key(pid), json.dumps(info.outcome).encode())
     return pid
@@ -265,7 +266,7 @@ def _pages(results, games):
 
 
 def _seed_copy(client, age_days, pages, outcome=None, *, season=2025):
-    """An accepted copy as stored: by default with an outcome from before "results" was written."""
+    """An accepted copy as stored. By default its outcome says it held as many rows as its pages list."""
     info = _info(39, season, age_days)
     pid = info.pull_id
     entries = []
@@ -284,39 +285,21 @@ def _prune(client, tmp_path, **kwargs):
     return retention.prune_raw(client, BUCKET, tmp_path / "none.duckdb", today=TODAY, **kwargs)
 
 
-def test_old_outcomes_without_a_results_count_are_counted_from_their_pages(tmp_path):
+def test_copies_are_counted_from_their_pages_not_from_the_outcome(tmp_path):
     client = FakeMinio()
-    fullest = _seed_copy(client, 200, _pages(160, 380))
-    smaller = _seed_copy(client, 150, _pages(150, 384))
+    fullest = _seed_copy(client, 200, _pages(160, 380), {"rows": 1})
+    smaller = _seed_copy(client, 150, _pages(150, 384), {"rows": 999, "results": 999})
     newest = _seed_copy(client, 100, _pages(3, 12))
     assert _prune(client, tmp_path) == [smaller]
     assert {p.pull_id for p in list_pulls(client, BUCKET)} == {fullest, newest}
 
 
-def test_counts_in_the_outcome_are_used_without_reading_the_pages(tmp_path):
+def test_a_copy_that_cannot_be_read_does_not_stand_in_for_the_fullest(tmp_path):
     client = FakeMinio()
     _seed_copy(client, 200, [b"not json"], {"rows": 380, "results": 160})
-    smaller = _seed_copy(client, 150, [b"not json"], {"rows": 380, "results": 1})
-    _seed_copy(client, 5, [b"not json"], {"rows": 12, "results": 3})
-    assert _prune(client, tmp_path) == [smaller]
-
-
-@pytest.mark.parametrize(
-    "outcome",
-    [
-        {"rows": 380, "results": "160"},
-        {"rows": "380", "results": 160},
-        {"rows": 380, "results": 160.0},
-        {"rows": 380, "results": True},
-        {"rows": -1, "results": 160},
-        {"rows": 380, "results": None},
-    ],
-)
-def test_numbers_that_cannot_be_trusted_are_counted_from_the_pages(tmp_path, outcome):
-    client = FakeMinio()
-    counted_low = _seed_copy(client, 200, _pages(1, 12), outcome)
+    _seed_copy(client, 150, _pages(150, 380))  # the only full copy that can be read
     _seed_copy(client, 100, _pages(3, 12))
-    assert _prune(client, tmp_path) == [counted_low]
+    assert _prune(client, tmp_path) == []
 
 
 @pytest.mark.parametrize(
@@ -329,6 +312,14 @@ def test_numbers_that_cannot_be_trusted_are_counted_from_the_pages(tmp_path, out
         ([], {"rows": 380}),
         ([{}], {"rows": "380"}),
         ([{}], {"rows": 380.0}),
+        # An accepted copy always held games, so none to read is damage, whatever its outcome says.
+        ([{}], {}),
+        ([{}], {"rows": None}),
+        ([{}], {"rows": -1}),
+        ([{}], {"rows": False}),
+        ([{}], {"rows": ""}),
+        ([{}], {"rows": 0, "results": 0}),
+        ([], {"rows": 0}),
     ],
 )
 def test_a_damaged_copy_is_kept_and_the_log_names_it(tmp_path, caplog, pages, outcome):
