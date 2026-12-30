@@ -8,7 +8,6 @@ dlt, dbt and Soda are blocking gates; only a pull that passes them all becomes c
 the serving marts, which the publish at the end of a run (football.serving) builds from fixtures_current.
 """
 
-import json
 import logging
 import time
 import uuid
@@ -24,7 +23,14 @@ from football.extract import pages_response, pull_fixtures
 from football.fixtures_table import Rows
 from football.gates import POST_LOAD_SELECT, GateFailure, run_dbt, run_soda
 from football.object_store import ensure_bucket, football_bucket, get_s3_client
-from football.raw_store import PullInfo, latest_passed_pull, parse_pull_id, read_pages, write_outcome
+from football.raw_store import (
+    PullInfo,
+    latest_passed_pull,
+    parse_pull_id,
+    stored_contents,
+    stored_pages,
+    write_outcome,
+)
 from football.warehouse import (
     drop_under_test,
     duckdb_path,
@@ -87,19 +93,6 @@ class _Pull:
     legacy_import: bool  # made once, in December 2026, from files older than the raw layer; not byte for byte
 
 
-def _stored_pages(client: Any, bucket: str, info: PullInfo) -> list[dict[str, Any]]:
-    return [json.loads(page) for page in read_pages(client, bucket, info)]
-
-
-def _stored_contents(client: Any, bucket: str, info: PullInfo) -> Contents:
-    """What our copy holds. Raises if it held rows and no game can be read: that is damage, not an empty copy."""
-    held = contents(_stored_pages(client, bucket, info))
-    rows = (info.outcome or {}).get("rows") or 0
-    if not held.games and rows > 0:
-        raise ValueError(f"it held {rows} rows, and no game can be read from its pages")
-    return held
-
-
 def _compare(
     client: Any, bucket: str, league: int, season: int, new: Contents, accept: Accept | None
 ) -> tuple[GateFailure | None, PullInfo | None, bool]:
@@ -111,7 +104,7 @@ def _compare(
     info = None
     try:
         info = latest_passed_pull(client, bucket, league, season)
-        ours = None if info is None else _stored_contents(client, bucket, info)
+        ours = None if info is None else stored_contents(client, bucket, info)
     except Exception as exc:  # whatever went wrong, we can't tell what the download would lose
         why = next(iter(str(exc).strip().splitlines()), type(exc).__name__)
         logger.warning(
@@ -174,7 +167,7 @@ def _get_pull(league: int, season: int, source: Source, run_id: str, client: Any
     info = latest_passed_pull(client, bucket, league, season)
     if info is None:
         raise FileNotFoundError(f"No passed raw pull for league={league} season={season}")
-    pages = _stored_pages(client, bucket, info)
+    pages = stored_pages(client, bucket, info)
     legacy = bool((info.manifest or {}).get("legacy_import"))
     return _Pull(info.pull_id, info.pulled_at, pages, legacy)
 

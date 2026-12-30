@@ -19,6 +19,7 @@ from football.raw_store import (
     pull_exists,
     pull_prefix,
     read_pages,
+    stored_contents,
     write_once,
     write_outcome,
 )
@@ -145,3 +146,23 @@ def test_the_copy_in_use_is_found_without_reading_every_old_one(monkeypatch):
     assert found is not None and found.pull_id == pids[87]
     assert found.manifest is not None and found.state == "passed"
     assert len([key for key in read if key.endswith("_outcome.json")]) <= 3
+
+
+def _stored(page: bytes, rows: int):
+    c = FakeMinio()
+    pid = make_pull_id(39, 2025, _t(6))
+    write_once(c, BUCKET, page_key(pid, 1), page)
+    write_once(c, BUCKET, manifest_key(pid), json.dumps({"pages": [{"number": 1}]}).encode())
+    write_outcome(c, BUCKET, pid, status="passed", run_id="r", rows=rows, failures=[])
+    return stored_contents(c, BUCKET, list_pulls(c, BUCKET)[0])
+
+
+def test_stored_contents_reads_the_games_from_the_pages():
+    held = _stored(b'{"response": [{"fixture": {"id": 7, "status": {"short": "NS"}}}]}', rows=1)
+    assert held.games == {7}
+    assert held.results == frozenset()
+
+
+def test_stored_contents_raises_if_a_copy_that_held_rows_has_no_game_to_read():
+    with pytest.raises(ValueError, match="held 380 rows"):
+        _stored(b'{"something": "else"}', rows=380)

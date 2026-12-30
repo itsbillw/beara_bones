@@ -23,6 +23,7 @@ from typing import Any, Literal
 from minio import Minio
 from minio.error import S3Error
 
+from football.comparison import Contents, contents
 from football.object_store import get_bytes_object, get_json_object, put_bytes_object
 
 RAW_PREFIX = "raw/api_football/fixtures"
@@ -173,6 +174,20 @@ def read_pages(client: Minio, bucket: str, info: PullInfo) -> list[bytes]:
         raise ValueError(f"Pull {info.pull_id} has no manifest")
     pages = sorted(info.manifest.get("pages", []), key=lambda p: p["number"])
     return [get_bytes_object(client, bucket, p.get("key") or page_key(info.pull_id, p["number"])) for p in pages]
+
+
+def stored_pages(client: Minio, bucket: str, info: PullInfo) -> list[dict[str, Any]]:
+    """The pull's pages, decoded from JSON, in manifest page order."""
+    return [json.loads(page) for page in read_pages(client, bucket, info)]
+
+
+def stored_contents(client: Minio, bucket: str, info: PullInfo) -> Contents:
+    """What a stored copy holds. Raises if it held rows and no game can be read: that is damage, not an empty copy."""
+    held = contents(stored_pages(client, bucket, info))
+    rows = (info.outcome or {}).get("rows") or 0
+    if not held.games and rows > 0:
+        raise ValueError(f"it held {rows} rows, and no game can be read from its pages")
+    return held
 
 
 def write_outcome(

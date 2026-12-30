@@ -1836,7 +1836,7 @@ raw/api_football/fixtures/league=<L>/season=<S>/pulled_at=<YYYYMMDDTHHMMSSZ>/
 
 A key is never written twice. dlt loads each pull into the DuckDB warehouse (`data/football/football.duckdb`, with dlt's state in `data/football/dlt/`), which `rebuild_football_from_storage` can rebuild from the pulls if the file is lost.
 
-**Retention.** `make prune-raw` deletes whole pulls older than `FOOTBALL_RAW_RETENTION_DAYS` (default 90), and always keeps the newest passed pull of every league-season. `make prune-raw DRY_RUN=1` counts what it would delete (`-v 2` on `manage.py prune_raw` lists each pull). `run_football_pipeline` runs retention at the end of every run that is not check-only; a prune failure is logged and alerted but does not fail the run.
+**Retention.** `make prune-raw` deletes whole pulls older than `FOOTBALL_RAW_RETENTION_DAYS` (default 90), and always keeps the newest and the fullest passed pull of every league-season, and any that can't be counted (see [How long pulls are kept](pipeline.md#how-long-pulls-are-kept)). `make prune-raw DRY_RUN=1` counts what it would delete (`-v 2` on `manage.py prune_raw` lists each pull). `run_football_pipeline` runs retention at the end of every run that is not check-only; a prune failure is logged and alerted but does not fail the run.
 
 ## Marts and publishing
 

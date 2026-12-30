@@ -1,7 +1,7 @@
 """
-Delete raw pulls past retention (FOOTBALL_RAW_RETENTION_DAYS, default 90), keeping the newest
-passed pull of every league-season. --dry-run deletes nothing. Prints a count; -v 2 lists each pull.
-Takes the pipeline lock.
+Delete raw pulls past retention (FOOTBALL_RAW_RETENTION_DAYS, default 90), keeping the newest and
+the fullest passed pull of every league-season, and any that can't be counted (ADR-0031).
+--dry-run deletes nothing. Prints a count; -v 2 lists each pull. Takes the pipeline lock.
 """
 
 from typing import Any
@@ -15,7 +15,7 @@ from football.warehouse import duckdb_path
 
 
 class Command(BaseCommand):
-    help = "Delete raw pulls older than the retention period (keeps each league-season's newest passed pull)"
+    help = "Delete raw pulls older than the retention period (keeps each league-season's newest and fullest)"
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
