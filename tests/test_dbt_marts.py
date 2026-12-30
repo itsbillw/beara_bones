@@ -5,11 +5,13 @@ import json
 import zlib
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import pytest
 
 from football.api_pages import api_page
+from football.comparison import contents
 from football.elo import EloGame, rate
 from football.gates import SERVING_MARTS, last_build, run_dbt
 from football.team_keys import team_key
@@ -808,3 +810,49 @@ def test_an_unexplained_relegation_warns_unless_a_table_note_explains_it(tmp_pat
 
 def test_a_season_that_adds_up_does_not_warn(story):
     assert "warn_unexplained_relegation" not in _warnings(story)
+
+
+STATUSES: tuple[str | None, ...] = (
+    *("1H", "HT", "2H", "ET", "BT", "P", "SUSP", "INT", "LIVE", "CANC", "ABD"),
+    *("FT", "AET", "PEN", "AWD", "WO", "NS", "TBD", "PST", "", None),
+)
+
+
+def _results_in_the_marts(tmp_path: Path, page: dict) -> set[int]:
+    db = build_marts(tmp_path, {(40, 2025): page})
+    return {row[0] for row in _query(db, "select fixture_id from main.int_matches where state = 'played'")}
+
+
+def _rows(cases: list[dict]) -> list[dict]:
+    """One game for each case, numbered from 1 unless the case names a number."""
+    base = {"date": datetime(2025, 8, 16, 14, tzinfo=UTC), "league_name": "L", "league_round": "Regular Season - 1"}
+    base |= {"home_team_id": 1, "home_team_name": "Alpha", "away_team_id": 2, "away_team_name": "Beta"}
+    return [base | {"fixture_id": n} | case for n, case in enumerate(cases, start=1)]
+
+
+def test_the_comparison_and_the_marts_agree_on_a_game_with_a_result(tmp_path):
+    goals = ((2, 1), (2, None), (None, 1), (None, None))
+    cases = [{"status_short": s, "goals_home": h, "goals_away": a} for s in STATUSES for h, a in goals]
+    page = api_page(40, 2025, _rows(cases))
+    expected = _results_in_the_marts(tmp_path, page)
+    assert expected
+    assert contents([page]).results == expected
+
+
+def test_the_comparison_and_the_marts_agree_on_odd_values(tmp_path):
+    # Goals and numbers that are not plain integers, a status that is nearly one, and a game listed twice
+    # (two different listings of one game fail a dbt check, so only an exact repeat gets this far).
+    odd = ("2", " 2 ", "+2", "-1", "2.0", "1.5", ".5", "1e1", "", " ", "x", "1,000", "9223372036854775808", True, 2.5)
+    cases: list[dict[str, Any]] = [{"status_short": "FT", "goals_home": value, "goals_away": 0} for value in odd]
+    cases += [{"status_short": s, "goals_home": 1, "goals_away": 0} for s in (" FT", "ft", "FT ", " ", 0, False)]
+    finished: dict[str, Any] = {"status_short": "FT", "goals_home": 1, "goals_away": 0}
+    cases += [finished | {"fixture_id": number} for number in ("101", " 102 ", "103.0", "x", None, True)]
+    cases += [finished | {"fixture_id": 200}, finished | {"fixture_id": 200}]
+    page = api_page(40, 2025, _rows(cases))
+    no_goals = api_page(40, 2025, _rows([finished | {"fixture_id": 300}]))["response"][0]
+    del no_goals["goals"]
+    page["response"].append(no_goals)
+
+    expected = _results_in_the_marts(tmp_path, page)
+    assert {101, 102, 103, 200} <= expected
+    assert contents([page]).results == expected
