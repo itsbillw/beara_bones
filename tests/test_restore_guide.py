@@ -147,7 +147,7 @@ class Server:
         self.user, self.password = f"{self.db}_site", uuid.uuid4().hex
         self.restored, self.before = f"restored_{self.db}", f"before_restore_{self.db}"
         self.root, self.home, self.stand_ins = tmp / "project", tmp / "home", tmp / "stand-ins"
-        self.copy = self.home / "beara-restore"
+        self.copy, self.kept = self.home / "beara-restore", self.home / "kept-backups"
         for folder in (self.root / "backups", self.root / "data/football", self.home, self.stand_ins / "bin"):
             folder.mkdir(parents=True)
         (self.root / "beara_bones").symlink_to(REPO / "beara_bones")
@@ -371,7 +371,7 @@ def test_a_mistyped_file_name_never_checks_an_earlier_copy(server: Server) -> No
 def test_each_backup_stands_on_a_line_of_its_own(server: Server) -> None:
     """Only its name: a longer line breaks on a phone, in the middle of the name that has to be copied."""
     server.write_backup()
-    assert server.type(_box("Step 0.", "ls ")).splitlines()[-1] == server.backup.name
+    assert server.type(_box("Step 0.", "ls -1 backups")).splitlines()[-1] == server.backup.name
 
 
 def test_the_copy_of_the_backup_is_private(server: Server) -> None:
@@ -684,6 +684,65 @@ def test_giving_up_leaves_no_copy_behind(loaded: Server) -> None:
     assert server.type(_box("Give up", "dropdb")).splitlines()[-1] == "GIVEN UP"  # twice does no harm
 
 
+def test_giving_up_keeps_the_last_copy_of_a_backup(loaded: Server) -> None:
+    """The Pi keeps ten, and every release makes one, so the file can be gone from `backups/` by now."""
+    server = loaded
+    whole, kept = server.backup.read_bytes(), server.kept / server.backup.name
+    server.type(_box(*SWAP), *_boxes("Step 10."))
+    server.backup.unlink()
+    server.type(_boxes("Step 1.")[0], _box(*SWAP_BACK))
+    for _ in range(2):  # the second time, it says the same
+        shown = server.type(_box("Give up", "dropdb")).splitlines()
+        assert shown[-2:] == [str(kept), "GIVEN UP, COPY KEPT"]
+        assert kept.read_bytes() == whole and server.kept.stat().st_mode & 0o777 == 0o700
+        assert server.holds() == {server.db: "the live one"}
+        assert not server.copy.exists() and not server.paused()
+        site, advice = _look(server)
+        assert site == "active" and "No restore is under way" in advice and "`~/kept-backups`" in advice
+    (answer,) = [line for line in _part("Give up").splitlines() if "- `GIVEN UP, COPY KEPT`" in line]
+    assert "personal data" in answer and "Ask Claude before you delete it" in answer
+
+    # Put back as step 0 says, it can be used again, and the next try clears nothing away.
+    back = "cp ~/kept-backups/* backups/"
+    assert f"`{back}`" in _part("Step 0.")
+    server.type(back)
+    assert server.choose().splitlines()[-1] == str(kept)
+    assert f"WHOLE: {server.backup.name}" in server.type(*_boxes("Step 2."))
+    assert server.type(_box("Give up", "dropdb")).splitlines()[-1] == "GIVEN UP, COPY KEPT"
+    assert kept.read_bytes() == server.backup.read_bytes() == whole
+
+
+@pytest.mark.parametrize("second", ["another", "mistyped"])
+def test_choosing_again_keeps_the_last_copy_of_a_backup(server: Server, second: str) -> None:
+    """Step 0 clears the copy of the try before, whose file can be gone from `backups/` by now."""
+    server.write_backup()
+    first, whole = server.backup, server.backup.read_bytes()
+    assert server.choose().splitlines()[-1] == server.db  # it prints nothing of its own
+    first.unlink()
+    server.backup = first.with_name(f"{server.db}-20261227T033000Z.sql.gz")
+    server.write_backup(extra="-- another day")
+    shown = server.choose("mistyped.sql.gz" if second == "mistyped" else None).splitlines()
+    assert shown[-1] == str(server.kept / first.name)
+    assert (server.kept / first.name).read_bytes() == whole
+    checked = server.type(*_boxes("Step 2.")).splitlines()[-1]
+    assert checked == (f"WHOLE: {server.backup.name}" if second == "another" else "BAD: do not use ")
+
+
+def test_a_copy_that_cannot_be_kept_stays_where_it_is(loaded: Server) -> None:
+    server = loaded
+    server.backup.unlink()
+    server.kept.touch()  # no folder of that name can be made now
+    assert server.type(_box("Give up", "dropdb")).splitlines()[-1] == "NOT GIVEN UP"
+    copy = server.copy / "backup.sql.gz"
+    whole = copy.read_bytes()
+    assert server.paused()
+    assert LATER not in _look(server)[1]  # there the last box would delete it
+    server.backup = server.backup.with_name("another.sql.gz")
+    server.write_backup(extra="-- another day")
+    server.choose()
+    assert copy.read_bytes() == whole
+
+
 def test_swapping_back_leaves_no_copy_behind(loaded: Server) -> None:
     server = loaded
     server.type(_box(*SWAP))
@@ -771,6 +830,7 @@ def test_where_am_i_has_an_answer_for_every_state() -> None:
         elif "before" in spare:
             assert (STEP_8 if swapped and pause == "ON" else LATER) in advice, state
             assert swapped or "keep the copy of the backup" in advice, state
+            assert swapped or re.search(r"oldest of its ten.*\(#what-stop-means\)", advice), state
         elif not spare and copy == "there":  # with "LOADED" the reader was in "Later", else the copy is still needed
             assert ("#step-1-pause" in advice) == (last != "LOADED"), state
             assert (LATER in advice) == (last == "LOADED"), state
@@ -817,6 +877,21 @@ def test_two_leftovers_end_in_a_clean_start(loaded: Server) -> None:
     assert server.type(box).splitlines()[-1] == "NOTHING LEFT"
 
 
+def test_an_older_spare_never_costs_the_last_copy_of_a_backup(loaded: Server) -> None:
+    """The copy can be that of the newer restore, and "Later" itself saves a backup, which removes the oldest."""
+    server = loaded
+    server.make_database(server.before, "an older one")
+    server.backup.unlink()
+    answer = _part("Step 0.").split("- A name that begins with `before_restore_`")[1].split("\n   - ")[0]
+    (doing,) = [line for line in answer.splitlines() if "Do the whole of" in line]
+    assert "**but not its last box**" in doing and "(#give-up-before-the-swap)" in doing
+    assert "rmdir" in _boxes("Later:")[-1]  # the box that this is about
+    server.type(_box("Later:", "dropdb"))
+    assert server.type(_box("Give up", "dropdb")).splitlines()[-1] == "GIVEN UP, COPY KEPT"
+    assert (server.kept / server.backup.name).exists()
+    assert server.type(_box("Step 0.", "before_restore_")).splitlines()[-1] == "NOTHING LEFT"
+
+
 def test_an_older_spare_never_leaves_the_site_down(loaded: Server) -> None:
     """Found only by the swap: the way out starts the site, deletes the older one, and goes on."""
     server = loaded
@@ -843,7 +918,8 @@ def test_without_the_name_every_database_command_refuses(loaded: Server, how: st
     if how == "in another folder":  # the first block found no .env, so the name is empty
         (server.stand_ins / "project").write_text(f"{server.home}\n")
         before = [_first_block()]
-    boxes = [box for box in _all_boxes() if re.search(r"sudo -u|dbshell|site \"|DB", box) and box != _first_block()]
+    needs = r"sudo -u|dbshell|site \"|DB|\bkeep\b"  # the name, or what the first block sets up with it
+    boxes = [box for box in _all_boxes() if re.search(needs, box) and box != _first_block()]
     assert len(boxes) > 10
     for box in boxes:
         shown = server.type(*before, box, first=False, folder=server.root)
