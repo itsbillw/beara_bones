@@ -127,3 +127,21 @@ def test_write_once_propagates_non_notfound_stat_error():
     with pytest.raises(S3Error):
         write_once(c, BUCKET, "k", b"x")
     assert c.objects == {}
+
+
+def test_the_copy_in_use_is_found_without_reading_every_old_one(monkeypatch):
+    c = FakeMinio()
+    start = datetime(2026, 9, 1, 6, 0, tzinfo=UTC)
+    pids = [_seed(c, 39, 2025, start + timedelta(days=n), outcome="passed" if n < 88 else "failed") for n in range(90)]
+    read: list[str] = []
+    real = c.get_object
+
+    def counted(bucket, key, *args, **kwargs):
+        read.append(key)
+        return real(bucket, key, *args, **kwargs)
+
+    monkeypatch.setattr(c, "get_object", counted)
+    found = latest_passed_pull(c, BUCKET, 39, 2025)
+    assert found is not None and found.pull_id == pids[87]
+    assert found.manifest is not None and found.state == "passed"
+    assert len([key for key in read if key.endswith("_outcome.json")]) <= 3

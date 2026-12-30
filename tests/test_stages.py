@@ -11,6 +11,7 @@ import httpx
 import pytest
 
 from football import extract, raw_store, stages
+from football.comparison import EMPTY, FEWER_GAMES, TOOL, UNREADABLE, Accept
 from football.extract import Pull
 from football.gates import CURRENT_SELECT, DBT_PROJECT_DIR, POST_LOAD_SELECT, SERVING_MARTS, GateFailure
 from football.stages import GatesFailed, Source, run_league_season, run_or_raise
@@ -31,7 +32,11 @@ def _outcome(client: FakeMinio, pull_id: str) -> dict | None:
 
 
 def _seed_pull(
-    client: FakeMinio, pulled_at: datetime, pages: list[dict], status: Literal["passed", "failed"] | None
+    client: FakeMinio,
+    pulled_at: datetime,
+    pages: list[dict],
+    status: Literal["passed", "failed"] | None,
+    rows: int = 1,
 ) -> str:
     """Write a finished pull (pages, manifest and, if given, an outcome) straight into the fake bucket."""
     pull_id = raw_store.make_pull_id(LEAGUE, SEASON, pulled_at)
@@ -43,7 +48,7 @@ def _seed_pull(
     manifest = {"format_version": 1, "pull_id": pull_id, "pages": entries, "legacy_import": False}
     raw_store.write_once(client, BUCKET, raw_store.manifest_key(pull_id), json.dumps(manifest).encode())
     if status is not None:
-        raw_store.write_outcome(client, BUCKET, pull_id, status=status, run_id="old", rows=1, failures=[])
+        raw_store.write_outcome(client, BUCKET, pull_id, status=status, run_id="old", rows=rows, failures=[])
     return pull_id
 
 
@@ -261,6 +266,203 @@ def test_run_or_raise_returns_result_when_passing(monkeypatch, tmp_path):
     result = run_or_raise(LEAGUE, SEASON, source=Source.API, run_id="r")
     assert result.loaded
     assert _outcome(h.client, h.pull_id)["run_id"] == "r"
+
+
+# --- A shrunken download is refused before it is loaded (ADR-0031) ---
+
+YESTERDAY = T0 - timedelta(days=1)
+
+
+def _games(games: int, results: int = 0) -> list[dict]:
+    """One page of `games` games, numbered from 1, the first `results` of them with a result."""
+    items = []
+    for number in range(1, games + 1):
+        played = number <= results
+        score = 1 if played else None
+        status = {"short": "FT" if played else "NS"}
+        items.append({"fixture": {"id": number, "status": status}, "goals": {"home": score, "away": score}})
+    return [{"response": items}]
+
+
+def _comparing(monkeypatch, tmp_path, *, comes, have=None, in_data_file="passed", **harness):
+    """A Harness whose download brings `comes`, with `have` as the copy in use (None: no copy)."""
+    h = Harness(monkeypatch, tmp_path, outcome_in_warehouse=in_data_file, **harness)
+    h.PAGES = comes
+    h.copy = None if have is None else _seed_pull(h.client, YESTERDAY, have, status="passed")
+    return h
+
+
+def _spy_on_the_stage(monkeypatch) -> list[Source]:
+    """The sources that the stage function calls itself with."""
+    calls: list[Source] = []
+
+    def spy(league, season, **kwargs):
+        calls.append(kwargs["source"])
+        return run_league_season(league, season, **kwargs)
+
+    monkeypatch.setattr(stages, "run_league_season", spy)
+    return calls
+
+
+def test_a_shrunken_download_is_refused_before_it_is_loaded(monkeypatch, tmp_path):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12, 3), have=_games(380, 161))
+    result = h.run(run_id="r")
+    assert h.calls == ["pull r"]  # no dlt, dbt or Soda, and nothing recorded
+    [failure] = result.failures
+    assert (failure.tool, failure.check) == (TOOL, FEWER_GAMES)
+    assert not result.loaded and not result.empty
+    assert result.rows == 12
+    assert set(result.timings) == {"pull"}
+    outcome = _outcome(h.client, h.pull_id)
+    assert (outcome["status"], outcome["rows"], outcome["results"]) == ("failed", 12, 3)
+    assert outcome["failures"] == [str(failure)]
+
+
+def test_the_same_shrunken_download_is_refused_again(monkeypatch, tmp_path):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12), have=_games(380))
+    first = h.run()
+    monkeypatch.setattr(
+        stages,
+        "pull_fixtures",
+        lambda *a, **k: Pull(
+            pull_id=_seed_pull(h.client, T0 + timedelta(days=1), h.PAGES, status=None), manifest={}, pages=h.PAGES
+        ),
+    )
+    assert h.run().failures == first.failures  # still compared with the good copy, not the refused one
+
+
+@pytest.mark.parametrize(
+    ("have", "rows", "refused"),
+    [(_games(4, 2), 4, True), (None, 0, False), (_games(0), 0, False)],
+    ids=["a full copy", "no copy", "a passed copy of no games"],
+)
+def test_an_empty_answer_is_refused_only_when_our_copy_has_games(monkeypatch, tmp_path, have, rows, refused):
+    h = Harness(monkeypatch, tmp_path, outcome_in_warehouse="passed")
+    h.PAGES = _games(0)
+    if have is not None:
+        _seed_pull(h.client, YESTERDAY, have, status="passed", rows=rows)
+    result = h.run()
+    assert [f.check for f in result.failures] == ([EMPTY] if refused else [])
+    assert result.empty is not refused
+    assert result.rows == 0
+    assert _outcome(h.client, h.pull_id)["status"] == ("failed" if refused else "empty")
+    assert "dlt" not in h.calls
+
+
+def test_a_copy_that_cannot_be_read_refuses_the_download_and_says_why(monkeypatch, tmp_path):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12, 3), have=_games(12, 3), in_data_file=None)
+    del h.client.objects[raw_store.page_key(h.copy, 1)]
+    sources = _spy_on_the_stage(monkeypatch)
+    [failure] = h.run().failures
+    assert failure.check == UNREADABLE
+    assert "NoSuchKey" in failure.detail
+    assert "12 games, 3 of them with a result" in failure.detail
+    assert "dlt" not in h.calls
+    assert sources == []  # a copy that can't be read isn't loaded
+
+
+def test_a_copy_that_cannot_be_read_is_accepted_with_both_numbers_named(monkeypatch, tmp_path):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12, 3), have=_games(12, 3))
+    del h.client.objects[raw_store.page_key(h.copy, 1)]
+    result = run_or_raise(LEAGUE, SEASON, source=Source.API, run_id="r", accept=Accept(12, 3))
+    assert result.loaded
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [[{"response": [{"marker": "another shape"}]}], [{"results": 380}], [["not a page"]]],
+    ids=["no game numbers", "no response", "not an object"],
+)
+def test_a_copy_of_the_wrong_shape_is_unreadable_not_empty(monkeypatch, tmp_path, stored):
+    h = Harness(monkeypatch, tmp_path, outcome_in_warehouse="passed")
+    h.PAGES = _games(12)
+    _seed_pull(h.client, YESTERDAY, stored, status="passed", rows=380)
+    assert [f.check for f in h.run().failures] == [UNREADABLE]
+    assert "dlt" not in h.calls
+
+
+def test_a_file_store_that_goes_away_after_the_download_refuses_it(monkeypatch, tmp_path):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12), have=_games(12))
+
+    def away(*args, **kwargs):
+        raise ConnectionError("the store does not answer")
+
+    monkeypatch.setattr(h.client, "list_objects", away)
+    [failure] = h.run().failures
+    assert failure.check == UNREADABLE and "the store does not answer" in failure.detail
+    assert "dlt" not in h.calls
+
+
+def test_a_long_error_is_cut(monkeypatch, tmp_path):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12, 3), have=_games(380, 161))
+
+    def away(*args, **kwargs):
+        raise ConnectionError("x" * 6000 + "\nsecond line")
+
+    monkeypatch.setattr(h.client, "list_objects", away)
+    [failure] = h.run().failures
+    assert "\n" not in str(failure)
+    assert f"({'x' * 200})." in failure.detail
+    assert failure.detail.endswith("The new download has 12 games, 3 of them with a result.")
+
+
+def test_a_rebuild_is_never_compared(monkeypatch, tmp_path):
+    h = Harness(monkeypatch, tmp_path)
+    _seed_pull(h.client, T0 - timedelta(days=2), _games(380, 161), status="passed")
+    newest = _seed_pull(h.client, YESTERDAY, _games(12, 3), status="passed")
+    result = h.run(source=Source.RAW)
+    assert result.failures == []
+    assert result.pull_id == newest
+
+
+def test_check_only_says_what_would_be_refused_and_writes_nothing(monkeypatch, tmp_path):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12), have=_games(380), in_data_file=None)
+    sources = _spy_on_the_stage(monkeypatch)
+    result = h.run(check_only=True)
+    assert [f.check for f in result.failures] == [FEWER_GAMES]
+    assert _outcome(h.client, h.pull_id) is None
+    assert h.calls == [h.calls[0]] and h.calls[0].startswith("pull ")
+    assert sources == []
+
+
+def test_a_first_download_needs_no_copy(monkeypatch, tmp_path):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12, 3))
+    result = h.run()
+    assert result.failures == [] and result.loaded
+
+
+def test_the_outcome_counts_the_games_with_a_result(monkeypatch, tmp_path):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12, 3))
+    h.run()
+    assert _outcome(h.client, h.pull_id)["results"] == 3
+
+
+def test_a_failed_gate_keeps_the_count_of_games_with_a_result(monkeypatch, tmp_path):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12, 3), soda=[SODA_FAIL])
+    h.run()
+    assert _outcome(h.client, h.pull_id)["results"] == 3
+
+
+@pytest.mark.parametrize(("in_data_file", "loads"), [(None, [Source.RAW]), ("passed", [])])
+def test_a_refusal_loads_our_copy_if_the_data_file_lacks_it(monkeypatch, tmp_path, in_data_file, loads):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12), have=_games(380), in_data_file=in_data_file)
+    sources = _spy_on_the_stage(monkeypatch)
+    result = h.run(run_id="r")
+    assert sources == loads
+    assert [f.check for f in result.failures] == [FEWER_GAMES]
+    assert not result.loaded
+    assert ("dlt" in h.calls) is bool(loads)
+    if loads:
+        assert h.dlt_args[0] == h.copy
+
+
+@pytest.mark.parametrize("fails", ["soda", "current"], ids=["its gates fail", "it raises"])
+def test_our_copy_failing_to_load_never_hides_the_refusal(monkeypatch, tmp_path, caplog, fails):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12), have=_games(380), in_data_file=None, **{fails: [SODA_FAIL]})
+    result = h.run()
+    assert [f.check for f in result.failures] == [FEWER_GAMES]
+    assert _outcome(h.client, h.pull_id)["status"] == "failed"
+    assert any(r.levelname == "ERROR" and h.copy in r.getMessage() for r in caplog.records)
 
 
 # --- Real chain: extractor (httpx.MockTransport), FakeMinio, dlt, DuckDB, dbt and Soda ---

@@ -122,8 +122,8 @@ def _pull_id_of_key(key: str) -> str | None:
     return pull_id if _PULL_ID_RE.match(pull_id) else None
 
 
-def list_pulls(client: Minio, bucket: str, league: int | None = None, season: int | None = None) -> list[PullInfo]:
-    """Every pull, oldest first, optionally for one league and/or season."""
+def _pull_files(client: Minio, bucket: str, league: int | None, season: int | None) -> list[tuple[str, set[str]]]:
+    """Every pull's id and file names, oldest first, from one listing of the keys: no file is read."""
     prefix = f"{RAW_PREFIX}/"
     if league is not None:
         prefix += f"league={league}/"
@@ -137,25 +137,33 @@ def list_pulls(client: Minio, bucket: str, league: int | None = None, season: in
             continue
         names.setdefault(pull_id, set()).add(key.rsplit("/", 1)[1])
 
+    def wanted(pull_id: str) -> bool:
+        p_league, p_season, _ = parse_pull_id(pull_id)
+        return (league is None or p_league == league) and (season is None or p_season == season)
+
+    ids = sorted(filter(wanted, names), key=lambda pull_id: (parse_pull_id(pull_id)[2], pull_id))
+    return [(pull_id, names[pull_id]) for pull_id in ids]
+
+
+def list_pulls(client: Minio, bucket: str, league: int | None = None, season: int | None = None) -> list[PullInfo]:
+    """Every pull, oldest first, optionally for one league and/or season."""
     pulls: list[PullInfo] = []
-    for pull_id, files in names.items():
-        p_league, p_season, pulled_at = parse_pull_id(pull_id)
-        if league is not None and p_league != league:
-            continue
-        if season is not None and p_season != season:
-            continue
+    for pull_id, files in _pull_files(client, bucket, league, season):
         manifest = get_json_object(client, bucket, manifest_key(pull_id)) if "_manifest.json" in files else None
         outcome = get_json_object(client, bucket, outcome_key(pull_id)) if "_outcome.json" in files else None
-        pulls.append(PullInfo(pull_id, p_league, p_season, pulled_at, manifest, outcome))
-    pulls.sort(key=lambda p: (p.pulled_at, p.pull_id))
+        pulls.append(PullInfo(pull_id, *parse_pull_id(pull_id), manifest, outcome))
     return pulls
 
 
 def latest_passed_pull(client: Minio, bucket: str, league: int, season: int) -> PullInfo | None:
-    """The newest pull of the league-season whose outcome is ``passed``."""
-    for info in reversed(list_pulls(client, bucket, league, season)):
-        if info.state == "passed":
-            return info
+    """The newest finished pull of the league-season whose outcome is ``passed``. Older pulls aren't read."""
+    for pull_id, files in reversed(_pull_files(client, bucket, league, season)):
+        if not {"_manifest.json", "_outcome.json"} <= files:
+            continue
+        outcome = get_json_object(client, bucket, outcome_key(pull_id))
+        if outcome.get("status") == "passed":
+            manifest = get_json_object(client, bucket, manifest_key(pull_id))
+            return PullInfo(pull_id, *parse_pull_id(pull_id), manifest, outcome)
     return None
 
 
@@ -176,7 +184,9 @@ def write_outcome(
     run_id: str,
     rows: int,
     failures: list[str],
+    results: int | None = None,
 ) -> None:
+    """``results`` is the number of games with a result (football.comparison), written when given."""
     body = {
         "status": status,
         "decided_at": datetime.now(UTC).isoformat(),
@@ -184,6 +194,8 @@ def write_outcome(
         "rows": rows,
         "failures": failures,
     }
+    if results is not None:
+        body["results"] = results
     write_once(client, bucket, outcome_key(pull_id), json.dumps(body).encode("utf-8"))
 
 

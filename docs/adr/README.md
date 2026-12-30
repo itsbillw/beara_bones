@@ -36,6 +36,7 @@ Format: `NNNN-short-title.md` with **Status** (Accepted, Superseded by ADR-NNNN)
 | [0028](0028-points-deductions-kept-by-hand.md)      | Points deductions are a list kept by hand, dated and with sources      |
 | [0029](0029-one-rating-scale-for-two-leagues.md)    | The Premier League and the Championship share one rating scale         |
 | [0030](0030-the-learning-vault-is-removed.md)       | The learning vault is removed, and the owner signs in at the admin     |
+| [0031](0031-a-shrunken-download-is-refused.md)      | A download that has lost games or results is refused                   |
 
 ## The R-rulings
 

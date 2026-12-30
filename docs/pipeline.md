@@ -20,16 +20,17 @@ A few words used throughout:
 ## What happens in a run
 
 1. **Download.** `football/extract.py` saves the API's pages exactly as received, plus a manifest, under `raw/api_football/fixtures/league=<L>/season=<S>/pulled_at=<UTC time>/`. Nothing there is ever rewritten ([ADR-0003](adr/0003-write-once-raw-layer.md)). `football/raw_store.py` is the only module that knows the layout.
-2. **Load.** dlt adds the pull's fixtures to a DuckDB warehouse, `data/football/football.duckdb`. dbt staging models in `data_modelling/` flatten them.
-3. **Check.** The Soda contract (`football/soda/`) and the dbt tests look at this pull's rows only. Both must pass, and a crash in either counts as a failure ([ADR-0004](adr/0004-fail-closed-gates.md)).
-4. **Record the outcome.** A pull that passes gets a `passed` outcome beside it, team crests are fetched and the warehouse's current view, `fixtures_current`, is rebuilt. If that rebuild fails, the run fails and sends an alert.
-5. **Publish.** At the end of the run, dbt builds the marts once and `football/serving.py` copies all 17 into Postgres in one transaction, so the site sees the whole old set or the whole new one ([ADR-0007](adr/0007-atomic-publish.md)). Each publish is logged in `serving.publish_log`.
+2. **Compare.** A new download is compared with the copy in use, the newest `passed` pull in the file store. It is refused if a game with a result is missing, if it has over 5% fewer games, or if over 5% of the results have gone (at least three). An empty answer is refused when the copy in use has games. So is any download when the copy can't be read. A refused pull gets a `failed` outcome, isn't loaded, and the site keeps the copy in use ([ADR-0031](adr/0031-a-shrunken-download-is-refused.md)).
+3. **Load.** dlt adds the pull's fixtures to a DuckDB warehouse, `data/football/football.duckdb`. dbt staging models in `data_modelling/` flatten them.
+4. **Check.** The Soda contract (`football/soda/`) and the dbt tests look at this pull's rows only. Both must pass, and a crash in either counts as a failure ([ADR-0004](adr/0004-fail-closed-gates.md)).
+5. **Record the outcome.** A pull that passes gets a `passed` outcome beside it, team crests are fetched and the warehouse's current view, `fixtures_current`, is rebuilt. If that rebuild fails, the run fails and sends an alert.
+6. **Publish.** At the end of the run, dbt builds the marts once and `football/serving.py` copies all 17 into Postgres in one transaction, so the site sees the whole old set or the whole new one ([ADR-0007](adr/0007-atomic-publish.md)). Each publish is logged in `serving.publish_log`.
 
-Steps 1 to 4 go through one function, in `football/stages.py`, for each league-season ([ADR-0002](adr/0002-one-stage-function.md)). Only one run happens at a time. It holds a lock that the system releases if the run crashes or is killed, and the next run marks anything it left unfinished as failed.
+Steps 1 to 5 go through one function, in `football/stages.py`, for each league-season ([ADR-0002](adr/0002-one-stage-function.md)). Only one run happens at a time. It holds a lock that the system releases if the run crashes or is killed, and the next run marks anything it left unfinished as failed.
 
 **When something fails.** The league-season gets a `failed` outcome with the reason, one Telegram alert goes out and the command exits with an error. The pull is kept, and the site goes on serving the last publish. A mart that fails stops the publish, but never a league-season's load.
 
-**When there is nothing to load.** If the API has no fixtures yet, the pull gets an `empty` outcome. It isn't checked, loaded or alerted on.
+**When there is nothing to load.** If the API has no fixtures yet, and we have no copy with games, the pull gets an `empty` outcome. It isn't checked, loaded or alerted on.
 
 ## What the site reads
 
