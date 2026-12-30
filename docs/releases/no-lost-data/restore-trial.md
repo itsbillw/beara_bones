@@ -14,6 +14,8 @@
 - A load that went well could end with the words `LOAD FAILED` on the screen.
 - After losing the Pi, step 9 would have led to deleting the restored database. It now says that it isn't for a new Pi.
 
+**The guide has changed since.** Three reviewers of the release check followed it again as it was at `d82f041`. An ordinary restore worked, but "Give up" after a swap deleted the backup's copy and took the pause off, two boxes gave a wrong answer in another folder, the load box typed twice said `LOAD FAILED`, closed accounts came back without a word, and a folder's name on a drive could act as a command. So these boxes are no longer the ones of this trial: the first block, step 0 (item 2), step 1 (item 2), step 3 (create and load), step 5, step 6 (item 1), "Give up" (item 2), and the search on a drive. Tests type the new ones, and an AI followed them by hand on throwaway databases.
+
 **Not checked:** anything on a real Pi. The [list at the end](#what-was-not-checked) says what that means.
 
 ## What it was tried on
