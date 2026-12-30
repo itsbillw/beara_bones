@@ -1,0 +1,169 @@
+# Deployment plan: safer restore steps
+
+**Version being released (commit):** \_\_\_\_ (NEW: write it down at step 3). It brings in the branch `claude/funny-cerf-qu01zc`. The last version of it whose code was tried: `8f8c6dc`. If anything but papers changes after that, this plan has to be checked again
+**Version to go back to (commit):** `ffbdfb3` (OLD)
+**Planned date and time:** as soon as the checks on the pull request are green, and you have approved the evidence. The Pi looks for new versions between 07:00 and 22:45 Spain time
+**Merged at:** \_\_\_\_ **Live at:** \_\_\_\_
+**Person releasing:** the owner, alone. No step rests on asking somebody else.
+**Your link to this page:** \_\_\_\_ (Claude gives you a lasting link once this page is saved on GitHub)
+
+Going back takes this page out of the project. The lasting link goes on working, so save it on your phone.
+
+"Tell Claude" means: change nothing more, open a Claude Code session on this project, and paste in what you see. Never paste passwords, keys or the `.env` file. A **code** is the seven characters that name a version. The football page **opens** when you see its league table at `itsbillw.eu/data`.
+
+## In plain English
+
+**What changes for visitors: nothing.** The site restarts, as after every merge, and can be away for a minute or two.
+
+**What changes for you:**
+
+- The guide to restoring a backup is new. The old one told you to delete the live database first, so a bad backup could have cost you everything. The new one loads the backup beside the live database, lets you look at it, and only then swaps the two.
+- The Pi's own test of a backup, twice a month, now also notices a backup that was cut short.
+
+**What it doesn't do.** It restores nothing, and it adds no new copy of anything. Nobody has followed the new steps on the Pi yet: the [rehearsal](#rehearsal-on-the-pi-if-you-want-it) below offers that.
+
+**The worst that could realistically happen.** The site doesn't come back after the restart. The database doesn't change in this release, so the Pi puts the version before back by itself if its own check fails, and you can also do it by hand.
+
+No live setting changes. There is no new setting, key, service, package or cost.
+
+## Before
+
+- [ ] All automated checks are green. _They run on the pull request: step 2._
+- [ ] Evidence approved by the person releasing
+- [ ] Tried on staging by the person releasing. _Not possible: there is no staging copy._
+- [ ] Rollback rehearsed on staging. Date: \_\_\_\_ Time taken: \_\_\_\_ _Not rehearsed, neither on a staging copy nor on the Pi. On 30 December 2026 an AI released this version on a private copy on another computer, and went back to `ffbdfb3`. Each took about 6 seconds there, the football page opened, and the database was unchanged. The buttons on GitHub weren't tried._
+- [ ] Backup taken and restore tested (if data changes). Date: \_\_\_\_ _No data changes. The Pi copies the database by itself during every release. Whether a restore test has ever passed on the Pi isn't known here._
+- [ ] New settings and keys added to live. _None._
+- [ ] Anyone affected has been told, using stakeholder-summary.md. _You are the only one who restores backups._
+- [ ] You have saved two links on your phone: the lasting one to this page, and [the guide "When the site is down"](https://github.com/itsbillw/beara_bones/blob/8f8c6dca594ef241cfd93416a87583400d5435a5/docs/deployment.md#when-the-site-is-down)
+
+## Release steps
+
+| #   | Do exactly this                                                                                                                                                | You should see                                                                                                                         | If you don't                                                                                                                                                                                  |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Open `itsbillw.eu/data` and scroll to the very bottom.                                                                                                         | "Version `ffbdfb3`".                                                                                                                   | Don't merge. Tell Claude: with another code, the way back below names the wrong version.                                                                                                      |
+| 2   | On GitHub, open the pull request of this release. Scroll to the box with the checks.                                                                           | "All checks have passed", usually after about 10 minutes.                                                                              | **Don't merge, even if the button is green:** the Pi refuses a version with a failed check. Still running after 20 minutes, or failed: see "To run a check again". Failed again: tell Claude. |
+| 3   | Press **Merge pull request**, then **Confirm merge**. If the button has other words, press the small arrow beside it and choose "Create a merge commit" first. | A purple "Merged" label, and "merged commit" with a code. That code is NEW. Write it and the time at the top.                          | Grey button: the lines above it say why. Tell Claude. Don't use any "bypass" option.                                                                                                          |
+| 4   | Wait 10 minutes, then reload `itsbillw.eu/data` every few minutes. Look at the very bottom.                                                                    | "Version" with the code NEW, usually within 40 minutes of the merge, or after 07:00 if you merged at night. Write the time at the top. | Go to "If something else happens".                                                                                                                                                            |
+| 5   | Do the "Live checks" below, one by one.                                                                                                                        | What the table says.                                                                                                                   | Wait 10 minutes and look once more. Still wrong: **go to "Rollback".**                                                                                                                        |
+
+**To run a check again:** press its name. If it is still running after 20 minutes, press **Cancel workflow** (or **Cancel run**) first, and wait until it has stopped. Then press **Re-run jobs** and **Re-run failed jobs** (or **Re-run all jobs**, if that is the only choice). Do this once.
+
+**Point of no return: none.** You can go back at any time, and nothing is lost.
+
+### If something else happens
+
+| What you see                                                                      | Do this                                                                                                                                                                                                                                                           |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Telegram: "Deploying … failed: … The site is back on ffbdfb3."                    | The Pi has put today's version back. Do "Go back on GitHub", under "Rollback", or the next merge brings this release again.                                                                                                                                       |
+| Telegram: "Deploying … failed: … It needs you."                                   | Do "Go back on the Pi", under "Rollback".                                                                                                                                                                                                                         |
+| Telegram: "… is not deployed: on GitHub, … did not pass."                         | Nothing went live, and nothing is broken. Open the [list of versions](https://github.com/itsbillw/beara_bones/commits/main), press the red cross at the top, and run the failed check again once. When it turns green, go on with step 4. Red again: tell Claude. |
+| Any other message with "is not deployed", or the code OLD an hour after the merge | Nothing went live, and nothing is broken. Tell Claude.                                                                                                                                                                                                            |
+| The football page doesn't open, twice, 5 minutes apart                            | Do "Go back on the Pi", under "Rollback".                                                                                                                                                                                                                         |
+
+## Live checks, straight after
+
+| Check                                                                                                                            | Healthy                                                                            | Actual |
+| -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| 1. [Football page](https://itsbillw.eu/data)                                                                                     | A league table with club badges, and the code NEW at the very bottom.              |        |
+| 2. [Homepage](https://itsbillw.eu)                                                                                               | It opens as before.                                                                |        |
+| 3. **Owner sign-in**, at the very bottom of the page                                                                             | You can sign in.                                                                   |        |
+| 4. [The restore steps](https://github.com/itsbillw/beara_bones/blob/main/docs/deployment.md#restore-a-database-backup) on GitHub | The third paragraph begins "These steps load the backup beside the live database". |        |
+
+## Watch for
+
+How long: a look the next morning, after 08:00, and one on **2 January 2027**, after 08:00. The Pi's next test of a backup is that morning at 06:00, if it has been set up. Nothing has to wait for it. Where to look: Telegram and `itsbillw.eu/data`.
+
+| Number                                                                                                                                           | Normal | Roll back if                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------ | ----------------------------------- |
+| Times that the football page doesn't open, 5 minutes apart. From 04:00 until about 05:00 it doesn't count: the nightly backup stops the database | 0      | 2 in a row. Use "Go back on the Pi" |
+| Telegram messages "Deploying … failed" with "It needs you"                                                                                       | 0      | 1. Use "Go back on the Pi"          |
+| Failed sign-ins with the right password, 20 minutes apart                                                                                        | 0      | 2. Use "Go back on GitHub"          |
+
+**Two messages that are no reason to go back.** The site isn't affected. Show them to Claude the same day:
+
+- "Restore test failed: … is cut short": the test has done its new job. The newest off-site backup is no good.
+- "Restore test crashed" or any other "Restore test failed": the test itself, or the off-site copy, needs a look.
+
+**What nobody tells you.** A release that works sends no message, nor does a restore test that passes. If the off-site backup was never set up on the Pi, there is no restore test, and no message says so.
+
+## Rollback
+
+Do this as soon as a "roll back if" number is reached. Don't try to fix it first.
+
+**Only the words of the guide are wrong? Don't go back.** Going back brings back the steps that delete the live database first. Tell Claude, and have them mended with a new pull request.
+
+**Which one?** The football page doesn't open, or Telegram says "It needs you": "Go back on the Pi", which is faster but needs you to sign in. Otherwise: "Go back on GitHub".
+
+**Code: Go back on GitHub** (15 to 35 minutes plus the Pi's own time, and only between 07:00 and 22:45 Spain time)
+
+1. Open the pull request of this release and press **Revert**, near the bottom. No such button: open the page in your browser instead of the GitHub app, and sign in. You should see a new pull request, ready to create.
+2. Press **Create pull request** and wait for "All checks have passed", about 10 minutes. A check that fails or hangs: see "To run a check again". If it fails again, or GitHub says that it can't revert, don't merge, and tell Claude.
+3. Press **Merge pull request** and **Confirm merge**. Write down the code beside "merged commit": \_\_\_\_
+4. Reload the football page now and then. Its bottom should show that code within 40 minutes. If it still shows NEW after an hour, tell Claude. If the page stops opening, do "Go back on the Pi".
+5. Do "Data" below.
+
+**Code: Go back on the Pi** (some minutes; how many on the Pi isn't known. Not between 23:30 and 05:00 Spain time)
+
+1. Sign in to the Pi. Open the guide "When the site is down" at [its part 4, "Go back to the version before"](https://github.com/itsbillw/beara_bones/blob/8f8c6dca594ef241cfd93416a87583400d5435a5/docs/deployment.md#4-go-back-to-the-version-before), and follow it from its first line.
+2. It uses two codes. **LIVE is NEW,** the one from step 3 of the release. **GOOD must come out as `ffbdfb3`.** If it doesn't, stop and tell Claude.
+3. Part 4 asks whether the database changed. For this release it prints nothing. Anything else: [stop, as the guide says](https://github.com/itsbillw/beara_bones/blob/8f8c6dca594ef241cfd93416a87583400d5435a5/docs/deployment.md#what-stop-means).
+4. Follow part 4 to its end. It has you press **Revert** on GitHub too, and then takes the pause off. Don't leave that out: no later release goes live without it.
+5. Do "Data" below.
+
+**Settings**
+
+1. Nothing to do. This release changes none.
+
+**Data**
+
+1. Nothing to put back. This release doesn't touch the database or the football files.
+2. **Don't restore a backup with the guide on GitHub's newest version now:** it is the old one, which deletes the live database first. Use [the new steps by their lasting link](https://github.com/itsbillw/beara_bones/blob/8f8c6dca594ef241cfd93416a87583400d5435a5/docs/deployment.md#restore-a-database-backup). They work with the version before too (tried on the private copy), but for one box: the one that brings the football files to a new Pi then says `NOT COPIED`. Ask Claude for help if you need that one.
+3. Tell Claude that you went back, so that the new steps are brought in again by themselves.
+
+**How you know the rollback worked:** the football page opens. After "Go back on the Pi", the code at its very bottom is `ffbdfb3`. After "Go back on GitHub", it is the code that you wrote down there.
+
+**What is lost by rolling back:** the safer restore steps, and the check for cut-short backups. No data.
+
+## Rehearsal on the Pi, if you want it
+
+**This is an offer, not a condition.** The release doesn't wait for it. It tries steps 0 to 5 of the new guide with a real backup on the real Pi, and then gives up on purpose. Nothing in the live database is changed, and the site stays up. An AI has done exactly these lines on the private copy. It answers three things that nobody knows: whether your newest backup is good, whether it loads on the Pi, and how long that takes.
+
+**When:** after the release is live, on a day when you have time. Begin between 05:00 and about 16:00 Spain time, as nobody knows how long it takes. No new version goes live meanwhile. The site can be slower while the backup loads.
+
+Do the steps from [the restore guide](https://github.com/itsbillw/beara_bones/blob/main/docs/deployment.md#restore-a-database-backup). The boxes are there and not here, so that you try the real ones.
+
+| #   | Do exactly this                                                                                                                                                              | You should see                                                                                   | If you don't                                                                                                                                                                     |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Write down the time. Do step 0. Choose the newest file.                                                                                                                      | The name of your database, `NOTHING LEFT`, and a list of files.                                  | Anything but `NOTHING LEFT`: don't go on. Tell Claude.                                                                                                                           |
+| 2   | Do step 1.                                                                                                                                                                   | `deploys.log`, then `inactive` or `failed`. Then `FREE`.                                         | Do what the guide's list says.                                                                                                                                                   |
+| 3   | Do step 2.                                                                                                                                                                   | `WHOLE`, and the name of your file.                                                              | `BAD`: write down the file's name, do line 7, and tell Claude the same day. Your newest backup is no good.                                                                       |
+| 4   | Do step 3. Write down the time before you type the load, and when it ends.                                                                                                   | `CREATED`, then `LOADED`. Then press Ctrl and C.                                                 | `LOAD FAILED`: take the screenshot that the guide asks for, do line 7, and tell Claude.                                                                                          |
+| 5   | Do step 4, items 1 and 2. Leave out item 3, the password.                                                                                                                    | "No migrations to apply." or `OK`. Then `READY`.                                                 | Do line 7, and tell Claude.                                                                                                                                                      |
+| 6   | Do step 5. **Then stop. Don't begin step 6:** it takes the site down.                                                                                                        | As many `tables` in the restored one as in the live one, and your name under `accounts` in both. | Do line 7, and tell Claude.                                                                                                                                                      |
+| 7   | Do item 2 of ["Give up before the swap"](https://github.com/itsbillw/beara_bones/blob/main/docs/deployment.md#give-up-before-the-swap). Leave out item 1, as the site is up. | `GIVEN UP`. This deletes the copy, and takes the pause off.                                      | "is being accessed by other users": the load is still running. Do what the guide says there. Anything else: tell Claude. **Until it says `GIVEN UP`, no new version goes live.** |
+| 8   | Reload the football page. Write down the time.                                                                                                                               | Its league table.                                                                                | Go to [When the site is down](https://github.com/itsbillw/beara_bones/blob/main/docs/deployment.md#when-the-site-is-down).                                                       |
+
+**If you lose your place,** go to "Where am I?" in the guide. **If it is 21:00 and you aren't done,** do line 7 as soon as no load is running.
+
+**Point of no return: none.** Line 7 undoes all of it.
+
+Rehearsed on the Pi. Date: \_\_\_\_ Began: \_\_\_\_ The load took: \_\_\_\_ Ended: \_\_\_\_ _Not done._
+
+## What was not tried on a real Pi
+
+Everything. The new steps, this release and the way back were tried on a private copy on another computer: see [the record of the trial](restore-trial.md). So these aren't known:
+
+- how long a restore takes on the Pi, and for how long the site would be down
+- whether your real backups load
+- whether the steps for a lost Pi work on a new real one.
+
+## A question for you
+
+**Should the file store make copies of its own list of files by itself?** The football files are in a store called Garage. If the Pi were lost, and all you had was a backup of its whole disk, the store's part of that could be unreadable, because Garage was writing while the backup was made. In our trials, a copy that Garage had made itself (a snapshot) saved it every time: only files newer than the snapshot were lost.
+
+It is a live setting (`metadata_auto_snapshot_interval`), so this release leaves it as it is, and there are no steps for it here. You haven't decided. It would take some room on the disk, and we haven't measured how much on the Pi.
+
+## Afterwards
+
+Result, times, surprises, and one thing to improve:

@@ -124,7 +124,7 @@ It can be done sooner by someone who can sign in to the Pi: follow [part 4 of "W
 - **It only added things:** use B. Part 4, which B links to, recognises such a change and goes on. If it stopped you over the database, yours is the other kind. The old code ran against the newest such change when we tried it.
 - **It removed or reshaped things:** don't revert, unless the guide says that you can, as it does for [the notes library](deployment.md#the-learning-vaults-removal-once-after-the-release-that-removes-it). The old code would look for data that has gone, pages would fail, and the Pi would still call it a success (tried). The database copy made just before the release has to be restored, and **anything added since then is lost**. The [restore steps](deployment.md#restore-a-database-backup) alone don't do it. They keep the new version of the code, which takes the same things out of the restored copy again. So don't begin with them: work out the full steps with Claude first.
 
-**Never rehearsed, as far as the project shows:** any undo on the real Pi, restoring the database there, or restoring it as part of an undo. Tests type the commands of the [restore steps](deployment.md#restore-a-database-backup), on throwaway databases.
+**Never rehearsed, as far as the project shows:** any undo on the real Pi, restoring the database there, or restoring it as part of an undo. Tests type the commands of the [restore steps](deployment.md#restore-a-database-backup), on throwaway databases, and an AI has followed them by hand on [a private copy](releases/no-lost-data/restore-trial.md).
 
 ## 5. How well it is tested
 

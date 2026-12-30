@@ -1244,7 +1244,7 @@ These steps load the backup beside the live database, look at it there, and then
 - `sudo` runs a command as the Pi's administrator. It may ask for a password: see [Good to know](#good-to-know) further up. After "3 incorrect password attempts" it has done nothing: type the same box again.
 - A line with only `>`: part of the box is missing. Press Ctrl and C, and copy the whole box again.
 - If an answer isn't in the list: [stop](#what-stop-means). Before step 6, the site isn't affected. From step 6 on it may be down: start it first, with item 1 of [Give up](#give-up-before-the-swap).
-- The project's automatic checks type these commands on throwaway databases. Nobody has done a whole restore on the Pi.
+- An AI tester has followed these steps on [a private copy](releases/no-lost-data/restore-trial.md), and the project's automatic checks type the commands. Nobody has done a whole restore on the Pi.
 
 ### Step 0. Sign in, and choose the backup
 
