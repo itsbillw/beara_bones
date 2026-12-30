@@ -520,6 +520,20 @@ def test_a_load_without_a_copy_of_the_backup_has_an_answer(server: Server) -> No
     assert len(answers) == 1 and "(#step-0-sign-in-and-choose-the-backup)" in answers[0]
 
 
+def test_a_load_from_another_folder_has_an_answer(server: Server) -> None:
+    """The backup is fine, so nothing has to be deleted: only the folder is wrong."""
+    server.make_database(server.db)
+    server.write_backup()
+    server.choose()
+    server.create_restored()
+    server.type("cd ~", _box("Step 3.", "nohup"))
+    assert server.wait_for_the_load() == "LOAD FAILED"
+    assert "No such file or directory" in (server.copy / "load.log").read_text()
+    (answer,) = [line for line in _part("Step 3.").splitlines() if '"No such file or directory"' in line]
+    assert "with or without `LOAD FAILED`" in answer and "[the first block]" in answer.split("then this box again")[0]
+    assert server.load() == "LOADED"
+
+
 @pytest.mark.parametrize("there", [False, True], ids=["no such user", "another user of the server"])
 def test_a_backup_of_another_user_has_an_answer_of_its_own(server: Server, there: bool) -> None:
     """As on a new Pi, set up with another name. An older backup would fail in the same way."""
