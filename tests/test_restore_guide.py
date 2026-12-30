@@ -868,6 +868,26 @@ def test_every_place_for_the_database_users_name_is_listed() -> None:
     assert [place for place in sorted(users | {"~/.pgpass"}) if place not in listed] == []
 
 
+def test_no_question_in_the_setting_up_swallows_the_next_line() -> None:
+    """Some terminals type a pasted box line by line. The next line would become the database user's password."""
+    guide = (REPO / "docs/deployment.md").read_text()
+    lines = [
+        (line, following)
+        for box in _boxes_in(guide.split("\n## Requirements\n")[1].split("\n## Updating\n")[0])
+        for line, following in itertools.pairwise([*box.strip().splitlines(), ""])
+        if re.search(r"--pwprompt|createsuperuser|changepassword", line)
+    ]
+    assert len(lines) >= 2
+    assert [line for line, following in lines if following and not line.endswith("&&")] == []
+
+
+def test_a_new_pi_never_swaps_back() -> None:
+    """Its old database is the empty one, and swapping back ends with deleting the restored one."""
+    before_the_boxes = _part("Step 9.").split("```")[0]
+    (warning,) = [line for line in before_the_boxes.splitlines() if "(#after-losing-the-pi)" in line]
+    assert "(#what-stop-means)" in warning
+
+
 def test_a_new_pi_sends_nothing_off_site_before_the_restore() -> None:
     """Setting that part up runs it once: the empty database would become the newest backup."""
     items = re.split(r"^(?=\d+\. )", _part("After losing the Pi"), flags=re.MULTILINE)[1:]
@@ -886,9 +906,33 @@ def _type_plainly(*lines: str) -> str:
     return subprocess.run(["bash", "-ic", "\n".join(lines)], capture_output=True, text=True, check=False).stdout
 
 
+def test_the_name_of_the_off_site_folder_may_have_a_space() -> None:
+    guide = (REPO / "docs/deployment.md").read_text()
+    boxes = _boxes_in(guide.split("\n### Restoring from off-site\n")[1].split("\n## ")[0])
+    named = [box.replace("offsite:beara", "offsite:my copies") for box in boxes if "offsite:beara" in box]
+    assert len(named) == 3
+    tell = 'rclone() { printf "[%s]" "$@"; }'
+    shown = _type_plainly(tell, *named, 'echo "[$R]"')
+    assert re.findall(r"\[offsite:my copies(.*?)\]", shown) == ["", "/db", ""]
+
+
+def test_the_database_backups_are_brought_from_a_drive(tmp_path: Path) -> None:
+    """Whatever folder they are in, and nothing else that a copy of a whole disk holds."""
+    find = _box("After losing the Pi", 'find "/mnt/drive"')
+    drive, home = tmp_path / "My Passport", tmp_path / "home"
+    names = ["beara_bones-20261228T033000Z.sql.gz", "beara_bones-20261227T033000Z.sql.gz"]
+    others = ["other/20261228.sql.gz", "beara_bones/backups/beara_bones-20261228T033000Z.sql.gz.partial"]
+    for name in (f"disk/srv/beara_bones/backups/{names[0]}", f"by hand/{names[1]}", *others):
+        (drive / name).parent.mkdir(parents=True, exist_ok=True)
+        (drive / name).write_text(name)
+    (home / "old-backups").mkdir(parents=True)
+    shown = _type_plainly(f"HOME={shlex.quote(str(home))}", find.replace("/mnt/drive", str(drive)))
+    assert shown.split() == sorted(path.name for path in (home / "old-backups").iterdir()) == sorted(names)
+
+
 def test_a_drive_tells_plain_football_files_from_a_stores_own_folders(tmp_path: Path) -> None:
     """Plain files can be copied into the new store. Out of a store's own folders nobody can copy a file."""
-    chosen, search = (_box("After losing the Pi", words) for words in ("/mnt/drive", "SEARCHED"))
+    chosen, search = (_box("After losing the Pi", words) for words in ('R="/mnt/drive"', "SEARCHED"))
     page = "raw/api_football/fixtures/league=39/season=2024/pulled_at=20261228T214500Z/page-001.json"
 
     def answer(drive: str) -> list[str]:

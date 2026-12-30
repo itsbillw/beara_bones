@@ -89,7 +89,7 @@ The server reads locales when a database is created, so the `postgresql` restart
 **Is this new Pi to take over from a lost one?** Do items 1 and 2 of [After losing the Pi](#after-losing-the-pi) first. The database user must have the old one's name, or no backup can be loaded.
 
 ```bash
-sudo -u postgres createuser --pwprompt beara_bones
+sudo -u postgres createuser --pwprompt beara_bones &&
 sudo -u postgres psql -c "CREATE DATABASE beara_bones OWNER beara_bones ENCODING 'UTF8' LC_COLLATE 'en_US.UTF-8' LC_CTYPE 'en_US.UTF-8' TEMPLATE template0"
 ```
 
@@ -543,7 +543,7 @@ This is only for a new Pi that takes over from a lost one. [After losing the Pi]
 3. **See whether the old copies can be read:**
 
    ```bash
-   rclone lsd offsite:beara
+   rclone lsd "offsite:beara"
    ```
 
    `offsite:beara` is the name that this guide gives to the off-site folder. If yours has another, use that one, here and below.
@@ -554,15 +554,15 @@ This is only for a new Pi that takes over from a lost one. [After losing the Pi]
 4. **Copy the backups** into the folder that [After losing the Pi](#after-losing-the-pi), item 1, has made. This prints nothing. Then go back there:
 
    ```bash
-   rclone copy offsite:beara/db ~/old-backups
+   rclone copy "offsite:beara/db" ~/old-backups
    ```
 
 **The football files,** once the new Pi is set up: these are the raw pulls and the crests, from which the football tables are built again.
 
-1. **Say where the old copies are.** Type [the first block](#step-0-sign-in-and-choose-the-backup), then this. If the off-site folder has another name, put that one after `R=`. If the files are on a drive, type in its place the line that the search in [After losing the Pi](#after-losing-the-pi), item 5, printed. It prints nothing:
+1. **Say where the old copies are.** Type [the first block](#step-0-sign-in-and-choose-the-backup), then this. If the off-site folder has another name, put that one between the quotes. If the files are on a drive, type in its place the line that the search in [After losing the Pi](#after-losing-the-pi), item 5, printed. It prints nothing:
 
    ```bash
-   R=offsite:beara
+   R="offsite:beara"
    ```
 
 2. **Copy them into the new object store.** rclone gets the store's address and keys from `.env`, and keeps them nowhere:
@@ -573,7 +573,7 @@ This is only for a new Pi that takes over from a lost one. [After losing the Pi]
 
    `football/` comes first: the new store answers, and its bucket is there. If it doesn't answer, the box takes a minute or two to say so. Then comes the name of one of the old files, which begins with `raw/` or `crests/`: the old copies are there too. After that, nothing comes until the last word, which can take hours. If the connection drops, sign in, do item 1 again, and type this box again. It goes on where it stopped.
 
-   - `COPIED`: all the files are there. Go back to [After losing the Pi](#after-losing-the-pi), item 6, or item 8 if that one sent you here.
+   - `COPIED`: all the files are there. Go back to [After losing the Pi](#after-losing-the-pi), item 6, or item 8 if you have already done step 7.
    - `NOT COPIED`, with the name of a file above it: the copying broke off. Type the box again, which does no harm. If it says so again: [stop](#what-stop-means), and show Claude the lines above it.
    - `NOT COPIED`, with `football/` but no name of a file: no football files were found where `R` points. Do item 1 again, with the name that worked for the database backups, or for a drive with the line that the search printed. Then type this box again. If it says so again: [stop](#what-stop-means).
    - `NOT COPIED`, without `football/`: the new store doesn't answer, or has no such bucket. Look at [Object storage](#2-object-storage) once more: is the bucket made, and may the key use it? Are the five settings right in `.env`: `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`, and `S3_SECURE=false` for a store on the Pi itself? Then type the box again. If it says so again: [stop](#what-stop-means).
@@ -1288,7 +1288,7 @@ These steps load the backup beside the live database, look at it there, and then
    The newest is at the bottom.
 
    - The names begin with the name that the first block printed: choose the newest file from before the trouble began.
-   - They begin with another name: [stop](#what-stop-means).
+   - They begin with another name: after [losing the Pi](#after-losing-the-pi), that is the old Pi's name for its database, so go on. Otherwise [stop](#what-stop-means).
    - None is old enough: the Pi keeps only the newest ten. If you have an older one somewhere else, copy it into `backups/` first.
 
 4. **Say which one you chose.** Type this with your file's whole name in place of FILE, without spaces:
@@ -1531,6 +1531,8 @@ It takes a few minutes. Look at the last lines:
 
 This puts the old database back as it was. What has changed on the site since step 8 is lost.
 
+**Not [after losing the Pi](#after-losing-the-pi):** the old database is the empty one there, so [stop](#what-stop-means) instead.
+
 1. If you have taken the pause off already, do [step 1](#step-1-pause-the-releases) again, then come back here.
 
 2. **Stop the site again,** with the same names as in step 6:
@@ -1670,7 +1672,13 @@ There is no live database to protect then, so the steps are nearly the same. **D
    mkdir -m 700 -p ~/old-backups
    ```
 
-   Then copy the files into that folder. If they are off-site, [Restoring from off-site](#restoring-from-off-site) says how. If they are on a drive, copy them from there. At the end, `ls ~/old-backups` must list names such as `beara_bones-20261228T033000Z.sql.gz`.
+   Then copy the files into that folder. If they are off-site, [Restoring from off-site](#restoring-from-off-site) says how. If they are on a drive, connect it, and type this with the drive's folder in place of `/mnt/drive`. `lsblk` shows that folder, under `MOUNTPOINTS`:
+
+   ```bash
+   find "/mnt/drive" -type f -name '*-20??????T??????Z.sql.gz' -exec cp {} ~/old-backups/ \; && ls -1 ~/old-backups
+   ```
+
+   At the end, `ls ~/old-backups` must list names such as `beara_bones-20261228T033000Z.sql.gz`. If it doesn't: [stop](#what-stop-means).
 
 2. **Read the name of the old database user:**
 
@@ -1699,7 +1707,7 @@ There is no live database to protect then, so the steps are nearly the same. **D
    mv ~/old-backups/*.sql.gz backups/ && rmdir ~/old-backups
    ```
 
-5. **Bring the football files back into the file store.** If they are off-site, [Restoring from off-site](#restoring-from-off-site) says how. If they are on a drive, connect it, and type this with the drive's folder in place of `/mnt/drive`. It prints nothing:
+5. **Bring the football files back into the file store.** If they are off-site, [Restoring from off-site](#restoring-from-off-site) says how. If they are on a drive, type this with its folder in place of `/mnt/drive`. It prints nothing:
 
    ```bash
    R="/mnt/drive"
@@ -1716,11 +1724,11 @@ There is no live database to protect then, so the steps are nearly the same. **D
    - Only `SEARCHED`: is the drive connected, and its name right? Then type both boxes again. If it says so again, [stop](#what-stop-means): the files can be there all the same, in another form or closed to you. If they are lost, ask Claude about downloading them again.
    - Anything else, such as two lines with `R=`: [stop](#what-stop-means), and ask Claude which to take.
 
-6. **Do step 0, and leave out step 1.** Choose the newest file from before you lost the old Pi. A newer one could hold the new Pi's empty database. The names of the files may begin with another name than the first block prints. That is the old Pi's name for its database. It may differ, unlike the name of the database user.
+6. **Do step 0, and leave out step 1.** Choose the newest file from before you lost the old Pi. A newer one could hold the new Pi's empty database.
 
 7. **Do steps 2 to 7.** Step 5 has nothing to compare with. The live database holds only what the setting up put into it, or gives an "ERROR", so look at the restored one alone.
 
-8. **Do step 8 with this box in place of its own.** The file that `make publish-marts` needs went with the old Pi, so this builds everything again from the football files:
+8. **Do step 8 with this box in place of its own,** again without the names that you left out in step 6. The file that `make publish-marts` needs went with the old Pi, so this builds everything again from the football files:
 
    ```bash
    sudo systemctl start beara-web beara-worker beara-dagster.target && make rebuild-football
