@@ -1222,6 +1222,7 @@ These steps load the backup beside the live database, look at it there, and then
 ### Is a restore what you need?
 
 - **Accounts or settings were deleted or spoiled, and you can't put them right by hand:** yes.
+- **You don't know who or what did the damage:** not yet. [Stop](#what-stop-means), and ask Claude first. If somebody got in, a restore lets them in again, with the password from the day of the backup.
 - **Football results are wrong or missing:** no. They can be built again without a restore. Type [the first block](#step-0-sign-in-and-choose-the-backup), then `make rebuild-football`. Good is a last line that says "Rebuild completed.", and just above it one with "0 failed; published 17 tables", or another number of tables. Anything else: [stop](#what-stop-means).
 - **The site is down:** not yet. Go to [When the site is down](#when-the-site-is-down) first, which finds out why.
 - **A release removed or changed something in the database:** no. Step 4 would do the same to the backup. [Stop](#what-stop-means), and ask Claude.
@@ -1344,7 +1345,7 @@ This looks for damage, and for the words that every whole backup ends with:
 (set -o pipefail; gunzip -c ~/beara-restore/backup.sql.gz | tail -n 12 | grep -q 'PostgreSQL database dump complete') && echo "WHOLE: $(cat ~/beara-restore/name)" || echo "BAD: do not use $(cat ~/beara-restore/name)"
 ```
 
-- `WHOLE`, and the name of the file that you chose: go on to step 3.
+- `WHOLE`, and the name of the file that you chose: go on to step 3. That means complete, not safe: only use a file that has always been in your own hands.
 - `WHOLE`, and another name: go back to [step 0](#step-0-sign-in-and-choose-the-backup), item 4.
 - `BAD`: the file is damaged, cut short or missing. Nothing is lost, as the live database hasn't been touched. Go back to [step 0](#step-0-sign-in-and-choose-the-backup), item 4, and take the next older file. If there is none, [give up](#give-up-before-the-swap) and ask Claude.
 
@@ -1421,13 +1422,13 @@ The site stays up during this step.
    - `READY`: go on.
    - `NOT READY`: type the box again. If it says so again, [give up](#give-up-before-the-swap), and ask Claude.
 
-3. **Your password is the one from the day of the backup. If you have changed it since, change it again now.** Otherwise the old one works again, also for somebody who shouldn't have it. Type this with the name that you sign in with in place of NAME:
+3. **Your password is the one from the day of the backup. Change it now if you have changed it since, or if you don't know who or what did the damage.** Otherwise the old one works again, also for somebody who shouldn't have it. Type this with the name that you sign in with in place of NAME:
 
    ```bash
    site "restored_${DB:?type the first block again}" changepassword NAME
    ```
 
-   If you haven't changed it, go on to step 5. The box asks for the new password twice, and nothing shows while you type.
+   If neither is so, go on to step 5. The box asks for the new password twice, and nothing shows while you type.
 
    - "Password changed successfully": go on to step 5.
    - "does not exist": the name is mistyped. Step 5 lists the names.
@@ -1688,7 +1689,7 @@ This deletes the restored database and the copy of the backup, and takes the pau
    ```
 
    - `GIVEN UP`: everything is as it was before you began. Reload the football page, to be sure. If it doesn't open, do item 1, and give it two minutes.
-   - `GIVEN UP, COPY KEPT`: the same, but the lines above name backups that were no longer in `backups/`. Each can be the last copy, so it is now in `~/kept-backups`, a folder that only you can open. [Step 0](#step-0-sign-in-and-choose-the-backup), item 3, says how to use it again. It holds personal data. **Ask Claude before you delete it.**
+   - `GIVEN UP, COPY KEPT`: the same, but the lines above name backups that were no longer in `backups/`. Each can be the last copy, so it is now in `~/kept-backups`, a folder that only you can open. [Step 0](#step-0-sign-in-and-choose-the-backup), item 3, says how to use it again. It holds personal data, so set a reminder for 90 days from now. **Ask Claude before you delete it.**
    - `NOT GIVEN UP`, with `ALREADY SWAPPED` above it: nothing was done, and the restored copy is the live database. To get the old one back, do [step 9](#step-9-only-if-something-is-wrong-swap-back). To keep the restored one, go on with [step 8](#step-8-start-the-site-and-look), or on a new Pi with item 8 of [After losing the Pi](#after-losing-the-pi). **You haven't swapped this time?** Then an earlier restore did, and has left its old database: do what [step 0](#step-0-sign-in-and-choose-the-backup), item 2, says about it.
    - `NOT GIVEN UP`, with "No such file or directory" above it: nothing was done, as you are in another folder. Type [the first block](#step-0-sign-in-and-choose-the-backup), then this box again.
    - `NOT GIVEN UP`, with "is being accessed by other users" above it: the backup is still being loaded. Wait for the last word of `tail -f ~/beara-restore/load.log`, press Ctrl and C, then type this box again.
@@ -1697,6 +1698,13 @@ This deletes the restored database and the copy of the backup, and takes the pau
 ### After losing the Pi
 
 There is no live database to protect then, so the steps are nearly the same. **Do items 1 and 2 before you set anything up:** they find the name that the new Pi's database user must have. The **database user** is the account with which the site opens its database, not you. A backup loads only for a user with the same name as the old one.
+
+**Was the Pi stolen, or don't you know where it is?** Whoever has it may have every key, and the accounts. Ask Claude the same day, and get this done together:
+
+- **First copy your backups to a safe place,** before a thief can delete those off-site. Keep the passwords of the off-site encryption: nobody can read the old copies without them.
+- **Change what works from anywhere:** the RapidAPI key, which pays for the football data; the Telegram token, which sends messages as the site's bot; the key of the off-site storage, which opens your copies there; and the push addresses of Uptime Kuma, which tell it that a job has run.
+- **Never type these old ones on the new Pi:** the database password, which opens the database; the site's secret key, which protects the sign-ins; and the keys of the file store, which open the football files. The set-up in item 3 has you make new ones.
+- **Change the password of every account before the swap,** with [step 4](#step-4-make-the-restored-database-ready), item 3. A thief can try to work out the old ones.
 
 1. **Bring the old database backups to the new Pi.** Sign in to it as the user that is going to run the site, which this guide calls `deploy`. Make a private folder for the backups. This prints nothing:
 
@@ -1768,7 +1776,7 @@ There is no live database to protect then, so the steps are nearly the same. **D
 
    Nobody has timed it. If the connection drops, sign in, type the first block, and then only `make rebuild-football`. Good is a last line that says "Rebuild completed.", and just above it one with "0 failed; published 17 tables", or another number of tables. Then look at the site, as step 8 says. If it says "0 loaded, 0 empty" and "0 failed" instead, it found no football files in the store that it can use: do item 5, and then only `make rebuild-football` again. If it says so again: [stop](#what-stop-means).
 
-9. **Leave out step 10, if you left out step 1.** Set up the two parts that you left out in item 3: first [Off-site backups and the restore test](#off-site-backups-and-the-restore-test), with the old name after `createdb -O`, then [Self-deploying](#self-deploying). If you fetched the backups from off-site, rclone and its configuration are there already. The empty database is now the spare: [delete it](#later-delete-the-old-database) when the four things there are true. If the new database has another name, the Pi never deletes the old files in `backups/`. Ask Claude to, once you are happy.
+9. **Leave out step 10, if you left out step 1.** Set up the two parts that you left out in item 3: first [Off-site backups and the restore test](#off-site-backups-and-the-restore-test), with the old name after `createdb -O`, then [Self-deploying](#self-deploying). If you fetched the backups from off-site, rclone and its configuration are there already. The empty database is now the spare: [delete it](#later-delete-the-old-database) when the four things there are true. If the new database has another name, the Pi never deletes the old files in `backups/`: set a reminder for 90 days from now, and ask Claude to do it then.
 
 ## Alerts
 

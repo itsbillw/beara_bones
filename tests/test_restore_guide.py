@@ -641,6 +641,15 @@ def test_the_restored_database_is_brought_up_to_date(ready: tuple[Server, str]) 
     assert "No migrations to apply" in server.type(_box("Step 4.", " migrate"))
 
 
+def test_an_intruder_is_thought_of_before_the_restore() -> None:
+    """The backup brings back the password that they may know."""
+    unknown = "don't know who or what did the damage"
+    (first,) = [line for line in _part_before_step_0().splitlines() if unknown in line]
+    assert first.startswith("- **") and "not yet. [Stop](#what-stop-means)" in first
+    (password,) = [line for line in _part("Step 4.").splitlines() if line.startswith("3. ")]
+    assert re.search(rf"Change it now if you have changed it since, or if you {unknown}", password)
+
+
 def test_nobody_is_signed_in_after_a_restore(ready: tuple[Server, str]) -> None:
     server, _ = ready
     count = "SELECT count(*) FROM django_session"
@@ -903,6 +912,8 @@ def test_giving_up_keeps_the_last_copy_of_a_backup(loaded: Server) -> None:
         assert site == "active" and "No restore is under way" in advice and "`~/kept-backups`" in advice
     (answer,) = [line for line in _part("Give up").splitlines() if "- `GIVEN UP, COPY KEPT`" in line]
     assert "personal data" in answer and "Ask Claude before you delete it" in answer
+    old_files = _part("After losing the Pi").split("the Pi never deletes the old files")[1]
+    assert all("a reminder for 90 days from now" in text for text in (answer, old_files))  # or they stay for good
 
     # Put back as step 0 says, it can be used again, and the next try clears nothing away.
     back = "cp ~/kept-backups/* backups/"
@@ -1165,6 +1176,30 @@ def test_no_question_in_the_setting_up_swallows_the_next_line() -> None:
     ]
     assert len(lines) >= 2
     assert [line for line, following in lines if following and not line.endswith("&&")] == []
+
+
+def test_a_stolen_pi_takes_every_key_with_it() -> None:
+    """The guide names each of them in plain words. A new one in the settings has to be added there, and here."""
+    kuma = ("BACKUP_PUSH_URL", "DEPLOY_PUSH_URL", "RESTORE_TEST_PUSH_URL", "UPTIME_KUMA_PUSH_URL")
+    named = [
+        ("RapidAPI key", ("RAPIDAPI_KEY",)),
+        ("Telegram token", ("TELEGRAM_BOT_TOKEN",)),
+        ("push addresses of Uptime Kuma", kuma),
+        ("database password", ("DB_PASSWORD",)),
+        ("site's secret key", ("DJANGO_SECRET_KEY",)),
+        ("keys of the file store", ("S3_ACCESS_KEY", "S3_SECRET_KEY")),
+    ]
+    example = (REPO / ".env.example").read_text()
+    settings = re.findall(r"^(?:# )?(\w+(?:_KEY|_PASSWORD|_TOKEN|_PUSH_URL))=", example, flags=re.MULTILINE)
+    assert sorted(settings) == sorted(setting for _, those in named for setting in those)
+    before_the_items = re.split(r"^1\. ", _part("After losing the Pi"), flags=re.MULTILINE)[0]
+    stolen = before_the_items.split("**Was the Pi stolen")[1]
+    assert "Ask Claude the same day" in stolen
+    for words in (*(words for words, _ in named), "key of the off-site storage"):
+        assert words in stolen
+    assert stolen.index("First copy your backups") < stolen.index("RapidAPI")  # the thief can delete those off-site
+    assert "Keep the passwords of the off-site encryption" in stolen
+    assert re.search(r"password of every account before the swap.*\(#step-4-[^)]*\), item 3", stolen)
 
 
 def test_a_new_pi_never_swaps_back() -> None:
