@@ -201,12 +201,6 @@ def test_accepting_when_our_copy_cannot_be_read():
     )
 
 
-def test_a_long_reason_is_cut_short():
-    detail = unreadable(_copy(12, 3), "x" * 5000).detail
-    assert len(detail) < 400
-    assert detail.endswith("The new download has 12 games, 3 of them with a result.")
-
-
 def _game(fixture_id: Any, home: str = "Alpha", away: str = "Beta", **more: Any) -> dict[str, Any]:
     return {"fixture_id": fixture_id, "home_team_name": home, "away_team_name": away, "status_short": "NS"} | more
 

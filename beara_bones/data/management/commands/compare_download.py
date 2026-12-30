@@ -12,7 +12,6 @@ It only reads: it asks the supplier nothing, writes nothing and takes no lock.
 
 import logging
 import os
-from collections.abc import Callable
 from typing import Any
 
 import certifi
@@ -24,12 +23,21 @@ from data.models import League, season_label_for
 from football import object_store
 from football.comparison import Contents, contents, missing_by_club, refuse, unreadable
 from football.gates import GateFailure
-from football.raw_store import PullInfo, decided_pulls_newest_first, stored_contents, stored_pages
+from football.object_store import DAMAGED, NO_ANSWER, plain_reason
+from football.raw_store import PullInfo, contents_of, decided_pulls_newest_first, stored_pages
 
 logger = logging.getLogger(__name__)
 
 ONE_EACH = (
     "To look at a refused download, type both the league and the season: make compare-download LEAGUE=357 SEASON=2026"
+)
+REFUSED_DAMAGED = (
+    f"The refused download can't be read ({DAMAGED}), so there is nothing to accept. "
+    "Wait for the next update. If that is refused too, ask Claude."
+)
+SURE = (
+    "Only if you're sure the drop is real, type the line below. "
+    "It downloads again, and takes no fewer games or results than this:"
 )
 # Somebody is waiting at a keyboard. Reading is safe to try again.
 CONNECT_SECONDS = 10
@@ -47,13 +55,15 @@ def _client() -> Any:
     return object_store.get_s3_client(http_client=pool)
 
 
-def _one_line(error: Exception) -> str:
-    first = next(iter(str(error).strip().splitlines()), "")
-    return f"{type(error).__name__}: {first}"[:200] if first else type(error).__name__
-
-
 def _store_failed(why: str) -> CommandError:
-    return CommandError(f"The file store couldn't be read, so nothing can be compared ({why}). Try again in a few minutes.")
+    advice = "Try again in a few minutes." if why == NO_ANSWER else "Ask Claude."
+    return CommandError(f"The file store couldn't be read, so nothing can be compared ({why}). {advice}")
+
+
+def _failed(what: str, error: Exception) -> str:
+    """Log the whole error; the plain reason for it."""
+    logger.warning("Could not read %s: %s: %s", what, type(error).__name__, error)
+    return plain_reason(error)
 
 
 def _name(league: int, season: int) -> str:
@@ -72,30 +82,46 @@ def _held(found: Contents) -> str:
     return f"  {games}, {len(found.results)} with a result"
 
 
-def _missing(
-    held: Contents, our_pages: list[dict[str, Any]], new: Contents, pages: list[dict[str, Any]]
-) -> list[str]:
-    """Our games that the refused download doesn't have, by club, and the results that it has lost."""
-    clubs = missing_by_club(pages, our_pages)
-    if clubs:
-        lines = ["Games of ours that the refused download doesn't have, by club:"]
-        lines += [f"  {club}: {missing} of {total} missing" for club, missing, total in clubs]
-    else:
-        lines = ["Every game of ours is in the refused download."]
+def _missing(clubs: list[tuple[str, int, int]], held: Contents, new: Contents) -> list[str]:
+    """Our games that the refused download doesn't have, by club; and the results gone from those that it has."""
+    if not clubs:
+        return ["Every game of ours is in the refused download.", ""]
+    lines = ["Games of ours that the refused download doesn't have, by club:"]
+    lines += [f"  {club}: {missing} of {total} missing" for club, missing, total in clubs]
     lines.append("")
-    if lost := len(held.results - new.results):
-        lines += [f"Games with a result in our copy that have none in the refused download: {lost}", ""]
+    still = len((held.results - new.results) & new.games)
+    if still == 1:
+        lines += ["1 more game is still there, but without its result.", ""]
+    elif still:
+        lines += [f"{still} more games are still there, but without their results.", ""]
     return lines
 
 
-def _ending(league: int, season: int, new: Contents) -> list[str]:
+def _advice(why: str | None, clubs: list[tuple[str, int, int]], gone: int, our_clubs: int) -> str:
+    """What the answer looks like, so that the owner needn't have the guide open. `gone` counts our missing games."""
+    if why == DAMAGED:
+        return "We couldn't compare, so don't accept this yet. Ask Claude."
+    if why is not None:
+        return "We couldn't compare, so don't accept this yet. Wait a night. If it says so again, ask Claude."
+    in_every_one = [club for club, missing, _ in clubs if missing == gone]
+    if len(in_every_one) == 1:
+        return (
+            f"Every missing game is one of {in_every_one[0]}'s. The club may have left. "
+            "Check the league's own site first."
+        )
+    if clubs and len(clubs) == our_clubs:
+        return "DON'T ACCEPT THIS. Every club has lost games, so this is probably a cut-short answer."
+    return "Check the league's own site first: are these games or results really gone?"
+
+
+def _ending(league: int, season: int, new: Contents, advice: str) -> list[str]:
     """The line to type comes last, so that it is what the screen shows."""
     if not new.games:
         return ["Nothing has been changed.", "An empty answer can't be accepted."]
     return [
         "Nothing has been changed.",
-        "To accept a download of this size, type the line below. It downloads again,",
-        "and takes the new answer only if it has at least these numbers:",
+        advice,
+        SURE,
         "",
         f"make pipeline LEAGUE={league} SEASON={season} "
         f"ACCEPT_GAMES={len(new.games)} ACCEPT_RESULTS={len(new.results)}",
@@ -116,27 +142,31 @@ class Command(BaseCommand):
         if len(leagues) != 1 or len(seasons) != 1:
             raise CommandError(ONE_EACH)
         league, season = leagues[0], seasons[0]
+        ours: PullInfo | None = None
+        newer: list[PullInfo] = []  # the failed downloads newer than our copy, newest first
+        why: str | None = None  # why our copy couldn't be read
         try:
             client = _client()
             bucket = object_store.football_bucket()
-            pulls = decided_pulls_newest_first(client, bucket, league, season)
+            for pull in decided_pulls_newest_first(client, bucket, league, season):
+                if pull.state == "passed":
+                    ours = pull
+                    break
+                if pull.state == "failed":
+                    newer.append(pull)
         except Exception as exc:
-            logger.warning("Could not list the pulls of league=%s season=%s: %s", league, season, _one_line(exc))
-            raise _store_failed(_one_line(exc)) from None
+            why = _failed(f"the pulls of league={league} season={season}", exc)
+            if not newer:
+                raise _store_failed(why) from None
 
-        ours, newer, why = self._since_our_copy(pulls)
         held: Contents | None = None
         our_pages: list[dict[str, Any]] = []
         if ours is not None:
             try:
-                held = stored_contents(client, bucket, ours)
                 our_pages = stored_pages(client, bucket, ours)
+                held = contents_of(ours, our_pages)
             except Exception as exc:  # whatever went wrong, we can't tell what a download would lose
-                held, why = None, _one_line(exc)
-        if why is not None:
-            logger.warning("Could not read our copy of league=%s season=%s: %s", league, season, why)
-            if ours is None and not newer:
-                raise _store_failed(why)
+                why = _failed(f"our copy of league={league} season={season}", exc)
 
         answer = [_name(league, season), ""]
         if ours is None and why is None:
@@ -150,8 +180,8 @@ class Command(BaseCommand):
                 pages = stored_pages(client, bucket, pull)
                 new = contents(pages)
             except Exception as exc:
-                logger.warning("Could not read pull %s: %s", pull.pull_id, _one_line(exc))
-                raise _store_failed(_one_line(exc)) from None
+                reason = _failed(f"pull {pull.pull_id}", exc)
+                raise (CommandError(REFUSED_DAMAGED) if reason == DAMAGED else _store_failed(reason)) from None
             failure = unreadable(new, why) if why is not None else refuse(new, held)
             if failure is not None:
                 found = pull, pages, new, failure
@@ -171,26 +201,11 @@ class Command(BaseCommand):
                 answer += ["Our copy, the one in use:", _downloaded(ours), what, ""]
             answer += ["The refused download:", _downloaded(pull), _held(new), ""]
             answer += [f"Why it was refused: {failure.detail}", ""]
+            clubs: list[tuple[str, int, int]] = []
+            gone = our_clubs = 0
             if held is not None and new.games:
-                answer += _missing(held, our_pages, new, pages)
-            answer += _ending(league, season, new)
+                clubs = missing_by_club(pages, our_pages)
+                gone, our_clubs = len(held.games - new.games), len(missing_by_club([], our_pages))
+                answer += _missing(clubs, held, new)
+            answer += _ending(league, season, new, _advice(why, clubs, gone, our_clubs))
         self.stdout.write("\n".join(answer))
-
-    def _since_our_copy(
-        self, pulls: list[Callable[[], PullInfo]]
-    ) -> tuple[PullInfo | None, list[PullInfo], str | None]:
-        """
-        Our copy (the newest passed pull); the failed downloads newer than it, newest first; and why the looking
-        stopped short, if a pull's records couldn't be read.
-        """
-        newer: list[PullInfo] = []
-        for read in pulls:
-            try:
-                pull = read()
-            except Exception as exc:
-                return None, newer, _one_line(exc)
-            if pull.state == "passed":
-                return pull, newer, None
-            if pull.state == "failed":
-                newer.append(pull)
-        return None, newer, None

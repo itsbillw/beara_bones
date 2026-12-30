@@ -18,10 +18,10 @@ def test_help_lists_every_described_command():
     assert listed == described
 
 
-def _would_run(*args: str) -> str:
+def _would_run(*args: str, exported: dict[str, str] | None = None) -> str:
     """The commands that `make <args>` would type, without typing them."""
     typed = ("LEAGUE", "SEASON", "ACCEPT_GAMES", "ACCEPT_RESULTS", "MAKEFLAGS", "MAKELEVEL", "MFLAGS")
-    env = {name: value for name, value in os.environ.items() if name not in typed}
+    env = {name: value for name, value in os.environ.items() if name not in typed} | (exported or {})
     command = ["make", "-n", "--no-print-directory", *args]
     return subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout.strip()
 
@@ -47,6 +47,17 @@ PIPELINE = "cd beara_bones && uv run --no-dev python manage.py run_football_pipe
 )
 def test_make_pipeline_passes_on_what_was_typed(typed, options):
     assert _would_run("pipeline", *typed).split() == f"{PIPELINE} {options}".split()
+
+
+def test_make_pipeline_takes_the_numbers_only_when_typed():
+    left = {"ACCEPT_GAMES": "12", "ACCEPT_RESULTS": "0"}  # exported, and forgotten
+    assert _would_run("pipeline", exported=left).split() == f"{PIPELINE} --league 39".split()
+    assert _would_run("pipeline", "LEAGUE=357", "SEASON=2026", exported=left).split() == (
+        f"{PIPELINE} --league 357 --season 2026".split()
+    )
+    assert _would_run("pipeline", "LEAGUE=357", "SEASON=2026", "ACCEPT_GAMES=144", exported=left).split() == (
+        f"{PIPELINE} --league 357 --season 2026 --accept-games 144".split()
+    )
 
 
 def test_make_compare_download_passes_on_the_league_and_season():

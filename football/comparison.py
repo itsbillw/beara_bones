@@ -31,8 +31,6 @@ NOT_PUT_BACK = "Our copy couldn't be put back"
 _LIMIT_PERCENT = 5
 # Early in a season one corrected game can be over the limit, so results have to go from this many games.
 _FEWEST_GONE = 3
-# The reason a copy couldn't be read is an error's own text, and can be very long.
-_REASON_LIMIT = 200
 
 # With both goals, these two say what `state = 'played'` means in int_matches. A test holds the two together.
 _FINISHED = ("FT", "AET", "PEN", "AWD", "WO")
@@ -184,8 +182,8 @@ def refuse(new: Contents, ours: Contents | None, accept: Accept | None = None) -
 
 
 def unreadable(new: Contents, why: str, accept: Accept | None = None) -> GateFailure | None:
-    """As `refuse`, when there is a copy of ours and it can't be read. `why` says what went wrong."""
-    could_not = f"our copy couldn't be read ({why[:_REASON_LIMIT]})"
+    """As `refuse`, when there is a copy of ours and it can't be read. `why` says what went wrong, in plain words."""
+    could_not = f"our copy couldn't be read ({why})"
     if not new.games:
         return _refusal(EMPTY, f"The new download is empty, and {could_not}.")
     if accept is not None:
@@ -203,7 +201,8 @@ def missing_by_club(new: list[dict[str, Any]], ours: list[dict[str, Any]]) -> li
     For each club with games of ours that aren't in the new pages: its name, how many are missing, and
     how many we have. The most missing first.
 
-    One club missing everywhere suggests that it left. Games missing from every club suggest a cut-short answer.
+    One club missing far more than the others suggests that it left. Many games missing from every club suggest a
+    cut-short answer.
     """
     there = contents(new).games
     total: dict[str, int] = {}

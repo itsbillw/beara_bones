@@ -365,7 +365,7 @@ def test_a_copy_that_cannot_be_read_refuses_the_download_and_says_why(monkeypatc
     sources = _spy_on_the_stage(monkeypatch)
     failure, not_put_back = h.run().failures
     assert failure.check == UNREADABLE
-    assert "NoSuchKey" in failure.detail
+    assert failure.detail.startswith("Our copy couldn't be read (a stored file is missing or damaged). ")
     assert "12 games, 3 of them with a result" in failure.detail
     assert "dlt" not in h.calls
     assert sources == [Source.RAW]  # tried, as the error may pass; a damaged copy can't be loaded
@@ -400,21 +400,26 @@ def test_a_file_store_that_goes_away_after_the_download_refuses_it(monkeypatch, 
 
     monkeypatch.setattr(h.client, "list_objects", away)
     [failure] = h.run().failures
-    assert failure.check == UNREADABLE and "the store does not answer" in failure.detail
+    assert failure.check == UNREADABLE
+    assert failure.detail.startswith("Our copy couldn't be read (the file store didn't answer). ")
     assert "dlt" not in h.calls
 
 
-def test_a_long_error_is_cut(monkeypatch, tmp_path):
+def test_the_whole_error_is_logged_and_the_message_gives_a_plain_reason(monkeypatch, tmp_path, caplog):
     h = _comparing(monkeypatch, tmp_path, comes=_games(12, 3), have=_games(380, 161))
+    error = "x" * 6000 + "\nsecond line"
 
     def away(*args, **kwargs):
-        raise ConnectionError("x" * 6000 + "\nsecond line")
+        raise RuntimeError(error)
 
     monkeypatch.setattr(h.client, "list_objects", away)
-    [failure] = h.run().failures
-    assert "\n" not in str(failure)
-    assert f"({'x' * 200})." in failure.detail
-    assert failure.detail.endswith("The new download has 12 games, 3 of them with a result.")
+    with caplog.at_level("WARNING", logger="football.stages"):
+        [failure] = h.run().failures
+    assert str(failure) == (
+        "comparison: Our copy couldn't be read: Our copy couldn't be read (the log says why). "
+        "The new download has 12 games, 3 of them with a result."
+    )
+    assert f"RuntimeError: {error}" in caplog.text
 
 
 def test_a_rebuild_is_never_compared(monkeypatch, tmp_path):

@@ -8,6 +8,7 @@ from minio.error import S3Error
 from football.object_store import object_exists
 from football.raw_store import (
     RAW_PREFIX,
+    decided_pulls_newest_first,
     delete_pull,
     latest_passed_pull,
     list_pulls,
@@ -166,3 +167,16 @@ def test_stored_contents_reads_the_games_from_the_pages():
 def test_stored_contents_raises_if_a_copy_that_held_rows_has_no_game_to_read():
     with pytest.raises(ValueError, match="held 380 rows"):
         _stored(b'{"something": "else"}', rows=380)
+
+
+def test_the_newest_decided_pulls_are_read_one_at_a_time():
+    client = FakeMinio()
+    damaged = _seed(client, 39, 2025, _t(6), outcome="passed")
+    client.objects[outcome_key(damaged)] = b"not json"
+    newest = _seed(client, 39, 2025, _t(7), outcome="failed")
+    _seed(client, 39, 2025, _t(8))  # no outcome: not decided
+    _seed(client, 39, 2025, _t(9), manifest=False, outcome="failed")  # unfinished
+    pulls = decided_pulls_newest_first(client, BUCKET, 39, 2025)
+    assert next(pulls).pull_id == newest  # the damaged one, older, hasn't been read
+    with pytest.raises(ValueError):
+        next(pulls)

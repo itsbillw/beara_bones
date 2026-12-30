@@ -237,26 +237,13 @@ def _client() -> Minio:
     return object_store.get_s3_client(http_client=pool)
 
 
-def _status(error: Exception) -> int | None:
-    """The status of the store's answer, or None if there was no answer or it isn't known."""
-    if isinstance(error, S3Error):
-        return error.response.status
-    if isinstance(error, ServerError):
-        return error.status_code
-    if isinstance(error, InvalidResponseError):  # an answer without a reason, such as an empty one
-        # The client has no public name for it. If a new version moves it, this is None, which counts as trouble.
-        status: int | None = getattr(error, "_code", None)
-        return status
-    return None
-
-
 def _kind(error: Exception) -> str:
     """What may be logged of an error: its text can hold an address or a file's name."""
     kind = type(error).__name__
     if isinstance(error, S3Error):
         return f"{kind} {error.code}"
     if isinstance(error, (ServerError, InvalidResponseError)):  # these have no code, only the status
-        return f"{kind} {_status(error)}"
+        return f"{kind} {object_store.status_of(error)}"
     if isinstance(error, MaxRetryError):  # says only that it gave up; the reason tells stuck from switched off
         return f"{kind} {type(error.reason).__name__}"
     return kind
@@ -409,7 +396,7 @@ def badge_store() -> Iterator[Minio]:
             answered = True
             raise
         # With a wrong name in the settings, or a bucket that was lost, every file would seem to be missing.
-        bad_request = code == "NoSuchBucket" or _status(error) in _BAD_REQUEST
+        bad_request = code == "NoSuchBucket" or object_store.status_of(error) in _BAD_REQUEST
         # The answer began and then broke off, as when the store has lost part of the file.
         broke_off = isinstance(error, ProtocolError)
         if not (bad_request or broke_off):

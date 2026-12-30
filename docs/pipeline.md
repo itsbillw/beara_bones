@@ -221,20 +221,20 @@ Staff can also start a refresh from the football page.
 
 ## Commands
 
-| Command                 | What it does                                                       |
-| ----------------------- | ------------------------------------------------------------------ |
-| `make pipeline`         | The whole pipeline for one league and season                       |
-| `make compare-download` | Show what a refused download lacks; changes nothing                |
-| `make pipeline`, again  | With `ACCEPT_GAMES=...`: accept a smaller download                 |
-| `make pipeline-all`     | The pipeline for every league in the admin, current season         |
-| `make rebuild-football` | Rebuild the warehouse and the site from raw pulls, without the API |
-| `make publish-marts`    | Rebuild the marts and publish them                                 |
-| `make prune-raw`        | Delete raw pulls past their keep-by date (`DRY_RUN=1` only counts) |
-| `make ingest`           | Save one pull to look at; nothing loads it                         |
-| `make soda-check`       | `PULL_ID=...`: build and check that pull's rows in the warehouse   |
-| `make dbt-build`        | Build and test the dbt models                                      |
-| `make dbt-docs`         | Build the data model site into `build/dbt-docs/index.html`         |
-| `make dbt-checks`       | Check the dbt project's structure                                  |
+| Command                                                           | What it does                                                       |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `make pipeline`                                                   | The whole pipeline for one league and season                       |
+| `make compare-download`                                           | Show what a refused download lacks; changes nothing                |
+| `make pipeline LEAGUE=… SEASON=… ACCEPT_GAMES=… ACCEPT_RESULTS=…` | Accept a smaller download                                          |
+| `make pipeline-all`                                               | The pipeline for every league in the admin, current season         |
+| `make rebuild-football`                                           | Rebuild the warehouse and the site from raw pulls, without the API |
+| `make publish-marts`                                              | Rebuild the marts and publish them                                 |
+| `make prune-raw`                                                  | Delete raw pulls past their keep-by date (`DRY_RUN=1` only counts) |
+| `make ingest`                                                     | Save one pull to look at; nothing loads it                         |
+| `make soda-check`                                                 | `PULL_ID=...`: build and check that pull's rows in the warehouse   |
+| `make dbt-build`                                                  | Build and test the dbt models                                      |
+| `make dbt-docs`                                                   | Build the data model site into `build/dbt-docs/index.html`         |
+| `make dbt-checks`                                                 | Check the dbt project's structure                                  |
 
 Some commands take extra flags, run from `beara_bones/`:
 
@@ -259,7 +259,9 @@ This part is for somebody who has had a message about a refused download, and ma
 | "The new download has 12 games, and ours has 380" | Games are missing. It may add "games with a result are missing"                                            |
 | "had a result no longer have one"                 | The games are there, but some scores have gone                                                             |
 | "The new download is empty"                       | No games at all. [It can't be accepted](#an-empty-answer)                                                  |
-| "Our copy couldn't be read"                       | We couldn't open our own copy, so we couldn't compare. Wait a night. If it says so again, ask Claude       |
+| "(a stored file is missing or damaged)"           | Our copy couldn't be read, so nothing was compared. Ask Claude                                             |
+| "(the file store didn't answer)"                  | Our copy couldn't be read, so nothing was compared. Wait a night                                           |
+| "(the log says why)"                              | Our copy couldn't be read, so nothing was compared. Wait a night. If it says so again, ask Claude          |
 | "you accepted no fewer than"                      | You tried to accept, and the supplier sent less than you typed. [Look](#look-first) again                  |
 | "To accept that, add ACCEPT_RESULTS=80"           | You typed the number of games only, and results have gone too. [Look](#look-first), and use the line there |
 
@@ -267,11 +269,17 @@ This part is for somebody who has had a message about a refused download, and ma
 
 **For the season being played, wait up to three nights.** The nightly update tries it again. If the supplier only sent a short answer, a later night brings the full one, and you need do nothing. The league stands still until then: new results don't show. After three nights, [look](#look-first).
 
-**A past season isn't tried again by itself.** To try it once more, sign in and download it again, as below but with no `ACCEPT_` words:
+**A past season isn't tried again by itself.** To try it once more:
 
-```bash
-make pipeline LEAGUE=39 SEASON=2019
-```
+1. **Not between 23:30 and 05:00 Spain time:** the nightly update and a backup run then.
+2. Sign in to the Pi, and type [the block at the start](deployment.md#start-here).
+3. Download it again, with your league's number and season, and no `ACCEPT_` words:
+
+   ```bash
+   make pipeline LEAGUE=39 SEASON=2019
+   ```
+
+**Good** is a last line that says "Pipeline completed.". **If it is refused again, look first.** If the lines say anything else, change nothing more, and show Claude a screenshot of the last lines. Cut out anything personal first.
 
 ### Look first
 
@@ -300,9 +308,12 @@ make pipeline LEAGUE=39 SEASON=2019
 
 It shows our copy and the refused download, with their dates, games and results, and why it was refused. Then it lists, for each club, how many of its games are missing:
 
-- **One club missing everywhere,** such as `Dundalk: 36 of 36 missing`, with a few games missing from each of the others: the club has probably left the league. Make sure from the news or the league's own site.
-- **Games missing from every club,** with none missing all of them: the supplier probably sent a cut-short answer. Don't accept it.
+- **One club missing far more than the others,** such as `Dundalk: 16 of 36 missing` where the others miss 1 or 2: it may have left, so check the league's own site. A club that leaves in mid-season can keep the games it has played.
+- **Many games missing from every club:** probably a cut-short answer. Don't accept it.
 - **Every game is there, but results have gone:** check some of those scores on the league's own site.
+- **Our copy says "it can't be read":** nothing could be compared, and there is no list of clubs. The words in brackets say what to do, as in the table above.
+
+Under "Nothing has been changed." the command says which of these it sees. Follow that line.
 
 ### Accept, or don't
 
@@ -314,7 +325,7 @@ To accept, copy the last line that `make compare-download` printed, whole, paste
 make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=144 ACCEPT_RESULTS=128
 ```
 
-It downloads again, and takes the new answer only if it has at least that many games, and games with a result. All other checks still apply.
+It downloads again, and takes the new answer only if it has at least that many games, and games with a result. All other checks still apply. **Only the numbers are checked,** not that the same games are missing as in the list you saw. So look at the league on the site afterwards.
 
 - **Good** is a last line that says "Pipeline completed.", and just above it one with "1 loaded", "0 failed" and "published". Then reload the football page and look at the league.
 - **"you accepted no fewer than":** the supplier sent less this time. Nothing changed. Look first again.
@@ -330,7 +341,7 @@ An empty answer, with no games at all, can't be accepted. Wait for the nightly u
 
 ### If you accepted by mistake
 
-Download the season again, with no `ACCEPT_` words:
+**Not between 23:30 and 05:00 Spain time.** Sign in to the Pi, and type [the block at the start](deployment.md#start-here). Then download the season again, with no `ACCEPT_` words:
 
 ```bash
 make pipeline LEAGUE=357 SEASON=2026

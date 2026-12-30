@@ -99,8 +99,9 @@ PIPELINE_SEASONS = $(foreach year,$(subst $(comma), ,$(SEASON)),--season $(year)
 PIPELINE_ALL_ARGS = $(PIPELINE_LEAGUES) $(if $(filter all,$(SEASON)),--all-seasons,$(PIPELINE_SEASONS))
 
 # Accepting a smaller download (ADR-0031) never falls back on a league: the command asks for it.
-ACCEPT_GAMES ?=
-ACCEPT_RESULTS ?=
+# Plain `=`, so that the numbers count only when typed, and never because they were left exported.
+ACCEPT_GAMES =
+ACCEPT_RESULTS =
 PIPELINE_LEAGUE = $(or $(LEAGUE),$(if $(ACCEPT_GAMES)$(ACCEPT_RESULTS),,39))
 
 # Targets that also run on the server use --no-dev: a plain `uv run` installs the dev

@@ -199,11 +199,11 @@ class Command(BaseCommand):
         accept = self._accept(options)
         if accept:
             logger.info(
-                "Accepting a smaller download of league=%s season=%s: at least %s games, %s with a result",
+                "Accepting a smaller download of league=%s season=%s: at least %s games%s",
                 options["leagues"][0],
                 options["seasons"][0],
                 accept.games,
-                accept.results,
+                "" if accept.results is None else f", {accept.results} with a result",
             )
         runner = BatchRunner(
             stdout=self.stdout,

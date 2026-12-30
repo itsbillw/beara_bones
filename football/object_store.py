@@ -29,13 +29,18 @@ from urllib.parse import urlsplit
 
 import urllib3
 from minio import Minio
-from minio.error import S3Error
+from minio.error import InvalidResponseError, S3Error, ServerError
 
 logger = logging.getLogger(__name__)
 
 _TRUTHY = ("true", "1", "yes", "on")
 # The only codes that answer "no such file". Any other error leaves the question open.
 _MISSING_CODES = ("NoSuchKey", "NoSuchBucket")
+
+# Why a stored copy couldn't be read, in words that the owner can act on. The log has the error itself.
+DAMAGED = "a stored file is missing or damaged"
+NO_ANSWER = "the file store didn't answer"
+LOG_SAYS_WHY = "the log says why"
 
 
 class ObjectStoreNotConfigured(RuntimeError):
@@ -56,6 +61,34 @@ class StoreTrouble(RuntimeError):
 def is_missing(error: BaseException) -> bool:
     """True when the store answered that there is no such file (or bucket)."""
     return isinstance(error, S3Error) and error.code in _MISSING_CODES
+
+
+def status_of(error: BaseException) -> int | None:
+    """The status of the store's answer, or None if there was no answer or it isn't known."""
+    if isinstance(error, S3Error):
+        return getattr(error.response, "status", None)
+    if isinstance(error, ServerError):
+        return error.status_code
+    if isinstance(error, InvalidResponseError):  # an answer without a reason, such as an empty one
+        # The client has no public name for it. If a new version moves it, this is None, which counts as trouble.
+        status: int | None = getattr(error, "_code", None)
+        return status
+    return None
+
+
+def plain_reason(error: BaseException) -> str:
+    """Which of DAMAGED, NO_ANSWER and LOG_SAYS_WHY fits an error from reading a stored copy."""
+    if is_missing(error):
+        return DAMAGED
+    status = status_of(error)
+    if (status is not None and status >= 500) or isinstance(
+        error, (urllib3.exceptions.HTTPError, ConnectionError, TimeoutError)
+    ):
+        return NO_ANSWER
+    # Bytes that aren't JSON (a ValueError), or JSON of another shape than a pull's files have.
+    if isinstance(error, (ValueError, TypeError, KeyError, AttributeError)):
+        return DAMAGED
+    return LOG_SAYS_WHY
 
 
 def _env(name: str) -> str | None:

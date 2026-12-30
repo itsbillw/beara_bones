@@ -205,6 +205,18 @@ class RunFootballPipelineCommandTests(TestCase):
                 mock_stage.assert_called_once_with(39, 2025, source=Source.API, run_id=str(run.pk), accept=accept)
 
     @patch("football.stages.run_or_raise")
+    def test_the_log_says_only_the_numbers_that_were_typed(self, _stage) -> None:
+        one = ["--league", "39", "--season", "2025", "--accept-games", "342"]
+        for more, said in (
+            ([], "at least 342 games"),
+            (["--accept-results", "0"], "at least 342 games, 0 with a result"),
+        ):
+            with self.subTest(more=more), self.assertLogs("data.management.commands", "INFO") as logs:
+                call_command("run_football_pipeline", *one, *more, stdout=StringIO())
+            [line] = [line for line in logs.output if "Accepting" in line]
+            self.assertTrue(line.endswith(f"league=39 season=2025: {said}"), line)
+
+    @patch("football.stages.run_or_raise")
     def test_prunes_raw_once_after_a_successful_run(self, _stage) -> None:
         call_command("run_football_pipeline", stdout=StringIO())
         self.prune.assert_called_once()

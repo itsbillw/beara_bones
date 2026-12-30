@@ -16,10 +16,9 @@ but no outcome is unchecked.
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from functools import partial
 from typing import Any, Literal
 
 from minio import Minio
@@ -161,16 +160,14 @@ def _read_info(client: Minio, bucket: str, pull_id: str, files: set[str]) -> Pul
     return PullInfo(pull_id, *parse_pull_id(pull_id), manifest, outcome)
 
 
-def decided_pulls_newest_first(client: Minio, bucket: str, league: int, season: int) -> list[Callable[[], PullInfo]]:
+def decided_pulls_newest_first(client: Minio, bucket: str, league: int, season: int) -> Iterator[PullInfo]:
     """
-    The league-season's finished pulls that have an outcome, newest first, from one listing. Each is read only
-    when it is called for, so that a damaged old record doesn't get in the way of the newer ones.
+    The league-season's finished pulls that have an outcome, newest first. Each is read only when it is reached,
+    so a damaged record doesn't get in the way of the newer ones.
     """
-    return [
-        partial(_read_info, client, bucket, pull_id, files)
-        for pull_id, files in reversed(_pull_files(client, bucket, league, season))
-        if {"_manifest.json", "_outcome.json"} <= files
-    ]
+    for pull_id, files in reversed(_pull_files(client, bucket, league, season)):
+        if {"_manifest.json", "_outcome.json"} <= files:
+            yield _read_info(client, bucket, pull_id, files)
 
 
 def latest_passed_pull(client: Minio, bucket: str, league: int, season: int) -> PullInfo | None:
@@ -199,8 +196,13 @@ def stored_pages(client: Minio, bucket: str, info: PullInfo) -> list[dict[str, A
 
 
 def stored_contents(client: Minio, bucket: str, info: PullInfo) -> Contents:
-    """What a stored copy holds. Raises if it held rows and no game can be read: that is damage, not an empty copy."""
-    held = contents(stored_pages(client, bucket, info))
+    """What a stored copy holds, read from its pages. Raises as contents_of does."""
+    return contents_of(info, stored_pages(client, bucket, info))
+
+
+def contents_of(info: PullInfo, pages: list[dict[str, Any]]) -> Contents:
+    """What a copy with these pages holds. Raises if it held rows and no game can be read: that is damage."""
+    held = contents(pages)
     rows = (info.outcome or {}).get("rows") or 0
     if not held.games and rows > 0:
         raise ValueError(f"it held {rows} rows, and no game can be read from its pages")

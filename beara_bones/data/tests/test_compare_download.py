@@ -4,7 +4,7 @@ import json
 import re
 from datetime import UTC, datetime, timedelta
 from io import StringIO
-from typing import Any
+from typing import Any, cast
 from unittest.mock import patch
 
 from django.core.management import CommandError, call_command
@@ -59,6 +59,36 @@ CUT = _page(GAMES[:4], results=4)
 EMPTY: Page = {"response": []}
 
 
+CHECK = "Check the league's own site first: are these games or results really gone?"
+DONT = "DON'T ACCEPT THIS. Every club has lost games, so this is probably a cut-short answer."
+SURE = (
+    "Only if you're sure the drop is real, type the line below. "
+    "It downloads again, and takes no fewer games or results than this:"
+)
+COMMAND = "data.management.commands.compare_download"
+
+CLUBS = [
+    "Bohemians",
+    "Derry",
+    "Drogheda",
+    "Dundalk",
+    "Galway",
+    "Shamrock",
+    "Shelbourne",
+    "Sligo",
+    "St Patricks",
+    "Waterford",
+]
+# Ten clubs, 180 games, 36 each: every pair four times.
+SEASON_GAMES = [
+    (number, home, away)
+    for number, (home, away) in enumerate(
+        ((h, a) if leg % 2 == 0 else (a, h) for leg in range(4) for i, h in enumerate(CLUBS) for a in CLUBS[i + 1 :]),
+        start=1,
+    )
+]
+
+
 class CompareDownloadTestCase(TestCase):
     def setUp(self) -> None:
         League.objects.create(id=LEAGUE, name="League of Ireland", order=0, calendar=League.Calendar.CALENDAR)
@@ -86,9 +116,8 @@ class CompareDownloadTestCase(TestCase):
         raw_store.write_once(self.store, BUCKET, raw_store.manifest_key(pull_id), json.dumps(manifest).encode())
         if status is not None:
             rows = len(page["response"])
-            raw_store.write_outcome(
-                self.store, BUCKET, pull_id, status=status, run_id="1", rows=rows, failures=[]  # type: ignore[arg-type]
-            )
+            said = cast(Any, status)
+            raw_store.write_outcome(self.store, BUCKET, pull_id, status=said, run_id="1", rows=rows, failures=[])
         return pull_id
 
     def ours_and_refused(self, ours: Page, refused: Page) -> None:
@@ -117,7 +146,7 @@ class CompareDownloadTests(CompareDownloadTestCase):
         self.ours_and_refused(FULL, NO_DUNDALK)
         self.assertEqual(
             self.compare(),
-            """League of Ireland 2026
+            f"""League of Ireland 2026
 
 Our copy, the one in use:
   downloaded 29 December 2026, 03:05 Spain time
@@ -135,11 +164,9 @@ Games of ours that the refused download doesn't have, by club:
   Bohemians: 1 of 4 missing
   Derry: 1 of 4 missing
 
-Games with a result in our copy that have none in the refused download: 3
-
 Nothing has been changed.
-To accept a download of this size, type the line below. It downloads again,
-and takes the new answer only if it has at least these numbers:
+Every missing game is one of Dundalk's. The club may have left. Check the league's own site first.
+{SURE}
 
 make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
         )
@@ -149,8 +176,9 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
         said = self.compare()
         self.assertIn("Why it was refused: 3 games that had a result no longer have one.", said)
         self.assertIn("Every game of ours is in the refused download.", said)
-        self.assertIn("Games with a result in our copy that have none in the refused download: 3", said)
         self.assertNotIn("by club", said)
+        self.assertNotIn("still there", said)  # why it was refused already gives the number
+        self.assertIn(f"Nothing has been changed.\n{CHECK}\n{SURE}\n\nmake pipeline", said)
         self.assertEqual(self.typed(), Accept(8, 3))
 
     def test_the_numbers_it_gives_let_that_download_through(self) -> None:
@@ -187,7 +215,9 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
         self.pull(OURS_AT - DAY, CUT, "failed")  # refused before our copy came: done with
         self.pull(OURS_AT, FULL, "passed")
         self.pull(OURS_AT + DAY, CUT, None)  # a check-only one
-        self.assertEqual(self.compare(), "League of Ireland 2026\n\nNothing was refused: our copy is the newest download.")
+        self.assertEqual(
+            self.compare(), "League of Ireland 2026\n\nNothing was refused: our copy is the newest download."
+        )
 
     def test_a_newer_download_that_failed_only_another_check(self) -> None:
         self.ours_and_refused(FULL, FULL)
@@ -204,30 +234,101 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
         self.assertEqual(said.splitlines()[-1], "An empty answer can't be accepted.")
         self.assertNotIn("make pipeline", said)
 
-    def test_our_copy_that_cannot_be_read(self) -> None:
+    def test_our_copy_with_a_missing_file(self) -> None:
         self.ours_and_refused(FULL, NO_DUNDALK)
-        del self.store.objects[raw_store.page_key(raw_store.make_pull_id(LEAGUE, SEASON, OURS_AT), 1)]
-        with self.assertLogs("data.management.commands.compare_download", "WARNING"):
+        page = raw_store.page_key(raw_store.make_pull_id(LEAGUE, SEASON, OURS_AT), 1)
+        del self.store.objects[page]
+        with self.assertLogs(COMMAND, "WARNING") as logs:
             said = self.compare()
-        self.assertIn("Why it was refused: Our copy couldn't be read (S3Error: ", said)
-        self.assertIn("NoSuchKey", said)
-        self.assertIn("4 games, 3 with a result", said)
+        self.assertIn(page, logs.output[0])  # the whole error is logged
+        self.assertIn(
+            "Why it was refused: Our copy couldn't be read (a stored file is missing or damaged). "
+            "The new download has 4 games, 3 of them with a result.",
+            said,
+        )
+        self.assertIn("  it can't be read", said)
         self.assertNotIn("by club", said)
-        with self.assertLogs("data.management.commands.compare_download", "WARNING"):
+        self.assertIn(
+            f"Nothing has been changed.\nWe couldn't compare, so don't accept this yet. Ask Claude.\n{SURE}\n\n"
+            "make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3",
+            said,
+        )
+        with self.assertLogs(COMMAND, "WARNING"):
             typed = self.typed()
-        self.assertEqual(typed, Accept(4, 3))
         new = contents([NO_DUNDALK])
         self.assertIsNotNone(unreadable(new, "gone"))
         self.assertIsNone(unreadable(new, "gone", typed))
+
+    def test_our_copy_that_the_store_does_not_hand_over(self) -> None:
+        self.ours_and_refused(FULL, NO_DUNDALK)
+        ours = raw_store.page_key(raw_store.make_pull_id(LEAGUE, SEASON, OURS_AT), 1)
+        real = self.store.get_object
+        for error, reason in (
+            (ConnectionError("timed out"), "the file store didn't answer"),
+            (RuntimeError("odd"), "the log says why"),
+        ):
+
+            def get(bucket: str, key: str, *args: Any, **kwargs: Any) -> Any:
+                if key == ours:
+                    raise error  # noqa: B023
+                return real(bucket, key, *args, **kwargs)
+
+            with self.subTest(reason), patch.object(self.store, "get_object", get):
+                with self.assertLogs(COMMAND, "WARNING"):
+                    said = self.compare()
+                self.assertIn(f"Our copy couldn't be read ({reason}).", said)
+                self.assertIn(
+                    "Nothing has been changed.\nWe couldn't compare, so don't accept this yet. "
+                    f"Wait a night. If it says so again, ask Claude.\n{SURE}\n",
+                    said,
+                )
 
     def test_a_record_of_our_copy_that_cannot_be_read(self) -> None:
         self.ours_and_refused(FULL, NO_DUNDALK)
         ours = raw_store.make_pull_id(LEAGUE, SEASON, OURS_AT)
         self.store.objects[raw_store.outcome_key(ours)] = b"not json"
-        with self.assertLogs("data.management.commands.compare_download", "WARNING"):
+        with self.assertLogs(COMMAND, "WARNING"):
             said = self.compare()
-        self.assertIn("Our copy couldn't be read", said)
+        self.assertIn("Our copy couldn't be read (a stored file is missing or damaged).", said)
         self.assertEqual(said.splitlines()[-1], "make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3")
+
+    def test_a_damaged_older_record_does_not_get_in_the_way(self) -> None:
+        older = self.pull(OURS_AT - DAY, CUT, "failed")
+        self.store.objects[raw_store.outcome_key(older)] = b"not json"
+        self.ours_and_refused(FULL, NO_DUNDALK)
+        self.assertNotIn("couldn't", self.compare())
+
+    def test_it_reads_our_pages_once(self) -> None:
+        self.ours_and_refused(FULL, NO_DUNDALK)
+        page = raw_store.page_key(raw_store.make_pull_id(LEAGUE, SEASON, OURS_AT), 1)
+        read: list[str] = []
+        real = self.store.get_object
+
+        def get(bucket: str, key: str, *args: Any, **kwargs: Any) -> Any:
+            read.append(key)
+            return real(bucket, key, *args, **kwargs)
+
+        with patch.object(self.store, "get_object", get):
+            self.compare()
+        self.assertEqual(read.count(page), 1)
+
+    def test_a_damaged_page_of_the_refused_download(self) -> None:
+        self.pull(OURS_AT, FULL, "passed")
+        refused = self.pull(OURS_AT + DAY, CUT, "failed")
+        for damaged in (b"not json", b"[1, 2]", None):
+            key = raw_store.page_key(refused, 1)
+            if damaged is None:
+                del self.store.objects[key]
+            else:
+                self.store.objects[key] = damaged
+            with self.subTest(damaged=damaged), self.assertLogs(COMMAND, "WARNING"):
+                with self.assertRaises(CommandError) as caught:
+                    self.compare()
+                self.assertEqual(
+                    str(caught.exception),
+                    "The refused download can't be read (a stored file is missing or damaged), so there is nothing "
+                    "to accept. Wait for the next update. If that is refused too, ask Claude.",
+                )
 
     def test_we_have_no_copy_of_the_season(self) -> None:
         nothing = "League of Ireland 2026\n\nWe have no copy of this season yet, so there is nothing to compare with."
@@ -263,13 +364,14 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
 
         for method in ("list_objects", "get_object"):
             with self.subTest(method), patch.object(self.store, method, gone):
-                with self.assertRaises(CommandError) as caught, self.assertLogs("data", "WARNING"):
+                with self.assertRaises(CommandError) as caught, self.assertLogs(COMMAND, "WARNING") as logs:
                     self.compare()
                 self.assertEqual(
                     str(caught.exception),
-                    "The file store couldn't be read, so nothing can be compared (ConnectionError: no route). "
+                    "The file store couldn't be read, so nothing can be compared (the file store didn't answer). "
                     "Try again in a few minutes.",
                 )
+                self.assertIn("no route\nand a long trace", logs.output[0])
 
     def test_a_store_that_is_not_set_up(self) -> None:
         from football.object_store import ObjectStoreNotConfigured
@@ -277,12 +379,13 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
         def unset(**_limits: Any) -> Any:
             raise ObjectStoreNotConfigured("Set S3_ENDPOINT, S3_ACCESS_KEY and S3_SECRET_KEY")
 
-        with (
-            patch("football.object_store.get_s3_client", unset),
-            self.assertRaisesMessage(CommandError, "The file store couldn't be read"),
-            self.assertLogs("data", "WARNING"),
-        ):
-            self.compare()
+        with patch("football.object_store.get_s3_client", unset), self.assertLogs(COMMAND, "WARNING"):
+            with self.assertRaises(CommandError) as caught:
+                self.compare()
+        self.assertEqual(
+            str(caught.exception),
+            "The file store couldn't be read, so nothing can be compared (the log says why). Ask Claude.",
+        )
 
     def test_it_needs_one_league_and_one_season(self) -> None:
         wanted = (
@@ -300,3 +403,58 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
                 with self.assertRaises(CommandError) as caught:
                     call_command("compare_download", *args, stdout=StringIO())
                 self.assertEqual(str(caught.exception), wanted)
+
+
+class AdviceBeforeTheLineTests(CompareDownloadTestCase):
+    def advice(self, without: set[int], lost: tuple[int, ...] = ()) -> str:
+        """The answer when the refused download lacks the games in `without`, of 180 with 160 results."""
+        self.store.objects.clear()
+        left = [game for game in SEASON_GAMES if game[0] not in without]
+        refused = _page(left)
+        for item in refused["response"]:
+            number = item["fixture"]["id"]
+            if number <= 160 and number not in lost:
+                item["fixture"]["status"]["short"] = "FT"
+                item["goals"] = {"home": 1, "away": 0}
+        self.ours_and_refused(_page(SEASON_GAMES, results=160), refused)
+        return self.compare()
+
+    def before_the_line(self, said: str) -> str:
+        head = said.split(f"\n{SURE}\n\nmake pipeline ")[0]
+        self.assertNotEqual(head, said)
+        return head.split("Nothing has been changed.\n")[1]
+
+    def of(self, club: str) -> list[int]:
+        return [number for number, home, away in SEASON_GAMES if club in (home, away)]
+
+    def test_a_club_that_left_in_mid_season(self) -> None:
+        said = self.advice(set(self.of("Dundalk")[-16:]))
+        self.assertIn("Dundalk: 16 of 36 missing", said)
+        self.assertEqual(
+            self.before_the_line(said),
+            "Every missing game is one of Dundalk's. The club may have left. Check the league's own site first.",
+        )
+
+    def test_a_club_that_has_lost_all_its_games(self) -> None:
+        said = self.advice(set(self.of("Dundalk")))
+        self.assertTrue(self.before_the_line(said).startswith("Every missing game is one of Dundalk's."))
+
+    def test_a_very_short_answer(self) -> None:
+        said = self.advice({number for number, _, _ in SEASON_GAMES[3:]})
+        self.assertIn("  3 games, ", said)
+        self.assertEqual(self.before_the_line(said), DONT)
+
+    def test_a_single_missing_game_which_two_clubs_share(self) -> None:
+        said = self.advice({1})
+        self.assertIn("Bohemians: 1 of 36 missing", said)
+        self.assertIn("Derry: 1 of 36 missing", said)
+        self.assertEqual(self.before_the_line(said), CHECK)
+
+    def test_results_gone_from_games_that_are_still_there_are_counted_apart(self) -> None:
+        dundalk = set(self.of("Dundalk")[:5])
+        said = self.advice(dundalk, lost=(100,))
+        self.assertIn("\n1 more game is still there, but without its result.\n", said)
+        said = self.advice(dundalk, lost=(100, 101, 102, 103, 104))
+        self.assertIn("\n5 more games are still there, but without their results.\n", said)
+        self.assertNotIn("have none in the refused download", said)
+        self.assertNotIn("still there", self.advice(dundalk))
