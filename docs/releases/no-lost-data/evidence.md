@@ -6,7 +6,7 @@ The release check of 30 December 2026, for the new restore guide (Part A of [the
 
 ## The tests
 
-**Version tested:** `724a003`, on 30 December 2026 from 06:16 to 06:27 UTC. Only papers in this folder have changed since.
+**Version tested:** `724a003`, on 30 December 2026 from 06:16 to 06:27 UTC. Since then, only papers in this folder and one test have changed: see [below](#after-the-pull-request-was-opened).
 
 | Command                             | Result                                                                                                                                                                                          |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -76,6 +76,16 @@ Gathered from all the reports:
   5. Can you type or copy a backup's long file name without a mistake?
   6. Can you tell from the list which backup is from before the trouble?
   7. The first block now fills over 20 lines of a phone's screen. Do you see that the answer is the name below it?
+
+## After the pull request was opened
+
+Added on 30 December 2026, after the owner had approved the rest of this page.
+
+- **GitHub's `store` check failed on `4aa0367`:** 2 tests failed and 23 passed. Both were `test_the_restore_guide_brings_the_football_files_back`, which looked for rclone's configuration file in the usual place. GitHub's machines keep such files somewhere else (`XDG_CONFIG_HOME`).
+- **The guide wasn't at fault.** It asks rclone where its file is. The platform-engineer tried its box with the file in another folder, and the football files came back.
+- **The mend is `332b272`.** The test now has a configuration file of its own. The failure was repeated here first (2 failed). After the mend, `make test-store` gave 25 passed with that setting and 25 without it.
+- **`make dbt-checks` passed on GitHub,** on `4aa0367`.
+- **The whole suite was not run here again.** GitHub runs all of it on the pull request's newest version, and it must be green before the merge.
 
 ## The verdicts, word for word
 
@@ -584,6 +594,32 @@ One, in `/home/user/beara_bones/docs/releases/no-lost-data/deployment-plan-1-res
 - **Postgres 17.** This machine has 16. GitHub's checks use 17.
 - **The new part about a stolen Pi, and the search on a drive.** I read both and didn't try them.
 - **The full suite and `make dbt-checks`.** I ran only the restore test's own tests (12 passed) and the restore guide's tests for the parts that I broke on purpose.
+
+### platform-engineer, after the pull request was opened (`332b272`)
+
+**VERDICT: PASS WITH CONDITIONS** for 332b272. The mend is right, and the release plan still holds. The conditions are at the end.
+
+1. **The cause is right, and the test proves as much as before.**
+   - With `XDG_CONFIG_HOME` set, the old test failed twice here, as on GitHub, and left its file in that folder. The mended one passed with it set and without, and left nothing there.
+   - It can still fail: when I made the guide's box leave a key behind in rclone's file, both cases failed.
+
+2. **The guide holds where `XDG_CONFIG_HOME` is set.** It never assumes the usual place, but asks rclone where its file is.
+   - With the file really in another folder, the guide's box brought the football files back in both cases.
+   - The commands that make and find the file also pointed to the right one.
+
+3. **The release plan still holds.**
+   - Since `7dd40db`, only this test and papers have changed. Nothing that runs on the Pi is different, so the release and the way back are the same.
+   - I corrected line 3 to `332b272`, uncommitted. The links to the guide stay at `7dd40db`.
+
+**Conditions before the merge:**
+
+- **All checks are green on the newest commit, once it is pushed.** When I looked, `check` and `e2e` were still running on the commit before.
+- **Three things in the pull request's description are mended:**
+  - Under "The way back", the link to the release plan can't be tapped. Stray backquote marks around its address make GitHub show it as plain text. The owner is told to save that link before merging.
+  - Every link to the plan must name the commit that holds the corrected line 3.
+  - "On `724a003`. Only papers … have changed since" is no longer true, as this test has changed too.
+
+**Not checked:** GitHub's own run of the mended test, as it isn't pushed yet. I ran only the mended test, not the whole suite. The local Postgres on this machine is stopped, and its log ends before the machine's last start at 08:47 UTC. I left it alone, and this test doesn't need it.
 
 ### ux-expert, first look (`d82f041`)
 

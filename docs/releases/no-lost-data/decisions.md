@@ -51,6 +51,7 @@ Word for word, in the order they were made.
 - Ruling 32: the small points of the second look go into pull request 2, which changes this guide's file anyway, and not into another round now: every reviewer says that they can wait, and each change to the guide means new links and a new check of everything — cost if wrong: until then, the guide has a few sentences that could be better; none can cost data.
 - Ruling 33 (corrects ruling 32): "none can cost data" was too strong. After a swap, somebody who types step 3's box again by mistake and then gives up is told GIVEN UP, and only the question in "Where am I?" and the four checks in "Later" keep them from deleting the original. It still waits for pull request 2, where "Give up" gets a safer look: nothing in the guide sends a reader that way, and it takes two wrong steps and a passed-over warning — cost if wrong: the changes made since the backup are gone for good.
 - Ruling 34: one sentence of stakeholder-summary.md is the qa-engineer's, not the product-advisor's: "a few sentences could be clearer" said too little — cost if wrong: none.
+- Ruling 35: after the owner approved the evidence, one test was mended (`332b272`), because it failed on GitHub: it looked for a configuration file in a place that GitHub's machines move. The guide and everything that runs on the Pi stayed the same, so the approval was not asked for again; the owner was told — cost if wrong: none for the site.
 
 ## Deferred minors
 

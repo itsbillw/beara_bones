@@ -1,6 +1,6 @@
 # Deployment plan: safer restore steps
 
-**Version being released (commit):** \_\_\_\_ (NEW: write it down at step 4). It brings in the branch `claude/funny-cerf-qu01zc`. The last version of it that was checked: `7dd40db`. If anything but papers changes after that, this plan has to be checked again
+**Version being released (commit):** \_\_\_\_ (NEW: write it down at step 4). It brings in the branch `claude/funny-cerf-qu01zc`. The last version of it that was checked: `332b272`. If anything but papers changes after that, this plan has to be checked again
 **Version to go back to (commit):** `ffbdfb3` (OLD)
 **Planned date and time:** as soon as the checks on the pull request are green, and you have approved the evidence. The Pi looks for new versions between 07:00 and 22:45 Spain time
 **Merged at:** \_\_\_\_ **Live at:** \_\_\_\_
