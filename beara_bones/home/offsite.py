@@ -60,8 +60,11 @@ def _rclone() -> str:
     return found
 
 
-def _store_env() -> dict[str, str]:
-    """rclone's configuration for the object store, as RCLONE_CONFIG_<REMOTE>_* variables."""
+def store_env() -> dict[str, str]:
+    """rclone's configuration for the object store, as RCLONE_CONFIG_<REMOTE>_* variables.
+
+    A box in docs/deployment.md uses it too ("Restoring from off-site").
+    """
     try:
         conn = object_store.connection_settings()
     except object_store.ObjectStoreNotConfigured as exc:
@@ -100,7 +103,7 @@ def copy_offsite(
 ) -> str:
     """Copy the dumps and the football bucket to the remote and prune what is past retention; a summary."""
     rclone = _rclone()
-    env = {**os.environ, **_store_env()}
+    env = {**os.environ, **store_env()}
     remote = remote.rstrip("/")
     stamp = (now or datetime.now(UTC)).strftime(STAMP_FORMAT)
     bucket = object_store.football_bucket()

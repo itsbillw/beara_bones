@@ -117,7 +117,9 @@ def _first_block() -> str:
 
 
 def _all_boxes() -> list[str]:
-    return [box for part in _parts().values() for box in _boxes_in(part)]
+    """Those of the restore guide, and of the part that it sends the owner of a lost Pi to."""
+    off_site = (REPO / "docs/deployment.md").read_text().split("\n### Restoring from off-site\n")[1].split("\n## ")[0]
+    return [box for part in [*_parts().values(), off_site] for box in _boxes_in(part)]
 
 
 # --- A server to type on ---
@@ -750,6 +752,10 @@ def test_where_am_i_has_an_answer_for_every_state() -> None:
             assert "again every few minutes" in advice, state
         elif "before" in spare:
             assert (STEP_8 if swapped and pause == "ON" else LATER) in advice, state
+            assert swapped or "keep the copy of the backup" in advice, state
+        elif not spare and copy == "there":  # with "LOADED" the reader was in "Later", else the copy is still needed
+            assert ("#step-1-pause" in advice) == (last != "LOADED"), state
+            assert (LATER in advice) == (last == "LOADED"), state
         elif spare == {"restored"} and step_9:
             assert "#step-9-only-if" in advice, state
         elif spare == {"restored"} and last != "LOADED":  # nothing can be loaded without the copy
@@ -891,7 +897,7 @@ def test_the_rules_for_every_box() -> None:
             if command[0] == "rm":
                 assert not re.search(r"[*?$\[]", " ".join(command)), command  # each file by its name
                 assert all(option == "-f" for option in command[1:] if option.startswith("-")), command
-            if "sudo" in command and "systemctl" not in command:
+            if "sudo" in command and "systemctl" not in command and command[:3] != ["sudo", "apt", "install"]:
                 _only_the_list_of_databases(command)
 
 
