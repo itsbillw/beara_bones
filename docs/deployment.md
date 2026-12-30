@@ -1222,10 +1222,10 @@ These steps load the backup beside the live database, look at it there, and then
 ### Is a restore what you need?
 
 - **Accounts or settings were deleted or spoiled, and you can't put them right by hand:** yes.
-- **Football results are wrong or missing:** no. They can be built again without a restore. Type [the first block](#step-0-sign-in-and-choose-the-backup), then `make rebuild-football`.
+- **Football results are wrong or missing:** no. They can be built again without a restore. Type [the first block](#step-0-sign-in-and-choose-the-backup), then `make rebuild-football`. Good is a last line that says "Rebuild completed.", and just above it one with "0 failed; published 17 tables", or another number of tables. Anything else: [stop](#what-stop-means).
 - **The site is down:** not yet. Go to [When the site is down](#when-the-site-is-down) first, which finds out why.
 - **A release removed or changed something in the database:** no. Step 4 would do the same to the backup. [Stop](#what-stop-means), and ask Claude.
-- **The releases were paused before you began here,** for example because somebody went back to an older version of the site: [stop](#what-stop-means), and ask Claude. The end of these steps takes the pause off, and the Pi would bring the newer version back.
+- **The releases were paused before you began here,** for example because somebody went back to an older version of the site: [stop](#what-stop-means), and ask Claude. The end of these steps takes the pause off, and the Pi would bring the newer version back. Not sure? Type [the first block](#step-0-sign-in-and-choose-the-backup), then `ls .deploy-hold`. "No such file" means that there is no pause.
 - **The Pi or its disk is lost:** go to [After losing the Pi](#after-losing-the-pi).
 
 **What it costs:**
@@ -1469,6 +1469,8 @@ First comes the live database, then the restored one. Look at the restored one:
    sudo systemctl stop beara-web beara-worker beara-dagster.target
    ```
 
+   It prints nothing, and can take a minute and a half.
+
 4. **Check that they have stopped:**
 
    ```bash
@@ -1524,9 +1526,10 @@ It takes a few minutes. Look at the last lines:
 
 1. Reload the [football page](#what-the-words-mean). It must show its league table.
 2. Sign in, with "Owner sign-in" at the bottom of the page and the password from step 4.
+3. See whether what you restored for is right again, such as an account that had been deleted.
 
-- Both work: go on to step 10.
-- One of them doesn't: wait two minutes and try again. If it still doesn't, go on to step 9.
+- All three are right: go on to step 10.
+- One of them isn't: wait two minutes and try again. If it still isn't, go on to step 9.
 
 ### Step 9. Only if something is wrong: swap back
 
@@ -1541,6 +1544,8 @@ This puts the old database back as it was. What has changed on the site since st
    ```bash
    sudo systemctl stop beara-web beara-worker beara-dagster.target
    ```
+
+   It prints nothing, and can take a minute and a half.
 
 3. **Swap back:**
 
@@ -1580,7 +1585,7 @@ Two things are left on the Pi: the old database, and the copy of the backup. Bot
 
 1. The football page shows its league table.
 
-2. You can sign in.
+2. You can sign in, and what you restored for is right again.
 
 3. One football update has finished well since the restore. The nightly one runs at 23:45. [How this works](https://itsbillw.eu/data/how-it-works) lists the newest runs: they must be from after the restore, and say "Passed". (On another server, use its own address.)
 
@@ -1674,7 +1679,7 @@ There is no live database to protect then, so the steps are nearly the same. **D
    mkdir -m 700 -p ~/old-backups
    ```
 
-   Then copy the files into that folder. If they are off-site, [Restoring from off-site](#restoring-from-off-site) says how. If they are on a drive, connect it, and type `lsblk`. Find the drive by its size. Its folder is under `MOUNTPOINTS`, on the same line or one just below. **No folder there?** Then the Pi hasn't opened the drive. [Stop](#what-stop-means), and ask Claude. Otherwise type this, with that folder in place of `/mnt/drive`:
+   Then copy the files into that folder. If they are off-site, [Restoring from off-site](#restoring-from-off-site) says how. If they are on a drive, connect it, and type `lsblk`. Find the drive by its size. Its folder is under `MOUNTPOINTS`, on the same line, or on one below it that begins with the same name, such as `sda1` under `sda`. **No folder there?** Then the Pi hasn't opened the drive. [Stop](#what-stop-means), and ask Claude. Otherwise type this, with that folder in place of `/mnt/drive`:
 
    ```bash
    find "/mnt/drive" -type f -name '*-20??????T??????Z.sql.gz' -exec cp {} ~/old-backups/ \; 2> /dev/null; ls -1 ~/old-backups
@@ -1726,7 +1731,7 @@ There is no live database to protect then, so the steps are nearly the same. **D
    - Only `SEARCHED`: is the drive connected, and its name right? Then type both boxes again. If it says so again, [stop](#what-stop-means): the files can be there all the same, in another form or closed to you. If they are lost, ask Claude about downloading them again.
    - Anything else, such as two lines with `R=`: [stop](#what-stop-means), and ask Claude which to take.
 
-6. **Do step 0, and leave out step 1.** Choose the newest file from before you lost the old Pi. A newer one could hold the new Pi's empty database.
+6. **Do step 0, and leave out step 1,** unless self-deploying is set up already. Choose the newest file from before you lost the old Pi. A newer one could hold the new Pi's empty database.
 
 7. **Do steps 2 to 7.** Step 5 has nothing to compare with. The live database holds only what the setting up put into it, or gives an "ERROR", so look at the restored one alone.
 
@@ -1738,7 +1743,7 @@ There is no live database to protect then, so the steps are nearly the same. **D
 
    Nobody has timed it. If the connection drops, sign in, type the first block, and then only `make rebuild-football`. Good is a last line that says "Rebuild completed.", and just above it one with "0 failed; published 17 tables", or another number of tables. Then look at the site, as step 8 says. If it says "0 loaded, 0 empty" and "0 failed" instead, it found no football files in the store that it can use: do item 5, and then only `make rebuild-football` again. If it says so again: [stop](#what-stop-means).
 
-9. **Leave out step 10,** as there is no pause. Set up the two parts that you left out in item 3: first [Off-site backups and the restore test](#off-site-backups-and-the-restore-test), with the old name after `createdb -O`, then [Self-deploying](#self-deploying). If you fetched the backups from off-site, rclone and its configuration are there already. The empty database is now the spare: [delete it](#later-delete-the-old-database) when the four things there are true.
+9. **Leave out step 10, if you left out step 1.** Set up the two parts that you left out in item 3: first [Off-site backups and the restore test](#off-site-backups-and-the-restore-test), with the old name after `createdb -O`, then [Self-deploying](#self-deploying). If you fetched the backups from off-site, rclone and its configuration are there already. The empty database is now the spare: [delete it](#later-delete-the-old-database) when the four things there are true. If the new database has another name, the Pi never deletes the old files in `backups/`. Ask Claude to, once you are happy.
 
 ## Alerts
 

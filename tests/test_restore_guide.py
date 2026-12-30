@@ -55,13 +55,16 @@ the backup
 """
 
 # The real one runs anything as the administrator. This one runs two database tools, keeps a note of the
-# services, and refuses everything else.
+# services, and refuses everything else. As the real one does, it ends in an error after a service that isn't there.
 SUDO = """\
 #!/bin/bash
 echo "sudo $*" >> "$STAND_INS/calls"
 case "$1 $2 $3" in
   "-u postgres psql" | "-u postgres dropdb") shift 2; exec env {admin} "$@" ;;
-  "systemctl start "* | "systemctl stop "*) for unit in "${{@:3}}"; do echo "$2" > "$STAND_INS/$unit"; done ;;
+  "systemctl start "* | "systemctl stop "*) failed=0; for unit in "${{@:3}}"; do
+      if [ -e "$STAND_INS/$unit" ]; then echo "$2" > "$STAND_INS/$unit"; else
+        echo "Failed to $2 $unit: Unit $unit not found." >&2; failed=5; fi
+    done; exit "$failed" ;;
   *) echo "the stand-in for sudo doesn't run: $*" >&2; exit 97 ;;
 esac
 """
@@ -396,8 +399,12 @@ def test_an_older_spare_is_found_before_anything_begins(server: Server) -> None:
 def test_the_pause_and_the_football_lock(server: Server) -> None:
     pause, football = _boxes("Step 1.")
     assert football == _boxes("Step 6.")[0]
+    look = "ls .deploy-hold"  # was there a pause before the reader began?
+    assert f'`{look}`. "No such file" means that there is no pause' in _part("Is a restore what you need?")
+    assert "No such file" in server.type(look)
     server.type(pause)
     assert server.paused()
+    assert server.type(look).splitlines()[-1] == ".deploy-hold"
     lock = server.root / "data/football/.refresh.lock"
     assert server.type(football).splitlines()[-1] == "FREE"
     with PipelineLock(lock):
@@ -517,7 +524,8 @@ def test_a_second_load_does_not_disturb_the_first(server: Server) -> None:
 
 @pytest.fixture(scope="module")
 def ready(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Server, str]]:
-    """After step 4: the server, and what step 4 showed. Two accounts, one made since the backup."""
+    """After step 4: the server, and what step 4 showed. Since the backup, an account was made and a release
+    has added a table."""
     with _new_server(tmp_path_factory.mktemp("restore")) as server:
         server.make_database(server.db)
 
@@ -541,7 +549,9 @@ def ready(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Server, st
                 " is_active, date_joined) VALUES (%s, '', false, '', '', '', false, true, now())"
             )
             conn.execute(account, ["owner"])
+            manage("migrate", "admin", "zero")
             manage("backup_db", "--dir", str(server.root / "backups"))
+            manage("migrate")
             conn.execute(account, ["newcomer"])
         (made,) = (server.root / "backups").iterdir()
         server.choose(made.name)
@@ -553,8 +563,10 @@ def ready(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Server, st
 
 def test_the_restored_database_is_brought_up_to_date(ready: tuple[Server, str]) -> None:
     server, shown = ready
-    assert "No migrations to apply" in shown
+    assert re.search(r"Applying admin\.0001_initial\.+ OK", shown)
     assert shown.splitlines()[-1] == "READY"
+    assert server.ask(server.restored, "SELECT count(*) FROM django_admin_log") == "0"
+    assert "No migrations to apply" in server.type(_box("Step 4.", " migrate"))
 
 
 def test_nobody_is_signed_in_after_a_restore(ready: tuple[Server, str]) -> None:
@@ -640,6 +652,14 @@ def test_the_swap_and_the_swap_back_change_the_names(loaded: Server) -> None:
     assert server.calls().endswith(f"sudo systemctl start {services}\nmake publish-marts\n")
     assert server.type(_box(*SWAP_BACK)).splitlines()[-1] == "SWAPPED BACK"
     assert server.holds() == {server.db: "the live one", server.restored: "the backup"}
+
+
+def test_nothing_is_published_after_a_start_that_failed(server: Server) -> None:
+    """As on a Pi without Dagster. Else the answer of `make` would hide that one of the three isn't running."""
+    (server.stand_ins / "beara-dagster.target").unlink()
+    for box in (_box("Step 8.", "systemctl start"), _box("After losing the Pi", "systemctl start")):
+        assert "Unit beara-dagster.target not found" in server.type(box)
+    assert "make " not in server.calls()
 
 
 @pytest.mark.parametrize(("step", "answer"), [(SWAP, "NOT SWAPPED"), (SWAP_BACK, "NOT SWAPPED BACK")])
@@ -762,6 +782,12 @@ def test_finishing_leaves_no_copy_behind(loaded: Server) -> None:
     server.type(_box(later, "rmdir"))
     assert server.holds() == {server.db: "the backup"}
     assert not server.copy.exists()
+
+
+def test_the_reader_is_asked_whether_the_trouble_is_over() -> None:
+    """A site that opens can still lack what the restore was for. Asked before the end, and before no return."""
+    for text in (_part("Step 8.").split("**Only now look")[1], _part("Later:").split("**Now delete")[0]):
+        assert "what you restored for is right again" in text
 
 
 def test_where_am_i_tells_the_states_apart(loaded: Server) -> None:
@@ -962,6 +988,13 @@ def test_a_new_pi_never_swaps_back() -> None:
     before_the_boxes = _part("Step 9.").split("```")[0]
     (warning,) = [line for line in before_the_boxes.splitlines() if "(#after-losing-the-pi)" in line]
     assert "(#what-stop-means)" in warning
+
+
+def test_a_new_pi_that_deploys_by_itself_is_paused() -> None:
+    items = re.split(r"^(?=\d+\. )", _part("After losing the Pi"), flags=re.MULTILINE)[1:]
+    (begin,) = [item for item in items if "leave out step 1," in item]
+    assert "unless self-deploying is set up already" in begin
+    assert "Leave out step 10, if you left out step 1" in items[-1]  # or the pause would stay on
 
 
 def test_a_new_pi_sends_nothing_off_site_before_the_restore() -> None:
