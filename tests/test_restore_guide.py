@@ -1316,6 +1316,23 @@ def test_a_drive_tells_plain_football_files_from_a_stores_own_folders(tmp_path: 
     assert _type_plainly("unset R", search) == ""  # after a new sign-in
 
 
+def test_a_folders_name_on_a_drive_is_never_a_command(tmp_path: Path) -> None:
+    """The guide has the reader type the line that the search prints, and anybody may have named the folder."""
+    chosen, search = (_box("After losing the Pi", words) for words in ('R="/mnt/drive"', "SEARCHED"))
+    drive, harm = tmp_path / "drive", tmp_path / "harm"
+    orders = f"touch {str(harm).replace('/', '${HOME:0:1}')}"  # a name can't hold a slash, and needn't
+    for name in (f"$({orders})", f"`{orders}`", f'"; {orders}; "', f"'; {orders}; '", "it's !! a b  "):
+        folder = drive / name
+        (folder / "football/raw").mkdir(parents=True)
+        (folder / "football/raw/page.json").touch()
+        line, last = _type_plainly("HOME=/", chosen.replace("/mnt/drive", str(drive)), search).splitlines()
+        assert line.startswith("R=") and last == "SEARCHED"
+        typed = _type_plainly("HOME=/", line, 'printf "%s" "$R"')
+        assert not harm.exists(), line
+        assert typed == str(folder)
+        shutil.rmtree(folder)
+
+
 def test_every_answer_of_the_search_has_its_advice() -> None:
     items = re.split(r"^(?=\d+\. )", _part("After losing the Pi"), flags=re.MULTILINE)
     (item,) = [item for item in items if "SEARCHED" in item]

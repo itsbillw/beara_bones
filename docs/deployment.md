@@ -1756,7 +1756,7 @@ There is no live database to protect then, so the steps are nearly the same. **D
    Then see in what form they are there. This only looks, and can take some minutes:
 
    ```bash
-   : "${R:?type the box above first}"; find "$R" -type f -path '*/football/raw/*.json' 2> /dev/null | sed 's#/football/raw/.*#"#; s#^#R="#' | sort -u; find "$R" -type f -name node_key 2> /dev/null | sed 's#/node_key$##; s#^#GARAGE: #'; echo SEARCHED
+   : "${R:?type the box above first}"; find "$R" -type f -path '*/football/raw/*.json' 2> /dev/null | sed 's#/football/raw/.*##' | sort -u | while IFS= read -r d; do echo "R=${d@Q}"; done; find "$R" -type f -name node_key 2> /dev/null | sed 's#/node_key$##; s#^#GARAGE: #'; echo SEARCHED
    ```
 
    - One line that begins with `R=`: they are plain files. Type `sudo apt install -y rclone && rclone config touch`, and then that whole line. Then do item 2 of "The football files" in [Restoring from off-site](#restoring-from-off-site).
