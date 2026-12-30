@@ -1,6 +1,6 @@
 # Trial of the restore steps
 
-**Date:** 30 December 2026. **Guide:** [Restore a database backup](../../deployment.md#restore-a-database-backup). First as it was at `2a553bf`. The parts that went wrong were then done again with the mended text, `8f8c6dc`, and the box for a drive (7) once more at `bd69616`.
+**Date:** 30 December 2026. **Guide:** [Restore a database backup](../../deployment.md#restore-a-database-backup). First as it was at `2a553bf`. The parts that went wrong were then done again with the mended text, `8f8c6dc`, but for four where only words had changed, and the box for a drive (7) once more at `bd69616`.
 **Who:** an AI tester who hadn't written the guide, following it word for word. **Where:** on a private copy, never on the Pi.
 
 ## In short
