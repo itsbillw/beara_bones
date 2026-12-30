@@ -250,8 +250,15 @@ def test_the_offsite_backup_copies_the_football_bucket(real_store, tmp_path):
 
 
 @needs_store
-def test_the_restore_guide_brings_the_football_files_back(real_store, monkeypatch, tmp_path):
-    """The guide's own box, from an encrypted off-site copy into the new store ("Restoring from off-site")."""
+@pytest.mark.parametrize("cloud", ["a folder", "a bucket"])
+def test_the_restore_guide_brings_the_football_files_back(real_store, monkeypatch, tmp_path, cloud):
+    """The guide's own box, from an encrypted off-site copy into the new store ("Restoring from off-site").
+
+    The copy is in a folder, as with SFTP, or in a bucket, as with most storage companies. A folder that isn't
+    there is "not found" in the first, and only empty in the second.
+    """
+    from home import offsite
+
     guide = (REPO / "docs/deployment.md").read_text()
     boxes = _boxes_in(guide.split("\n### Restoring from off-site\n")[1].split("\n## ")[0])
     (box,) = [box for box in boxes if "NOT COPIED" in box]
@@ -264,29 +271,42 @@ def test_the_restore_guide_brings_the_football_files_back(real_store, monkeypatc
     def rclone(*command: str) -> None:
         subprocess.run(["rclone", *command], check=True, capture_output=True)
 
-    def answer(*lines: str) -> str:
+    def answer(*lines: str) -> list[str]:
         text = "\n".join(["DB=unused", site, chosen, *lines, box])
         shown = subprocess.run(["bash", "-c", text], cwd=REPO, capture_output=True, text=True, check=False)
         assert secret not in shown.stdout + shown.stderr
-        return shown.stdout
+        return shown.stdout.splitlines()
 
-    rclone("config", "create", "offsite", "crypt", f"remote={tmp_path / 'cloud'}", "password=made-up", "--obscure")
+    place = str(tmp_path / "cloud")
+    if cloud == "a bucket":
+        for name, value in offsite.store_env().items():
+            monkeypatch.setenv(name.replace("BEARASTORE", "CLOUD"), value)
+        place = f"cloud:offsite-{uuid.uuid4().hex}/of-the-site"
+    rclone("config", "create", "offsite", "crypt", f"remote={place}", "password=made-up", "--obscure")
     settings = tmp_path / ".config/rclone/rclone.conf"
     before = settings.read_text()
-    assert answer().splitlines() == [f"{bucket}/", "NOT COPIED"]  # the store answers, and there is no old copy
+    nothing_there = [f"{bucket}/", "NOT COPIED"]  # the new store answers, and there is no old copy
+    rclone("mkdir", "offsite:")
+    assert answer() == nothing_there
+    rclone("mkdir", f"offsite:beara/{bucket}")
+    assert answer() == nothing_there  # an empty folder is no copy either
 
+    drive = tmp_path / "my copies"
     files = {"raw/Résumé (final) 100%.json": b"one", "raw/league=39/page-001.json": b"{}", "big": os.urandom(6 << 20)}
     for name, data in files.items():
-        (tmp_path / "old" / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / "old" / name).write_bytes(data)
-    rclone("copy", str(tmp_path / "old"), f"offsite:beara/{bucket}")
-    for _ in range(2):
-        assert answer().splitlines() == [f"{bucket}/", "COPIED"]
+        (drive / bucket / name).parent.mkdir(parents=True, exist_ok=True)
+        (drive / bucket / name).write_bytes(data)
+    rclone("copy", str(drive / bucket), f"offsite:beara/{bucket}")
+    assert answer("R=offsite:another") == nothing_there
+    assert list(real_store.list_objects(bucket)) == []
+    for old in ("offsite:beara", "offsite:beara/", drive):  # and plain files on a drive
+        first, one_of_them, last = answer(f'R="{old}"')
+        assert (first, last) == (f"{bucket}/", "COPIED") and one_of_them in files
         assert {key: object_store.get_bytes_object(real_store, bucket, key) for key in files} == files
         real_store.remove_object(bucket, "big")  # as if it had broken off: the same box brings the rest
     assert settings.read_text() == before  # no key is left behind
 
-    assert answer("export S3_FOOTBALL_BUCKET=not-made-yet").splitlines() == ["NOT COPIED"]
-    assert answer("export S3_ACCESS_KEY=GK000000000000000000000000").splitlines() == ["NOT COPIED"]
-    assert answer("export S3_ENDPOINT=").splitlines() == ["NOT COPIED"]  # not in .env yet
+    assert answer("export S3_FOOTBALL_BUCKET=not-made-yet") == ["NOT COPIED"]
+    assert answer("export S3_ACCESS_KEY=GK000000000000000000000000") == ["NOT COPIED"]
+    assert answer("export S3_ENDPOINT=") == ["NOT COPIED"]  # not in .env yet
     assert not real_store.bucket_exists("not-made-yet")

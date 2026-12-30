@@ -863,6 +863,52 @@ def test_a_new_pi_sends_nothing_off_site_before_the_restore() -> None:
     assert not any(link in item for item in items if item not in (setting_up, items[-1]) for link in later)
 
 
+def _type_plainly(*lines: str) -> str:
+    """What a new shell answers. No server is needed for a box that only looks at files."""
+    return subprocess.run(["bash", "-ic", "\n".join(lines)], capture_output=True, text=True, check=False).stdout
+
+
+def test_a_drive_tells_plain_football_files_from_a_stores_own_folders(tmp_path: Path) -> None:
+    """Plain files can be copied into the new store. Out of a store's own folders nobody can copy a file."""
+    chosen, search = (_box("After losing the Pi", words) for words in ("R=/mnt/drive", "SEARCHED"))
+    page = "raw/api_football/fixtures/league=39/season=2024/pulled_at=20261228T214500Z/page-001.json"
+
+    def answer(drive: str) -> list[str]:
+        (tmp_path / drive).mkdir(exist_ok=True)
+        return _type_plainly(chosen.replace("/mnt/drive", shlex.quote(str(tmp_path / drive))), search).splitlines()
+
+    def put(name: str) -> str:
+        (tmp_path / name).parent.mkdir(parents=True)
+        (tmp_path / name).touch()
+        return str(tmp_path / name)
+
+    put(f"plain/my copies/football/{page}")
+    put("plain/my copies/football/crests/team_1.png")
+    line, last = answer("plain")
+    assert last == "SEARCHED"
+    # The line can be typed as it stands: it is what the box for copying asks for.
+    assert _type_plainly(line, 'echo "$R"').strip() == str(tmp_path / "plain/my copies")
+
+    put("garage/disk/store/meta/node_key")
+    put("garage/disk/store/data/a3/5f/a35f00")
+    assert answer("garage") == [f"GARAGE: {tmp_path}/garage/disk/store/meta", "SEARCHED"]
+
+    put(f"minio/disk/football/{page}/xl.meta")  # another store's: here the page is a folder
+    assert answer("minio") == ["SEARCHED"]
+    assert answer("empty") == ["SEARCHED"]
+    assert _type_plainly("unset R", search) == ""  # after a new sign-in
+
+
+def test_every_answer_of_the_search_has_its_advice() -> None:
+    items = re.split(r"^(?=\d+\. )", _part("After losing the Pi"), flags=re.MULTILINE)
+    (item,) = [item for item in items if "SEARCHED" in item]
+    plain, garage, nothing, other = re.findall(r"^   - (.*)$", item, flags=re.MULTILINE)
+    assert "`R=`" in plain and "(#restoring-from-off-site)" in plain and "(#what-stop-means)" not in plain
+    assert "`GARAGE:`" in garage and "(#what-stop-means)" in garage and "(#2-object-storage)" in garage
+    assert "`SEARCHED`" in nothing and "(#what-stop-means)" in nothing
+    assert "Anything else" in other and "(#what-stop-means)" in other
+
+
 # --- Rules for the words of the boxes ---
 
 
