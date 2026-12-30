@@ -13,10 +13,10 @@ The object store is reached as an rclone remote named ``bearastore``, configured
 variables from the ``S3_*`` settings, so its keys never appear on a command line.
 
 ``restore_latest`` (``manage.py restore_test``, twice a month) fetches the newest dump from the remote,
-loads it with ``psql`` into a scratch database (``RESTORE_TEST_DB_NAME``, created once by an admin, owned
-by the app's database user and marked with the comment ``SCRATCH_MARKER``), checks that every table is
-there with users and a publish in it, and empties the scratch database again, whether or not the check
-passed.
+checks that it was not cut short, loads it with ``psql`` into a scratch database (``RESTORE_TEST_DB_NAME``,
+created once by an admin, owned by the app's database user and marked with the comment ``SCRATCH_MARKER``),
+checks that every table is there with users and a publish in it, and empties the scratch database again,
+whether or not the check passed.
 """
 
 import gzip
@@ -44,6 +44,7 @@ RETENTION_DAYS = 90
 MAX_DUMP_AGE = timedelta(hours=36)
 STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 SCRATCH_MARKER = "beara restore test scratch"  # the scratch database's comment; any other database is refused
+DUMP_END = "PostgreSQL database dump complete"  # pg_dump writes this last, so a dump without it was cut short
 DIRECTORY_NOT_FOUND = 3  # rclone's exit code when the path doesn't exist yet
 _DUMP_NAME = re.compile(r"^.+-(\d{8}T\d{6}Z)\.sql\.gz$")
 
@@ -59,8 +60,11 @@ def _rclone() -> str:
     return found
 
 
-def _store_env() -> dict[str, str]:
-    """rclone's configuration for the object store, as RCLONE_CONFIG_<REMOTE>_* variables."""
+def store_env() -> dict[str, str]:
+    """rclone's configuration for the object store, as RCLONE_CONFIG_<REMOTE>_* variables.
+
+    A box in docs/deployment.md uses it too ("Restoring from off-site").
+    """
     try:
         conn = object_store.connection_settings()
     except object_store.ObjectStoreNotConfigured as exc:
@@ -99,7 +103,7 @@ def copy_offsite(
 ) -> str:
     """Copy the dumps and the football bucket to the remote and prune what is past retention; a summary."""
     rclone = _rclone()
-    env = {**os.environ, **_store_env()}
+    env = {**os.environ, **store_env()}
     remote = remote.rstrip("/")
     stamp = (now or datetime.now(UTC)).strftime(STAMP_FORMAT)
     bucket = object_store.football_bucket()
@@ -240,12 +244,18 @@ def restore_latest(
                 shutil.copyfileobj(src, dst)
         except (OSError, EOFError, zlib.error) as exc:
             raise OffsiteFailed(f"could not read {name}: {exc}") from exc
+        # A file can be sound, and load without an error, with the end of the dump missing.
+        with plain.open("rb") as tail:
+            tail.seek(max(0, plain.stat().st_size - 2000))
+            if DUMP_END.encode() not in tail.read():
+                raise OffsiteFailed(f"{name} is cut short: it doesn't end with '{DUMP_END}'")
         try:
             _empty(scratch)
         except psycopg.Error as exc:
             raise OffsiteFailed(
                 f"could not use the scratch database {scratch_name}: {exc}. Create it once with "
-                f"sudo -u postgres createdb -O {live_db.get('USER') or '<db user>'} {scratch_name}"
+                f"sudo -u postgres createdb -O {live_db.get('USER') or '<db user>'} {scratch_name} "
+                f'"{SCRATCH_MARKER}"'
             ) from exc
         passfile = _passfile(scratch_db)
         try:
@@ -257,6 +267,8 @@ def restore_latest(
                     "--no-psqlrc",
                     "-v",
                     "ON_ERROR_STOP=1",
+                    "-v",
+                    "VERBOSITY=terse",  # or an error quotes the row that it is about
                     "--single-transaction",
                     *(["--host", str(live_db["HOST"])] if live_db.get("HOST") else []),
                     *(["--port", str(live_db["PORT"])] if live_db.get("PORT") else []),
