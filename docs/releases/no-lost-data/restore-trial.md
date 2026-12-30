@@ -7,7 +7,7 @@
 
 **The steps work.** A whole restore ended with the right football page, and the account that had been deleted was back. The site was down for 20 seconds. On the Pi it will be longer: nobody has timed it there.
 
-**Nothing that went wrong could harm the live database.** Bad backups, wrong names, dropped connections and steps typed twice all left it exactly as it was.
+**In an ordinary restore, nothing that went wrong could harm the live database.** Bad backups, wrong names, dropped connections and steps typed twice all left it exactly as it was.
 
 **Ten things in the guide were mended.** The two that mattered most:
 
@@ -44,7 +44,7 @@
 | 9   | Setting up the database: pasted line by line, the second line of a box became the password of the database's user                                 | The second line waits for the first. A test checks it                                                               |
 | 10  | An off-site folder with a space in its name broke three boxes. And "item 8 if that one sent you here" couldn't be answered after signing in again | The name is in quotes, and a test checks it. The answer asks whether step 7 is done                                 |
 
-Each part was done again after its mend. In 2, 6 and 8, and in the answer in 10, only words changed.
+Each part was done again after its mend, but for 2, 6, 8 and the answer in 10. Only words changed there.
 
 Two smaller ones: the off-site logs opened in a reader that a phone can't easily leave, and step 0 had a sentence about a date that is no longer shown.
 
@@ -102,15 +102,15 @@ The live database had 36 tables and 8,565 rows before all of these, and the same
 
 A new, empty server was set up from the guide. All nine items were followed, but for self-deploying.
 
-| Part                  | What came back                                                                                                                                                                     |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The database backups  | Fetched from an encrypted off-site copy, and with the new box from a drive with a space in its name. The name of the old database user was found, although some files were damaged |
-| The football files    | `COPIED` from both places, 46 files. With a wrong name, or the store stopped: `NOT COPIED`                                                                                         |
-| Steps 2 to 7          | As above                                                                                                                                                                           |
-| Building the football | "0 failed; published 17 tables", after 19 seconds                                                                                                                                  |
-| The site              | The right football page, and signing in worked                                                                                                                                     |
-| The database          | The same as the old one, but for the notes of newer football updates                                                                                                               |
-| The off-site backup   | Set up again as the guide says. Its restore test passed                                                                                                                            |
+| Part                  | What came back                                                                                                                                                                                                 |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The database backups  | Fetched from an encrypted off-site copy, and with the new box from a folder that stood in for a drive, with a space in its name. The name of the old database user was found, although some files were damaged |
+| The football files    | `COPIED` from both places, 46 files. With a wrong name, or the store stopped: `NOT COPIED`                                                                                                                     |
+| Steps 2 to 7          | As above                                                                                                                                                                                                       |
+| Building the football | "0 failed; published 17 tables", after 19 seconds                                                                                                                                                              |
+| The site              | The right football page, and signing in worked                                                                                                                                                                 |
+| The database          | The same as the old one, but for the notes of newer football updates                                                                                                                                           |
+| The off-site backup   | Set up again as the guide says. Its restore test passed                                                                                                                                                        |
 
 ## Releasing this change, and going back
 
@@ -124,6 +124,7 @@ Tried on the same copy, for the [deployment plan](deployment-plan-1-restore.md):
 - **A real Pi:** its processor, its speed, its version of Linux (the trial had Ubuntu 24.04), and the server's own settings. So there are no times for the Pi.
 - **The real database,** its size and its backups.
 - **A real phone app.** The terminal was as narrow as a phone's, but was a computer's.
+- **A real drive.** It was a folder on the same computer, already open, so `lsblk` listed it. What the guide says about a drive that the Pi hasn't opened wasn't tried.
 - **A real off-site company.** The encrypted copy was in a folder on the same computer.
 - **A football update from the internet after a restore,** and so item 3 of "Later".
 - **On the new Pi:** installing programs from the internet, fetching the project from GitHub, Dagster, self-deploying, and a new Pi whose football files are lost.
