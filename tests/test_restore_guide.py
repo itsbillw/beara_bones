@@ -368,6 +368,12 @@ def test_a_mistyped_file_name_never_checks_an_earlier_copy(server: Server) -> No
     assert "Copy of the backup: not there" in shown
 
 
+def test_each_backup_stands_on_a_line_of_its_own(server: Server) -> None:
+    """Only its name: a longer line breaks on a phone, in the middle of the name that has to be copied."""
+    server.write_backup()
+    assert server.type(_box("Step 0.", "ls ")).splitlines()[-1] == server.backup.name
+
+
 def test_the_copy_of_the_backup_is_private(server: Server) -> None:
     server.write_backup()
     server.choose()
@@ -445,6 +451,17 @@ def test_the_load_runs_as_the_sites_user(server: Server) -> None:
     server.write_backup(extra=f"COPY (SELECT 1) TO PROGRAM 'touch {server.root}/harm';")
     server.choose()
     assert server.load() == "LOAD FAILED"
+
+
+def test_the_shell_adds_no_words_to_the_loads_own(server: Server) -> None:
+    """Its notes about a background job repeat the whole box, LOAD FAILED included, under a load that went well."""
+    server.make_database(server.db)
+    server.write_backup()
+    server.choose()
+    server.create_restored()
+    shown = server.type(_box("Step 3.", "nohup"), "wait")
+    assert server.wait_for_the_load() == "LOADED"
+    assert "[1]" not in shown and "LOAD FAILED" not in shown
 
 
 def test_a_load_without_a_copy_of_the_backup_has_an_answer(server: Server) -> None:

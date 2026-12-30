@@ -512,8 +512,8 @@ The first upload of the bucket can take hours, hence the backup's 6-hour limit; 
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now beara-offsite-backup.timer beara-restore-test.timer
-sudo systemctl start beara-offsite-backup.service && journalctl -u beara-offsite-backup -n 20
-sudo systemctl start beara-restore-test.service && journalctl -u beara-restore-test -n 20
+sudo systemctl start beara-offsite-backup.service && journalctl -u beara-offsite-backup -n 20 --no-pager
+sudo systemctl start beara-restore-test.service && journalctl -u beara-restore-test -n 20 --no-pager
 ```
 
 Good is a last line like `Copied the dumps and the football bucket to offsite:beara`, then `Restored beara_bones-20261222t033000z.sql.gz (2h old): 17 tables, 1 users, 57 publishes`. `make offsite-backup` and `make restore-test` run the same commands.
@@ -1241,7 +1241,7 @@ These steps load the backup beside the live database, look at it there, and then
 - You can copy each grey box whole. Type one box at a time, and wait until you can type again.
 - Many boxes end in a word in capitals, such as `CREATED`. The list below the box says what to do then. Lines that begin with `INFO` or `warning`, and "could not change directory", don't matter.
 - "type the first block again" in an answer: nothing was done. Type [the first block](#step-0-sign-in-and-choose-the-backup), then the same box again.
-- `sudo` runs a command as the Pi's administrator. It may ask for a password: see [Good to know](#good-to-know) further up.
+- `sudo` runs a command as the Pi's administrator. It may ask for a password: see [Good to know](#good-to-know) further up. After "3 incorrect password attempts" it has done nothing: type the same box again.
 - A line with only `>`: part of the box is missing. Press Ctrl and C, and copy the whole box again.
 - If an answer isn't in the list: [stop](#what-stop-means). Before step 6, the site isn't affected. From step 6 on it may be down: start it first, with item 1 of [Give up](#give-up-before-the-swap).
 - The project's automatic checks type these commands on throwaway databases. Nobody has done a whole restore on the Pi.
@@ -1280,12 +1280,12 @@ These steps load the backup beside the live database, look at it there, and then
 3. **See which backups there are:**
 
    ```bash
-   ls -l backups/
+   ls -1 backups/
    ```
 
-   Each line ends in a file's name, such as `beara_bones-20261228T033000Z.sql.gz`. That is the database's name, the date (28 December 2026) and the time (03:30). **The time is in UTC, not Spain time.** Spain is one hour ahead of UTC in winter, and two in summer.
+   Each line is a file's name, such as `beara_bones-20261228T033000Z.sql.gz`. That is the database's name, the date (28 December 2026) and the time (03:30). **The time is in UTC, not Spain time.** Spain is one hour ahead of UTC in winter, and two in summer.
 
-   The newest is at the bottom. Go by the time in the name, not the one before it.
+   The newest is at the bottom.
 
    - The names begin with the name that the first block printed: choose the newest file from before the trouble began.
    - They begin with another name: [stop](#what-stop-means).
@@ -1383,14 +1383,14 @@ The site stays up during this step.
 3. **Load the backup into it:**
 
    ```bash
-   : "${DB:?type the first block again}"; nohup flock -n ~/beara-restore/load.lock bash -c "exec > ~/beara-restore/load.log 2>&1; set -o pipefail; cd beara_bones && gunzip -c ~/beara-restore/backup.sql.gz | DB_NAME=restored_$DB DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run --no-dev python manage.py dbshell -- -X -q -o /dev/null -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction && echo LOADED || echo 'LOAD FAILED'" > /dev/null 2>&1 & sleep 2; tail -f ~/beara-restore/load.log
+   : "${DB:?type the first block again}"; (nohup flock -n ~/beara-restore/load.lock bash -c "exec > ~/beara-restore/load.log 2>&1; set -o pipefail; cd beara_bones && gunzip -c ~/beara-restore/backup.sql.gz | DB_NAME=restored_$DB DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run --no-dev python manage.py dbshell -- -X -q -o /dev/null -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction && echo LOADED || echo 'LOAD FAILED'" > /dev/null 2>&1 &); sleep 2; tail -f ~/beara-restore/load.log
    ```
 
-   A line such as `[1] 12345` may come first, and then nothing for some minutes. Wait until the last line says `LOADED` or `LOAD FAILED`.
+   Nothing may come for some minutes. Wait until the last line says `LOADED` or `LOAD FAILED`.
 
    **After that word, press Ctrl and C. Until you do, no box works.** No Ctrl key? Close the app instead, sign in again and type the first block: then the boxes work too. Both stop only the lines on your screen, not the load.
 
-   **If the connection drops, the load goes on.** Sign in, type [the first block](#step-0-sign-in-and-choose-the-backup), and then only `tail -f ~/beara-restore/load.log`. Typing the box again while the load is running does no harm: a line with `Exit 1` only says that it is running already.
+   **If the connection drops, the load goes on.** Sign in, type [the first block](#step-0-sign-in-and-choose-the-backup), and then only `tail -f ~/beara-restore/load.log`. Typing the box again while the load is running does no harm.
 
    - `LOADED`: go on to step 4.
    - "No such file or directory": type only `tail -f ~/beara-restore/load.log`. If it says so again, the copy of the backup isn't there, and there is nothing to load. Go back to [step 0](#step-0-sign-in-and-choose-the-backup), item 4.
@@ -1489,6 +1489,7 @@ sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 --single-transaction -c "ALTER DA
 - `NOT SWAPPED`: nothing has changed. Look at the lines above it:
   - "is being accessed by other users": something is still connected. Go on below this list.
   - "does not exist" or "already exists": go to [Where am I?](#where-am-i)
+  - "3 incorrect password attempts": type the box again.
   - Anything else: [give up](#give-up-before-the-swap), which starts the site again, and ask Claude.
 
 **Only if something is still connected,** this shows what it is:
@@ -1515,7 +1516,7 @@ It takes a few minutes. Look at the last lines:
 
 - One begins with "published 17 tables", or another number: go on.
 - "Another pipeline run is in progress": wait ten minutes, and type only `make publish-marts`.
-- `sudo` says "3 incorrect password attempts": nothing has started. Type the whole box again.
+- "Unit … not found": this Pi doesn't have that one. Type the whole box again without its name.
 - Anything else: type the whole box again, which does no harm. If it fails again, go on and look at the site all the same. If the site works, it has the football results from the day of the backup: [stop](#what-stop-means), and show Claude the last lines.
 
 **Only now look at the site:**
@@ -1553,7 +1554,7 @@ This puts the old database back as it was. What has changed on the site since st
    sudo systemctl start beara-web beara-worker beara-dagster.target
    ```
 
-   Give it two minutes, reload the football page, and sign in again. If it doesn't open, go to [When the site is down](#when-the-site-is-down).
+   Give it two minutes, reload the football page, and sign in again. For up to ten minutes, the page can still show what the rejected copy held. If it doesn't open, go to [When the site is down](#when-the-site-is-down).
 
 5. **Delete the copy that you rejected.** It is called `restored_…` again. Do item 2 of [Give up](#give-up-before-the-swap), which takes the pause off too. Then tell Claude what was wrong.
 
