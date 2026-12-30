@@ -181,7 +181,7 @@ Keep Garage's admin port (3903) bound to localhost; it serves a small web UI at 
 
 1. Set up the new store, with the old one's version of Garage, and stop it. Move its two folders aside. Copy the old two into their places with `cp -a`, and leave those on the drive as they are. They are `metadata_dir` (the keys, the bucket and the small files) and `data_dir` (the rest) in the old `garage.toml`. One without the other is no use. Both must belong to the user that Garage runs as.
 2. The new `garage.toml` can stay, but its `db_engine` must be the old one's. With another, Garage starts with an empty store and doesn't say so.
-3. Start Garage. Its keys are the old ones again, so copy `S3_ACCESS_KEY` and `S3_SECRET_KEY` from the old `.env`. If that is lost, make a new key and give it access to the bucket, as above.
+3. Start Garage. Its keys are the old ones again, so copy `S3_ACCESS_KEY` and `S3_SECRET_KEY` from the old `.env`. If that is lost, make a new key and give it access to the bucket, as above, but with the new key's ID after `--key`: the old key can have the same name.
 4. `garage bucket info football` must show files. `make rebuild-football` then reads the newest ones.
 
 **The copy can be broken if Garage was writing at the time.** A quick copy lost only the files of that moment. A slow one, during heavy writing, couldn't be read at all. With `sqlite`, Garage then says "database disk image is malformed". With `lmdb` it starts, and says "No such key" to the site. What helped each time was a snapshot, a copy of its database that Garage makes itself, in `snapshots` in the metadata folder. Stop Garage, and move every `db.*` in the metadata folder aside. Then put the snapshot's file there, as `db.sqlite`, or as `data.mdb` in a new folder `db.lmdb`. Files newer than the snapshot are lost.
@@ -559,7 +559,7 @@ This is only for a new Pi that takes over from a lost one. [After losing the Pi]
 
 **The football files,** once the new Pi is set up: these are the raw pulls and the crests, from which the football tables are built again.
 
-1. **Say where the old copies are.** Type [the first block](#step-0-sign-in-and-choose-the-backup), then this. It prints nothing. If the off-site folder has another name, put that one after `R=`. If the files are on a drive, type the `R=` line from [After losing the Pi](#after-losing-the-pi), item 5, instead:
+1. **Say where the old copies are.** Type [the first block](#step-0-sign-in-and-choose-the-backup), then this. If the off-site folder has another name, put that one after `R=`. If the files are on a drive, type in its place the line that the search in [After losing the Pi](#after-losing-the-pi), item 5, printed. It prints nothing:
 
    ```bash
    R=offsite:beara
@@ -573,9 +573,9 @@ This is only for a new Pi that takes over from a lost one. [After losing the Pi]
 
    `football/` comes first: the new store answers, and its bucket is there. If it doesn't answer, the box takes a minute or two to say so. Then comes the name of one of the old files, which begins with `raw/` or `crests/`: the old copies are there too. After that, nothing comes until the last word, which can take hours. If the connection drops, sign in, do item 1 again, and type this box again. It goes on where it stopped.
 
-   - `COPIED`: all the files are there. Go back to [After losing the Pi](#after-losing-the-pi), item 6.
+   - `COPIED`: all the files are there. Go back to [After losing the Pi](#after-losing-the-pi), item 6, or item 8 if that one sent you here.
    - `NOT COPIED`, with the name of a file above it: the copying broke off. Type the box again, which does no harm. If it says so again: [stop](#what-stop-means), and show Claude the lines above it.
-   - `NOT COPIED`, with `football/` but no name of a file: there are no football files where `R` points. Do item 1 again, with the name that worked for the database backups, and type this box again. If it says so again: [stop](#what-stop-means).
+   - `NOT COPIED`, with `football/` but no name of a file: no football files were found where `R` points. Do item 1 again, with the name that worked for the database backups, or for a drive with the line that the search printed. Then type this box again. If it says so again: [stop](#what-stop-means).
    - `NOT COPIED`, without `football/`: the new store doesn't answer, or has no such bucket. Look at [Object storage](#2-object-storage) once more: is the bucket made, and may the key use it? Are the five settings right in `.env`: `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`, and `S3_SECURE=false` for a store on the Pi itself? Then type the box again. If it says so again: [stop](#what-stop-means).
 
 ## 5. NGINX
@@ -1701,7 +1701,7 @@ There is no live database to protect then, so the steps are nearly the same. **D
 5. **Bring the football files back into the file store.** If they are off-site, [Restoring from off-site](#restoring-from-off-site) says how. If they are on a drive, connect it, and type this with the drive's folder in place of `/mnt/drive`. It prints nothing:
 
    ```bash
-   R=/mnt/drive
+   R="/mnt/drive"
    ```
 
    Then see in what form they are there. This only looks, and can take some minutes:
@@ -1711,7 +1711,7 @@ There is no live database to protect then, so the steps are nearly the same. **D
    ```
 
    - One line that begins with `R=`: they are plain files. Type `sudo apt install -y rclone && rclone config touch`, and then that whole line. Then do item 2 of "The football files" in [Restoring from off-site](#restoring-from-off-site).
-   - A line that begins with `GARAGE:`, and none with `R=`: somebody backed up the whole disk, and the files are inside the folders of Garage, the file store that this guide suggests. [Stop](#what-stop-means), and ask Claude to put them back, as [Object storage](#2-object-storage) says. **Until then, change and delete nothing on the drive.** Such a copy can be broken, and then looks like an empty store. Go on with item 6 when Claude has seen the football files in the new one.
+   - A line that begins with `GARAGE:`, and none with `R=`: somebody backed up the whole disk, and the files are inside the folders of Garage, the file store that this guide suggests. [Stop](#what-stop-means), and ask Claude to put them back, as [Object storage](#2-object-storage) says. **Until then, change and delete nothing on the drive.** Such a copy can be broken, and then looks like an empty store. Go on when Claude has seen the football files in the new one.
    - Only `SEARCHED`: is the drive connected, and its name right? Then type both boxes again. If it says so again, [stop](#what-stop-means): the files can be there all the same, in another form or closed to you. If they are lost, ask Claude about downloading them again.
    - Anything else, such as two lines with `R=`: [stop](#what-stop-means), and ask Claude which to take.
 
@@ -1725,7 +1725,7 @@ There is no live database to protect then, so the steps are nearly the same. **D
    sudo systemctl start beara-web beara-worker beara-dagster.target && make rebuild-football
    ```
 
-   Nobody has timed it. If the connection drops, sign in, type the first block, and then only `make rebuild-football`. Good is a last line that says "Rebuild completed.", and just above it one with "0 failed; published 17 tables", or another number of tables. Then look at the site, as step 8 says. If it says "0 loaded" instead, there are no football files in the store: go back to item 5.
+   Nobody has timed it. If the connection drops, sign in, type the first block, and then only `make rebuild-football`. Good is a last line that says "Rebuild completed.", and just above it one with "0 failed; published 17 tables", or another number of tables. Then look at the site, as step 8 says. If it says "0 loaded, 0 empty" and "0 failed" instead, it found no football files in the store that it can use: do item 5, and then only `make rebuild-football` again. If it says so again: [stop](#what-stop-means).
 
 9. **Leave out step 10,** as there is no pause. Set up the two parts that you left out in item 3: first [Off-site backups and the restore test](#off-site-backups-and-the-restore-test), with the old name after `createdb -O`, then [Self-deploying](#self-deploying). If you fetched the backups from off-site, rclone and its configuration are there already. The empty database is now the spare: [delete it](#later-delete-the-old-database) when the four things there are true.
 

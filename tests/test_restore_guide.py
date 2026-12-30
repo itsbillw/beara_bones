@@ -26,6 +26,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from data.batch_report import BatchReport
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
@@ -870,24 +871,24 @@ def _type_plainly(*lines: str) -> str:
 
 def test_a_drive_tells_plain_football_files_from_a_stores_own_folders(tmp_path: Path) -> None:
     """Plain files can be copied into the new store. Out of a store's own folders nobody can copy a file."""
-    chosen, search = (_box("After losing the Pi", words) for words in ("R=/mnt/drive", "SEARCHED"))
+    chosen, search = (_box("After losing the Pi", words) for words in ("/mnt/drive", "SEARCHED"))
     page = "raw/api_football/fixtures/league=39/season=2024/pulled_at=20261228T214500Z/page-001.json"
 
     def answer(drive: str) -> list[str]:
         (tmp_path / drive).mkdir(exist_ok=True)
-        return _type_plainly(chosen.replace("/mnt/drive", shlex.quote(str(tmp_path / drive))), search).splitlines()
+        return _type_plainly(chosen.replace("/mnt/drive", str(tmp_path / drive)), search).splitlines()
 
     def put(name: str) -> None:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).touch()
 
-    put(f"plain/my copies/football/{page}")
-    put("plain/my copies/football/raw/another-page.json")
-    put("plain/my copies/football/crests/team_1.png")
-    line, last = answer("plain")
+    put(f"My Passport/my copies/football/{page}")
+    put("My Passport/my copies/football/raw/another-page.json")
+    put("My Passport/my copies/football/crests/team_1.png")
+    line, last = answer("My Passport")
     assert last == "SEARCHED"
     # The line can be typed as it stands: it is what the box for copying asks for.
-    assert _type_plainly(line, 'echo "$R"').strip() == str(tmp_path / "plain/my copies")
+    assert _type_plainly(line, 'echo "$R"').strip() == str(tmp_path / "My Passport/my copies")
 
     put("garage/disk/store/meta/node_key")
     put("garage/disk/store/data/a3/5f/a35f00")
@@ -902,11 +903,28 @@ def test_a_drive_tells_plain_football_files_from_a_stores_own_folders(tmp_path: 
 def test_every_answer_of_the_search_has_its_advice() -> None:
     items = re.split(r"^(?=\d+\. )", _part("After losing the Pi"), flags=re.MULTILINE)
     (item,) = [item for item in items if "SEARCHED" in item]
+    assert "item 6" not in item  # item 8 sends the reader here too, after the swap
     plain, garage, nothing, other = re.findall(r"^   - (.*)$", item, flags=re.MULTILINE)
     assert "`R=`" in plain and "(#restoring-from-off-site)" in plain and "(#what-stop-means)" not in plain
     assert "`GARAGE:`" in garage and "(#what-stop-means)" in garage and "(#2-object-storage)" in garage
     assert "`SEARCHED`" in nothing and "(#what-stop-means)" in nothing
     assert "Anything else" in other and "(#what-stop-means)" in other
+
+
+def test_only_a_store_without_usable_files_sends_the_reader_back_for_them() -> None:
+    """By the last item but one the names are swapped, so only the football files and the rebuild are left to do."""
+    items = re.split(r"^(?=\d+\. )", _part("After losing the Pi"), flags=re.MULTILINE)
+    (item,) = [item for item in items if "&& make rebuild-football" in item]
+    (says,) = re.findall(r"If it says ([^:]+) instead, [^:]+: do item 5, and then only `make rebuild-football`", item)
+    words = re.findall(r'"([^"]+)"', says)
+    for loaded, empty, skipped, failed in itertools.product((0, 1, 10), repeat=4):
+        lists = ([(39, 2025)] * count for count in (empty, skipped, failed))
+        line = BatchReport(0, 0, loaded, *lists).summary(check_only=False)
+        sent_back = all(re.search(rf"(?<!\d){re.escape(word)}", line) for word in words)
+        if loaded + empty + skipped + failed:  # with none at all there is no report
+            assert sent_back == (loaded + empty + failed == 0), line
+    (copied,) = [line for line in (REPO / "docs/deployment.md").read_text().splitlines() if "- `COPIED`" in line]
+    assert "item 6" in copied and "item 8" in copied
 
 
 # --- Rules for the words of the boxes ---
