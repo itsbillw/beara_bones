@@ -267,6 +267,8 @@ def test_the_restore_guide_brings_the_football_files_back(real_store, monkeypatc
     assert len(sites) == 1, f"the first block of the guide has {len(sites)} lines that begin with site(), not one"
     site = sites[0].replace("settings.prod", "settings.test")
     bucket, secret = object_store.football_bucket(), os.environ["S3_SECRET_KEY"]
+    settings = tmp_path / "rclone.conf"
+    monkeypatch.setenv("RCLONE_CONFIG", str(settings))  # HOME isn't enough where XDG_CONFIG_HOME is set
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("UV_NO_SYNC", "1")
 
@@ -285,7 +287,6 @@ def test_the_restore_guide_brings_the_football_files_back(real_store, monkeypatc
             monkeypatch.setenv(name.replace("BEARASTORE", "CLOUD"), value)
         place = f"cloud:offsite-{uuid.uuid4().hex}/of-the-site"
     rclone("config", "create", "offsite", "crypt", f"remote={place}", "password=made-up", "--obscure")
-    settings = tmp_path / ".config/rclone/rclone.conf"
     before = settings.read_text()
     nothing_there = [f"{bucket}/", "NOT COPIED"]  # the new store answers, and there is no old copy
     rclone("mkdir", "offsite:")
