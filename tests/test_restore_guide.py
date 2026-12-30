@@ -851,6 +851,7 @@ def test_where_am_i_has_an_answer_for_every_state() -> None:
         swapped = spare == {"before"} and last == "LOADED" and load != "RUNNING"
         assert ("You have swapped" in advice) == (swapped and pause == "ON"), state
         assert ("restore is done" in advice) == (swapped and pause == "off"), state
+        assert not swapped or "(#after-losing-the-pi)" in advice, state  # a new Pi has a step 8 of its own
         if load == "RUNNING":
             assert "again every few minutes" in advice, state
         elif "before" in spare:
