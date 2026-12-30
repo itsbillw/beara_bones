@@ -1,6 +1,6 @@
 # Trial of the restore steps
 
-**Date:** 30 December 2026. **Guide:** [Restore a database backup](../../deployment.md#restore-a-database-backup). First as it was at `2a553bf`. The parts that went wrong were then done again with the mended text, `8f8c6dc`.
+**Date:** 30 December 2026. **Guide:** [Restore a database backup](../../deployment.md#restore-a-database-backup). First as it was at `2a553bf`. The parts that went wrong were then done again with the mended text, `8f8c6dc`, and the box for a drive (7) once more at `bd69616`.
 **Who:** an AI tester who hadn't written the guide, following it word for word. **Where:** on a private copy, never on the Pi.
 
 ## In short
@@ -31,18 +31,18 @@
 
 ## What went wrong, and what was mended
 
-| #   | What happened                                                                                                                                     | Now                                                                                     |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| 1   | Step 3: after a quick load, the terminal printed the whole box again, with `LOAD FAILED` in it, under `LOADED`                                    | The box starts the load in a way that the terminal doesn't comment on. A test checks it |
-| 2   | After losing the Pi, step 8 led on to step 9. There the "old" database is the empty one, and the steps end with deleting the restored one         | Step 9 says that it isn't for a new Pi. A test checks it                                |
-| 3   | Step 0: on a phone, each file's name broke over two lines                                                                                         | The list shows only the names, and each fits on one line. A test checks it              |
-| 4   | After three wrong passwords, `sudo` stops asking. The guide then said to give up or stop, although nothing had been done                          | "Type the same box again", in "Good to know" and in step 7                              |
-| 5   | Step 8, on a Pi without Dagster: "Unit … not found" had no answer, and the football part of the box didn't run                                    | Leave that name out, and type the box again                                             |
-| 6   | Step 9: after swapping back, the football page showed the rejected copy's results for some minutes                                                | The step says so: up to ten minutes                                                     |
-| 7   | After losing the Pi: "copy them from there" had no command for a drive                                                                            | A box finds the backups on the drive. A test checks it                                  |
-| 8   | After losing the Pi: step 0 said to stop if the files begin with another name, which is normal there                                              | It says to go on                                                                        |
-| 9   | Setting up the database: pasted line by line, the second line of a box became the password of the database's user                                 | The second line waits for the first. A test checks it                                   |
-| 10  | An off-site folder with a space in its name broke three boxes. And "item 8 if that one sent you here" couldn't be answered after signing in again | The name is in quotes, and a test checks it. The answer asks whether step 7 is done     |
+| #   | What happened                                                                                                                                     | Now                                                                                                                 |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 1   | Step 3: after a quick load, the terminal printed the whole box again, with `LOAD FAILED` in it, under `LOADED`                                    | The box starts the load in a way that the terminal doesn't comment on. A test checks it                             |
+| 2   | After losing the Pi, step 8 led on to step 9. There the "old" database is the empty one, and the steps end with deleting the restored one         | Step 9 says that it isn't for a new Pi. A test checks it                                                            |
+| 3   | Step 0: on a phone, each file's name broke over two lines                                                                                         | The list shows only the names, and each fits on one line. A test checks it                                          |
+| 4   | After three wrong passwords, `sudo` stops asking. The guide then said to give up or stop, although nothing had been done                          | "Type the same box again", in "Good to know" and in step 7                                                          |
+| 5   | Step 8, on a Pi without Dagster: "Unit … not found" had no answer, and the football part of the box didn't run                                    | Leave that name out, and type the box again                                                                         |
+| 6   | Step 9: after swapping back, the football page showed the rejected copy's results for some minutes                                                | The step says so: up to ten minutes                                                                                 |
+| 7   | After losing the Pi: "copy them from there" had no command for a drive                                                                            | A box finds the backups, also in a backup of the whole disk, where some folders are closed to you. A test checks it |
+| 8   | After losing the Pi: step 0 said to stop if the files begin with another name, which is normal there                                              | It says to go on                                                                                                    |
+| 9   | Setting up the database: pasted line by line, the second line of a box became the password of the database's user                                 | The second line waits for the first. A test checks it                                                               |
+| 10  | An off-site folder with a space in its name broke three boxes. And "item 8 if that one sent you here" couldn't be answered after signing in again | The name is in quotes, and a test checks it. The answer asks whether step 7 is done                                 |
 
 Each part was done again after its mend. In 2, 6 and 8, and in the answer in 10, only words changed.
 
@@ -128,5 +128,5 @@ Tried on the same copy, for the [deployment plan](deployment-plan-1-restore.md):
 - **A football update from the internet after a restore,** and so item 3 of "Later".
 - **On the new Pi:** installing programs from the internet, fetching the project from GitHub, Dagster, self-deploying, and a new Pi whose football files are lost.
 - **A connection that drops while the football tables are built again.**
-- **Garage's own folders** from a backup of the whole disk. They were tried in an earlier round, on throwaway stores.
+- **Garage's own folders** from a backup of the whole disk, which is the kind of copy that you have on your drive. They were tried in an earlier round, on throwaway stores. The guide sends you to Claude for them.
 - **A backup that belongs to another database user.** Only the automatic tests try that.

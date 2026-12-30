@@ -1,6 +1,6 @@
 # Deployment plan: safer restore steps
 
-**Version being released (commit):** \_\_\_\_ (NEW: write it down at step 3). It brings in the branch `claude/funny-cerf-qu01zc`. The last version of it whose code was tried: `8f8c6dc`. If anything but papers changes after that, this plan has to be checked again
+**Version being released (commit):** \_\_\_\_ (NEW: write it down at step 3). It brings in the branch `claude/funny-cerf-qu01zc`. The last version of it that was checked: `bd69616`. If anything but papers changes after that, this plan has to be checked again
 **Version to go back to (commit):** `ffbdfb3` (OLD)
 **Planned date and time:** as soon as the checks on the pull request are green, and you have approved the evidence. The Pi looks for new versions between 07:00 and 22:45 Spain time
 **Merged at:** \_\_\_\_ **Live at:** \_\_\_\_
@@ -18,7 +18,7 @@ Going back takes this page out of the project. The lasting link goes on working,
 **What changes for you:**
 
 - The guide to restoring a backup is new. The old one told you to delete the live database first, so a bad backup could have cost you everything. The new one loads the backup beside the live database, lets you look at it, and only then swaps the two.
-- The Pi's own test of a backup, twice a month, now also notices a backup that was cut short.
+- The project's automatic test of a backup now also notices one that was cut short. It isn't at work yet: on 29 December you found that it isn't set up on the Pi.
 
 **What it doesn't do.** It restores nothing, and it adds no new copy of anything. Nobody has followed the new steps on the Pi yet: the [rehearsal](#rehearsal-on-the-pi-if-you-want-it) below offers that.
 
@@ -32,10 +32,10 @@ No live setting changes. There is no new setting, key, service, package or cost.
 - [ ] Evidence approved by the person releasing
 - [ ] Tried on staging by the person releasing. _Not possible: there is no staging copy._
 - [ ] Rollback rehearsed on staging. Date: \_\_\_\_ Time taken: \_\_\_\_ _Not rehearsed, neither on a staging copy nor on the Pi. On 30 December 2026 an AI released this version on a private copy on another computer, and went back to `ffbdfb3`. Each took about 6 seconds there, the football page opened, and the database was unchanged. The buttons on GitHub weren't tried._
-- [ ] Backup taken and restore tested (if data changes). Date: \_\_\_\_ _No data changes. The Pi copies the database by itself during every release. Whether a restore test has ever passed on the Pi isn't known here._
+- [ ] Backup taken and restore tested (if data changes). Date: \_\_\_\_ _No data changes. The Pi copies the database by itself during every release. No backup has been tested on the Pi, as the restore test isn't set up there. The rehearsal below would be the first test._
 - [ ] New settings and keys added to live. _None._
 - [ ] Anyone affected has been told, using stakeholder-summary.md. _You are the only one who restores backups._
-- [ ] You have saved two links on your phone: the lasting one to this page, and [the guide "When the site is down"](https://github.com/itsbillw/beara_bones/blob/8f8c6dca594ef241cfd93416a87583400d5435a5/docs/deployment.md#when-the-site-is-down)
+- [ ] You have saved two links on your phone: the lasting one to this page, and [the guide "When the site is down"](https://github.com/itsbillw/beara_bones/blob/bd6961656781f90f21aed67b75efb60055daecf3/docs/deployment.md#when-the-site-is-down)
 
 ## Release steps
 
@@ -72,7 +72,7 @@ No live setting changes. There is no new setting, key, service, package or cost.
 
 ## Watch for
 
-How long: a look the next morning, after 08:00, and one on **2 January 2027**, after 08:00. The Pi's next test of a backup is that morning at 06:00, if it has been set up. Nothing has to wait for it. Where to look: Telegram and `itsbillw.eu/data`.
+How long: until you have looked once the next morning, after 08:00. Nothing has to wait for it. Where to look: Telegram and `itsbillw.eu/data`.
 
 | Number                                                                                                                                           | Normal | Roll back if                        |
 | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------ | ----------------------------------- |
@@ -80,12 +80,7 @@ How long: a look the next morning, after 08:00, and one on **2 January 2027**, a
 | Telegram messages "Deploying … failed" with "It needs you"                                                                                       | 0      | 1. Use "Go back on the Pi"          |
 | Failed sign-ins with the right password, 20 minutes apart                                                                                        | 0      | 2. Use "Go back on GitHub"          |
 
-**Two messages that are no reason to go back.** The site isn't affected. Show them to Claude the same day:
-
-- "Restore test failed: … is cut short": the test has done its new job. The newest off-site backup is no good.
-- "Restore test crashed" or any other "Restore test failed": the test itself, or the off-site copy, needs a look.
-
-**What nobody tells you.** A release that works sends no message, nor does a restore test that passes. If the off-site backup was never set up on the Pi, there is no restore test, and no message says so.
+**What nobody tells you.** A release that works sends no message. Nor does anything tell you whether your backups are good: the restore test, which would, isn't set up on the Pi. If you set it up later, "Restore test failed: … is cut short" means that the newest off-site backup is no good. That is no reason to go back. Show it to Claude the same day.
 
 ## Rollback
 
@@ -105,9 +100,9 @@ Do this as soon as a "roll back if" number is reached. Don't try to fix it first
 
 **Code: Go back on the Pi** (some minutes; how many on the Pi isn't known. Not between 23:30 and 05:00 Spain time)
 
-1. Sign in to the Pi. Open the guide "When the site is down" at [its part 4, "Go back to the version before"](https://github.com/itsbillw/beara_bones/blob/8f8c6dca594ef241cfd93416a87583400d5435a5/docs/deployment.md#4-go-back-to-the-version-before), and follow it from its first line.
+1. Sign in to the Pi. Open the guide "When the site is down" at [its part 4, "Go back to the version before"](https://github.com/itsbillw/beara_bones/blob/bd6961656781f90f21aed67b75efb60055daecf3/docs/deployment.md#4-go-back-to-the-version-before), and follow it from its first line.
 2. It uses two codes. **LIVE is NEW,** the one from step 3 of the release. **GOOD must come out as `ffbdfb3`.** If it doesn't, stop and tell Claude.
-3. Part 4 asks whether the database changed. For this release it prints nothing. Anything else: [stop, as the guide says](https://github.com/itsbillw/beara_bones/blob/8f8c6dca594ef241cfd93416a87583400d5435a5/docs/deployment.md#what-stop-means).
+3. Part 4 asks whether the database changed. For this release it prints nothing. Anything else: [stop, as the guide says](https://github.com/itsbillw/beara_bones/blob/bd6961656781f90f21aed67b75efb60055daecf3/docs/deployment.md#what-stop-means).
 4. Follow part 4 to its end. It has you press **Revert** on GitHub too, and then takes the pause off. Don't leave that out: no later release goes live without it.
 5. Do "Data" below.
 
@@ -118,7 +113,7 @@ Do this as soon as a "roll back if" number is reached. Don't try to fix it first
 **Data**
 
 1. Nothing to put back. This release doesn't touch the database or the football files.
-2. **Don't restore a backup with the guide on GitHub's newest version now:** it is the old one, which deletes the live database first. Use [the new steps by their lasting link](https://github.com/itsbillw/beara_bones/blob/8f8c6dca594ef241cfd93416a87583400d5435a5/docs/deployment.md#restore-a-database-backup). They work with the version before too (tried on the private copy), but for one box: the one that brings the football files to a new Pi then says `NOT COPIED`. Ask Claude for help if you need that one.
+2. **Don't restore a backup with the guide on GitHub's newest version now:** it is the old one, which deletes the live database first. Use [the new steps by their lasting link](https://github.com/itsbillw/beara_bones/blob/bd6961656781f90f21aed67b75efb60055daecf3/docs/deployment.md#restore-a-database-backup). They work with the version before too (tried on the private copy), but for one box: the one that brings the football files to a new Pi then says `NOT COPIED`. Ask Claude for help if you need that one.
 3. Tell Claude that you went back, so that the new steps are brought in again by themselves.
 
 **How you know the rollback worked:** the football page opens. After "Go back on the Pi", the code at its very bottom is `ffbdfb3`. After "Go back on GitHub", it is the code that you wrote down there.
