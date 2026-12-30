@@ -60,7 +60,7 @@ Every command marked "Works" was run for this check on 22 December 2026. The tim
 | `make coverage`   | The same, and how much of the code they reach         | Works. 91% reached; it fails below 90%                                                                                       |
 | `make test-e2e`   | The site in a real browser                            | Works. 28 passed, 1 skipped. First time only: `uv run playwright install chromium` (not run: we used a browser already here) |
 | `make test-site`  | The website without the pipeline's tools              | Works. 250 passed, 13 skipped                                                                                                |
-| `make test-store` | A real file store (needs Docker and a tool, `rclone`) | Works. 20 passed                                                                                                             |
+| `make test-store` | A real file store (needs Docker and a tool, `rclone`) | Works. 25 passed                                                                                                             |
 | `make test-js`    | The JavaScript                                        | Works. 16 passed                                                                                                             |
 | `make lighthouse` | Page size and speed limits (needs Chrome)             | Works. All three pages are within their limits                                                                               |
 | `make lint`       | Code style and common mistakes                        | Works                                                                                                                        |
