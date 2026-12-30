@@ -115,8 +115,34 @@ def test_the_sentences_name_both_numbers():
     )
     assert refuse(_copy(380, 80), _copy(380, 160), Accept(380)) == _refusal(
         UNDER_ACCEPTED,
-        "The new download has 80 games with a result, and ours has 160. To accept that, add ACCEPT_RESULTS=80.",
+        "The new download has no result for 80 games that have one in our copy. "
+        "In all, it has 80 games with a result, and ours has 160. To accept that, add ACCEPT_RESULTS=80.",
     )
+
+
+@pytest.mark.parametrize(
+    "new, sentence",
+    [
+        (  # 10 lost and 12 new: the totals alone would read as a gain
+            range(11, 113),
+            "The new download has no result for 10 games that have one in our copy. "
+            "In all, it has 102 games with a result, and ours has 100. To accept that, add ACCEPT_RESULTS=102.",
+        ),
+        (
+            range(2, 103),
+            "The new download has no result for 1 game that has one in our copy. "
+            "In all, it has 101 games with a result, and ours has 100. To accept that, add ACCEPT_RESULTS=101.",
+        ),
+        (  # as many new as lost
+            range(11, 111),
+            "The new download has no result for 10 games that have one in our copy. "
+            "In all, it has 100 games with a result, and ours has 100. To accept that, add ACCEPT_RESULTS=100.",
+        ),
+    ],
+)
+def test_asking_for_the_results_number_says_what_is_lost(new, sentence):
+    ours = _ids(380, range(1, 101))
+    assert refuse(_ids(380, new), ours, Accept(380)) == _refusal(UNDER_ACCEPTED, sentence)
 
 
 def test_accepting_needs_at_least_the_numbers_named():

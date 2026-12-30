@@ -113,19 +113,27 @@ def _refusal(check: str, detail: str) -> GateFailure:
     return GateFailure(TOOL, check, detail)
 
 
-def _under_accepted(new: Contents, accept: Accept, lost: bool, theirs: str) -> GateFailure | None:
+def _under_accepted(new: Contents, accept: Accept, lost: int | None, theirs: str) -> GateFailure | None:
     """
-    Whether the download meets the numbers that the owner typed. `lost` says that the number of games
-    with a result has to be typed too; `theirs` says what we have, for the message that asks for it.
+    Whether the download meets the numbers that the owner typed. `lost` counts the games with a result
+    in our copy that have none in the download, or is None if our copy can't be read. Unless it is 0, the
+    number of games with a result has to be typed too. `theirs` says what we have, for the message that
+    asks for it.
     """
     games, results = len(new.games), len(new.results)
     if games < accept.games:
         detail = f"The new download has {_counted(games)}, and you accepted no fewer than {accept.games}."
-    elif accept.results is None and lost:
-        detail = (
-            f"The new download has {_counted(results)} with a result, and {theirs}. "
-            f"To accept that, add ACCEPT_RESULTS={results}."
-        )
+    elif accept.results is None and lost != 0:
+        if lost is None:
+            found = f"The new download has {_counted(results)} with a result, and {theirs}."
+        else:
+            # The loss comes first: with new results too, the two totals alone can read as a gain.
+            have = "has one" if lost == 1 else "have one"
+            found = (
+                f"The new download has no result for {_counted(lost)} that {have} in our copy. "
+                f"In all, it has {_counted(results)} with a result, and {theirs}."
+            )
+        detail = f"{found} To accept that, add ACCEPT_RESULTS={results}."
     elif accept.results is not None and results < accept.results:
         detail = (
             f"The new download has {_counted(results)} with a result, and you accepted no fewer than {accept.results}."
@@ -148,7 +156,7 @@ def refuse(new: Contents, ours: Contents | None, accept: Accept | None = None) -
         return _refusal(EMPTY, f"The new download is empty{ending}.")
     if accept is not None:
         # About which games, not how many: new results must not hide lost ones.
-        lost = ours is not None and bool(ours.results - new.results)
+        lost = len(ours.results - new.results) if ours is not None else 0
         theirs = f"ours has {len(ours.results)}" if ours is not None else ""
         return _under_accepted(new, accept, lost, theirs)
     if ours is None or not ours.games:
@@ -180,7 +188,7 @@ def unreadable(new: Contents, why: str, accept: Accept | None = None) -> GateFai
         return _refusal(EMPTY, f"The new download is empty, and {could_not}.")
     if accept is not None:
         # We can't tell what would be lost, so the number of games with a result has to be typed.
-        return _under_accepted(new, accept, True, could_not)
+        return _under_accepted(new, accept, None, could_not)
     return _refusal(
         UNREADABLE,
         f"{could_not[0].upper()}{could_not[1:]}. The new download has {_counted(len(new.games))}, "
