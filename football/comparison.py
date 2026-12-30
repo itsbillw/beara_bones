@@ -23,6 +23,8 @@ RESULTS_GONE = "Results have gone"
 EMPTY = "An empty answer"
 UNREADABLE = "Our copy couldn't be read"
 UNDER_ACCEPTED = "Fewer than you accepted"
+# Said after a refusal, by football.stages, when the data file is left with no copy of the league-season.
+NOT_PUT_BACK = "Our copy couldn't be put back"
 
 # A new download is refused if it has over this many in a hundred fewer games, or if over this many in
 # a hundred of the games with a result no longer have one.

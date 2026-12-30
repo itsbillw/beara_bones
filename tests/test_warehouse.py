@@ -15,6 +15,7 @@ from football.warehouse import (
     SOURCE_FIELDS,
     delete_pulls,
     duckdb_path,
+    holds_passed_pull,
     load_pull,
     pull_loaded,
     pull_outcome,
@@ -319,3 +320,17 @@ def test_drop_under_test_drops_the_table_and_tolerates_absence(tmp_path):
         "SELECT count(*) FROM information_schema.tables WHERE table_name='fixtures_under_test'"
     ).fetchone() == (0,)
     con.close()
+
+
+def test_holds_passed_pull_is_asked_by_league_and_season(tmp_path):
+    path = tmp_path / "w.duckdb"
+    assert not holds_passed_pull(path, 39, 2025)
+    assert not path.exists()
+    _load(path, "p1")  # league 39, season 2025
+    assert not holds_passed_pull(path, 39, 2025)  # loaded, and not decided
+    record_outcome(path, "p1", "passed")
+    assert holds_passed_pull(path, 39, 2025)
+    assert not holds_passed_pull(path, 39, 2024)
+    assert not holds_passed_pull(path, 40, 2025)
+    record_outcome(path, "p1", "failed")
+    assert not holds_passed_pull(path, 39, 2025)  # the latest outcome counts, as in fixtures_current

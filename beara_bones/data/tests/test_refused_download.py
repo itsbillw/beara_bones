@@ -21,10 +21,11 @@ import httpx
 from django.core.management import CommandError, call_command
 from django.test import TransactionTestCase
 
-from data.models import League, Season
+from data.models import League, PipelineRun, Season
 from data.serving_models import Fixture
-from football import extract, raw_store
+from football import extract, raw_store, stages
 from football.api_pages import api_page
+from football.gates import GateFailure
 from tests.fakes import FakeMinio
 
 from .helpers import _unpublish
@@ -178,3 +179,53 @@ class RefusedDownloadTests(TransactionTestCase):
             self.download({39: self.full(39)[:12], 140: self.full(140)})
         self.assertEqual(self.served(39), (380, 161))  # refused, and still on the site: our copy was loaded again
         self.assertEqual(self.served(140), (380, 161))
+
+    def recorded(self, league: int) -> list[str]:
+        """The checks that the newest run of the league names, as the run history holds them."""
+        run = PipelineRun.objects.filter(league_id=league).order_by("-id")[0]
+        return [failure["check"] for failure in run.failures]
+
+    def refused_after_the_data_file_is_lost(self, comes: int = 12) -> None:
+        with self.assertRaisesMessage(CommandError, "1 league-season(s) failed"):
+            self.download({39: self.full(39)[:comes], 140: self.full(140)})
+
+    def test_our_copy_is_damaged_and_the_data_file_lost(self) -> None:
+        self.download({39: self.full(39), 140: self.full(140)})
+        ours = self.copy_in_use(39)
+        self.lose_the_data_file()
+        del self.store.objects[raw_store.page_key(ours, 1)]
+        self.refused_after_the_data_file_is_lost(comes=380)  # even a whole download
+        self.assertEqual(self.served(39), (0, 0))
+        self.assertEqual(self.recorded(39), ["Our copy couldn't be read", "Our copy couldn't be put back"])
+        self.assertEqual(len(self.newest_outcome(39)["failures"]), 1)
+
+    def test_our_copy_fails_its_checks_and_the_data_file_is_lost(self) -> None:
+        self.download({39: self.full(39), 140: self.full(140)})
+        self.lose_the_data_file()
+        real = stages.run_soda
+
+        def soda(db: Path, league: int, season: int) -> list[GateFailure]:
+            return [GateFailure("soda", "made up", "no")] if league == 39 else real(db, league, season)
+
+        with patch.object(stages, "run_soda", soda):
+            self.refused_after_the_data_file_is_lost()
+        self.assertEqual(self.served(39), (0, 0))
+        self.assertEqual(self.recorded(39), ["Fewer games than before", "Our copy couldn't be put back"])
+
+    def test_one_read_error_and_the_data_file_lost(self) -> None:
+        self.download({39: self.full(39), 140: self.full(140)})
+        page = raw_store.page_key(self.copy_in_use(39), 1)
+        self.lose_the_data_file()
+        real = self.store.get_object
+        failed: list[str] = []
+
+        def once(bucket: str, key: str, *args: Any, **kwargs: Any) -> Any:
+            if key == page and not failed:
+                failed.append(key)
+                raise ConnectionError("read timed out")
+            return real(bucket, key, *args, **kwargs)
+
+        with patch.object(self.store, "get_object", once):
+            self.refused_after_the_data_file_is_lost()
+        self.assertEqual(self.served(39), (380, 161))
+        self.assertEqual(self.recorded(39), ["Our copy couldn't be read"])

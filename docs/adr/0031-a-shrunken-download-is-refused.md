@@ -18,7 +18,7 @@ Each new download from the API is compared with the copy in use, the newest `pas
 
 A refusal is an ordinary gate failure ([ADR-0004](0004-fail-closed-gates.md)). The pull gets a `failed` outcome and the site keeps the copy in use. The rule is in `football/comparison.py`, and `football/stages.py`, the one path every download takes, asks it ([ADR-0002](0002-one-stage-function.md)). A rebuild from stored copies downloads nothing, so it is never compared.
 
-**The comparison comes before anything is loaded,** and reads the copy in the file store, not the DuckDB data file. So a refused download never reaches the data file, and the check still works when that file is lost. If the file then lacks the copy in use, it is loaded from the store, so that the next publish doesn't take the league off the site.
+**The comparison comes before anything is loaded,** and reads the copy in the file store, not the DuckDB data file. So a refused download never reaches the data file, and the check still works when that file is lost. If the file then lacks the copy in use, it is loaded from the store, so that the next publish doesn't take the league off the site. That is tried even if the copy couldn't be read a moment before. If the file is still without the league, the run records a second failure, "Our copy couldn't be put back".
 
 **"A game with a result" is written a second time, in Python.** Football facts are dbt models ([ADR-0006](0006-football-logic-in-dbt-marts.md)), but this one is needed before dbt has seen the download, and from a copy that dbt may not hold. Tests in `tests/test_dbt_marts.py` (`test_the_comparison_and_the_marts_agree_on_a_game_with_a_result`, and `..._on_odd_values`) hold it to what `int_matches` calls `played`.
 
@@ -31,6 +31,9 @@ A refusal is an ordinary gate failure ([ADR-0004](0004-fail-closed-gates.md)). T
 - If the supplier really drops or renumbers a game with a result, that league stands still until somebody accepts it.
 - When the file store can't be read, downloads of seasons we may already have are refused. That is safer than guessing.
 - **Small losses can add up,** because each download is compared with the copy in use, not with the fullest one: 380 games, then 361, then 343. Only unplayed games and a few withdrawn results can go that way.
+- **The league can still leave the site** when the DuckDB data file is lost and:
+  - our copy can't be read or loaded. The run says so.
+  - the league fails another check, or its download doesn't come. This was already so before this decision.
 - **Not covered:**
   - The first download of a season has nothing to be compared with. A cut-short one is accepted.
   - A changed score, or a few withdrawn results, is accepted, as it may be the supplier correcting a mistake.

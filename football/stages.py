@@ -18,14 +18,22 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from football.comparison import Accept, Contents, contents, refuse, unreadable
+from football.comparison import NOT_PUT_BACK, TOOL, Accept, Contents, contents, refuse, unreadable
 from football.crests import sync_crests_from_response
 from football.extract import pages_response, pull_fixtures
 from football.fixtures_table import Rows
 from football.gates import POST_LOAD_SELECT, GateFailure, run_dbt, run_soda
 from football.object_store import ensure_bucket, football_bucket, get_s3_client
 from football.raw_store import PullInfo, latest_passed_pull, parse_pull_id, read_pages, write_outcome
-from football.warehouse import drop_under_test, duckdb_path, load_pull, pull_outcome, read_under_test, record_outcome
+from football.warehouse import (
+    drop_under_test,
+    duckdb_path,
+    holds_passed_pull,
+    load_pull,
+    pull_outcome,
+    read_under_test,
+    record_outcome,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -94,11 +102,13 @@ def _stored_contents(client: Any, bucket: str, info: PullInfo) -> Contents:
 
 def _compare(
     client: Any, bucket: str, league: int, season: int, new: Contents, accept: Accept | None
-) -> tuple[GateFailure | None, PullInfo | None]:
+) -> tuple[GateFailure | None, PullInfo | None, bool]:
     """
-    Why a new download must not replace the copy in use (or None), and that copy, if it could be read.
+    Why a new download must not replace the copy in use (or None); that copy, if it was found; and whether
+    we have one, which is taken to be so when we couldn't look.
     The copy comes from the file store, not the data file, so this works when the data file is lost.
     """
+    info = None
     try:
         info = latest_passed_pull(client, bucket, league, season)
         ours = None if info is None else _stored_contents(client, bucket, info)
@@ -107,25 +117,52 @@ def _compare(
         logger.warning(
             "Could not read our copy of league=%s season=%s: %s: %.200s", league, season, type(exc).__name__, why
         )
-        return unreadable(new, why, accept), None
-    return refuse(new, ours, accept), info
+        return unreadable(new, why, accept), info, True
+    return refuse(new, ours, accept), info, info is not None
 
 
-def _load_our_copy(league: int, season: int, ours: PullInfo, db_path: Path, run_id: str) -> None:
+def _load_our_copy(league: int, season: int, ours: PullInfo | None, db_path: Path, run_id: str) -> None:
     """
     After a refusal: if the data file doesn't hold our copy (the file was lost), load it as a rebuild does.
-    Otherwise the next publish would take the refused league-season off the site. Never raises, so that
-    the refusal is always what the caller hears of.
+    Otherwise the next publish would take the refused league-season off the site. It is tried even if our
+    copy couldn't be read just now, or looked up (`ours` is None): the error may have passed, and a damaged
+    copy raises or fails the gates. Never raises, so that the refusal is always what the caller hears of.
     """
+    name = ours.pull_id if ours else f"of league={league} season={season}"
     try:
-        if pull_outcome(db_path, ours.pull_id) is not None:
+        if ours:
+            held = pull_outcome(db_path, ours.pull_id) is not None
+        else:
+            held = holds_passed_pull(db_path, league, season)
+        if held:
             return
         failures = run_league_season(league, season, source=Source.RAW, run_id=run_id).failures
     except Exception:
-        logger.exception("Could not load our copy %s after the refusal", ours.pull_id)
+        logger.exception("Could not load our copy %s after the refusal", name)
         return
     if failures:
-        logger.error("Our copy %s failed the gates and isn't loaded: %s", ours.pull_id, "; ".join(map(str, failures)))
+        logger.error("Our copy %s failed the gates and isn't loaded: %s", name, "; ".join(map(str, failures)))
+
+
+def _not_put_back(league: int, season: int, db_path: Path) -> GateFailure | None:
+    """
+    A second failure for a refused run that leaves the data file without the league-season, so that the run
+    doesn't read as if the site still shows our copy. The data file is asked, not the load: a load can raise
+    after its pass is recorded, and the publish then still finds the pull.
+    """
+    try:
+        if holds_passed_pull(db_path, league, season):
+            return None
+    except Exception:
+        logger.exception("Could not ask the data file about league=%s season=%s", league, season)
+    failure = GateFailure(
+        TOOL,
+        NOT_PUT_BACK,
+        "The Pi's football data file has no copy of this league, and our stored copy couldn't be loaded into it. "
+        "Until the league loads again, it can be missing from the site.",
+    )
+    logger.error("league=%s season=%s: %s", league, season, failure)
+    return failure
 
 
 def _get_pull(league: int, season: int, source: Source, run_id: str, client: Any, bucket: str) -> _Pull:
@@ -156,7 +193,8 @@ def run_league_season(
 
     An API pull is first compared with the latest passed pull (football.comparison, ADR-0031). A refused one
     is a failure like any other, and is never loaded; our copy is loaded in its place if the data file lacks
-    it. `accept` holds the numbers that the owner said to accept. A RAW pull is never compared.
+    it, and a second failure says so if the file is still without one. `accept` holds the numbers that the
+    owner said to accept. A RAW pull is never compared.
 
     With check_only nothing is decided or written: a passing result carries rows_under_test, for a diff.
     Otherwise an API pull gets an `_outcome.json` (passed, failed, or empty when the API returned no
@@ -175,14 +213,16 @@ def run_league_season(
     started = time.monotonic()
     pull = _get_pull(league, season, source, run_id, client, bucket)
     refusal = ours = results = None
+    have_copy = False
     if source is Source.API:
         new = contents(pull.pages)
         results = len(new.results)
-        refusal, ours = _compare(client, bucket, league, season, new, accept)
+        refusal, ours, have_copy = _compare(client, bucket, league, season, new, accept)
     timings["pull"] = time.monotonic() - started
 
     if refusal:
         games = len(new.games)
+        logger.warning("Pull %s was refused: %s", pull.pull_id, refusal)  # first, in case the write fails
         if not check_only:
             write_outcome(
                 client,
@@ -194,10 +234,12 @@ def run_league_season(
                 failures=[str(refusal)],
                 results=results,
             )
-        logger.warning("Pull %s was refused: %s", pull.pull_id, refusal)
-        if ours is not None and not check_only:
+        refused = [refusal]
+        if have_copy and not check_only:
             _load_our_copy(league, season, ours, db_path, run_id)
-        return StageResult(league, season, source, games, False, [refusal], timings, pull_id=pull.pull_id)
+            if missing := _not_put_back(league, season, db_path):
+                refused.append(missing)
+        return StageResult(league, season, source, games, False, refused, timings, pull_id=pull.pull_id)
 
     if not any(page.get("response") for page in pull.pages):
         # No fixtures and no API errors (the extractor fails on those): the API has no data for this

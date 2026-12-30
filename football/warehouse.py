@@ -155,6 +155,27 @@ def pull_outcome(db_path: Path, pull_id: str) -> str | None:
         con.close()
 
 
+def holds_passed_pull(db_path: Path, league: int, season: int) -> bool:
+    """True if the warehouse holds a pull of the league-season that passed, as fixtures_current counts one."""
+    if not db_path.exists():
+        return False
+    con = _connect(db_path)
+    try:
+        if not (_table_exists(con, DATASET, "pulls") and _table_exists(con, DATASET, "pull_outcomes")):
+            return False
+        found = con.execute(
+            "WITH latest AS (SELECT pull_id, status, row_number() OVER (PARTITION BY pull_id "  # nosec B608
+            "ORDER BY decided_at DESC, CASE WHEN status = 'passed' THEN 1 ELSE 0 END) AS place "
+            f"FROM {DATASET}.pull_outcomes) "
+            f"SELECT count(*) FROM {DATASET}.pulls p JOIN latest l ON l.pull_id = p.pull_id "
+            "WHERE l.place = 1 AND l.status = 'passed' AND p.league = ? AND p.season = ?",
+            [league, season],
+        ).fetchone()
+        return bool(found and found[0])
+    finally:
+        con.close()
+
+
 def drop_under_test(db_path: Path) -> None:
     """Drop main.fixtures_under_test if present, so a failed gate build leaves no earlier pull's rows."""
     if not db_path.exists():

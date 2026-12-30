@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 from football import extract, raw_store, stages
-from football.comparison import EMPTY, FEWER_GAMES, TOOL, UNREADABLE, Accept
+from football.comparison import EMPTY, FEWER_GAMES, TOOL, UNDER_ACCEPTED, UNREADABLE, Accept
 from football.extract import Pull
 from football.gates import CURRENT_SELECT, DBT_PROJECT_DIR, POST_LOAD_SELECT, SERVING_MARTS, GateFailure
 from football.stages import GatesFailed, Source, run_league_season, run_or_raise
@@ -78,6 +78,8 @@ class Harness:
         monkeypatch.setattr(stages, "pull_outcome", lambda db, pull_id: self.outcome_in_warehouse)
         monkeypatch.setattr(stages, "record_outcome", self._record)
         monkeypatch.setattr(stages, "sync_crests_from_response", self._crests)
+        self.held = outcome_in_warehouse == "passed"  # does the data file hold a passed pull of the league-season?
+        monkeypatch.setattr(stages, "holds_passed_pull", lambda db, league, season: self.held, raising=False)
 
     def _pull(self, league, season, *, run_id, client, bucket):
         self.calls.append(f"pull {run_id}")
@@ -102,6 +104,7 @@ class Harness:
 
     def _record(self, db, pull_id, status):
         self.calls.append(f"record {status}")
+        self.held = self.held or status == "passed"
         # The bucket outcome, if any, must already be written.
         self.calls.append(f"bucket outcome {(_outcome(self.client, pull_id) or {}).get('status')}")
 
@@ -271,6 +274,12 @@ def test_run_or_raise_returns_result_when_passing(monkeypatch, tmp_path):
 # --- A shrunken download is refused before it is loaded (ADR-0031) ---
 
 YESTERDAY = T0 - timedelta(days=1)
+NOT_PUT_BACK_FAILURE = GateFailure(
+    "comparison",
+    "Our copy couldn't be put back",
+    "The Pi's football data file has no copy of this league, and our stored copy couldn't be loaded into it. "
+    "Until the league loads again, it can be missing from the site.",
+)
 
 
 def _games(games: int, results: int = 0) -> list[dict]:
@@ -353,12 +362,13 @@ def test_a_copy_that_cannot_be_read_refuses_the_download_and_says_why(monkeypatc
     h = _comparing(monkeypatch, tmp_path, comes=_games(12, 3), have=_games(12, 3), in_data_file=None)
     del h.client.objects[raw_store.page_key(h.copy, 1)]
     sources = _spy_on_the_stage(monkeypatch)
-    [failure] = h.run().failures
+    failure, not_put_back = h.run().failures
     assert failure.check == UNREADABLE
     assert "NoSuchKey" in failure.detail
     assert "12 games, 3 of them with a result" in failure.detail
     assert "dlt" not in h.calls
-    assert sources == []  # a copy that can't be read isn't loaded
+    assert sources == [Source.RAW]  # tried, as the error may pass; a damaged copy can't be loaded
+    assert not_put_back == NOT_PUT_BACK_FAILURE
 
 
 def test_a_copy_that_cannot_be_read_is_accepted_with_both_numbers_named(monkeypatch, tmp_path):
@@ -460,9 +470,81 @@ def test_a_refusal_loads_our_copy_if_the_data_file_lacks_it(monkeypatch, tmp_pat
 def test_our_copy_failing_to_load_never_hides_the_refusal(monkeypatch, tmp_path, caplog, fails):
     h = _comparing(monkeypatch, tmp_path, comes=_games(12), have=_games(380), in_data_file=None, **{fails: [SODA_FAIL]})
     result = h.run()
-    assert [f.check for f in result.failures] == [FEWER_GAMES]
+    assert result.failures[0].check == FEWER_GAMES
+    # Where only the rebuild of fixtures_current raised, the pass is recorded, and the publish builds it again.
+    assert result.failures[1:] == ([NOT_PUT_BACK_FAILURE] if fails == "soda" else [])
     assert _outcome(h.client, h.pull_id)["status"] == "failed"
+    assert _outcome(h.client, h.pull_id)["failures"] == [str(result.failures[0])]
     assert any(r.levelname == "ERROR" and h.copy in r.getMessage() for r in caplog.records)
+
+
+def _store_away(h, monkeypatch, times: int = 1000) -> None:
+    """The next `times` listings of the store fail."""
+    real = h.client.list_objects
+    left = [times]
+
+    def listing(*args, **kwargs):
+        if left[0]:
+            left[0] -= 1
+            raise ConnectionError("the store does not answer")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(h.client, "list_objects", listing)
+
+
+def test_a_copy_that_could_not_be_looked_up_once_is_still_loaded(monkeypatch, tmp_path):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12), have=_games(12), in_data_file=None)
+    _store_away(h, monkeypatch, times=1)
+    sources = _spy_on_the_stage(monkeypatch)
+    assert [f.check for f in h.run().failures] == [UNREADABLE]
+    assert sources == [Source.RAW]
+    assert h.dlt_args[0] == h.copy
+
+
+@pytest.mark.parametrize(("in_data_file", "failures"), [(None, 2), ("passed", 1)])
+def test_a_copy_that_cannot_be_looked_up_at_all(monkeypatch, tmp_path, in_data_file, failures):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12), have=_games(12), in_data_file=in_data_file)
+    _store_away(h, monkeypatch)
+    result = h.run()
+    assert [f.check for f in result.failures][0] == UNREADABLE
+    assert len(result.failures) == failures
+    assert "dlt" not in h.calls
+
+
+def test_a_season_that_we_never_had_is_never_said_to_be_missing(monkeypatch, tmp_path):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12), in_data_file=None)
+    sources = _spy_on_the_stage(monkeypatch)
+    assert [f.check for f in h.run(accept=Accept(13)).failures] == [UNDER_ACCEPTED]
+    assert sources == []
+
+
+def test_a_data_file_that_cannot_be_asked_counts_as_lacking_our_copy(monkeypatch, tmp_path, caplog):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12), have=_games(380))
+
+    def broken(db, league, season):
+        raise OSError("the file is damaged")
+
+    monkeypatch.setattr(stages, "holds_passed_pull", broken, raising=False)
+    result = h.run()
+    assert [f.check for f in result.failures] == [FEWER_GAMES, "Our copy couldn't be put back"]
+    assert any(r.levelname == "ERROR" and "data file" in r.getMessage() for r in caplog.records)
+
+
+def test_check_only_adds_no_second_failure(monkeypatch, tmp_path):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12), have=_games(380), in_data_file=None)
+    assert [f.check for f in h.run(check_only=True).failures] == [FEWER_GAMES]
+
+
+def test_a_refusal_is_logged_even_if_its_outcome_cannot_be_written(monkeypatch, tmp_path, caplog):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12), have=_games(380))
+
+    def away(*args, **kwargs):
+        raise ConnectionError("the store does not answer")
+
+    monkeypatch.setattr(stages, "write_outcome", away)
+    with pytest.raises(ConnectionError):
+        h.run()
+    assert any("was refused" in r.getMessage() and FEWER_GAMES in r.getMessage() for r in caplog.records)
 
 
 # --- Real chain: extractor (httpx.MockTransport), FakeMinio, dlt, DuckDB, dbt and Soda ---
