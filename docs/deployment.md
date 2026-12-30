@@ -1367,7 +1367,7 @@ The site stays up during this step.
 2. **Make a new, empty database.** Its name is `restored_` and then the live name:
 
    ```bash
-   echo "SELECT format('CREATE DATABASE %I OWNER %I TEMPLATE template0 ENCODING %L LC_COLLATE %L LC_CTYPE %L', 'restored_' || datname, pg_get_userbyid(datdba), pg_encoding_to_char(encoding), datcollate, datctype) FROM pg_database WHERE datname = :'db' \gexec" | sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -v db="${DB:?type the first block again}" && echo CREATED || echo 'NOT CREATED'
+   echo "SELECT format('CREATE DATABASE %I OWNER %I TEMPLATE template0 ENCODING %L LC_COLLATE %L LC_CTYPE %L', 'restored_' || datname, pg_get_userbyid(datdba), pg_encoding_to_char(encoding), datcollate, datctype) FROM pg_database WHERE datname = :'db' \gexec" | sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -v db="${DB:?type the first block again}" && rm -f ~/beara-restore/load.log && echo CREATED || echo 'NOT CREATED'
    ```
 
    - `CREATED`: **skip the next box,** and go on to item 3.
@@ -1386,14 +1386,14 @@ The site stays up during this step.
 3. **Load the backup into it:**
 
    ```bash
-   : "${DB:?type the first block again}"; (nohup flock -n ~/beara-restore/load.lock bash -c "exec > ~/beara-restore/load.log 2>&1; set -o pipefail; cd beara_bones && gunzip -c ~/beara-restore/backup.sql.gz | DB_NAME=restored_$DB DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run --no-dev python manage.py dbshell -- -X -q -o /dev/null -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction && echo LOADED || echo 'LOAD FAILED'" > /dev/null 2>&1 &); sleep 2; tail -f ~/beara-restore/load.log
+   : "${DB:?type the first block again}"; grep -qsx LOADED ~/beara-restore/load.log || (nohup flock -n ~/beara-restore/load.lock bash -c "exec > ~/beara-restore/load.log 2>&1; set -o pipefail; cd beara_bones && gunzip -c ~/beara-restore/backup.sql.gz | DB_NAME=restored_$DB DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run --no-dev python manage.py dbshell -- -X -q -o /dev/null -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction && echo LOADED || echo 'LOAD FAILED'" > /dev/null 2>&1 &); sleep 2; tail -f ~/beara-restore/load.log
    ```
 
    The screen can stay empty for some minutes. Wait until the last line says `LOADED` or `LOAD FAILED`.
 
    **After that word, press Ctrl and C. Until you do, no box works.** No Ctrl key? Close the app instead, sign in again and type the first block: then the boxes work too. Both stop only the lines on your screen, not the load.
 
-   **If the connection drops, the load goes on.** Sign in, type [the first block](#step-0-sign-in-and-choose-the-backup), and then only `tail -f ~/beara-restore/load.log`. Typing the box again while the load is running does no harm.
+   **If the connection drops, the load goes on.** Sign in, type [the first block](#step-0-sign-in-and-choose-the-backup), and then only `tail -f ~/beara-restore/load.log`. Typing the box again does no harm: it never loads a backup twice.
 
    - `LOADED`: go on to step 4.
    - "No such file or directory": type only `tail -f ~/beara-restore/load.log`. If it says so again, the copy of the backup isn't there, and there is nothing to load. Go back to [step 0](#step-0-sign-in-and-choose-the-backup), item 4.

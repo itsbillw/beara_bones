@@ -554,6 +554,34 @@ def test_a_second_load_does_not_disturb_the_first(server: Server) -> None:
     assert server.holds() == {server.db: "the live one", server.restored: "the backup"}
 
 
+def test_a_loaded_backup_is_never_loaded_again(server: Server) -> None:
+    """Pasted again after "LOADED", it would end in "LOAD FAILED", and have the reader delete a good copy."""
+    server.make_database(server.db, "the live one")
+    server.write_backup()
+    server.choose()
+    server.create_restored()
+    assert server.load() == "LOADED"
+    assert server.type(_box("Step 3.", "nohup")).splitlines()[-1] == "LOADED"
+    time.sleep(1)  # a second load would have begun by now, and emptied the log
+    assert server.wait_for_the_load() == "LOADED"
+    assert STEP_4 in _look(server)[1]
+    assert server.holds()[server.restored] == "the backup"
+
+
+def test_a_new_database_is_loaded_whatever_was_loaded_before(server: Server) -> None:
+    """Else the last word of an earlier restore would pass for this one's, over an empty database."""
+    server.make_database(server.db, "the live one")
+    server.write_backup()
+    server.choose()
+    (server.copy / "load.log").write_text("LOADED\n")
+    assert server.create_restored().splitlines()[-1] == "CREATED"
+    assert STEP_4 not in _look(server)[1]
+    assert server.load() == "LOADED"
+    assert server.holds()[server.restored] == "the backup"
+    assert server.create_restored().splitlines()[-1] == "NOT CREATED"
+    assert STEP_4 in _look(server)[1]  # that one is still loaded
+
+
 # --- Steps 4 and 5, with the site's own tables and a backup made by the site ---
 
 
