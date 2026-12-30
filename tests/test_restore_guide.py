@@ -715,6 +715,7 @@ def test_whoever_has_the_only_account_goes_straight_on() -> None:
     assert "only your own: go on to step 6" in first and "step 8" in first  # `leagues` is only a number
     assert "below this list" in second
     assert "(#step-4-make-the-restored-database-ready), item 3" in others  # for a password that has changed
+    assert "not yours, in place of NAME" in others  # step 4 asks for the reader's own name, with the same word
 
 
 def test_the_password_can_be_changed_before_the_swap(ready: tuple[Server, str]) -> None:

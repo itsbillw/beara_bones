@@ -1452,7 +1452,7 @@ First comes the live database, then the restored one. Look at the restored one:
 **Only if other people have accounts:** the backup brings back who could sign in on that day, with the old password and rights. Compare the two lists: `(closed)` means that nobody can sign in with that account. What you have changed on purpose since the backup, do again now:
 
 - **You changed the password of an account:** do [step 4](#step-4-make-the-restored-database-ready), item 3, with its name.
-- **You closed or deleted an account, or took its rights away:** close it with these two boxes. Type the first with its name in place of NAME, as the list shows it. It prints nothing:
+- **You closed or deleted an account, or took its rights away:** close it with these two boxes. Type the first with its name, not yours, in place of NAME, as the list shows it. It prints nothing:
 
   ```bash
   A='NAME'
