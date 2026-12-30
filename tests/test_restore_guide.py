@@ -877,12 +877,12 @@ def test_a_drive_tells_plain_football_files_from_a_stores_own_folders(tmp_path: 
         (tmp_path / drive).mkdir(exist_ok=True)
         return _type_plainly(chosen.replace("/mnt/drive", shlex.quote(str(tmp_path / drive))), search).splitlines()
 
-    def put(name: str) -> str:
-        (tmp_path / name).parent.mkdir(parents=True)
+    def put(name: str) -> None:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).touch()
-        return str(tmp_path / name)
 
     put(f"plain/my copies/football/{page}")
+    put("plain/my copies/football/raw/another-page.json")
     put("plain/my copies/football/crests/team_1.png")
     line, last = answer("plain")
     assert last == "SEARCHED"

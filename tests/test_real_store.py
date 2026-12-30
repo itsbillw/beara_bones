@@ -288,11 +288,15 @@ def test_the_restore_guide_brings_the_football_files_back(real_store, monkeypatc
     nothing_there = [f"{bucket}/", "NOT COPIED"]  # the new store answers, and there is no old copy
     rclone("mkdir", "offsite:")
     assert answer() == nothing_there
-    rclone("mkdir", f"offsite:beara/{bucket}")
-    assert answer() == nothing_there  # an empty folder is no copy either
+    rclone("mkdir", f"offsite:beara/{bucket}/raw")
+    assert answer() == nothing_there  # empty folders are no copy either
 
     drive = tmp_path / "my copies"
-    files = {"raw/Résumé (final) 100%.json": b"one", "raw/league=39/page-001.json": b"{}", "big": os.urandom(6 << 20)}
+    files = {
+        "raw/Résumé (final) 100%.json": b"one",
+        "raw/league=39/page-001.json": b"{}",
+        "crests/big": os.urandom(6 << 20),
+    }
     for name, data in files.items():
         (drive / bucket / name).parent.mkdir(parents=True, exist_ok=True)
         (drive / bucket / name).write_bytes(data)
@@ -303,7 +307,7 @@ def test_the_restore_guide_brings_the_football_files_back(real_store, monkeypatc
         first, one_of_them, last = answer(f'R="{old}"')
         assert (first, last) == (f"{bucket}/", "COPIED") and one_of_them in files
         assert {key: object_store.get_bytes_object(real_store, bucket, key) for key in files} == files
-        real_store.remove_object(bucket, "big")  # as if it had broken off: the same box brings the rest
+        real_store.remove_object(bucket, "crests/big")  # as if it had broken off: the same box brings the rest
     assert settings.read_text() == before  # no key is left behind
 
     assert answer("export S3_FOOTBALL_BUCKET=not-made-yet") == ["NOT COPIED"]
