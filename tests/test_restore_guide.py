@@ -933,6 +933,21 @@ def test_the_database_backups_are_brought_from_a_drive(tmp_path: Path) -> None:
     assert shown.split() == sorted(path.name for path in (home / "old-backups").iterdir()) == sorted(names)
 
 
+def test_a_drive_that_the_pi_has_not_opened_stops_the_reader(tmp_path: Path) -> None:
+    """A Pi without a desktop may not open a drive by itself. Then it has no folder to type, in either place."""
+    items = re.split(r"^(?=\d+\. )", _part("After losing the Pi"), flags=re.MULTILINE)[1:]
+    (finding,) = [line for line in items[0].splitlines() if "`lsblk`" in line]
+    assert re.search(r"hasn't opened[^.]*\. \[Stop\]\(#what-stop-means\)", finding)
+    (again,) = [line for item in items[1:] for line in item.splitlines() if "in place of `/mnt/drive`" in line]
+    assert "as item 1 says" in again
+    # Whoever types a folder all the same, one that isn't there, gets nothing to go on with.
+    boxes = [box.replace("/mnt/drive", str(tmp_path / "not-there")) for box in _boxes_in("".join(items))]
+    copy, chosen, search = (box for box in boxes if "not-there" in box or "SEARCHED" in box)
+    (tmp_path / "old-backups").mkdir()
+    assert _type_plainly(f"HOME={shlex.quote(str(tmp_path))}", copy) == ""
+    assert _type_plainly(chosen, search) == "SEARCHED\n"
+
+
 def test_a_drive_tells_plain_football_files_from_a_stores_own_folders(tmp_path: Path) -> None:
     """Plain files can be copied into the new store. Out of a store's own folders nobody can copy a file."""
     chosen, search = (_box("After losing the Pi", words) for words in ('R="/mnt/drive"', "SEARCHED"))

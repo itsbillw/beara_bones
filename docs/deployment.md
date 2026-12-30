@@ -1386,7 +1386,7 @@ The site stays up during this step.
    : "${DB:?type the first block again}"; (nohup flock -n ~/beara-restore/load.lock bash -c "exec > ~/beara-restore/load.log 2>&1; set -o pipefail; cd beara_bones && gunzip -c ~/beara-restore/backup.sql.gz | DB_NAME=restored_$DB DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run --no-dev python manage.py dbshell -- -X -q -o /dev/null -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction && echo LOADED || echo 'LOAD FAILED'" > /dev/null 2>&1 &); sleep 2; tail -f ~/beara-restore/load.log
    ```
 
-   Nothing may come for some minutes. Wait until the last line says `LOADED` or `LOAD FAILED`.
+   The screen can stay empty for some minutes. Wait until the last line says `LOADED` or `LOAD FAILED`.
 
    **After that word, press Ctrl and C. Until you do, no box works.** No Ctrl key? Close the app instead, sign in again and type the first block: then the boxes work too. Both stop only the lines on your screen, not the load.
 
@@ -1672,13 +1672,13 @@ There is no live database to protect then, so the steps are nearly the same. **D
    mkdir -m 700 -p ~/old-backups
    ```
 
-   Then copy the files into that folder. If they are off-site, [Restoring from off-site](#restoring-from-off-site) says how. If they are on a drive, connect it, and type this with the drive's folder in place of `/mnt/drive`. `lsblk` shows that folder, under `MOUNTPOINTS`:
+   Then copy the files into that folder. If they are off-site, [Restoring from off-site](#restoring-from-off-site) says how. If they are on a drive, connect it, and type `lsblk`. Find the drive by its size. Its folder is under `MOUNTPOINTS`, on the same line or one just below. **No folder there?** Then the Pi hasn't opened the drive. [Stop](#what-stop-means), and ask Claude. Otherwise type this, with that folder in place of `/mnt/drive`:
 
    ```bash
    find "/mnt/drive" -type f -name '*-20??????T??????Z.sql.gz' -exec cp {} ~/old-backups/ \; 2> /dev/null; ls -1 ~/old-backups
    ```
 
-   It can take some minutes. At the end, `ls -1 ~/old-backups` must list names such as `beara_bones-20261228T033000Z.sql.gz`. If it doesn't: [stop](#what-stop-means).
+   It can take some minutes. At the end, `ls -1 ~/old-backups` must list names such as `beara_bones-20261228T033000Z.sql.gz`. If it doesn't, they aren't there, or they are closed to you: [stop](#what-stop-means).
 
 2. **Read the name of the old database user:**
 
@@ -1707,7 +1707,7 @@ There is no live database to protect then, so the steps are nearly the same. **D
    mv ~/old-backups/*.sql.gz backups/ && rmdir ~/old-backups
    ```
 
-5. **Bring the football files back into the file store.** If they are off-site, [Restoring from off-site](#restoring-from-off-site) says how. If they are on a drive, type this with its folder in place of `/mnt/drive`. It prints nothing:
+5. **Bring the football files back into the file store.** If they are off-site, [Restoring from off-site](#restoring-from-off-site) says how. If they are on a drive, find its folder as item 1 says, and type this with that folder in place of `/mnt/drive`. It prints nothing:
 
    ```bash
    R="/mnt/drive"
