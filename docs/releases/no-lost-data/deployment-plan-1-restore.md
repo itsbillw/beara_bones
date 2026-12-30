@@ -1,6 +1,6 @@
 # Deployment plan: safer restore steps
 
-**Version being released (commit):** \_\_\_\_ (NEW: write it down at step 4). It brings in the branch `claude/funny-cerf-qu01zc`. The last version of it that was checked: `4c6f09b`. If anything but papers changes after that, this plan has to be checked again
+**Version being released (commit):** \_\_\_\_ (NEW: write it down at step 4). It brings in the branch `claude/funny-cerf-qu01zc`. The last version of it that was checked: `c54e610`. If anything but papers changes after that, this plan has to be checked again
 **Version to go back to (commit):** `ffbdfb3` (OLD)
 **Planned date and time:** as soon as the checks on the pull request are green, and you have approved the evidence. The Pi looks for new versions between 07:00 and 22:45 Spain time
 **Merged at:** \_\_\_\_ **Live at:** \_\_\_\_
@@ -35,7 +35,7 @@ No live setting changes. There is no new setting, key, service, package or cost.
 - [ ] Backup taken and restore tested (if data changes). Date: \_\_\_\_ _No data changes. The Pi copies the database by itself during every release. No backup has been tested on the Pi, as the restore test isn't set up there. The rehearsal below would be the first test._
 - [ ] New settings and keys added to live. _None._
 - [ ] Anyone affected has been told, using stakeholder-summary.md. _You are the only one who restores backups._
-- [ ] You have saved two links on your phone: the lasting one to this page, and [the guide "When the site is down"](https://github.com/itsbillw/beara_bones/blob/4c6f09bea20fad8566cd3d2a9129c59b907c4c7f/docs/deployment.md#when-the-site-is-down)
+- [ ] You have saved two links on your phone: the lasting one to this page, and [the guide "When the site is down"](https://github.com/itsbillw/beara_bones/blob/c54e610fef02d2047d835600662864d10dc36102/docs/deployment.md#when-the-site-is-down)
 
 ## Release steps
 
@@ -111,9 +111,9 @@ Do this as soon as a "roll back if" number is reached. Don't try to fix it first
 
 **Code: Go back on the Pi** (some minutes; how many on the Pi isn't known. Not between 23:30 and 05:00 Spain time)
 
-1. Sign in to the Pi. Open the guide "When the site is down" at [its part 4, "Go back to the version before"](https://github.com/itsbillw/beara_bones/blob/4c6f09bea20fad8566cd3d2a9129c59b907c4c7f/docs/deployment.md#4-go-back-to-the-version-before), and follow it from its first line.
+1. Sign in to the Pi. Open the guide "When the site is down" at [its part 4, "Go back to the version before"](https://github.com/itsbillw/beara_bones/blob/c54e610fef02d2047d835600662864d10dc36102/docs/deployment.md#4-go-back-to-the-version-before), and follow it from its first line.
 2. It uses two codes. **LIVE is NEW,** the one from step 4 of the release. **GOOD must come out as `ffbdfb3`.** If it doesn't, stop and tell Claude.
-3. Part 4 asks whether the database changed. For this release it prints nothing. Anything else: [stop, as the guide says](https://github.com/itsbillw/beara_bones/blob/4c6f09bea20fad8566cd3d2a9129c59b907c4c7f/docs/deployment.md#what-stop-means).
+3. Part 4 asks whether the database changed. For this release it prints nothing. Anything else: [stop, as the guide says](https://github.com/itsbillw/beara_bones/blob/c54e610fef02d2047d835600662864d10dc36102/docs/deployment.md#what-stop-means).
 4. Follow part 4 to its end. It has you press **Revert** on GitHub too, and then takes the pause off. Don't leave that out: no later release goes live without it.
 5. Do "Data" below.
 
@@ -124,7 +124,7 @@ Do this as soon as a "roll back if" number is reached. Don't try to fix it first
 **Data**
 
 1. Nothing to put back. This release doesn't touch the database or the football files.
-2. **Don't restore a backup with the guide on GitHub's newest version now:** it is the old one, which deletes the live database first. Use [the new steps by their lasting link](https://github.com/itsbillw/beara_bones/blob/4c6f09bea20fad8566cd3d2a9129c59b907c4c7f/docs/deployment.md#restore-a-database-backup). They work with the version before too (tried on the private copy), but for one box: the one that brings the football files to a new Pi then says `NOT COPIED`. Ask Claude for help if you need that one.
+2. **Don't restore a backup with the guide on GitHub's newest version now:** it is the old one, which deletes the live database first. Use [the new steps by their lasting link](https://github.com/itsbillw/beara_bones/blob/c54e610fef02d2047d835600662864d10dc36102/docs/deployment.md#restore-a-database-backup). They work with the version before too (tried on the private copy), but for one box: the one that brings the football files to a new Pi then says `NOT COPIED`. Ask Claude for help if you need that one.
 3. Tell Claude that you went back, so that the new steps are brought in again by themselves.
 
 **How you know the rollback worked:** the football page opens, with this code at its very bottom:
