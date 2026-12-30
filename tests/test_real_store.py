@@ -263,7 +263,9 @@ def test_the_restore_guide_brings_the_football_files_back(real_store, monkeypatc
     boxes = _boxes_in(guide.split("\n### Restoring from off-site\n")[1].split("\n## ")[0])
     (box,) = [box for box in boxes if "NOT COPIED" in box]
     (chosen,) = [box for box in boxes if box.startswith('R="offsite')]
-    site = _first_block().splitlines()[-1].replace("settings.prod", "settings.test")
+    sites = [line for line in _first_block().splitlines() if line.startswith("site()")]
+    assert len(sites) == 1, f"the first block of the guide has {len(sites)} lines that begin with site(), not one"
+    site = sites[0].replace("settings.prod", "settings.test")
     bucket, secret = object_store.football_bucket(), os.environ["S3_SECRET_KEY"]
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("UV_NO_SYNC", "1")
