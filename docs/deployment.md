@@ -1675,10 +1675,10 @@ There is no live database to protect then, so the steps are nearly the same. **D
    Then copy the files into that folder. If they are off-site, [Restoring from off-site](#restoring-from-off-site) says how. If they are on a drive, connect it, and type this with the drive's folder in place of `/mnt/drive`. `lsblk` shows that folder, under `MOUNTPOINTS`:
 
    ```bash
-   find "/mnt/drive" -type f -name '*-20??????T??????Z.sql.gz' -exec cp {} ~/old-backups/ \; && ls -1 ~/old-backups
+   find "/mnt/drive" -type f -name '*-20??????T??????Z.sql.gz' -exec cp {} ~/old-backups/ \; 2> /dev/null; ls -1 ~/old-backups
    ```
 
-   At the end, `ls ~/old-backups` must list names such as `beara_bones-20261228T033000Z.sql.gz`. If it doesn't: [stop](#what-stop-means).
+   It can take some minutes. At the end, `ls -1 ~/old-backups` must list names such as `beara_bones-20261228T033000Z.sql.gz`. If it doesn't: [stop](#what-stop-means).
 
 2. **Read the name of the old database user:**
 

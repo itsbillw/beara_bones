@@ -926,7 +926,10 @@ def test_the_database_backups_are_brought_from_a_drive(tmp_path: Path) -> None:
         (drive / name).parent.mkdir(parents=True, exist_ok=True)
         (drive / name).write_text(name)
     (home / "old-backups").mkdir(parents=True)
-    shown = _type_plainly(f"HOME={shlex.quote(str(home))}", find.replace("/mnt/drive", str(drive)))
+    # In a backup of the whole disk many folders are closed to this user, and find then ends in an error.
+    closed = "find() { command find \"$@\"; echo 'find: Permission denied' >&2; return 1; }"
+    box = find.replace("/mnt/drive", str(drive))
+    shown = _type_plainly("exec 2>&1", closed, f"HOME={shlex.quote(str(home))}", box)
     assert shown.split() == sorted(path.name for path in (home / "old-backups").iterdir()) == sorted(names)
 
 
