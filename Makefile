@@ -175,8 +175,8 @@ DAGSTER_SERVICE = beara-dagster.target
 PROD_MANAGE = cd beara_bones && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod $(RUN) python manage.py
 
 # Each step stops the deploy if it fails: a lockfile out of step with pyproject.toml, a
-# settings error (check --deploy also reaches the database) or a failed backup all stop
-# it before migrate changes anything.
+# settings error or a failed backup all stop it before migrate changes anything. The backup
+# is also the first step that opens the database: check --deploy doesn't.
 .PHONY: deploy
 deploy:  ## After git pull: locked install, settings check, DB backup, migrate, collectstatic, restart (SYSTEMCTL_SERVICE=beara-web, WORKER_SERVICE=beara-worker)
 	uv sync --locked --no-dev

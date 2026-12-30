@@ -732,8 +732,8 @@ From a phone, follow [part 3 of "When the site is down"](#3-release-the-new-vers
 `make deploy` runs these steps, and stops at the first one that fails:
 
 1. `uv sync --locked --no-dev`, then `make web-env` for `.venv-web`: installs exactly what `uv.lock` lists, and stops if the lockfile is out of step with `pyproject.toml`. When `.python-version` changes, it downloads that Python and rebuilds both in place; the services pick it up at step 5.
-2. `manage.py check --deploy`: stops on any settings error, including a database it can't reach. Warnings are printed but don't stop it. Then a plain `check` with `.venv-web`, which stops if the site needs a package it lacks.
-3. `manage.py backup_db`: dumps the database to `backups/` before `migrate` can change it.
+2. `manage.py check --deploy`: stops on any settings error. It doesn't open the database: step 3 is the first that does. Warnings are printed but don't stop it. Then a plain `check` with `.venv-web`, which stops if the site needs a package it lacks.
+3. `manage.py backup_db`: dumps the database to `backups/` before `migrate` can change it, and stops if it can't reach it.
 4. `migrate`, then `collectstatic --noinput --clear`.
 5. Restarts `beara-web`, and also `beara-worker` and Dagster if they are running or have crashed. If your services have other names, use `make deploy SYSTEMCTL_SERVICE=... WORKER_SERVICE=...`.
 
