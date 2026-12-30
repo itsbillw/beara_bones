@@ -1,6 +1,6 @@
 # Deployment plan: safer restore steps
 
-**Version being released (commit):** \_\_\_\_ (NEW: write it down at step 4). It brings in the branch `claude/funny-cerf-qu01zc`. The last version of it that was checked: `5ff8c0b`. If anything but papers changes after that, this plan has to be checked again
+**Version being released (commit):** \_\_\_\_ (NEW: write it down at step 4). It brings in the branch `claude/funny-cerf-qu01zc`. The last version of it that was checked: `d82f041`. If anything but papers changes after that, this plan has to be checked again
 **Version to go back to (commit):** `ffbdfb3` (OLD)
 **Planned date and time:** as soon as the checks on the pull request are green, and you have approved the evidence. The Pi looks for new versions between 07:00 and 22:45 Spain time
 **Merged at:** \_\_\_\_ **Live at:** \_\_\_\_
@@ -31,7 +31,7 @@ No live setting changes. There is no new setting, key, service, package or cost.
 - [ ] All automated checks are green. _They run on the pull request: step 3._
 - [ ] Evidence approved by the person releasing
 - [ ] Tried on staging by the person releasing. _Not possible: there is no staging copy._
-- [ ] Rollback rehearsed on staging. Date: \_\_\_\_ Time taken: \_\_\_\_ _Not rehearsed, neither on a staging copy nor on the Pi. On 30 December 2026 an AI released `8f8c6dc` on a private copy on another computer, and went back to `ffbdfb3`. Each took about 6 seconds there, the football page opened, and the database was unchanged. Only the guide, its tests and papers have changed since. The buttons on GitHub weren't tried._
+- [ ] Rollback rehearsed on staging. Date: \_\_\_\_ Time taken: \_\_\_\_ _Not rehearsed, neither on a staging copy nor on the Pi. On 30 December 2026 an AI released `8f8c6dc` on a private copy on another computer, and went back to `ffbdfb3`. Each took about 6 seconds there, the football page opened, and the database was unchanged. The same day, the release check did it again with `d82f041`, and went back in both ways below. The buttons on GitHub weren't tried._
 - [ ] Backup taken and restore tested (if data changes). Date: \_\_\_\_ _No data changes. The Pi copies the database by itself during every release. No backup has been tested on the Pi, as the restore test isn't set up there. The rehearsal below would be the first test._
 - [ ] New settings and keys added to live. _None._
 - [ ] Anyone affected has been told, using stakeholder-summary.md. _You are the only one who restores backups._
@@ -64,13 +64,14 @@ ls .deploy-hold
 
 ### If something else happens
 
-| What you see                                                                      | Do this                                                                                                                                                                                                                                                           |
-| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Telegram: "Deploying … failed: … The site is back on ffbdfb3."                    | The Pi has put today's version back. Do "Go back on GitHub", under "Rollback", or the next merge brings this release again.                                                                                                                                       |
-| Telegram: "Deploying … failed: … It needs you."                                   | Do "Go back on the Pi", under "Rollback".                                                                                                                                                                                                                         |
-| Telegram: "… is not deployed: on GitHub, … did not pass."                         | Nothing went live, and nothing is broken. Open the [list of versions](https://github.com/itsbillw/beara_bones/commits/main), press the red cross at the top, and run the failed check again once. When it turns green, go on with step 5. Red again: tell Claude. |
-| Any other message with "is not deployed", or the code OLD an hour after the merge | Nothing went live, and nothing is broken. Tell Claude.                                                                                                                                                                                                            |
-| The football page doesn't open, twice, 5 minutes apart                            | Do "Go back on the Pi", under "Rollback".                                                                                                                                                                                                                         |
+| What you see                                                                                                                      | Do this                                                                                                                                                                                                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Telegram: "Deploying … failed: … The site is back on ffbdfb3."                                                                    | The Pi has put today's version back. Do "Go back on GitHub", under "Rollback", or the next merge brings this release again.                                                                                                                                       |
+| Telegram: "Deploying … failed: … It needs you."                                                                                   | Do "Go back on the Pi", under "Rollback".                                                                                                                                                                                                                         |
+| Telegram: "… is not deployed: on GitHub, … did not pass."                                                                         | Nothing went live, and nothing is broken. Open the [list of versions](https://github.com/itsbillw/beara_bones/commits/main), press the red cross at the top, and run the failed check again once. When it turns green, go on with step 5. Red again: tell Claude. |
+| Telegram: "The site isn't answering as …"                                                                                         | Reload the football page. It doesn't open: do "Go back on the Pi", under "Rollback". It opens: follow the link in the message.                                                                                                                                    |
+| Any other message with "is not deployed", "a new version" or "self-deploys have stopped", or the code OLD an hour after the merge | Nothing new went live, and the site runs as before. Tell Claude.                                                                                                                                                                                                  |
+| The football page doesn't open, twice, 5 minutes apart                                                                            | Do "Go back on the Pi", under "Rollback".                                                                                                                                                                                                                         |
 
 ## Live checks, straight after
 
@@ -88,7 +89,7 @@ How long: until you have looked once the next morning, after 08:00. Nothing has 
 | Number                                                                                                                                           | Normal | Roll back if                        |
 | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------ | ----------------------------------- |
 | Times that the football page doesn't open, 5 minutes apart. From 04:00 until about 05:00 it doesn't count: the nightly backup stops the database | 0      | 2 in a row. Use "Go back on the Pi" |
-| Telegram messages "Deploying … failed" with "It needs you"                                                                                       | 0      | 1. Use "Go back on the Pi"          |
+| Telegram messages "Deploying … failed" with "It needs you", or "The site isn't answering as …" while the football page doesn't open              | 0      | 1. Use "Go back on the Pi"          |
 | Failed sign-ins with the right password, 20 minutes apart                                                                                        | 0      | 2. Use "Go back on GitHub"          |
 
 **What nobody tells you.** A release that works sends no message. Nor does anything tell you whether your backups are good: the restore test, which would, isn't set up on the Pi. If you set it up later, "Restore test failed: … is cut short" means that the newest off-site backup is no good. That is no reason to go back. Show it to Claude the same day.
@@ -109,13 +110,14 @@ Do this as soon as a "roll back if" number is reached. Don't try to fix it first
 4. Reload the football page now and then. Its bottom should show that code within 40 minutes. If it still shows another code after an hour, tell Claude. If the page stops opening, do "Go back on the Pi".
 5. Do "Data" below.
 
-**Code: Go back on the Pi** (some minutes; how many on the Pi isn't known. Not between 23:30 and 05:00 Spain time)
+**Code: Go back on the Pi** (some minutes; how many on the Pi isn't known. Between 23:30 and 05:00 Spain time, only the restart in the guide's part 1)
 
-1. Sign in to the Pi. Open the guide "When the site is down" at [its part 4, "Go back to the version before"](https://github.com/itsbillw/beara_bones/blob/c54e610fef02d2047d835600662864d10dc36102/docs/deployment.md#4-go-back-to-the-version-before), and follow it from its first line.
-2. It uses two codes. **LIVE is NEW,** the one from step 4 of the release. **GOOD must come out as `ffbdfb3`.** If it doesn't, stop and tell Claude.
-3. Part 4 asks whether the database changed. For this release it prints nothing. Anything else: [stop, as the guide says](https://github.com/itsbillw/beara_bones/blob/c54e610fef02d2047d835600662864d10dc36102/docs/deployment.md#what-stop-means).
-4. Follow part 4 to its end. It has you press **Revert** on GitHub too, and then takes the pause off. Don't leave that out: no later release goes live without it.
-5. Do "Data" below.
+1. Sign in to the Pi. Open [the guide "When the site is down"](https://github.com/itsbillw/beara_bones/blob/c54e610fef02d2047d835600662864d10dc36102/docs/deployment.md#when-the-site-is-down), and follow it **from its first line**. It restarts the site and looks at the database first. Don't skip that: this release changes nothing that the site runs, so one of those two is the likelier cause, and going back fails while the database is stopped (tried).
+2. **If the guide says "you are done" before its part 4,** the site is well, and you don't have to go back. Tell Claude which code the football page shows, and leave out the rest. Otherwise the guide leads you to [its part 4, "Go back to the version before"](https://github.com/itsbillw/beara_bones/blob/c54e610fef02d2047d835600662864d10dc36102/docs/deployment.md#4-go-back-to-the-version-before).
+3. Part 4 uses two codes. **LIVE is NEW,** the one from step 4 of the release. **GOOD must come out as `ffbdfb3`.** If it doesn't, stop and tell Claude.
+4. Part 4 asks whether the database changed. For this release it prints nothing. Anything else: [stop, as the guide says](https://github.com/itsbillw/beara_bones/blob/c54e610fef02d2047d835600662864d10dc36102/docs/deployment.md#what-stop-means).
+5. Follow part 4 to its end. It has you press **Revert** on GitHub too, and then takes the pause off. Don't leave that out: no later release goes live without it.
+6. Do "Data" below.
 
 **Settings**
 
@@ -136,7 +138,7 @@ Do this as soon as a "roll back if" number is reached. Don't try to fix it first
 
 ## Rehearsal on the Pi, if you want it
 
-**This is an offer, not a condition.** The release doesn't wait for it. It tries steps 0 to 5 of the new guide with a real backup on the real Pi, and then gives up on purpose. Nothing in the live database is changed, and the site stays up. An AI has done exactly these lines on the private copy, and lines 1 to 7 again on throwaway databases after three of the boxes had changed. It answers three things that nobody knows: whether your newest backup is good, whether it loads on the Pi, and how long that takes.
+**This is an offer, not a condition.** The release doesn't wait for it. It tries steps 0 to 5 of the new guide with a real backup on the real Pi, and then gives up on purpose. Nothing in the live database is changed, and the site stays up. An AI has done exactly these lines on a private copy, the last time with the guide as it is now. It answers three things that nobody knows: whether your newest backup is good, whether it loads on the Pi, and how long that takes.
 
 **When:** after the release is live, on a day when you have time. Begin between 05:00 and about 16:00 Spain time, as nobody knows how long it takes. No new version goes live meanwhile. The site can be slower while the backup loads.
 
