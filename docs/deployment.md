@@ -1325,12 +1325,12 @@ The Pi installs new versions by itself, and that would get in the way now. An em
 
    - `deploys.log`, then `inactive` or `failed`: the pause is on, and the Pi isn't at work. Go on. `failed` only means that its last look found something wrong.
    - `activating`: the Pi is at work. Wait a minute and type the last line again. If it still says so after 45 minutes: [stop](#what-stop-means).
-   - "No such file or directory": you may be in another folder, and there is no pause. Type [the first block](#step-0-sign-in-and-choose-the-backup), then this box again. If it says so again, this Pi has never released anything by itself yet. Type `touch deploys.log`, then this box again.
+   - "No such file or directory": you may be in another folder, and there is no pause. Type [the first block](#step-0-sign-in-and-choose-the-backup), then this box again. If the first block printed a name, and this box still says so, this Pi has never released anything by itself yet. Type `touch deploys.log`, then this box again.
 
 2. **See whether a football update is running:**
 
    ```bash
-   flock -n data/football/.refresh.lock true && echo FREE || echo BUSY
+   flock -n data/football/.refresh.lock true; case $? in 0) echo FREE ;; 1) echo BUSY ;; *) echo 'type the first block again' ;; esac
    ```
 
    - `FREE`: none is running. Go on to step 2.
@@ -1454,7 +1454,7 @@ First comes the live database, then the restored one. Look at the restored one:
 1. **Check again that no football update is running.** It must say `FREE`. If it says `BUSY`, wait ten minutes and type it again:
 
    ```bash
-   flock -n data/football/.refresh.lock true && echo FREE || echo BUSY
+   flock -n data/football/.refresh.lock true; case $? in 0) echo FREE ;; 1) echo BUSY ;; *) echo 'type the first block again' ;; esac
    ```
 
 2. **See what is running:**
@@ -1522,7 +1522,7 @@ It takes a few minutes. Look at the last lines:
 - One begins with "published 17 tables", or another number: go on.
 - "Another pipeline run is in progress": wait ten minutes, and type only `make publish-marts`.
 - "Unit … not found": this Pi doesn't have that one. Type the whole box again without its name.
-- Anything else: type the whole box again, which does no harm. If it fails again, go on and look at the site all the same. If the site works, it has the football results from the day of the backup: [stop](#what-stop-means), and show Claude the last lines.
+- Anything else: type [the first block](#step-0-sign-in-and-choose-the-backup), then the whole box again, which does no harm. If it fails again, go on and look at the site all the same. If the site works, it has the football results from the day of the backup: [stop](#what-stop-means), and show Claude the last lines.
 
 **Only now look at the site:**
 

@@ -101,6 +101,12 @@ def _boxes_in(text: str) -> list[str]:
     return [textwrap.dedent(box) for _, box in boxes]
 
 
+def _part_before_step_0() -> str:
+    """What the guide says before its steps: when to restore, and what is good to know."""
+    text = (REPO / "docs/deployment.md").read_text().split("\n## Restore a database backup\n")[1]
+    return text.split("\n### Step 0.")[0]
+
+
 def _part(heading: str) -> str:
     return next(part for name, part in _parts().items() if name.startswith(heading))
 
@@ -411,6 +417,16 @@ def test_the_pause_and_the_football_lock(server: Server) -> None:
         assert server.type(football).splitlines()[-1] == "BUSY"
 
 
+@pytest.mark.parametrize("how", ["signed in again", "in another folder"])
+def test_the_football_check_never_waits_for_nothing(server: Server, how: str) -> None:
+    """Elsewhere it can't see the lock at all. "BUSY" would have the reader wait two hours for no update."""
+    football = _boxes("Step 1.")[1]
+    shown = server.type(football, first=False) if how == "signed in again" else server.type("cd ~", football)
+    assert shown.splitlines()[-1] == "type the first block again"
+    assert "BUSY" not in shown and "FREE" not in shown
+    assert '- "type the first block again" in an answer: nothing was done.' in _part_before_step_0()
+
+
 def test_the_pause_works_before_the_first_release(server: Server) -> None:
     """`deploys.log` comes with the first release, so a new Pi that deploys by itself can lack it."""
     pause, where = _boxes("Step 1.")[0], "\n".join(_boxes("Where am I?"))
@@ -422,6 +438,7 @@ def test_the_pause_works_before_the_first_release(server: Server) -> None:
     (answer,) = [line for line in _part("Step 1.").splitlines() if '"No such file or directory"' in line]
     commands = re.findall(r"`([^`]+)`", answer)
     assert len(commands) == 1, f"no way on: {answer}"
+    assert "the first block printed a name" in answer.split(f"`{commands[0]}`")[0]  # else it isn't this folder
     assert server.type(commands[0], pause).splitlines()[-2:] == ["deploys.log", "inactive"]
     assert server.paused() and "Pause: ON" in server.type(where)
     shown = server.type(*_boxes("Step 10.")).splitlines()
@@ -773,7 +790,7 @@ def test_whoever_only_has_to_start_the_site_goes_back() -> None:
     after_the_box = starting.split("```")[-1]
     assert "It prints nothing" in after_the_box and "not found" in after_the_box
     assert re.search(r"\*\*Sent here only [^*]*Go back now", after_the_box)
-    for place in (_part("Where am I?"), (REPO / "docs/deployment.md").read_text().split("### Step 0.")[0]):
+    for place in (_part("Where am I?"), _part_before_step_0()):
         (line,) = [line for line in place.splitlines() if re.search(r"item 1 of \[Give up\]", line)]
         assert "only item 1 of" in line
 
