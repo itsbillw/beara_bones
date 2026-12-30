@@ -117,14 +117,14 @@ cd /srv/beara_bones
 echo 'export UV_NO_DEV=1' >> ~/.profile && export UV_NO_DEV=1
 uv sync --locked --no-dev
 make web-env
-cp .env.example .env
+install -m 600 .env.example .env
 ```
 
 `UV_NO_DEV=1` keeps the development tools (pytest, Playwright, mypy...) off the server: without it, every `uv run` installs them again. The `make` targets that run on the server pass `--no-dev` themselves.
 
 There are two environments ([ADR-0020](adr/0020-web-service-without-the-pipeline.md)). `.venv` has everything the site and the pipeline need; the worker, the timers and every command use it. `make web-env` makes `.venv-web`, which leaves out dbt, Soda, dlt and DuckDB; only the web service uses it.
 
-Edit `.env`. Production needs at least:
+Edit `.env`, which only you can read. Production needs at least:
 
 ```dotenv
 DJANGO_SETTINGS_MODULE=beara_bones.settings.prod

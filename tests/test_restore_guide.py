@@ -997,6 +997,15 @@ def test_a_new_pi_that_deploys_by_itself_is_paused() -> None:
     assert "Leave out step 10, if you left out step 1" in items[-1]  # or the pause would stay on
 
 
+def test_the_file_with_every_key_is_closed_to_others(tmp_path: Path) -> None:
+    guide = (REPO / "docs/deployment.md").read_text()
+    lines = "\n".join(_boxes_in(guide.split("\n## 1. Configure the app\n")[1].split("\n## ")[0])).splitlines()
+    (making,) = [line for line in lines if ".env.example" in line]
+    (tmp_path / ".env.example").write_text("KEY=\n")
+    _type_plainly(f"cd {shlex.quote(str(tmp_path))}", "umask 022", making)
+    assert (tmp_path / ".env").stat().st_mode & 0o777 == 0o600
+
+
 def test_a_new_pi_sends_nothing_off_site_before_the_restore() -> None:
     """Setting that part up runs it once: the empty database would become the newest backup."""
     items = re.split(r"^(?=\d+\. )", _part("After losing the Pi"), flags=re.MULTILINE)[1:]
