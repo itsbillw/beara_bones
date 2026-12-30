@@ -385,7 +385,7 @@ def test_the_copy_of_the_backup_is_private(server: Server) -> None:
 
 def test_an_older_spare_is_found_before_anything_begins(server: Server) -> None:
     """It would stop step 7, when the site is down already. The site's own user can see it."""
-    box = _box("Step 0.", "before_restore_")
+    box = _box("Step 0.", "; left")
     assert "sudo" not in box
     assert _part("Step 0.").index(box.strip()) < _part("Step 0.").index("F=FILE")
     server.make_database(server.db)
@@ -712,6 +712,79 @@ def test_a_step_typed_twice_changes_nothing(loaded: Server) -> None:
     assert server.holds() == {server.db: "the live one", server.restored: "the backup"}
 
 
+REFUSED = ["ALREADY SWAPPED", "NOT GIVEN UP"]
+
+
+def _state(server: Server) -> tuple[object, ...]:
+    """All that "Give up" can change."""
+    copy = {path.name: path.read_bytes() for path in server.copy.iterdir()} if server.copy.exists() else {}
+    return server.holds(), server.paused(), copy, server.kept.exists()
+
+
+@pytest.mark.parametrize("how", ["straight after the swap", "after a swap back that failed", "after the end"])
+def test_after_the_swap_giving_up_changes_nothing(loaded: Server, how: str) -> None:
+    """The restored copy is the live database by then, so "everything is as it was" would be false."""
+    server = loaded
+    assert server.type(_box(*SWAP)).splitlines()[-1] == "SWAPPED"
+    if how == "after a swap back that failed":  # the reader has left out the item that stops the site
+        with server.connect(server.db):
+            assert server.type(_box(*SWAP_BACK)).splitlines()[-1] == "NOT SWAPPED BACK"
+    elif how == "after the end":
+        server.type(*_boxes("Step 10."))
+    before = _state(server)
+    for _ in range(2):
+        assert server.type(_box("Give up", "dropdb")).splitlines()[-2:] == REFUSED
+        assert _state(server) == before
+    assert (STEP_8 if server.paused() else LATER) in _look(server)[1]
+    (answer,) = [line for line in _part("Give up").splitlines() if "`ALREADY SWAPPED`" in line]
+    assert "`NOT GIVEN UP`" in answer and STEP_9 in answer and STEP_8 in answer
+    assert server.type(_box(*SWAP_BACK), _box("Give up", "dropdb")).splitlines()[-1] == "GIVEN UP"
+    assert server.holds() == {server.db: "the live one"} and not server.paused() and not server.copy.exists()
+
+
+def test_an_older_spare_does_not_stop_giving_up(loaded: Server) -> None:
+    """Beside a loaded copy it is no sign of a swap. Without one, the box can't tell, and its answer says so."""
+    server = loaded
+    server.make_database(server.before, "an older one")
+    assert server.type(_box("Give up", "dropdb")).splitlines()[-1] == "GIVEN UP"
+    given_up = _state(server)
+    assert given_up == ({server.db: "the live one", server.before: "an older one"}, False, {}, False)
+    assert server.type(_box("Give up", "dropdb")).splitlines()[-2:] == REFUSED
+    assert _state(server) == given_up
+    (answer,) = [line for line in _part("Give up").splitlines() if "`ALREADY SWAPPED`" in line]
+    assert re.search(r"haven't swapped this time\?.*\(#step-0-sign-in-and-choose-the-backup\), item 2", answer)
+
+
+def test_giving_up_in_another_folder_changes_nothing(loaded: Server) -> None:
+    """There it would miss the pause, which then stays on without a word."""
+    server, before = loaded, _state(loaded)
+    for folder in ("~", "beara_bones", ".."):
+        shown = server.type(f"cd {folder}", _box("Give up", "dropdb"))
+        assert "No such file or directory" in shown and shown.splitlines()[-1] == "NOT GIVEN UP"
+        assert _state(server) == before
+    answers = [line for line in _part("Give up").splitlines() if '"No such file or directory"' in line]
+    assert len(answers) == 1 and "`NOT GIVEN UP`" in answers[0]
+    assert "(#step-0-sign-in-and-choose-the-backup)" in answers[0]
+
+
+def test_whoever_only_has_to_start_the_site_goes_back() -> None:
+    """Two places send a reader to the first item alone. The next one deletes."""
+    starting = _part("Give up").split("\n1. ")[1].split("\n2. ")[0]
+    after_the_box = starting.split("```")[-1]
+    assert "It prints nothing" in after_the_box and "not found" in after_the_box
+    assert re.search(r"\*\*Sent here only [^*]*Go back now", after_the_box)
+    for place in (_part("Where am I?"), (REPO / "docs/deployment.md").read_text().split("### Step 0.")[0]):
+        (line,) = [line for line in place.splitlines() if re.search(r"item 1 of \[Give up\]", line)]
+        assert "only item 1 of" in line
+
+
+def test_only_a_swap_back_that_worked_leads_to_giving_up() -> None:
+    items = re.split(r"^(?=\d\. )", _part("Step 9."), flags=re.MULTILINE)[1:]
+    (failed,) = [line for line in "".join(items).splitlines() if "- `NOT SWAPPED BACK`" in line]
+    assert "Don't go on" in failed
+    assert items[-1].startswith("5. **Only after `SWAPPED BACK`") and "(#give-up-before-the-swap)" in items[-1]
+
+
 def test_giving_up_leaves_no_copy_behind(loaded: Server) -> None:
     server = loaded
     server.type(_box("Step 6.", "systemctl stop"))
@@ -857,7 +930,8 @@ def _look(server: Server) -> tuple[str, str]:
     return shown["Site, worker, Dagster"].split()[0], advice
 
 
-STEP_4, STEP_8, LATER = "#step-4-make-the", "#step-8-start-the", "#later-delete-the"
+STEP_4, STEP_8, STEP_9 = "#step-4-make-the", "#step-8-start-the", "#step-9-only-if"
+LATER = "#later-delete-the"
 
 
 def test_where_am_i_has_an_answer_for_every_state() -> None:
@@ -911,7 +985,7 @@ def test_two_leftovers_end_in_a_clean_start(loaded: Server) -> None:
     """Both old names are there. "Later" deletes the copy of the backup too, so nothing is left to load."""
     server = loaded
     server.make_database(server.before, "an older one")
-    box = _box("Step 0.", "before_restore_")
+    box = _box("Step 0.", "; left")
     answer = _part("Step 0.").split("- A name that begins with `before_restore_`")[1].split("\n   - ")[0]
     assert "`restored_`" in answer and "(#give-up-before-the-swap)" in answer
     assert answer.index("oldest of its ten") < answer.index("Do the whole of")  # or it is too late to stop
@@ -934,7 +1008,7 @@ def test_an_older_spare_never_costs_the_last_copy_of_a_backup(loaded: Server) ->
     server.type(_box("Later:", "dropdb"))
     assert server.type(_box("Give up", "dropdb")).splitlines()[-1] == "GIVEN UP, COPY KEPT"
     assert (server.kept / server.backup.name).exists()
-    assert server.type(_box("Step 0.", "before_restore_")).splitlines()[-1] == "NOTHING LEFT"
+    assert server.type(_box("Step 0.", "; left")).splitlines()[-1] == "NOTHING LEFT"
 
 
 def test_an_older_spare_never_leaves_the_site_down(loaded: Server) -> None:

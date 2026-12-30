@@ -1243,7 +1243,7 @@ These steps load the backup beside the live database, look at it there, and then
 - "type the first block again" in an answer: nothing was done. Type [the first block](#step-0-sign-in-and-choose-the-backup), then the same box again.
 - `sudo` runs a command as the Pi's administrator. It may ask for a password: see [Good to know](#good-to-know) further up. After "3 incorrect password attempts" it has done nothing: type the same box again.
 - A line with only `>`: part of the box is missing. Press Ctrl and C, and copy the whole box again.
-- If an answer isn't in the list: [stop](#what-stop-means). Before step 6, the site isn't affected. From step 6 on it may be down: start it first, with item 1 of [Give up](#give-up-before-the-swap).
+- If an answer isn't in the list: [stop](#what-stop-means). Before step 6, the site isn't affected. From step 6 on it may be down: start it first, with only item 1 of [Give up](#give-up-before-the-swap).
 - An AI tester has followed these steps on [a private copy](releases/no-lost-data/restore-trial.md), and the project's automatic checks type the commands. Nobody has done a whole restore on the Pi.
 
 ### Step 0. Sign in, and choose the backup
@@ -1255,18 +1255,20 @@ These steps load the backup beside the live database, look at it there, and then
    DB=$(sed -n 's/^DB_NAME=//p' .env | tr -d "\"'"); echo "$DB"
    site() { (cd beara_bones && DB_NAME="$1" DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run --no-dev python manage.py "${@:2}"); }
    keep() { [ ! -s ~/beara-restore/backup.sql.gz ] || cmp -s ~/beara-restore/backup.sql.gz "backups/$(cat ~/beara-restore/name)" || { mkdir -m 700 -p ~/kept-backups && mv ~/beara-restore/backup.sql.gz ~/kept-backups/"$(cat ~/beara-restore/name)"; }; }
+   left() { site "$DB" dbshell -- -X -At -P pager=off -v ON_ERROR_STOP=1 -c "SELECT coalesce(string_agg(datname, ', ' ORDER BY datname), 'NOTHING LEFT') FROM pg_database WHERE datname IN ('restored_' || current_database(), 'before_restore_' || current_database())"; }
+   unswapped() { case "$(left)" in *"NOTHING LEFT" | *"restored_$DB") ;; *"before_restore_$DB") echo 'ALREADY SWAPPED'; false ;; *) false ;; esac; }
    ```
 
    It goes to the project's folder and prints the name of the live database, such as `beara_bones`. The other boxes put that name in by themselves.
 
    - One name: go on to item 2. **If a later step sent you here, go back to that step.** Lost your place? [Where am I?](#where-am-i)
-   - "No such file or directory": the project is in another folder. Type `cd`, a space and that folder's name, then the last three lines of the box.
+   - "No such file or directory": the project is in another folder. Type `cd`, a space and that folder's name, then the box without its first line.
    - "Permission denied": you are signed in as another user than the project's. Sign in as that one, and type the box again.
 
 2. **See whether an earlier restore left something behind:**
 
    ```bash
-   site "${DB:?type the first block again}" dbshell -- -X -At -P pager=off -v ON_ERROR_STOP=1 -c "SELECT coalesce(string_agg(datname, ', ' ORDER BY datname), 'NOTHING LEFT') FROM pg_database WHERE datname IN ('restored_' || current_database(), 'before_restore_' || current_database())"
+   : "${DB:?type the first block again}"; left
    ```
 
    - `NOTHING LEFT`: go on.
@@ -1554,7 +1556,7 @@ This puts the old database back as it was. What has changed on the site since st
    ```
 
    - `SWAPPED BACK`: go on.
-   - `NOT SWAPPED BACK`: nothing has changed. Do what [step 7](#step-7-swap-the-names) says about the lines above it, **but swap with the box here, not the one in step 7**. Only where it says to give up, do item 4 instead, and then [stop](#what-stop-means).
+   - `NOT SWAPPED BACK`: nothing has changed. Don't go on: do what [step 7](#step-7-swap-the-names) says about the lines above it, **but swap with the box here, not the one in step 7**. Only where it says to give up, do item 4 instead, and then [stop](#what-stop-means).
 
 4. **Start the site:**
 
@@ -1564,7 +1566,7 @@ This puts the old database back as it was. What has changed on the site since st
 
    Give it two minutes, reload the football page, and sign in again. For up to ten minutes, the page can still show what the rejected copy held. If it doesn't open, go to [When the site is down](#when-the-site-is-down).
 
-5. **Delete the copy that you rejected.** It is called `restored_…` again. Do item 2 of [Give up](#give-up-before-the-swap), which takes the pause off too. Then tell Claude what was wrong.
+5. **Only after `SWAPPED BACK`, delete the copy that you rejected.** It is called `restored_…` again. Do item 2 of [Give up](#give-up-before-the-swap), which takes the pause off too. Then tell Claude what was wrong.
 
 ### Step 10. Take the pause off
 
@@ -1628,7 +1630,7 @@ echo "SELECT datname FROM pg_database WHERE datname IN (:'db', 'restored_' || :'
 
 The last lines are the names of the databases that exist, out of three: the live one, which is the name that the first block printed, `restored_…` and `before_restore_…`.
 
-**If the first word after "Site, worker, Dagster" isn't `active`, the site is down.** Start it now, with item 1 of [Give up](#give-up-before-the-swap), whatever else you see here. That does no harm: step 6 stops it again.
+**If the first word after "Site, worker, Dagster" isn't `active`, the site is down.** Start it now, whatever else you see here, with only item 1 of [Give up](#give-up-before-the-swap). That does no harm: step 6 stops it again.
 
 Then read this table from the top, and take the first row that fits:
 
@@ -1650,7 +1652,7 @@ Then read this table from the top, and take the first row that fits:
 
 ### Give up before the swap
 
-This deletes the restored database and the copy of the backup, and takes the pause off. If that backup is no longer in `backups/`, the copy is kept. The live database isn't touched. After the swap it doesn't bring the old database back: do [step 9](#step-9-only-if-something-is-wrong-swap-back) for that.
+This deletes the restored database and the copy of the backup, and takes the pause off. If that backup is no longer in `backups/`, the copy is kept. The live database isn't touched. After the swap, item 2 refuses, as only [step 9](#step-9-only-if-something-is-wrong-swap-back) brings the old database back.
 
 1. **Only if you did step 6, or the site is down,** start it again, with the names that you wrote down in step 6:
 
@@ -1658,14 +1660,20 @@ This deletes the restored database and the copy of the backup, and takes the pau
    sudo systemctl start beara-web beara-worker beara-dagster.target
    ```
 
+   It prints nothing. "Unit … not found": this Pi doesn't have that one. Type the box again without its name.
+
+   **Sent here only to start the site? Go back now,** and leave out item 2.
+
 2. **Clear up:**
 
    ```bash
-   sudo -u postgres dropdb --if-exists "restored_${DB:?type the first block again}" && rm -f ~/beara-restore/load.log && keep && rm -f .deploy-hold ~/beara-restore/backup.sql.gz ~/beara-restore/name ~/beara-restore/load.lock && { [ ! -d ~/beara-restore ] || rmdir ~/beara-restore; } && { ls ~/kept-backups/* 2> /dev/null && echo 'GIVEN UP, COPY KEPT' || echo 'GIVEN UP'; } || echo 'NOT GIVEN UP'
+   : "${DB:?type the first block again}"; unswapped && sudo -u postgres dropdb --if-exists "restored_$DB" && rm -f ~/beara-restore/load.log && keep && rm -f .deploy-hold ~/beara-restore/backup.sql.gz ~/beara-restore/name ~/beara-restore/load.lock && { [ ! -d ~/beara-restore ] || rmdir ~/beara-restore; } && { ls ~/kept-backups/* 2> /dev/null && echo 'GIVEN UP, COPY KEPT' || echo 'GIVEN UP'; } || echo 'NOT GIVEN UP'
    ```
 
    - `GIVEN UP`: everything is as it was before you began. Reload the football page, to be sure. If it doesn't open, do item 1, and give it two minutes.
    - `GIVEN UP, COPY KEPT`: the same, but the lines above name backups that were no longer in `backups/`. Each can be the last copy, so it is now in `~/kept-backups`, a folder that only you can open. [Step 0](#step-0-sign-in-and-choose-the-backup), item 3, says how to use it again. It holds personal data. **Ask Claude before you delete it.**
+   - `NOT GIVEN UP`, with `ALREADY SWAPPED` above it: nothing was done, and the restored copy is the live database. To get the old one back, do [step 9](#step-9-only-if-something-is-wrong-swap-back). To keep the restored one, go on with [step 8](#step-8-start-the-site-and-look), or on a new Pi with item 8 of [After losing the Pi](#after-losing-the-pi). **You haven't swapped this time?** Then an earlier restore did, and has left its old database: do what [step 0](#step-0-sign-in-and-choose-the-backup), item 2, says about it.
+   - `NOT GIVEN UP`, with "No such file or directory" above it: nothing was done, as you are in another folder. Type [the first block](#step-0-sign-in-and-choose-the-backup), then this box again.
    - `NOT GIVEN UP`, with "is being accessed by other users" above it: the backup is still being loaded. Wait for the last word of `tail -f ~/beara-restore/load.log`, press Ctrl and C, then type this box again.
    - Anything else: [stop](#what-stop-means).
 
