@@ -322,6 +322,12 @@ def loaded(server: Server) -> Server:
 # --- Steps 0 to 2: which database, which backup, and is it whole? ---
 
 
+def test_the_reader_is_told_to_press_enter() -> None:
+    """A copied box ends without a line break. Until Enter it waits, which looks like one that prints nothing."""
+    (line,) = [line for line in _part_before_step_0().splitlines() if "copy each grey box whole" in line]
+    assert "After pasting it, press Enter" in line
+
+
 def test_the_first_block_finds_the_project_and_the_live_name(server: Server) -> None:
     assert server.type("pwd").splitlines()[-2:] == [server.db, str(server.root)]
 
@@ -1051,7 +1057,7 @@ def test_where_am_i_has_an_answer_for_every_state() -> None:
         elif "before" in spare:
             assert (STEP_8 if swapped and pause == "ON" else LATER) in advice, state
             assert swapped or "keep the copy of the backup" in advice, state
-            assert swapped or re.search(r"oldest of its ten.*\(#what-stop-means\)", advice), state
+            assert swapped or "(#what-stop-means)" in advice, state  # if the four things there aren't all true
         elif not spare and copy == "there":  # with "LOADED" the reader was in "Later", else the copy is still needed
             assert ("#step-1-pause" in advice) == (last != "LOADED"), state
             assert (LATER in advice) == (last == "LOADED"), state
@@ -1061,8 +1067,22 @@ def test_where_am_i_has_an_answer_for_every_state() -> None:
             assert ("#step-3-load" in advice) == (copy == "there"), state
             assert ("#give-up-before-the-swap" in advice) == (copy == "not there"), state
         assert "(#what-stop-means)" in _advice(spare, load, last, pause, copy, step_9)  # without the live one
+    # Those sent to "Later" are warned there, before the box that makes the Pi delete a backup.
+    before_the_backup = _part("Later:").split("make backup-db")[0]
+    assert re.search(r"^4\. .*oldest of its ten.*\(#what-stop-means\)", before_the_backup, flags=re.MULTILINE)
     before_the_table = _part("Where am I?").split("| What it shows")[0].split("```")[-1]
     assert "isn't `active`" in before_the_table and "(#give-up-before-the-swap)" in before_the_table
+
+
+def test_where_am_i_never_calls_an_unfinished_restore_done(loaded: Server) -> None:
+    """Swapped and not started yet, with the pause off or with the word of the load gone: step 8 is still to do."""
+    server = loaded
+    server.type(_box(*SWAP), *_boxes("Step 10."))
+    for _ in range(2):
+        advice = _look(server)[1]
+        assert "You have swapped" not in advice
+        assert re.match(r"\*\*[^*]*\?\*\* [^.]*\(#step-8-start-the-site-and-look\)", advice), advice  # the first thing
+        server.type(_box("Step 3.", "dropdb"))  # by mistake: it clears the word of the load
 
 
 def test_an_older_spare_is_not_taken_for_a_swap(server: Server) -> None:
@@ -1236,6 +1256,15 @@ def test_a_new_pi_sends_nothing_off_site_before_the_restore() -> None:
     assert "\n### Restoring from off-site\n" in (REPO / "docs/deployment.md").read_text()
     assert "(#restoring-from-off-site)" in items[0]
     assert not any(link in item for item in items if item not in (setting_up, items[-1]) for link in later)
+
+
+def test_the_file_that_a_new_pi_asks_for_is_saved_beforehand() -> None:
+    """rclone's configuration goes with the old Pi, unless the part that made it says to keep it."""
+    guide = (REPO / "docs/deployment.md").read_text()
+    show = 'nano "$(rclone config file | tail -n 1)"'
+    setting_up = guide.split("**1. The destination.**")[1].split("**2. ")[0]
+    assert "password manager" in setting_up and "Save rclone's configuration file there too" in setting_up
+    assert f"`{show}`" in setting_up and show in guide.split("\n### Restoring from off-site\n")[1].split("\n## ")[0]
 
 
 def _type_plainly(*lines: str) -> str:
