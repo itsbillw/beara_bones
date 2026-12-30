@@ -89,7 +89,7 @@ Added on 30 December 2026, after the owner had approved the rest of this page.
 
 ## The verdicts, word for word
 
-Only the level of the headings was changed. The pictures that the ux-expert names aren't in the repository. The security-reviewer also gave the lead two private points. One is mended, and one is for the owner to decide.
+Only the level of the headings was changed, and one link now leads to the guide. The pictures that the ux-expert names aren't in the repository. The security-reviewer also gave the lead two private points. One is mended, and one is for the owner to decide.
 
 ### qa-engineer, first look (`d82f041`)
 
@@ -804,7 +804,7 @@ All are small.
 2. **The box that closes an account also closes your own** (step 5).
    - I typed the owner's name. It said `CLOSED`, and then no account was open. The guide says "not yours", but not how to get back. After the swap you couldn't sign in. Step 9 still brings the old database back, so nothing is lost but the work.
    - _Who:_ only an owner whose site has other accounts, and who types the wrong name.
-   - _Fix:_ add to `CLOSED`: "Was it your own? [Give up](#give-up-before-the-swap), and begin again." Safer, later: the box refuses to close the last open administrator.
+   - _Fix:_ add to `CLOSED`: "Was it your own? [Give up](../../deployment.md#give-up-before-the-swap), and begin again." Safer, later: the box refuses to close the last open administrator.
 3. **`(administrator)` isn't explained** (step 5).
    - Even somebody with one account sees it after their name. Only `(closed)` is explained.
    - _Who:_ everybody who restores. It is a moment's doubt.
