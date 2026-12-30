@@ -1437,15 +1437,32 @@ The site stays up during this step.
 ### Step 5. Compare the two
 
 ```bash
-for d in "${DB:?type the first block again}" "restored_$DB"; do site "$d" dbshell -- -X -x -P pager=off -c "SELECT current_database() AS database, (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public') AS tables, (SELECT count(*) FROM data_league) AS leagues, (SELECT string_agg(username, ', ' ORDER BY username) FROM auth_user) AS accounts"; done
+for d in "${DB:?type the first block again}" "restored_$DB"; do site "$d" dbshell -- -X -x -P pager=off -c "SELECT current_database() AS database, (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public') AS tables, (SELECT count(*) FROM data_league) AS leagues, (SELECT string_agg(username || CASE WHEN is_superuser OR is_staff THEN ' (administrator)' ELSE '' END || CASE WHEN is_active THEN '' ELSE ' (closed)' END, ', ' ORDER BY username) FROM auth_user) AS accounts"; done
 ```
 
 First comes the live database, then the restored one. Look at the restored one:
 
-- It has as many `tables` as the live one, the `leagues` that the site had on the day of the backup, and under `accounts` only names that you know, yours among them: go on to step 6.
+- It has as many `tables` as the live one, the `leagues` that the site had on the day of the backup, and under `accounts` only your own: go on to step 6. (`leagues` is only a number. Whether a league's name or settings are right again, you see in step 8.)
+- The same, with other accounts that you know: do what stands below this list, then go on to step 6.
 - It has a name that you don't know: somebody may have got in. [Give up](#give-up-before-the-swap), and ask Claude.
 - Something is missing from it: [give up](#give-up-before-the-swap). Then begin again with another backup, or ask Claude.
 - Only the live one gives an "ERROR": that can be the trouble that you are mending. Go by the restored one alone.
+
+**Only if other people have accounts:** the backup brings back who could sign in on that day, with the old password and rights. Compare the two lists: `(closed)` means that nobody can sign in with that account. What you have changed on purpose since the backup, do again now:
+
+- **You changed the password of an account:** do [step 4](#step-4-make-the-restored-database-ready), item 3, with its name.
+- **You closed or deleted an account, or took its rights away:** close it with these two boxes. Type the first with its name in place of NAME, as the list shows it. It prints nothing:
+
+  ```bash
+  A='NAME'
+  ```
+
+  ```bash
+  echo "UPDATE auth_user SET is_active = false, is_staff = false, is_superuser = false WHERE username = :'name' RETURNING 'CLOSED'" | site "restored_${DB:?type the first block again}" dbshell -- -X -q -At -v ON_ERROR_STOP=1 -v name="${A:?type the box above first}" | grep -x CLOSED || echo 'NOT CLOSED'
+  ```
+
+  - `CLOSED`: nobody can sign in with it, and it has no rights any more. After step 8 you can delete it in the site's admin, or open it again.
+  - `NOT CLOSED`: nothing was done. Look at the name again, also at its capitals, and type both boxes again.
 
 ### Step 6. Stop the site
 

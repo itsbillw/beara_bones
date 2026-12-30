@@ -585,10 +585,13 @@ def test_a_new_database_is_loaded_whatever_was_loaded_before(server: Server) -> 
 # --- Steps 4 and 5, with the site's own tables and a backup made by the site ---
 
 
+LEAVER = "leaver+old@example.com"
+
+
 @pytest.fixture(scope="module")
 def ready(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Server, str]]:
-    """After step 4: the server, and what step 4 showed. Since the backup, an account was made and a release
-    has added a table."""
+    """After step 4: the server, and what step 4 showed. Since the backup, an account was made, two others lost
+    their access, and a release has added a table."""
     with _new_server(tmp_path_factory.mktemp("restore")) as server:
         server.make_database(server.db)
 
@@ -612,10 +615,16 @@ def ready(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Server, st
                 " is_active, date_joined) VALUES (%s, '', false, '', '', '', false, true, now())"
             )
             conn.execute(account, ["owner"])
+            for name in ("helper", LEAVER):
+                conn.execute(account, [name])
+            conn.execute("UPDATE auth_user SET is_superuser = true, is_staff = true WHERE username <> 'owner'")
             manage("migrate", "admin", "zero")
             manage("backup_db", "--dir", str(server.root / "backups"))
             manage("migrate")
             conn.execute(account, ["newcomer"])
+            conn.execute("UPDATE auth_user SET is_superuser = false, is_staff = false")
+            conn.execute("UPDATE auth_user SET is_active = false WHERE username = 'helper'")
+            conn.execute("DELETE FROM auth_user WHERE username = %s", [LEAVER])
         (made,) = (server.root / "backups").iterdir()
         server.choose(made.name)
         assert "WHOLE" in server.type(*_boxes("Step 2."))
@@ -648,12 +657,49 @@ def test_the_publish_number_never_comes_back(ready: tuple[Server, str]) -> None:
 
 def test_the_comparison_shows_who_the_accounts_are(ready: tuple[Server, str]) -> None:
     server, _ = ready
-    shown = server.type(*_boxes("Step 5."))
+    shown = server.type(_box("Step 5.", "AS accounts"))
     live, restored = [part.split(server.db)[1] for part in shown.split("database ")[1:]]
     assert "newcomer, owner" in live
     assert "owner" in restored and "newcomer" not in restored
+    # Who has lost their access since the backup has it again: here is where the reader can see it.
+    assert "| helper (closed), newcomer" in live
+    assert "| helper (administrator), " in restored
     tables = [re.search(r"tables +\| (\d+)", part) for part in (live, restored)]
     assert tables[0] and tables[1] and int(tables[0][1]) == int(tables[1][1]) > 10
+
+
+def test_an_account_can_be_closed_again_before_the_swap(ready: tuple[Server, str]) -> None:
+    """In the restored database alone, and only the one that is named."""
+    server, _ = ready
+    chosen, closing = _boxes("Step 5.")[1:]
+    question = "SELECT string_agg(concat_ws(' ', username, is_active, is_staff, is_superuser), ', ') FROM auth_user"
+    live, before = server.ask(server.db, question), server.ask(server.restored, question)
+
+    def close(name: str) -> str:
+        return server.type(chosen.replace("NAME", name), closing).splitlines()[-1]
+
+    # With other capitals, as the box stands, of the live database alone, and one that would rather be a command.
+    for name in ("Leaver+old@example.com", "NAME", "newcomer", '" OR true; $(touch harm) --'):
+        assert close(name) == "NOT CLOSED"
+    assert server.type(closing).splitlines()[-1] == "NOT CLOSED"  # without the box before it
+    assert server.ask(server.restored, question) == before
+    for _ in range(2):  # the second time, it says the same
+        assert close(LEAVER) == "CLOSED"
+    (was,) = [account for account in before.split(", ") if account.startswith(LEAVER)]
+    assert was == f"{LEAVER} t t t"
+    now = set(server.ask(server.restored, question).split(", "))
+    assert now == {*before.split(", "), f"{LEAVER} f f f"} - {was}
+    assert server.ask(server.db, question) == live
+    assert f"{LEAVER} (closed)" in server.type(_box("Step 5.", "AS accounts"))
+
+
+def test_whoever_has_the_only_account_goes_straight_on() -> None:
+    """The accounts of others are for those who have given some."""
+    list_after_the_box, others = _part("Step 5.").split("```")[2].split("**Only if ")
+    first, second = re.findall(r"^- .*$", list_after_the_box, flags=re.MULTILINE)[:2]
+    assert "only your own: go on to step 6" in first and "step 8" in first  # `leagues` is only a number
+    assert "below this list" in second
+    assert "(#step-4-make-the-restored-database-ready), item 3" in others  # for a password that has changed
 
 
 def test_the_password_can_be_changed_before_the_swap(ready: tuple[Server, str]) -> None:
