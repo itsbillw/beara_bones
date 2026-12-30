@@ -411,6 +411,24 @@ def test_the_pause_and_the_football_lock(server: Server) -> None:
         assert server.type(football).splitlines()[-1] == "BUSY"
 
 
+def test_the_pause_works_before_the_first_release(server: Server) -> None:
+    """`deploys.log` comes with the first release, so a new Pi that deploys by itself can lack it."""
+    pause, where = _boxes("Step 1.")[0], "\n".join(_boxes("Where am I?"))
+    server.make_database(server.db)
+    (server.root / "deploys.log").unlink()
+    for _ in range(2):  # the first block, then the box again
+        assert "'deploys.log': No such file or directory" in server.type(pause)
+        assert not server.paused()
+    (answer,) = [line for line in _part("Step 1.").splitlines() if '"No such file or directory"' in line]
+    commands = re.findall(r"`([^`]+)`", answer)
+    assert len(commands) == 1, f"no way on: {answer}"
+    assert server.type(commands[0], pause).splitlines()[-2:] == ["deploys.log", "inactive"]
+    assert server.paused() and "Pause: ON" in server.type(where)
+    shown = server.type(*_boxes("Step 10.")).splitlines()
+    assert "'.deploy-hold': No such file or directory" in shown[-2] and shown[-1] == "deploys.log"
+    assert not server.paused() and "Pause: off" in server.type(where)
+
+
 # --- Step 3: load it beside the live database ---
 
 

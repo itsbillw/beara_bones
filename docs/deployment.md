@@ -1323,7 +1323,7 @@ The Pi installs new versions by itself, and that would get in the way now. An em
 
    - `deploys.log`, then `inactive` or `failed`: the pause is on, and the Pi isn't at work. Go on. `failed` only means that its last look found something wrong.
    - `activating`: the Pi is at work. Wait a minute and type the last line again. If it still says so after 45 minutes: [stop](#what-stop-means).
-   - "No such file or directory": you are in another folder, and there is no pause. Type [the first block](#step-0-sign-in-and-choose-the-backup), then this box again.
+   - "No such file or directory": you may be in another folder, and there is no pause. Type [the first block](#step-0-sign-in-and-choose-the-backup), then this box again. If it says so again, this Pi has never released anything by itself yet. Type `touch deploys.log`, then this box again.
 
 2. **See whether a football update is running:**
 
