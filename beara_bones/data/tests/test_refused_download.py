@@ -172,6 +172,32 @@ class RefusedDownloadTests(TransactionTestCase):
         [message] = self.sent
         self.assertIn("comparison: Fewer games than before", message)
 
+    def test_the_line_that_compare_download_gives_is_accepted(self) -> None:
+        self.download({39: self.full(39), 140: self.full(140)})
+        smaller = self.full(39)[:300]
+        with self.assertRaisesMessage(CommandError, "1 league-season(s) failed"):
+            self.download({39: smaller, 140: self.full(140)})
+        out = StringIO()
+        with patch("football.object_store.get_s3_client", lambda **_limits: self.store):
+            call_command("compare_download", "--league", "39", "--season", str(SEASON), stdout=out)
+        line = out.getvalue().strip().splitlines()[-1]
+        self.assertEqual(line, "make pipeline LEAGUE=39 SEASON=2025 ACCEPT_GAMES=300 ACCEPT_RESULTS=161")
+        typed = dict(word.split("=") for word in line.split()[2:])
+        self.answers = {39: smaller}
+        call_command(
+            "run_football_pipeline",
+            "--league",
+            typed["LEAGUE"],
+            "--season",
+            typed["SEASON"],
+            "--accept-games",
+            typed["ACCEPT_GAMES"],
+            "--accept-results",
+            typed["ACCEPT_RESULTS"],
+            stdout=StringIO(),
+        )
+        self.assertEqual(self.served(39), (300, 161))
+
     def test_a_download_after_the_data_file_is_lost(self) -> None:
         self.download({39: self.full(39), 140: self.full(140)})
         self.lose_the_data_file()

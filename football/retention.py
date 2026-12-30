@@ -41,7 +41,7 @@ def _fullness(client: Minio, bucket: str, pull: PullInfo) -> tuple[int, int] | N
     """
     How full an accepted copy is, as (games with a result, games), or None if it can't be counted.
     Its pages are read every time: a copy that can no longer be read must not be kept as the fullest
-    while a readable one goes. An accepted copy always held games, so none to read is damage.
+    while a readable one goes. None to read is most likely damage, so such a copy is kept.
     """
     try:
         held = stored_contents(client, bucket, pull)

@@ -312,7 +312,7 @@ def test_a_copy_that_cannot_be_read_does_not_stand_in_for_the_fullest(tmp_path):
         ([], {"rows": 380}),
         ([{}], {"rows": "380"}),
         ([{}], {"rows": 380.0}),
-        # An accepted copy always held games, so none to read is damage, whatever its outcome says.
+        # None to read is most likely damage, so the copy is kept, whatever its outcome says.
         ([{}], {}),
         ([{}], {"rows": None}),
         ([{}], {"rows": -1}),

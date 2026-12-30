@@ -151,7 +151,7 @@ def _not_put_back(league: int, season: int, db_path: Path) -> GateFailure | None
     failure = GateFailure(
         TOOL,
         NOT_PUT_BACK,
-        "The Pi's football data file has no copy of this league, and our stored copy couldn't be loaded into it. "
+        "The Pi's football data file has no copy of this league, and no stored copy could be loaded into it. "
         "Until the league loads again, it can be missing from the site.",
     )
     logger.error("league=%s season=%s: %s", league, season, failure)

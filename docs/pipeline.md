@@ -20,7 +20,7 @@ A few words used throughout:
 ## What happens in a run
 
 1. **Download.** `football/extract.py` saves the API's pages exactly as received, plus a manifest, under `raw/api_football/fixtures/league=<L>/season=<S>/pulled_at=<UTC time>/`. Nothing there is ever rewritten ([ADR-0003](adr/0003-write-once-raw-layer.md)). `football/raw_store.py` is the only module that knows the layout.
-2. **Compare.** A new download is compared with the copy in use, the newest `passed` pull in the file store. It is refused if a game with a result is missing, if it has over 5% fewer games, or if over 5% of the results have gone (at least three). An empty answer is refused when the copy in use has games. So is any download when the copy can't be read. A refused pull gets a `failed` outcome, isn't loaded, and the site keeps the copy in use ([ADR-0031](adr/0031-a-shrunken-download-is-refused.md)).
+2. **Compare.** A new download is compared with the copy in use, the newest `passed` pull in the file store. It is refused if a game with a result is missing, if it has over 5% fewer games, or if over 5% of the results have gone (at least three). An empty answer is refused when the copy in use has games. So is any download when the copy can't be read. A refused pull gets a `failed` outcome, isn't loaded, and the site keeps the copy in use ([ADR-0031](adr/0031-a-shrunken-download-is-refused.md)). [When a download is refused](#when-a-download-is-refused) says what to do.
 3. **Load.** dlt adds the pull's fixtures to a DuckDB warehouse, `data/football/football.duckdb`. dbt staging models in `data_modelling/` flatten them.
 4. **Check.** The Soda contract (`football/soda/`) and the dbt tests look at this pull's rows only. Both must pass, and a crash in either counts as a failure ([ADR-0004](adr/0004-fail-closed-gates.md)).
 5. **Record the outcome.** A pull that passes gets a `passed` outcome beside it, team crests are fetched and the warehouse's current view, `fixtures_current`, is rebuilt. If that rebuild fails, the run fails and sends an alert.
@@ -224,6 +224,8 @@ Staff can also start a refresh from the football page.
 | Command                 | What it does                                                       |
 | ----------------------- | ------------------------------------------------------------------ |
 | `make pipeline`         | The whole pipeline for one league and season                       |
+| `make compare-download` | Show what a refused download lacks; changes nothing                |
+| `make pipeline`, again  | With `ACCEPT_GAMES=...`: accept a smaller download                 |
 | `make pipeline-all`     | The pipeline for every league in the admin, current season         |
 | `make rebuild-football` | Rebuild the warehouse and the site from raw pulls, without the API |
 | `make publish-marts`    | Rebuild the marts and publish them                                 |
@@ -243,6 +245,119 @@ uv run --no-dev python manage.py rebuild_football_from_storage --check-only     
 ```
 
 A check-only run compares what it would load with the site. It prints a line for each league-season that differs, any failures, then a summary such as `102 league-season(s): 93 identical, 0 differ, 9 empty, 0 skipped (no passed pull), 0 failed`. Add `-v 2` to see every league-season.
+
+## When a download is refused
+
+This part is for somebody who has had a message about a refused download, and may be reading it on a phone.
+
+**What happened.** A download is one league's season, fetched from the supplier, API-Football. The new one had lost games or results, so it wasn't used. **Visitors see nothing of this:** the site goes on showing the copy it already had, which this page calls our copy. The one exception is the message about [the data file](#if-the-message-says-the-data-file-has-no-copy).
+
+**What the message's words mean:**
+
+| The message says                                  | It means                                                                                                   |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| "The new download has 12 games, and ours has 380" | Games are missing. It may add "games with a result are missing"                                            |
+| "had a result no longer have one"                 | The games are there, but some scores have gone                                                             |
+| "The new download is empty"                       | No games at all. [It can't be accepted](#an-empty-answer)                                                  |
+| "Our copy couldn't be read"                       | We couldn't open our own copy, so we couldn't compare. Wait a night. If it says so again, ask Claude       |
+| "you accepted no fewer than"                      | You tried to accept, and the supplier sent less than you typed. [Look](#look-first) again                  |
+| "To accept that, add ACCEPT_RESULTS=80"           | You typed the number of games only, and results have gone too. [Look](#look-first), and use the line there |
+
+### Wait first
+
+**For the season being played, wait up to three nights.** The nightly update tries it again. If the supplier only sent a short answer, a later night brings the full one, and you need do nothing. The league stands still until then: new results don't show. After three nights, [look](#look-first).
+
+**A past season isn't tried again by itself.** To try it once more, sign in and download it again, as below but with no `ACCEPT_` words:
+
+```bash
+make pipeline LEAGUE=39 SEASON=2019
+```
+
+### Look first
+
+**Not between 23:30 and 05:00 Spain time:** the nightly update and a backup run then.
+
+1. **Sign in to the Pi,** which means connecting to it from your phone or computer with SSH (a way to type commands on another computer). Then type [the block at the start](deployment.md#start-here). It takes you to the project's folder. All is well if it lists `deploys.log` and prints the same name twice.
+2. **Type this,** with your league's number and season in place of the two here:
+
+   ```bash
+   make compare-download LEAGUE=357 SEASON=2026
+   ```
+
+   The season is the year it starts in: `2026` for 2026/27, and for the League of Ireland's 2026. The league's number:
+
+   | Number | League            |
+   | ------ | ----------------- |
+   | 39     | Premier League    |
+   | 40     | Championship      |
+   | 61     | Ligue 1           |
+   | 78     | Bundesliga        |
+   | 135    | Serie A           |
+   | 140    | La Liga           |
+   | 357    | League of Ireland |
+
+   For another league, look in the admin, under **Data → Leagues**. The command only reads. It changes nothing and doesn't ask the supplier.
+
+It shows our copy and the refused download, with their dates, games and results, and why it was refused. Then it lists, for each club, how many of its games are missing:
+
+- **One club missing everywhere,** such as `Dundalk: 36 of 36 missing`, with a few games missing from each of the others: the club has probably left the league. Make sure from the news or the league's own site.
+- **Games missing from every club,** with none missing all of them: the supplier probably sent a cut-short answer. Don't accept it.
+- **Every game is there, but results have gone:** check some of those scores on the league's own site.
+
+### Accept, or don't
+
+**Accept only if you know the drop is real,** because the league says so. If you aren't sure, don't: nothing is lost by waiting, and you can ask Claude.
+
+To accept, copy the last line that `make compare-download` printed, whole, paste it and press Enter. It looks like this:
+
+```bash
+make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=144 ACCEPT_RESULTS=128
+```
+
+It downloads again, and takes the new answer only if it has at least that many games, and games with a result. All other checks still apply.
+
+- **Good** is a last line that says "Pipeline completed.", and just above it one with "1 loaded", "0 failed" and "published". Then reload the football page and look at the league.
+- **"you accepted no fewer than":** the supplier sent less this time. Nothing changed. Look first again.
+- **"Another pipeline run is in progress":** wait a few minutes, and type it again.
+- **The connection dropped:** sign in, type the block, and then the same line again. That is safe.
+- **Anything else:** change nothing more, and show Claude a screenshot of the last lines. Cut out anything personal first.
+
+**If Uptime Kuma,** the service that watches from outside, shows the update as "down", it stays so until the next nightly update, also after accepting. Only that update can tell it that all is well.
+
+### An empty answer
+
+An empty answer, with no games at all, can't be accepted. Wait for the nightly update. After three nights, ask Claude. For a past season, ask Claude.
+
+### If you accepted by mistake
+
+Download the season again, with no `ACCEPT_` words:
+
+```bash
+make pipeline LEAGUE=357 SEASON=2026
+```
+
+If the supplier now sends the full season, it replaces the short one. Look at the league on the site. **If it is still short, stop and ask Claude.** The full copy is still kept: [the tidy-up never deletes the fullest one](#how-long-pulls-are-kept).
+
+### If the message says the data file has no copy
+
+This is another, rarer message:
+
+> The Pi's football data file has no copy of this league, and none could be loaded into it. This league may be missing from the site, now or after the next update. When you can, type this on the Pi: make rebuild-football.
+
+The data file is where the Pi builds the site's football tables. This command builds it again from the copies we have stored. It downloads nothing. **Not between 23:30 and 05:00 Spain time.**
+
+1. Sign in to the Pi, and type [the block at the start](deployment.md#start-here).
+2. Type this:
+
+   ```bash
+   make rebuild-football
+   ```
+
+   Nobody has timed it. If the connection drops, sign in, type the block, and then this again.
+
+**Good** is a last line that says "Rebuild completed.", and just above it one with "0 failed; published 17 tables", or another number of tables. Then reload the football page and look at the league. "Another pipeline run is in progress" means: wait a few minutes, and type it again.
+
+**If the league is still missing, or the lines say anything else,** such as "0 loaded, 0 empty": change nothing more, and show Claude a screenshot of the last lines. Cut out anything personal first.
 
 ## Compare our points with the supplier's
 

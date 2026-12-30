@@ -85,7 +85,7 @@ class RebuildFootballFromStorageCommandTests(TestCase):
     def test_loads_from_raw_with_the_run_id(self, mock_stage: unittest.mock.Mock) -> None:
         call_command("rebuild_football_from_storage", stdout=StringIO())
         run = PipelineRun.objects.get()
-        mock_stage.assert_called_once_with(39, 2025, source=Source.RAW, run_id=str(run.pk))
+        mock_stage.assert_called_once_with(39, 2025, source=Source.RAW, run_id=str(run.pk), accept=None)
         self.assertEqual((run.source, run.status), ("mgmt_cmd_rebuild_raw", PipelineRun.Status.SUCCESS))
 
     def test_handle_no_leagues_or_seasons_returns_early(self) -> None:

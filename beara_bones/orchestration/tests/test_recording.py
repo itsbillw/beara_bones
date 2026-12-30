@@ -18,6 +18,7 @@ from data.tests.helpers import _gates_failed, _pipeline_running, _published, _st
 from django.core.management import CommandError, call_command
 from django.test import TestCase
 
+from football.comparison import Accept
 from football.gates import Freshness
 from football.locking import lock_info
 from orchestration import assets, runs
@@ -124,6 +125,12 @@ class CommandInDagsterTests(DagsterTestCase):
         run = self._only_run()
         self.assertEqual((run.job_name, run.status), ("refresh", dg.DagsterRunStatus.SUCCESS))
         self.assertEqual(run.tags["trigger"], "admin")
+
+    def test_the_numbers_the_owner_accepts_reach_the_stage(self) -> None:
+        self._refresh("--league", "39", "--season", "2025", "--accept-games", "171", "--accept-results", "80")
+        self.stage.assert_called_once()
+        self.assertEqual(self.stage.call_args.kwargs["accept"], Accept(171, 80))
+        self.assertEqual(self._only_run().status, dg.DagsterRunStatus.SUCCESS)
 
     def test_each_league_and_season_is_recorded_by_name(self) -> None:
         self._refresh()

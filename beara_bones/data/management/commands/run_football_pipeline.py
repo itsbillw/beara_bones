@@ -17,6 +17,9 @@ see football.locking. The run itself is data.batch_runner, shared with rebuild_f
 Dagster's, that run also checks dbt source freshness, adds it to the summary line (alerting when stale), and pushes
 the result to the Uptime Kuma push monitor, "up" with the summary or "down" with the reason. Only nightly runs push,
 so a manual refresh never hides a dead schedule.
+
+A download that has lost games or results is refused (ADR-0031). --accept-games, with --accept-results, accepts a
+real drop, for one league and season, by naming the fewest that the new download may have (docs/pipeline.md).
 """
 
 import logging
@@ -28,10 +31,15 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from data.batch_runner import BatchRunner, NothingToRun, Pair
 from data.models import League, Season
 from football import gates, heartbeat, notify, stages
+from football.comparison import Accept
 
 logger = logging.getLogger(__name__)
 
 NOTHING_TO_RUN = "No League or Season to refresh. Add them in Admin."
+ACCEPT_ONE_EACH = (
+    "To accept a smaller download, type both the league and the season: "
+    "make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=171"
+)
 
 
 class Command(BaseCommand):
@@ -65,6 +73,18 @@ class Command(BaseCommand):
             "--scheduled",
             action="store_true",
             help="The nightly timer's run: check source freshness and push the result to Uptime Kuma.",
+        )
+        parser.add_argument(
+            "--accept-games",
+            type=int,
+            metavar="N",
+            help="Accept a smaller download with at least N games. Needs one --league and one --season.",
+        )
+        parser.add_argument(
+            "--accept-results",
+            type=int,
+            metavar="N",
+            help="With --accept-games, if results have gone: at least N games with a result.",
         )
         scope = parser.add_mutually_exclusive_group()
         scope.add_argument(
@@ -108,6 +128,23 @@ class Command(BaseCommand):
             )
         return leagues
 
+    def _accept(self, options: dict[str, Any]) -> Accept | None:
+        """The numbers that the owner accepts, or None. Raises CommandError before anything runs."""
+        games, results = options.get("accept_games"), options.get("accept_results")
+        if games is None and results is None:
+            return None
+        if games is None:
+            raise CommandError("To accept a smaller download, type the number of games too: ACCEPT_GAMES=171")
+        if games < 1 or (results is not None and results < 0):
+            raise CommandError("ACCEPT_GAMES must be 1 or more, and ACCEPT_RESULTS 0 or more.")
+        for flag in ("--from-storage", "--check-only", "--scheduled"):
+            if options.get(flag[2:].replace("-", "_")):
+                raise CommandError(f"Accepting a smaller download can't be used with {flag}.")
+        leagues, seasons = options.get("leagues") or [], options.get("seasons") or []
+        if options.get("all_seasons") or len(leagues) != 1 or len(seasons) != 1:
+            raise CommandError(ACCEPT_ONE_EACH)
+        return Accept(games, results)
+
     def _prune_raw(self) -> None:
         """Retention, under the lock already held. A failure is logged and alerted, never raised."""
         try:
@@ -132,6 +169,7 @@ class Command(BaseCommand):
         return freshness
 
     def handle(self, *args: Any, **options: Any) -> None:
+        self._accept(options)  # a mistyped command ends here, and never tells Uptime Kuma that the nightly run failed
         if not options.get("scheduled"):
             self._run(options)
             return
@@ -158,6 +196,15 @@ class Command(BaseCommand):
     def prepare(self, options: dict[str, Any]) -> tuple[BatchRunner, Callable[[], list[Pair]]]:
         """The runner for these options, and what finds its league-seasons. Dagster's nightly run uses it too."""
         scheduled = options.get("scheduled", False)
+        accept = self._accept(options)
+        if accept:
+            logger.info(
+                "Accepting a smaller download of league=%s season=%s: at least %s games, %s with a result",
+                options["leagues"][0],
+                options["seasons"][0],
+                accept.games,
+                accept.results,
+            )
         runner = BatchRunner(
             stdout=self.stdout,
             style=self.style,
@@ -165,6 +212,7 @@ class Command(BaseCommand):
             trigger=options.get("source", "mgmt_cmd_run_football_pipeline"),
             stage_source=stages.Source.RAW if options.get("from_storage") else stages.Source.API,
             check_only=options.get("check_only", False),
+            accept=accept,
             verbosity=options.get("verbosity", 1),
             before_publish=self._prune_raw,
             closing_note=(lambda: str(self._freshness())) if scheduled else None,

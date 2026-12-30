@@ -21,6 +21,7 @@ from data import publishing
 from data.batch_report import BatchReport, quiet_pipeline_logs
 from data.pipeline_runner import alert_text, fail_interrupted_runs, run_with_pipeline_run
 from football import notify, stages
+from football.comparison import Accept
 from football.locking import PipelineLock
 from football.serving import PublishResult
 
@@ -52,6 +53,7 @@ class BatchRunner:
     stage_source: stages.Source
     run_source: str = ""  # recorded on the PipelineRun rows; the trigger if empty
     check_only: bool = False  # run the gates and show the differences; decide, record and publish nothing
+    accept: Accept | None = None  # a real drop that the owner accepts (ADR-0031); never with check_only
     verbosity: int = 1
     # Says whether a league-season has a passed pull; those without are skipped. Unset, a missing pull is a failure.
     has_pull: Callable[[int, int], bool] | None = None
@@ -165,7 +167,7 @@ class BatchRunner:
         results: list[stages.StageResult] = []
 
         def execute(run_id: int) -> stages.StageResult:
-            result = stages.run_or_raise(*pair, source=self.stage_source, run_id=str(run_id))
+            result = stages.run_or_raise(*pair, source=self.stage_source, run_id=str(run_id), accept=self.accept)
             results.append(result)
             return result
 

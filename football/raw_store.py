@@ -16,8 +16,10 @@ but no outcome is unchecked.
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, Literal
 
 from minio import Minio
@@ -148,12 +150,27 @@ def _pull_files(client: Minio, bucket: str, league: int | None, season: int | No
 
 def list_pulls(client: Minio, bucket: str, league: int | None = None, season: int | None = None) -> list[PullInfo]:
     """Every pull, oldest first, optionally for one league and/or season."""
-    pulls: list[PullInfo] = []
-    for pull_id, files in _pull_files(client, bucket, league, season):
-        manifest = get_json_object(client, bucket, manifest_key(pull_id)) if "_manifest.json" in files else None
-        outcome = get_json_object(client, bucket, outcome_key(pull_id)) if "_outcome.json" in files else None
-        pulls.append(PullInfo(pull_id, *parse_pull_id(pull_id), manifest, outcome))
-    return pulls
+    return [
+        _read_info(client, bucket, pull_id, files) for pull_id, files in _pull_files(client, bucket, league, season)
+    ]
+
+
+def _read_info(client: Minio, bucket: str, pull_id: str, files: set[str]) -> PullInfo:
+    manifest = get_json_object(client, bucket, manifest_key(pull_id)) if "_manifest.json" in files else None
+    outcome = get_json_object(client, bucket, outcome_key(pull_id)) if "_outcome.json" in files else None
+    return PullInfo(pull_id, *parse_pull_id(pull_id), manifest, outcome)
+
+
+def decided_pulls_newest_first(client: Minio, bucket: str, league: int, season: int) -> list[Callable[[], PullInfo]]:
+    """
+    The league-season's finished pulls that have an outcome, newest first, from one listing. Each is read only
+    when it is called for, so that a damaged old record doesn't get in the way of the newer ones.
+    """
+    return [
+        partial(_read_info, client, bucket, pull_id, files)
+        for pull_id, files in reversed(_pull_files(client, bucket, league, season))
+        if {"_manifest.json", "_outcome.json"} <= files
+    ]
 
 
 def latest_passed_pull(client: Minio, bucket: str, league: int, season: int) -> PullInfo | None:

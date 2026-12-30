@@ -10,6 +10,7 @@ from django.test import TestCase
 
 from data.fixture_diff import FixtureDiff
 from data.models import League, PipelineRun, Season
+from football.comparison import Accept
 from football.stages import Source
 
 from .helpers import (
@@ -135,7 +136,73 @@ class RunFootballPipelineCommandTests(TestCase):
     ) -> None:
         call_command("run_football_pipeline", stdout=StringIO())
         run = PipelineRun.objects.get()
-        mock_stage.assert_called_once_with(39, 2025, source=Source.API, run_id=str(run.pk))
+        mock_stage.assert_called_once_with(39, 2025, source=Source.API, run_id=str(run.pk), accept=None)
+
+    @patch("football.stages.run_or_raise")
+    def test_accepting_needs_one_league_and_one_season(self, mock_stage: unittest.mock.Mock) -> None:
+        League.objects.create(id=140, name="La Liga", order=1)
+        Season.objects.create(api_year=2024, display="2024/25", order=1)
+        wanted = (
+            "To accept a smaller download, type both the league and the season: "
+            "make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=171"
+        )
+        cases = [
+            [],
+            ["--season", "2025"],
+            ["--league", "39"],
+            ["--league", "39", "--league", "140", "--season", "2025"],
+            ["--league", "39", "--season", "2025", "--season", "2024"],
+            ["--league", "39", "--all-seasons"],
+        ]
+        for args in cases:
+            with self.subTest(args=args):
+                with self.assertRaises(CommandError) as caught:
+                    call_command("run_football_pipeline", *args, "--accept-games", "171", stdout=StringIO())
+                self.assertEqual(str(caught.exception), wanted)
+        mock_stage.assert_not_called()
+        self.assertFalse(PipelineRun.objects.exists())
+
+    @patch("football.heartbeat.push")
+    @patch("football.stages.run_league_season")
+    @patch("football.stages.run_or_raise")
+    def test_accepting_does_not_mix_with_other_kinds_of_run(
+        self, mock_stage: unittest.mock.Mock, mock_check: unittest.mock.Mock, push: unittest.mock.Mock
+    ) -> None:
+        one = ["--league", "39", "--season", "2025"]
+        alone = "To accept a smaller download, type the number of games too: ACCEPT_GAMES=171"
+        numbers = "ACCEPT_GAMES must be 1 or more, and ACCEPT_RESULTS 0 or more."
+        cases = [
+            (["--accept-games", "171", "--from-storage"], "can't be used with --from-storage"),
+            (["--accept-games", "171", "--check-only"], "can't be used with --check-only"),
+            (["--accept-games", "171", "--scheduled"], "can't be used with --scheduled"),
+            (["--accept-results", "80"], alone),
+            (["--accept-games", "0"], numbers),
+            (["--accept-games", "-1"], numbers),
+            (["--accept-games", "171", "--accept-results", "-1"], numbers),
+            (["--accept-games", "many"], "invalid int value"),
+            (["--accept-games", "171", "--accept-results", ""], "invalid int value"),
+        ]
+        for args, wanted in cases:
+            with self.subTest(args=args):
+                with self.assertRaisesMessage(CommandError, wanted):
+                    call_command("run_football_pipeline", *one, *args, stdout=StringIO())
+        mock_stage.assert_not_called()
+        mock_check.assert_not_called()
+        push.assert_not_called()  # a mistyped command never tells Uptime Kuma that the nightly run failed
+
+    @patch("football.stages.run_or_raise")
+    def test_the_numbers_reach_the_stage(self, mock_stage: unittest.mock.Mock) -> None:
+        cases = [
+            (["--accept-games", "171", "--accept-results", "80"], Accept(171, 80)),
+            (["--accept-games", "1", "--accept-results", "0"], Accept(1, 0)),  # early in a season
+            (["--accept-games", "171"], Accept(171)),
+        ]
+        for args, accept in cases:
+            with self.subTest(args=args):
+                mock_stage.reset_mock()
+                call_command("run_football_pipeline", "--league", "39", "--season", "2025", *args, stdout=StringIO())
+                run = PipelineRun.objects.order_by("-id")[0]
+                mock_stage.assert_called_once_with(39, 2025, source=Source.API, run_id=str(run.pk), accept=accept)
 
     @patch("football.stages.run_or_raise")
     def test_prunes_raw_once_after_a_successful_run(self, _stage) -> None:

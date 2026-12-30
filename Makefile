@@ -98,6 +98,11 @@ PIPELINE_LEAGUES = $(foreach id,$(subst $(comma), ,$(LEAGUE)),--league $(id))
 PIPELINE_SEASONS = $(foreach year,$(subst $(comma), ,$(SEASON)),--season $(year))
 PIPELINE_ALL_ARGS = $(PIPELINE_LEAGUES) $(if $(filter all,$(SEASON)),--all-seasons,$(PIPELINE_SEASONS))
 
+# Accepting a smaller download (ADR-0031) never falls back on a league: the command asks for it.
+ACCEPT_GAMES ?=
+ACCEPT_RESULTS ?=
+PIPELINE_LEAGUE = $(or $(LEAGUE),$(if $(ACCEPT_GAMES)$(ACCEPT_RESULTS),,39))
+
 # Targets that also run on the server use --no-dev: a plain `uv run` installs the dev
 # group (pytest, Playwright, mypy...) back into a `uv sync --no-dev` environment.
 RUN = uv run --no-dev
@@ -141,7 +146,11 @@ dbt-test:  ## Alias for dbt-build
 
 .PHONY: pipeline
 pipeline:  ## Full pipeline for one league/season (LEAGUE=39 SEASON=<current> by default)
-	cd beara_bones && $(RUN) python manage.py run_football_pipeline --league $(or $(LEAGUE),39) $(if $(SEASON),--season $(SEASON))
+	cd beara_bones && $(RUN) python manage.py run_football_pipeline $(if $(PIPELINE_LEAGUE),--league $(PIPELINE_LEAGUE)) $(if $(SEASON),--season $(SEASON)) $(if $(ACCEPT_GAMES),--accept-games $(ACCEPT_GAMES)) $(if $(ACCEPT_RESULTS),--accept-results $(ACCEPT_RESULTS))
+
+.PHONY: compare-download
+compare-download:  ## Show what a refused download lacks; changes nothing (LEAGUE=357 SEASON=2026)
+	cd beara_bones && $(RUN) python manage.py compare_download $(FOOTBALL_ARGS)
 
 .PHONY: pipeline-all
 pipeline-all:  ## Pipeline for leagues/seasons in Admin (all leagues, current season; LEAGUE=, SEASON=2016 or all)

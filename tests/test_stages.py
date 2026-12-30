@@ -79,7 +79,7 @@ class Harness:
         monkeypatch.setattr(stages, "record_outcome", self._record)
         monkeypatch.setattr(stages, "sync_crests_from_response", self._crests)
         self.held = outcome_in_warehouse == "passed"  # does the data file hold a passed pull of the league-season?
-        monkeypatch.setattr(stages, "holds_passed_pull", lambda db, league, season: self.held, raising=False)
+        monkeypatch.setattr(stages, "holds_passed_pull", lambda db, league, season: self.held)
 
     def _pull(self, league, season, *, run_id, client, bucket):
         self.calls.append(f"pull {run_id}")
@@ -277,7 +277,7 @@ YESTERDAY = T0 - timedelta(days=1)
 NOT_PUT_BACK_FAILURE = GateFailure(
     "comparison",
     "Our copy couldn't be put back",
-    "The Pi's football data file has no copy of this league, and our stored copy couldn't be loaded into it. "
+    "The Pi's football data file has no copy of this league, and no stored copy could be loaded into it. "
     "Until the league loads again, it can be missing from the site.",
 )
 
@@ -513,7 +513,7 @@ def test_a_data_file_that_cannot_be_asked_counts_as_lacking_our_copy(monkeypatch
     def broken(db, league, season):
         raise OSError("the file is damaged")
 
-    monkeypatch.setattr(stages, "holds_passed_pull", broken, raising=False)
+    monkeypatch.setattr(stages, "holds_passed_pull", broken)
     result = h.run()
     assert [f.check for f in result.failures] == [FEWER_GAMES, "Our copy couldn't be put back"]
     assert any(r.levelname == "ERROR" and "data file" in r.getMessage() for r in caplog.records)
@@ -596,10 +596,10 @@ class Chain:
     def _crests(self, raw):
         self.crests += 1
 
-    def run(self, source=Source.API, items=None):
+    def run(self, source=Source.API, items=None, accept=None):
         if items is not None:
             self.body = _body(items)
-        return run_league_season(LEAGUE, SEASON, source=source, run_id="run-1")
+        return run_league_season(LEAGUE, SEASON, source=source, run_id="run-1", accept=accept)
 
     def query(self, sql):
         con = duckdb.connect(str(self.db))
@@ -635,6 +635,20 @@ def test_duplicate_fixture_id_fails_soda_and_dbt_and_marks_failed(monkeypatch, t
     assert outcome["status"] == "failed"
     assert outcome["failures"] == [str(f) for f in result.failures]
     assert result.rows == 5
+
+
+def test_an_accepted_download_still_passes_the_other_checks(monkeypatch, tmp_path):
+    chain = Chain(monkeypatch, tmp_path)
+    ours = chain.run().pull_id
+    # One game where we have four, and it comes twice with different scores.
+    smaller = [_four()[0], _item(1, "FT", 3, 3, (1, 1), "Someone Else, England")]
+    assert {f.check for f in chain.run(items=smaller).failures} == {FEWER_GAMES}
+    result = chain.run(items=smaller, accept=Accept(1, 1))
+    assert {f.tool for f in result.failures} == {"soda", "dbt"}
+    assert not result.loaded
+    assert _outcome(chain.client, result.pull_id)["status"] == "failed"
+    latest = raw_store.latest_passed_pull(chain.client, BUCKET, LEAGUE, SEASON)
+    assert latest is not None and latest.pull_id == ours
 
 
 def test_finished_without_score_fails_soda_only(monkeypatch, tmp_path):
