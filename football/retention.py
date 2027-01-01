@@ -1,7 +1,7 @@
 """
 Raw-pull retention: keep 90 days of pulls (``FOOTBALL_RAW_RETENTION_DAYS``). However old, two
 accepted (``passed``) pulls of every (league, season) are never deleted: the newest, which keeps a
-finished season, and the fullest, so that a smaller download can't remove a full season (ADR-0031).
+finished season, and the fullest, so that a smaller download can't remove a full season (ADR-0033).
 Copies are counted from their stored pages, and one that can't be counted is kept too. Deleting can't be
 undone. Callers must hold ``PipelineLock``.
 """

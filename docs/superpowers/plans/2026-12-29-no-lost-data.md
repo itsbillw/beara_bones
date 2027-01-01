@@ -314,7 +314,7 @@ def test_missing_by_club_tells_a_club_that_left_from_a_cut_short_answer(): ...
 
 **Engineer:** backend-engineer. **Criteria:** 6, 10, 15.
 
-**Files:** Modify `football/stages.py`, `football/raw_store.py`. Create `docs/adr/0031-a-shrunken-download-is-refused.md` (and its line in `docs/adr/README.md`), `beara_bones/data/tests/test_refused_download.py`. Test: `tests/test_stages.py`, `tests/test_raw_store.py`.
+**Files:** Modify `football/stages.py`, `football/raw_store.py`. Create `docs/adr/0033-a-shrunken-download-is-refused.md` (and its line in `docs/adr/README.md`), `beara_bones/data/tests/test_refused_download.py`. Test: `tests/test_stages.py`, `tests/test_raw_store.py`.
 
 **Interfaces:**
 
@@ -359,7 +359,7 @@ def test_a_download_after_the_data_file_is_lost(self) -> None:
 
 - [ ] **Step 3: See them fail.** `uv run pytest tests/test_stages.py tests/test_raw_store.py beara_bones/data/tests/test_refused_download.py -n auto`.
 - [ ] **Step 4: Implement.** Compare straight after the download, for `Source.API` only, before the "no fixtures" branch and before `load_pull`. A refusal takes the path of any other failure: `write_outcome(status="failed")`, a warning in the log, returned in `failures`. Its time counts as `pull`. Catch every error while finding or reading our copy, and pass its first line, at most 200 characters, to `unreadable`. After a refusal, if `pull_outcome` says that the data file doesn't hold our copy, load it by the `Source.RAW` route. Without that, a run after the data file is lost takes the refused league off the site, while the message says "The site still shows ours" (tried on today's code by the architecture review). `latest_passed_pull` lists the keys once, then reads outcomes from the newest until one says `passed`.
-- [ ] **Step 5: Write ADR-0031.** The decision and its limits; why the comparison comes first and reads the file store, not DuckDB; why "a game with a result" is written a second time in Python although football facts are dbt models (ADR-0006), and which test holds the two together; that accepting is by hand, with numbers; that only the 90-day clean-up deletes (ADR-0003); what isn't covered, from the design; and that small losses can add up, because each download is compared with the copy in use, not with the fullest (380 games, then 361, then 343). Only unplayed games and a few withdrawn results can go that way.
+- [ ] **Step 5: Write ADR-0033.** The decision and its limits; why the comparison comes first and reads the file store, not DuckDB; why "a game with a result" is written a second time in Python although football facts are dbt models (ADR-0006), and which test holds the two together; that accepting is by hand, with numbers; that only the 90-day clean-up deletes (ADR-0003); what isn't covered, from the design; and that small losses can add up, because each download is compared with the copy in use, not with the fullest (380 games, then 361, then 343). Only unplayed games and a few withdrawn results can go that way.
 - [ ] **Step 6: See them pass,** with `tests/test_real_store.py`'s target too, as storage code changed: `make test-store` (needs Docker; if it can't run here, write "not checked" in `decisions.md` and say so to the owner). Commit "Refuse a download that has lost games or results".
 
 ### Task B3: Keep the fullest copy for ever
@@ -510,7 +510,7 @@ The first row that fits gives the last paragraph:
 
 **Files:** Modify `beara_bones/data/how_it_works.py`, `beara_bones/data/templates/data/how_it_works.html`. Test: `beara_bones/data/tests/test_how_it_works.py`.
 
-- [ ] **Step 1: Write the failing tests.** A refused run is "Blocked" and names `Fewer games than before`, without a tool in front; soda and dbt keep theirs. The thirty-day line says `1 blocked by the comparison with our copy`. The number of games that came is shown. Neither the reason nor any error text is on the page (ADR-0016). A new step "Compare" stands between "Keep" and "Load", tool "Python", ADR-0031, with the words: `The pull is compared with the copy in use. One that has clearly lost games or results stops here.`
+- [ ] **Step 1: Write the failing tests.** A refused run is "Blocked" and names `Fewer games than before`, without a tool in front; soda and dbt keep theirs. The thirty-day line says `1 blocked by the comparison with our copy`. The number of games that came is shown. Neither the reason nor any error text is on the page (ADR-0016). A new step "Compare" stands between "Keep" and "Load", tool "Python", ADR-0033, with the words: `The pull is compared with the copy in use. One that has clearly lost games or results stops here.`
 - [ ] **Step 2: See them fail,** implement, and see them pass: `uv run pytest beara_bones/data/tests/test_how_it_works.py -n auto`, and the browser tests of the page.
 - [ ] **Step 3: Commit** "Name the comparison on the public page".
 

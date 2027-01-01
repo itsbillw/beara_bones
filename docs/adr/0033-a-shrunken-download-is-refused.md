@@ -1,4 +1,4 @@
-# ADR-0031: A download that has lost games or results is refused
+# ADR-0033: A download that has lost games or results is refused
 
 **Status:** Accepted, 29 December 2026. Design: `docs/superpowers/specs/2026-12-29-no-lost-data-design.md`.
 

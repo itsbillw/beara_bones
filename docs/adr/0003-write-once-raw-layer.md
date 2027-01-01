@@ -8,7 +8,7 @@ API-Football's answers change over time and its quota is small. Rebuilding the w
 
 ## Decision
 
-Each pull is stored byte for byte in S3 under `raw/api_football/fixtures/league=…/season=…/pulled_at=…/`: its pages, a `_manifest.json` written after the last page, and an `_outcome.json` written once when the gates decide. `football/raw_store.py` is the only module that knows the layout. No key is written twice (`write_once`, which fails closed when S3's answer is ambiguous); only retention deletes, and only whole pulls. It never deletes the newest or the fullest accepted copy of a league-season ([ADR-0031](0031-a-shrunken-download-is-refused.md)).
+Each pull is stored byte for byte in S3 under `raw/api_football/fixtures/league=…/season=…/pulled_at=…/`: its pages, a `_manifest.json` written after the last page, and an `_outcome.json` written once when the gates decide. `football/raw_store.py` is the only module that knows the layout. No key is written twice (`write_once`, which fails closed when S3's answer is ambiguous); only retention deletes, and only whole pulls. It never deletes the newest or the fullest accepted copy of a league-season ([ADR-0033](0033-a-shrunken-download-is-refused.md)).
 
 dlt can also fetch from an API by itself. That was ruled out, because the project wanted a downloader of its own as well as dlt. No other reason was written down.
 

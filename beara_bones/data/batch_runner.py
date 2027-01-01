@@ -2,7 +2,7 @@
 One run over many league-seasons, as both loading commands do it (run_football_pipeline and
 rebuild_football_from_storage): take the lock, put each league-season through football.stages, publish the
 marts once if anything loaded, print a short report and send one alert if anything failed. A refused
-download gets words of its own, and one more message says when it is over (data.run_message, ADR-0031).
+download gets words of its own, and one more message says when it is over (data.run_message, ADR-0033).
 
 The commands decide which league-seasons to run and where the pulls come from; everything else is here.
 
@@ -57,7 +57,7 @@ class BatchRunner:
     stage_source: stages.Source
     run_source: str = ""  # recorded on the PipelineRun rows; the trigger if empty
     check_only: bool = False  # run the gates and show the differences; decide, record and publish nothing
-    accept: Accept | None = None  # a real drop that the owner accepts (ADR-0031); never with check_only
+    accept: Accept | None = None  # a real drop that the owner accepts (ADR-0033); never with check_only
     nightly: bool = False  # the run that comes every night; a message about a refusal says what comes next
     verbosity: int = 1
     # Says whether a league-season has a passed pull; those without are skipped. Unset, a missing pull is a failure.

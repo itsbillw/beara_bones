@@ -1,6 +1,6 @@
 """
 What the owner is told about refused downloads: what was refused, which night it is, what to do, and when
-it is over (ADR-0031). The words are read on a phone, in Telegram; docs/pipeline.md says more.
+it is over (ADR-0033). The words are read on a phone, in Telegram; docs/pipeline.md says more.
 """
 
 import uuid

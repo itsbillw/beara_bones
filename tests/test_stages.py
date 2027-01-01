@@ -271,7 +271,7 @@ def test_run_or_raise_returns_result_when_passing(monkeypatch, tmp_path):
     assert _outcome(h.client, h.pull_id)["run_id"] == "r"
 
 
-# --- A shrunken download is refused before it is loaded (ADR-0031) ---
+# --- A shrunken download is refused before it is loaded (ADR-0033) ---
 
 YESTERDAY = T0 - timedelta(days=1)
 NOT_PUT_BACK_FAILURE = GateFailure(

@@ -1,5 +1,5 @@
 """
-A cut-short download through the real command: loading, dbt, Soda and publish (ADR-0031).
+A cut-short download through the real command: loading, dbt, Soda and publish (ADR-0033).
 
 Only the supplier, the file store and Telegram are stand-ins. No run here is a nightly one, so nothing
 is pushed to Uptime Kuma.

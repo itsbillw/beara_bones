@@ -18,7 +18,7 @@ Dagster's, that run also checks dbt source freshness, adds it to the summary lin
 the result to the Uptime Kuma push monitor, "up" with the summary or "down" with the reason. Only nightly runs push,
 so a manual refresh never hides a dead schedule.
 
-A download that has lost games or results is refused (ADR-0031). --accept-games, with --accept-results, accepts a
+A download that has lost games or results is refused (ADR-0033). --accept-games, with --accept-results, accepts a
 real drop, for one league and season, by naming the fewest that the new download may have (docs/pipeline.md).
 """
 

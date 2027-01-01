@@ -98,7 +98,7 @@ PIPELINE_LEAGUES = $(foreach id,$(subst $(comma), ,$(LEAGUE)),--league $(id))
 PIPELINE_SEASONS = $(foreach year,$(subst $(comma), ,$(SEASON)),--season $(year))
 PIPELINE_ALL_ARGS = $(PIPELINE_LEAGUES) $(if $(filter all,$(SEASON)),--all-seasons,$(PIPELINE_SEASONS))
 
-# Accepting a smaller download (ADR-0031) never falls back on a league: the command asks for it.
+# Accepting a smaller download (ADR-0033) never falls back on a league: the command asks for it.
 # Plain `=`, so that the numbers count only when typed, and never because they were left exported.
 ACCEPT_GAMES =
 ACCEPT_RESULTS =

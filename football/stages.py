@@ -2,7 +2,7 @@
 The one stage function every football load path calls.
 
 A league-season goes: get a raw pull (a new API pull, or the latest passed one) → a new API pull that
-has lost games or results against the passed one is refused (ADR-0031) → dlt loads it
+has lost games or results against the passed one is refused (ADR-0033) → dlt loads it
 into the warehouse → dbt builds staging and tests the pull under test (+fixtures_under_test) → Soda checks it → decide.
 dlt, dbt and Soda are blocking gates; only a pull that passes them all becomes current. The site reads
 the serving marts, which the publish at the end of a run (football.serving) builds from fixtures_current.
@@ -183,7 +183,7 @@ def run_league_season(
     """
     Get the pull, load it with dlt, run dbt then Soda; decide. Gate failures are returned, not raised.
 
-    An API pull is first compared with the latest passed pull (football.comparison, ADR-0031). A refused one
+    An API pull is first compared with the latest passed pull (football.comparison, ADR-0033). A refused one
     is a failure like any other, and is never loaded; our copy is loaded in its place if the data file lacks
     it, and a second failure says so if the file is still without one. `accept` holds the numbers that the
     owner said to accept. A RAW pull is never compared.

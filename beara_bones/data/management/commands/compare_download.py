@@ -1,5 +1,5 @@
 """
-Show what a refused download lacks, before the owner accepts it (ADR-0031, docs/pipeline.md).
+Show what a refused download lacks, before the owner accepts it (ADR-0033, docs/pipeline.md).
 
 Usage: python manage.py compare_download --league 357 --season 2026   (make compare-download LEAGUE=357 SEASON=2026)
 

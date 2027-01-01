@@ -1,0 +1,201 @@
+{% extends "home/base.html" %}
+{% load static %}
+
+{# The owner's text, from the database (ADR-0031). The view reads all of it, so nothing here may ask for more. #}
+{% block title %}{% if me.name and me.bold_line %}{{ me.name }}{% if me.role %}, {{ me.role }}{% endif %}{% else %}About me{% endif %}{% endblock %}
+{% block description %}{% if description %}{{ description }}{% else %}{{ block.super }}{% endif %}{% endblock %}
+
+{% block header %}
+<link href="{% static 'home/css/about.css' %}" rel="stylesheet" />
+<link href="{% static 'home/css/about_me.css' %}" rel="stylesheet" />
+{% endblock %}
+
+{% block content %}
+<div class="landing about about-me">
+  <div class="landing-blobs" aria-hidden="true">
+    <span class="blob blob--one"></span>
+    <span class="blob blob--two"></span>
+    <span class="blob blob--three"></span>
+  </div>
+
+  <div class="container about-container">
+    {% include "home/_about_switch.html" with current="me" %}
+    {% if preview %}
+      <p class="about-preview">Only you can see this page. Visitors can't until you tick 'Show this page to visitors'.</p>
+    {% endif %}
+
+    {# ---------- Opening ---------- #}
+    <section class="about-hero" id="opening" aria-labelledby="about-title">
+      <div class="about-hero-copy">
+        {% if me.name or me.role %}
+          <p class="about-eyebrow">{% icon "person-circle" %} <span>{{ me.name }}{% if me.name and me.role %}, {% endif %}{{ me.role }}</span></p>
+        {% endif %}
+        <h1 class="about-title" id="about-title">
+          {% if me.bold_line or me.bold_line_in_colour %}
+            {{ me.bold_line }}
+            {% if me.bold_line_in_colour %}<span class="about-title-pop">{{ me.bold_line_in_colour }}</span>{% endif %}
+          {% else %}
+            {{ me.name|default:"About me" }}
+          {% endif %}
+        </h1>
+        {% if me.intro %}<div class="about-lede">{{ me.intro|linebreaks }}</div>{% endif %}
+        {% if jobs or contact_email %}
+          <div class="hero-actions">
+            {% if jobs %}
+              <a class="pill-btn pill-btn--primary" href="#experience">
+                See my experience {% icon "arrow-right" %}
+              </a>
+            {% endif %}
+            {% if contact_email %}
+              <a class="pill-btn" href="mailto:{{ contact_email }}">{% icon "envelope" %} Say hi</a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="about-hero-art">
+        <div class="portrait">
+          <div class="portrait-face">
+            <img
+              src="{% static 'home/images/tukibill-420.webp' %}"
+              srcset="{% static 'home/images/tukibill-420.webp' %} 1x, {% static 'home/images/tukibill-604.webp' %} 2x"
+              alt="{{ og_image_alt }}"
+              width="604"
+              height="627"
+              fetchpriority="high"
+            />
+          </div>
+          {% if me.tag_1 or me.tag_2 or me.tag_3 %}
+            <ul class="portrait-tags">
+              {% if me.tag_1 %}<li class="pi-tag portrait-tag--1">{{ me.tag_1 }}</li>{% endif %}
+              {% if me.tag_2 %}<li class="pi-tag portrait-tag--2">{{ me.tag_2 }}</li>{% endif %}
+              {% if me.tag_3 %}<li class="pi-tag portrait-tag--3">{{ me.tag_3 }}</li>{% endif %}
+            </ul>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
+    {# ---------- Right now ---------- #}
+    {% if right_now %}
+      <section class="about-section reveal" id="right-now" aria-labelledby="right-now-heading">
+        <h2 class="section-kicker" id="right-now-heading">Right now</h2>
+        <dl class="now">
+          {% for line in right_now %}
+            <div class="now-line">
+              <dt>{{ line.label }}</dt>
+              <dd>{{ line.text }}</dd>
+            </div>
+          {% endfor %}
+        </dl>
+        {% if me.right_now_updated %}<p class="now-updated">Updated {{ me.right_now_updated|date:"F Y" }}</p>{% endif %}
+      </section>
+    {% endif %}
+
+    {# ---------- How I work ---------- #}
+    {% if cards %}
+      <section class="about-section reveal" id="how-i-work" aria-labelledby="how-i-work-heading">
+        <h2 class="section-kicker" id="how-i-work-heading">How I work</h2>
+        <div class="theme-grid">
+          {% for card in cards %}
+            <article class="theme-card theme-card--{% cycle 'foss' 'sbc' 'data' %} glow-card">
+              <h3 class="theme-title">{{ card.title }}</h3>
+              {% if card.text %}<div class="theme-text">{{ card.text|linebreaks }}</div>{% endif %}
+              {% if card.link_address and card.link_words %}
+                <a class="theme-link" href="{{ card.link_address }}"{% if card.link_address|slice:":1" != "/" %} target="_blank" rel="noopener"{% endif %}>
+                  {{ card.link_words }} {% icon "arrow-right" %}
+                </a>
+              {% endif %}
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    {# ---------- Experience (no "name", so that opening one job leaves the others as they are) ---------- #}
+    {% if jobs %}
+      <section class="about-section reveal" id="experience" aria-labelledby="experience-heading">
+        <h2 class="section-kicker" id="experience-heading">Experience</h2>
+        <div class="stack stack--flat">
+          {% for job in jobs %}
+            {% if job.has_more %}
+              <details class="stack-layer"{% if forloop.first %} open{% endif %}>
+                <summary>
+                  {% with name=job.role place=job.place years=job.years %}{% partial row %}{% endwith %}
+                  {% icon "chevron-down" "stack-chevron" %}
+                </summary>
+                <div class="stack-body">
+                  {% if job.what_you_did %}{{ job.what_you_did|linebreaks }}{% endif %}
+                  {% if job.result_lines %}
+                    <ul class="job-results" aria-label="Results">
+                      {% for line in job.result_lines %}<li>{{ line }}</li>{% endfor %}
+                    </ul>
+                  {% endif %}
+                  {% if job.skill_lines %}
+                    <ul class="stack-chips" aria-label="Skills">
+                      {% for line in job.skill_lines %}<li>{{ line }}</li>{% endfor %}
+                    </ul>
+                  {% endif %}
+                </div>
+              </details>
+            {% else %}
+              <div class="stack-layer stack-row">
+                {% with name=job.role place=job.place years=job.years %}{% partial row %}{% endwith %}
+              </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    {# ---------- Education ---------- #}
+    {% if courses %}
+      <section class="about-section reveal" id="education" aria-labelledby="education-heading">
+        <h2 class="section-kicker" id="education-heading">Education</h2>
+        <div class="stack stack--flat">
+          {% for course in courses %}
+            <div class="stack-layer stack-row">
+              {% with name=course.title place=course.place years=course.years %}{% partial row %}{% endwith %}
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    {# ---------- Away from work ---------- #}
+    {% if interests %}
+      <section class="about-section reveal" id="away-from-work" aria-labelledby="away-from-work-heading">
+        <h2 class="section-kicker" id="away-from-work-heading">Away from work</h2>
+        <div class="interests">
+          {% for interest in interests %}
+            <div class="interest">
+              <h3 class="interest-title">
+                {% if interest.icon == "football" %}
+                  {% icon "trophy" %}
+                {% elif interest.icon == "books" %}
+                  {% icon "book-half" %}
+                {% elif interest.icon == "servers" %}
+                  {% icon "hdd-stack-fill" %}
+                {% elif interest.icon == "code" %}
+                  {% icon "cpu" %}
+                {% endif %}
+                <span>{{ interest.title }}</span>
+              </h3>
+              {% if interest.text %}<div class="interest-text">{{ interest.text|linebreaks }}</div>{% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{# The line that a job and a course share: what, where and when. #}
+{% partialdef row %}
+<span class="stack-heading">
+  <span class="stack-name">{{ name }}</span>
+  {% if place %}<span class="stack-sub">{{ place }}</span>{% endif %}
+</span>
+{% if years %}<span class="stack-years">{{ years }}</span>{% endif %}
+{% endpartialdef %}

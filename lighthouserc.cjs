@@ -31,8 +31,8 @@ function budget(path, { totalKB, scriptKB, blockedMs }) {
 module.exports = {
   ci: {
     collect: {
-      // 990000 is the demo league (manage.py seed_demo_football).
-      url: [`${site}/`, `${site}/data?league=990000`, `${site}/about`],
+      // 990000 is the demo league (manage.py seed_demo_football). /about/me is Robin Sample's (seed_demo_about_me).
+      url: [`${site}/`, `${site}/data?league=990000`, `${site}/about`, `${site}/about/me`],
       numberOfRuns: 3,
       settings: {
         // It only opens our own pages, and Chrome's sandbox doesn't work as root or in some containers.
@@ -41,13 +41,15 @@ module.exports = {
       },
     },
     assert: {
-      // A sixth to a quarter above what each page weighed when this was written.
+      // First set a sixth to a quarter above what each page weighed. /data's scripts have less room since they
+      // grew, and /about/me has about 3% (ADR-0022).
       assertMatrix: [
         budget("/", { totalKB: 150, scriptKB: 32, blockedMs: 300 }),
         // Its script plays out the rest of the season 5,000 times, which is most of the busy time.
         // Its scripts had 95 KB until they outgrew it (ADR-0022).
         budget("/data", { totalKB: 260, scriptKB: 99, blockedMs: 2000 }),
         budget("/about", { totalKB: 125, scriptKB: 30, blockedMs: 300 }),
+        budget("/about/me", { totalKB: 125, scriptKB: 30, blockedMs: 300 }), // /about's, not set from its own weight (ADR-0022)
       ],
     },
   },

@@ -6,6 +6,8 @@
 
 **The owner's decisions:** yes to all four questions at the end of the plan, and the plan is approved.
 
+**One number changed later:** the decision record that the reports call ADR-0031 is ADR-0033 since 1 January 2027, as another one had taken its number on main. It is the only change to the reports' words.
+
 ## What changed in the plan
 
 Q is the QA engineer, A the architect, S the security reviewer and P the platform engineer, with the number of the finding.
@@ -38,7 +40,7 @@ Q is the QA engineer, A the architect, S the security reviewer and P the platfor
 | Finding | Suggestion                                                          | Why not                                                                                                                                                  |
 | ------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Q10     | Add a task for the stakeholder summary                              | `/release-check` already has one: the product advisor writes it                                                                                          |
-| S8      | Compare with the fullest copy as well                               | It changes the approved design, and after an accepted drop it would refuse every night. The limit goes in ADR-0031, and the owner agreed to leave it out |
+| S8      | Compare with the fullest copy as well                               | It changes the approved design, and after an accepted drop it would refuse every night. The limit goes in ADR-0033, and the owner agreed to leave it out |
 | A3      | Also mend past seasons leaving the site after the data file is lost | Already so today, and a bigger job. The owner agreed to leave it out                                                                                     |
 | A3      | Or only change the message                                          | Then the site would lose the league, which the design rules out                                                                                          |
 | Q6      | Look at "not the nightly run" before the number of nights           | From the third night, "please look" helps more than "nothing to do", whoever started the run                                                             |
@@ -262,7 +264,7 @@ Add the sign-out to Task A2's tests.
 
 **How I know.** Read, and worked out from the rule. A missing game that had a result is always refused, so this only concerns unplayed games and withdrawn results. The fullest copy is kept, so nothing is lost for good.
 
-**Smallest fix.** Name this limit in ADR-0031. Comparing with the fullest copy as well would close it, but that changes the approved design.
+**Smallest fix.** Name this limit in ADR-0033. Comparing with the fullest copy as well would close it, but that changes the approved design.
 
 #### What I checked and found in order
 

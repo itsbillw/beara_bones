@@ -20,7 +20,7 @@ A few words used throughout:
 ## What happens in a run
 
 1. **Download.** `football/extract.py` saves the API's pages exactly as received, plus a manifest, under `raw/api_football/fixtures/league=<L>/season=<S>/pulled_at=<UTC time>/`. Nothing there is ever rewritten ([ADR-0003](adr/0003-write-once-raw-layer.md)). `football/raw_store.py` is the only module that knows the layout.
-2. **Compare.** A new download is compared with the copy in use, the newest `passed` pull in the file store. It is refused if a game with a result is missing, if it has over 5% fewer games, or if over 5% of the results have gone (at least three). An empty answer is refused when the copy in use has games. So is any download when the copy can't be read. A refused pull gets a `failed` outcome, isn't loaded, and the site keeps the copy in use ([ADR-0031](adr/0031-a-shrunken-download-is-refused.md)). [When a download is refused](#when-a-download-is-refused) says what to do.
+2. **Compare.** A new download is compared with the copy in use, the newest `passed` pull in the file store. It is refused if a game with a result is missing, if it has over 5% fewer games, or if over 5% of the results have gone (at least three). An empty answer is refused when the copy in use has games. So is any download when the copy can't be read. A refused pull gets a `failed` outcome, isn't loaded, and the site keeps the copy in use ([ADR-0033](adr/0033-a-shrunken-download-is-refused.md)). [When a download is refused](#when-a-download-is-refused) says what to do.
 3. **Load.** dlt adds the pull's fixtures to a DuckDB warehouse, `data/football/football.duckdb`. dbt staging models in `data_modelling/` flatten them.
 4. **Check.** The Soda contract (`football/soda/`) and the dbt tests look at this pull's rows only. Both must pass, and a crash in either counts as a failure ([ADR-0004](adr/0004-fail-closed-gates.md)).
 5. **Record the outcome.** A pull that passes gets a `passed` outcome beside it, team crests are fetched and the warehouse's current view, `fixtures_current`, is rebuilt. If that rebuild fails, the run fails and sends an alert.
@@ -416,7 +416,7 @@ Compared 110 of 110 seasons: 1 with differences, 0 not compared.
 Pulls are kept for 90 days (`FOOTBALL_RAW_RETENTION_DAYS`). Two passed pulls of every league-season are kept for good:
 
 - the newest, so a finished season stays
-- the fullest: the one with the most games with a result, then the most games. A tie goes to the newer one. So a smaller download that was accepted can't remove a full season ([ADR-0031](adr/0031-a-shrunken-download-is-refused.md)).
+- the fullest: the one with the most games with a result, then the most games. A tie goes to the newer one. So a smaller download that was accepted can't remove a full season ([ADR-0033](adr/0033-a-shrunken-download-is-refused.md)).
 
 The games are counted from the stored pages. A passed pull whose games can't be counted, or with no game to read, is kept too, and the log names it. If it is the newest one, every passed pull of that league-season is kept. Refused, failed, unfinished, unchecked and empty pulls go after 90 days. Every run except a check-only one tidies up at the end.
 

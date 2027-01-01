@@ -1,5 +1,5 @@
 """
-What a copy of a league-season holds, and whether to refuse a new download of it (ADR-0031).
+What a copy of a league-season holds, and whether to refuse a new download of it (ADR-0033).
 
 A cut-short answer from the supplier must not replace a full season. This module only compares
 what it is handed: it reads no files and calls nothing. The web service reads the names here too,

@@ -1,6 +1,6 @@
 """
 Delete raw pulls past retention (FOOTBALL_RAW_RETENTION_DAYS, default 90), keeping the newest and
-the fullest passed pull of every league-season, and any that can't be counted (ADR-0031).
+the fullest passed pull of every league-season, and any that can't be counted (ADR-0033).
 --dry-run deletes nothing. Prints a count; -v 2 lists each pull. Takes the pipeline lock.
 """
 

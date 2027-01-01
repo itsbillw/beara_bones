@@ -1,4 +1,4 @@
-"""The message about a refused download: what was refused, which night it is and when it is over (ADR-0031)."""
+"""The message about a refused download: what was refused, which night it is and when it is over (ADR-0033)."""
 
 import itertools
 import re

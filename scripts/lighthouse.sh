@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check the pages against their speed budgets (lighthouserc.cjs) on a copy of the site served as in
-# production: hashed files, compression, Granian. It has its own database, holding the demo league,
-# which is dropped afterwards. The reports stay in .lighthouseci/.
+# production: hashed files, compression, Granian. It has its own database, holding the demo league
+# and the made-up About me page, which is dropped afterwards. The reports stay in .lighthouseci/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -50,13 +50,14 @@ export DB_NAME="$name"
 manage migrate --verbosity 0
 manage collectstatic --noinput --verbosity 0
 manage seed_demo_football --force
+manage seed_demo_about_me --force
 
 port="$(uv run --quiet python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
 export LIGHTHOUSE_SITE="http://127.0.0.1:$port"
 uv run --quiet granian --interface wsgi --workers 2 --blocking-threads 4 --host 127.0.0.1 --port "$port" \
   --working-dir beara_bones beara_bones.wsgi:application >"$tmp/server.log" 2>&1 &
 server=$!
-for page in / "/data?league=990000" /about; do # also fills the caches, so that every run finds them full
+for page in / "/data?league=990000" /about /about/me; do # also fills the caches, so that every run finds them full
   if ! curl --silent --fail --output /dev/null --noproxy '*' \
     --retry 30 --retry-delay 1 --retry-connrefused "$LIGHTHOUSE_SITE$page"; then
     cat "$tmp/server.log" >&2

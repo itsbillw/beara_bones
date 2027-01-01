@@ -1,4 +1,5 @@
-"""Accessibility: axe-core's WCAG 2.2 A and AA rules on the site's pages, in both themes. Not the admin.
+"""Accessibility: axe-core's WCAG 2.2 A and AA rules on the site's pages, in both themes. Not the admin:
+the About me form there is checked in e2e/test_about_me.py.
 
 axe finds what a program can: missing names and labels, poor contrast, wrong roles. It can't
 tell whether a page makes sense to someone using a screen reader or only a keyboard. Nor can it
