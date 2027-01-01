@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from unittest.mock import patch
 
 from django.conf import settings
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 
@@ -14,7 +15,7 @@ from data.serving_payload import season_payload
 from data.views import _opening_games
 from football.testing import story_pages
 
-from .helpers import _pipeline_running, _publish
+from .helpers import _pipeline_running, _publish, _unpublish
 
 
 class DataViewTests(TestCase):
@@ -38,6 +39,9 @@ class DataViewTests(TestCase):
 
     def test_the_page_s_description_doesn_t_promise_live_scores(self) -> None:
         """Search engines show it, and the page updates once a night."""
+        # Other tests' published figures outlast them, and this is the description without any.
+        _unpublish()
+        cache.clear()
         response = self.client.get("/data")
         self.assertContains(response, 'content="An animated season race, league table, team form,')
         self.assertNotRegex(response.content.decode(), r'<meta[^>]*content="[^"]*\blive\b')
@@ -66,7 +70,11 @@ class DataViewTests(TestCase):
             ([match("played"), match("upcoming", None)], 4),
             ([match("upcoming")], 4),
         ):
-            with self.subTest(states=states), patch("data.views.season_payload", return_value={"matches": states}):
+            with (
+                self.subTest(states=states),
+                patch("data.views.season_payload", return_value={"matches": states}),
+                patch("data.views.link_tags", return_value={}),
+            ):
                 response = self.client.get(reverse("data:data"))
                 self.assertContains(response, "fd-kpi--waiting", count=boxes)
                 self.assertContains(response, 'id="fd-body">')
@@ -77,7 +85,11 @@ class DataViewTests(TestCase):
         for status, boxes in (("SUSP", 4), ("INT", 4), ("2H", 5)):
             stopped = {"state": "live", "status": status, "date": "2025-08-23T14:00:00+00:00"}
             season = {"matches": [played, stopped]}
-            with self.subTest(status=status), patch("data.views.season_payload", return_value=season):
+            with (
+                self.subTest(status=status),
+                patch("data.views.season_payload", return_value=season),
+                patch("data.views.link_tags", return_value={}),
+            ):
                 response = self.client.get(reverse("data:data"))
                 self.assertContains(response, "fd-kpi--waiting", count=boxes)
 

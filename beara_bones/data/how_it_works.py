@@ -1,6 +1,7 @@
 """
 The figures on the public "How this works" page: the latest run of each league-season, the gate
-record, how fresh the published data is, and the last publishes.
+record, how fresh the published data is, and the last publishes. The football page's link previews
+also ask it when a league was last fetched.
 
 The page is public, so these return only what is fit to show: a gate's tool and check name, never
 ``error_summary`` or a failure's detail (ADR-0016).
@@ -9,7 +10,7 @@ The page is public, so these return only what is fit to show: a gate's tool and 
 import uuid
 from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Any
 
@@ -20,6 +21,7 @@ from django.utils import timezone
 from data.models import League, PipelineRun, Season
 from data.serving_payload import published_version
 from football import seasons
+from football.raw_store import parse_pull_id
 
 # As dbt's source freshness warns (sources.yml); a test keeps the two equal.
 STALE_AFTER = timedelta(hours=36)
@@ -253,3 +255,28 @@ def freshness(recent: list[dict[str, Any]]) -> dict[str, Any] | None:
         return None
     published_at: datetime = recent[0]["finished_at"]
     return {"published_at": published_at, "fresh": timezone.now() - published_at <= STALE_AFTER}
+
+
+def updated_on(league: int, season: int) -> date | None:
+    """The day the figures on the site for this league and season were fetched; None before the first publish.
+
+    That is not the day of the publish: a league whose update failed keeps its older figures, and the nightly
+    update can end after midnight.
+    """
+    if published_version() is None:
+        return None
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT finished_at FROM serving.publish_log ORDER BY id DESC LIMIT 1")
+        published_at: datetime = cursor.fetchone()[0]
+    pull_id = (
+        PipelineRun.objects.filter(
+            league_id=league, season_year=season, status=PipelineRun.Status.SUCCESS, finished_at__lte=published_at
+        )
+        .exclude(pull_id="")
+        .exclude(rows=0)  # the supplier sent no games, and the site kept the old figures
+        .order_by("-finished_at", "-id")
+        .values_list("pull_id", flat=True)
+        .first()
+    )
+    fetched_at = parse_pull_id(pull_id)[2] if pull_id else published_at
+    return timezone.localtime(fetched_at).date()

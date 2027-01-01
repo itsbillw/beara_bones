@@ -1,8 +1,8 @@
 {% extends "home/base.html" %}
 {% load static %}
 
-{% block title %}itsbillw - Football data{% endblock %}
-{% block description %}An animated season race, league table, team form, head-to-heads and season records, from my football data pipeline.{% endblock %}
+{% block title %}{% if words %}{{ words.title }}{% else %}itsbillw - Football data{% endif %}{% endblock %}
+{% block description %}{% if words %}{{ words.description }}{% else %}An animated season race, league table, team form, head-to-heads and season records, from my football data pipeline.{% endif %}{% endblock %}
 
 {% block header %}
 {% if noindex %}<meta name="robots" content="noindex">{% endif %}
