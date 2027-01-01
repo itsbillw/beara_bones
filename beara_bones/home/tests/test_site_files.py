@@ -3,8 +3,6 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
-from data.tests.helpers import _unpublish
-from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -27,10 +25,8 @@ class SiteFilesTests(TestCase):
         self.assertIn("home/css/site.css", html)
 
     def test_pages_have_title_description_and_link_preview(self) -> None:
-        # Other tests' published figures outlast them, and this one is about a season without games.
-        _unpublish()
-        cache.clear()
-        response = self.client.get(reverse("data:data") + "?league=39")
+        # A season without games, whatever figures another test has published.
+        response = self.client.get(reverse("data:data") + "?league=39&season=1950")
         self.assertContains(response, "<title>itsbillw - Football data</title>")
         self.assertContains(response, 'name="description"', count=1)
         # Without games there is nothing to link to, so canonical and og:url drop the query string.
