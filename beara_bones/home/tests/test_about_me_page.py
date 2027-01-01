@@ -92,10 +92,10 @@ def database_stopped(*, table: str = "") -> Any:
     return failing(error, table=table)
 
 
-def staff(name: str, *, may_view: bool) -> User:
+def staff(name: str, *, may_view: bool, rights: tuple[str, ...] = ()) -> User:
     user = get_user_model().objects.create_user(name, is_staff=True)
-    if may_view:
-        user.user_permissions.add(Permission.objects.get(content_type__app_label="home", codename="view_aboutme"))
+    for codename in (*rights, *(["view_aboutme"] if may_view else [])):
+        user.user_permissions.add(Permission.objects.get(content_type__app_label="home", codename=codename))
     return user
 
 
@@ -180,6 +180,9 @@ class WhoSeesItTests(TestCase):
             (inactive, 404),
             (not_staff, 404),
             (staff("editor", may_view=True), 200),
+            # Django opens the form to somebody with this right alone, so "View saved page" must work for them.
+            (staff("changer", may_view=False, rights=("change_aboutme",)), 200),
+            (staff("adder", may_view=False, rights=("add_aboutme",)), 404),
             (get_user_model().objects.create_superuser("owner"), 200),
         ):
             with self.subTest(user=user.username):

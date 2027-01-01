@@ -81,6 +81,9 @@ class AboutMeForm(forms.ModelForm):
             "bold_line_in_colour": "Bold line, second part in colour",
         }
         help_texts = {"shown": "While this is ticked, every save is public at once."}
+        # After Back, a browser must not put an older tick into a fresh form, as Save would publish a hidden page.
+        # Only this box: on the words it would keep the browser from giving typed text back.
+        widgets = {"shown": forms.CheckboxInput(attrs={"autocomplete": "off"})}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)

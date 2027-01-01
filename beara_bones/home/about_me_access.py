@@ -17,7 +17,10 @@ def is_public(entry: AboutMe) -> bool:
 
 def _may_preview(user: AbstractBaseUser | AnonymousUser) -> bool:
     # has_perm alone would allow an account that can't sign in to the admin.
-    return isinstance(user, User) and user.is_active and user.is_staff and user.has_perm("home.view_aboutme")
+    if not (isinstance(user, User) and user.is_active and user.is_staff):
+        return False
+    # Either right opens the form, as everywhere in Django's admin, so either one shows the saved page.
+    return user.has_perm("home.view_aboutme") or user.has_perm("home.change_aboutme")
 
 
 def entry_for(user: AbstractBaseUser | AnonymousUser) -> AboutMe | None:

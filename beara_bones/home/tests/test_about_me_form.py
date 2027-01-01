@@ -277,6 +277,14 @@ class FormTests(TestCase):
 
     # What the form looks like
 
+    def test_only_the_tick_box_is_kept_from_the_browsers_memory(self) -> None:
+        """After Back, a browser may put an older tick into a fresh form. It still gives typed words back."""
+        page = Page(self.client.get(CHANGE))
+        self.assertEqual(dict(page.find(id="id_shown").attributes).get("autocomplete"), "off")
+        for box in ("id_name", "id_intro", "id_jobs-0-role", "id_jobs-0-what_you_did", "id_still_true"):
+            with self.subTest(box=box):
+                self.assertNotIn("autocomplete", dict(page.find(id=box).attributes))
+
     def test_the_boxes_are_in_order_with_plain_labels(self) -> None:
         html = self.client.get(CHANGE).content.decode()
         labels = [label.strip(" :") for label in re.findall(r"<label[^>]*>([^<]*)</label>", html)]
@@ -598,7 +606,7 @@ class FormTests(TestCase):
                 response = self.post(**changes)
                 self.assertEqual(response.status_code, 200)
                 # An icon is picked from a list, not typed, and the list can't show one that it doesn't have.
-                self.assert_kept(response, but="interests-0-icon")
+                self.assert_kept(response, but="interests-0-icon" if "interests-0-icon" in changes else "")
                 self.assertEqual(everything_saved(), before)
 
     def test_a_deleted_card_makes_room_for_another(self) -> None:

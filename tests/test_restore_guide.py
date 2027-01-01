@@ -28,6 +28,7 @@ from pathlib import Path
 import psycopg
 import pytest
 from data.batch_report import BatchReport
+from home.admin import AboutMeForm
 from home.tests.test_about_me_form import HIDDEN, SHOWN
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
@@ -37,6 +38,7 @@ from football.serving import ensure_serving_schema
 
 REPO = Path(__file__).resolve().parents[1]
 STAMP = "20261228T033000Z"
+TICK = f'"{AboutMeForm.Meta.labels["shown"]}"'  # the guide must call the box what the form calls it
 
 DUMP = """\
 --
@@ -834,7 +836,7 @@ def test_a_restore_never_shows_the_about_me_page_by_itself(server: Server) -> No
     (cost,) = [line for line in _part("Is a restore what you need?").splitlines() if "- The About me" in line]
     assert "hidden" in cost and "tick" in cost
     to_do = _part("Step 8.")
-    assert "Show this page to visitors" in to_do and "/admin/home/aboutme/" in to_do
+    assert TICK in to_do and "/admin/home/aboutme/" in to_do
 
 
 # Signs in, opens the form, and keeps what a browser would send back, with the box ticked.
@@ -911,7 +913,7 @@ def test_the_page_can_be_hidden_without_the_form(server: Server, tmp_path: Path)
     assert json.loads(shown.splitlines()[-1]) == [200, True, False, 404, True]
 
     # The form comes first, and the reader is told what each way shows when it has worked.
-    assert section.index("Show this page to visitors") < section.index("```")
+    assert section.index(TICK) < section.index("```")
     preview = _words_in("home/about_me.html", r'class="about-preview">(Only you can see this page\.)')
     for words in (HIDDEN, _not_found(), preview, "private window", "search engines"):
         assert words.lower() in section.lower(), words
@@ -972,7 +974,7 @@ def test_the_reader_of_step_8_passes_the_about_me_page() -> None:
     assert "leave the page hidden" in about.strip().splitlines()[-1]
     # A new Pi comes here from item 8 of its own list, and its item 9 may leave step 10 out.
     assert "item 9" in about.strip().splitlines()[-1]
-    for words in ("Show this page to visitors", SHOWN, HIDDEN, "doesn't open or refuses to save", "stays hidden"):
+    for words in (TICK, SHOWN, HIDDEN, "doesn't open or refuses to save", "stays hidden"):
         assert words in about, words
     assert "Ask Claude" in about or "asking Claude" in about
     # A new Pi has a step 8 of its own, which sends the reader here to look.

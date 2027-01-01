@@ -4,6 +4,7 @@ keyboard alone or without JavaScript.
 make test-e2e            # or: E2E=1 uv run pytest beara_bones/e2e/test_about_me.py
 """
 
+import re
 from io import StringIO
 from typing import Any
 
@@ -11,7 +12,7 @@ from django.core.management import call_command
 from django.db import models
 from home.models import AboutMe, Course, Job
 from home.tests.test_about_me_page import fill
-from playwright.sync_api import Locator, expect
+from playwright.sync_api import Locator, Route, expect
 
 from .test_accessibility import AxeTestCase
 
@@ -278,6 +279,28 @@ class AboutMeFormTests(AxeTestCase):
         expect(intro).to_have_value("Typed")
         self.save()
         self.assertEqual(AboutMe.objects.get().intro, "Typed")
+
+    def test_back_leaves_the_tick_off_without_the_address_after_the_hash(self) -> None:
+        """No standard promises that the address tells forms apart, so the box refuses an older tick by itself."""
+
+        def without_hash(route: Route) -> None:
+            if route.request.method != "GET":
+                route.continue_()
+                return
+            response = route.fetch()
+            route.fulfill(response=response, body=re.sub(r'action="#[^"]*"', 'action=""', response.text()))
+
+        self.page.route(f"**{self.FORM}", without_hash)
+        self.visit(self.FORM)
+        form, shown = self.page.locator("#aboutme_form"), self.page.locator("#id_shown")
+        expect(form).to_have_attribute("action", "")
+        shown.uncheck()
+        shown.check()  # the owner's own tick, which is what a browser remembers
+        self.visit("/about")
+        AboutMe.objects.update(shown=False)  # hidden elsewhere
+        self.page.go_back(wait_until="networkidle")
+        expect(form).to_have_attribute("action", "")
+        expect(shown).not_to_be_checked()
 
     def start_on_a_phone(self) -> None:
         AboutMe.objects.all().delete()
