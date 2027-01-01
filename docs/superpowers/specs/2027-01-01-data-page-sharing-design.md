@@ -58,7 +58,7 @@ My call, so say if you want any of them:
 
 ### Three buttons
 
-Each card on the Overview gets small buttons beside its title. So do three charts on the Team tab: final positions, league position and Elo rating.
+Each card on the Overview gets small buttons beside its title. So do the Team tab's own card, and three charts in it: final positions, league position and Elo rating.
 
 ```
 The season race     [Points|Position] [All|Top six|Bottom six]   (Link) (Enlarge) (Share)
@@ -69,8 +69,11 @@ The season race     [Points|Position] [All|Top six|Bottom six]   (Link) (Enlarge
 | Season race, League table, Projected finish, Elo ratings, Attack vs defence, Results grid | Yes  | Yes     | Yes   |
 | Fixtures and results, Game state, Season records                                          | Yes  | No      | Yes   |
 | The three charts on the Team tab                                                          | Yes  | Yes     | Yes   |
+| The Team tab's card, for the club as a whole                                              | Yes  | No      | Yes   |
 
-The three without Enlarge are short lists, which don't get easier to read when larger (my call).
+Those without Enlarge are lists, or a whole tab, which don't get easier to read when larger (my call).
+
+Head to head gets no buttons of its own (my call). The link to the club keeps the opponent that was picked.
 
 Clicking a chart still opens a club, as it does now on the season race and "Attack vs defence". That is why Enlarge is a button.
 
@@ -89,10 +92,12 @@ Pressing it copies the address and says "Link copied". If the browser refuses, t
 | `by=position`                 | The race shows positions, not points                                                                                                                               |
 | `clubs=top` or `clubs=bottom` | The race highlights the top or bottom six                                                                                                                          |
 | `table`                       | `home`, `away`, `form` or `ht`: the table's view                                                                                                                   |
-| `against`                     | The opponent picked under "Head to head"                                                                                                                           |
+| `against`                     | The opponent picked under "Head to head", in the link to the club                                                                                                  |
+| `on`                          | The date of the figures when the link was copied. The page itself ignores it                                                                                       |
 
 - **The matchweek is written only when it isn't the latest.** So a link to the race as it stands keeps up with the season, and a link to matchweek 12 stays on matchweek 12. For the fixtures card, "the latest" is the page that it opens on.
 - **Anything that doesn't fit is ignored:** an unknown card, a matchweek that the season doesn't have. The page then opens as if that part weren't there.
+- **The date is there for the preview** (my call). Mastodon keeps one preview for each address, for up to two weeks. Without the date, a new post could show last week's leader. With it, each update gives a new address, and the link still opens the latest figures.
 - The address bar itself doesn't change while the slider moves (my call). Only the button writes the full address.
 - Old links and `#fd-fixtures` go on working.
 
@@ -104,18 +109,19 @@ Pressing it copies the address and says "Link copied". If the browser refuses, t
 
 The site draws these itself: 1200 by 630 pixels, dark, with large text, and made to be read at the size of a chat message.
 
-| The link shows                                             | Picture                                                                   | Headline, for example                |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------ |
-| The season race, and `/data` with no card named            | Every club's line in grey, the top three in colour with names and points  | "Arsenal lead by 5 points"           |
-| League table                                               | The top five: place, club, played, goal difference, points                | The same                             |
-| Fixtures and results                                       | Up to six games with scores or dates, then "and 4 more"                   | "Matchweek 18: 29 to 30 December"    |
-| Attack vs defence                                          | Every club as a grey dot, with the best attack and the best defence named | "Arsenal have the best attack"       |
-| Elo ratings                                                | The top five, with bars                                                   | "Arsenal are rated highest, on 1636" |
-| A club, whichever of its charts was shared                 | Its place, points and record, and a line of its place through the season  | "Leeds United: 9th with 34 points"   |
-| Projected finish, Game state, Season records, Results grid | The league table's picture                                                | The card's name                      |
+| The link shows                                             | Picture                                                                                                                                    | Headline, for example                                                 |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| The season race, and `/data` with no card named            | Every club's line in grey, three in colour with names and points: the top three, or the bottom three if the link highlights the bottom six | "Arsenal lead by 5 points", or "Hull City are bottom, with 14 points" |
+| League table                                               | The top five: place, club, played, goal difference, points                                                                                 | As the race for the overall table. For the other views, see below     |
+| Fixtures and results                                       | Up to six games with scores or dates, then "and 4 more"                                                                                    | "Matchweek 18: 29 to 30 December"                                     |
+| Attack vs defence                                          | Every club as a grey dot, with the best attack and the best defence named                                                                  | "Arsenal have the best attack"                                        |
+| Elo ratings                                                | The top five, with bars                                                                                                                    | "Arsenal are rated highest, on 1636"                                  |
+| A club, or any of its three charts                         | Its place, points and record, and a line of its place through the season                                                                   | "Leeds United: 9th with 34 points"                                    |
+| Projected finish, Game state, Season records, Results grid | The league table's picture                                                                                                                 | The card's name                                                       |
 
 - **The title and the line under it** change too: "The season race: Premier League 2026/27", then a sentence. The browser tab names the league and season.
-- **It follows the link's matchweek** for the race, the table and the fixtures, and says so: "After matchweek 12". It follows Points or Position and the table's view as well.
+- **It follows the link's matchweek** for the race, the table and the fixtures. It follows Points or Position and the table's view as well.
+- **Every picture of the race, the table or a club says which matchweek it is from,** such as "After matchweek 24". So an old preview is still true.
 - **Fixtures show a day and no time,** because the site can't know the reader's time zone (my call).
 
 **What the headline says when it isn't simple:**
@@ -128,15 +134,20 @@ The site draws these itself: 1200 by 630 pixels, dark, with large text, and made
 | An earlier matchweek                                | "Arsenal led by 5 points", with "After matchweek 12"                                  |
 | No game has been played                             | "Starts on 14 August 2027", with the league, the season and no chart                  |
 | The league and season have no games, or don't exist | Today's mascot picture                                                                |
+| The table's Home view                               | "Arsenal have the best home record"                                                   |
+| The table's Away view                               | "Arsenal have the best away record"                                                   |
+| The table's Last 6 view                             | "Arsenal are the form team: 16 points from 6"                                         |
+| The table's Half time view                          | "Arsenal would be top at half time"                                                   |
 | A picture can't be drawn                            | Today's mascot picture. The fault is logged                                           |
 
-Points taken off a club are already in these numbers.
+Points taken off a club are already counted in the race and the overall table. The other four views leave them out, as the page does, so their headlines never say who leads the league.
 
 ### Enlarge
 
 The card fills the screen, and everything on it goes on working: the slider, the play button, Points and Position, the table's views.
 
 - The chart is drawn again for the space it has. Its text is never smaller than 12 pixels. Turning a phone sideways draws it again.
+- If it still can't fit, as with 24 club names on a phone held sideways, the chart scrolls. The slider and the close button stay in view.
 - The close button, Esc and the browser's Back button all close it. The page is where it was, and the keyboard is back on the Enlarge button.
 - Pressing a club closes it and opens the club, as on the page.
 
@@ -156,17 +167,18 @@ A small menu, the same on a phone and a computer:
 ```
 
 - **It shows the preview** (my call). People see what the other person will get, and the picture is already drawn when the chat app asks for it. The Link button asks for it quietly, for the same reason.
-- **The four networks are plain links** that open in a new tab with the title and the address filled in. Nothing from those companies loads on the page, so they learn nothing until somebody presses one.
+- **The four networks are plain links** that open in a new tab with the address filled in, and the title too where the network takes one. LinkedIn probably takes only the address. Nothing from those companies loads on the page, so they learn nothing until somebody presses one.
 
 **Save picture:**
 
 ![A saved picture of the season race](../../ux/data-page-sharing/saved-picture.jpg)
 
 - It is a JPEG of that card as it stands: the same matchweek, view and theme.
-- It adds the card's title, the league and season, the date of the data, and the site's address. It leaves out the buttons and hints such as "Hover a line".
+- It adds the card's title, the league and season, the date of the last update, and the site's address. It leaves out the buttons and hints such as "Hover a line".
 - It comes out at the computer's layout and the same width on every device, so a phone doesn't give a cramped one.
 - **Club badges become a disc in the club's colour with its initials,** because the badges belong to the clubs. The same goes for previews.
 - On a phone that can share files, it opens the phone's own share menu with the picture, so it can go to Photos or to a chat. Elsewhere it downloads, as `season-race-premier-league-2026-27-matchweek-24.jpg`.
+- For the club as a whole, "Save picture" gives the club's preview picture (my call). The whole tab would be too long.
 - If it fails, the page says "Couldn't make the picture just now."
 - **A picture of the Results grid or the fixtures shows real scores** (my call to allow it). It is a picture of what is on the page, and not a data file.
 
@@ -189,16 +201,19 @@ A small menu, the same on a phone and a computer:
 
 ## Limits
 
-- **A preview usually stays as it was when the link was sent.** The link itself opens the latest figures, unless it names a matchweek.
+- **A preview shows the figures from when it was made, not today's.** The link itself opens the latest figures, unless it names a matchweek. Each app decides how long to keep a preview.
+- **A link taken from the address bar has no date in it,** so on Mastodon its preview can be up to two weeks old. The Link and Share buttons don't have this problem.
 - **Previews can't be tried in the real apps before the release.** They fetch the picture from the live site.
-- **Search engines may list more pages.** Each season and club becomes an address in its own right. Until now they were all told to count as `/data`. Mastodon and Facebook go by the same two tags, so the previews need this.
+- **Search engines may list more pages.** Each season and club becomes an address in its own right. Until now they were all told to count as `/data`. Mastodon and Facebook go by the same two tags, so the previews need this. Addresses that name a card, a matchweek, a view or a date ask search engines not to list them (my call). Otherwise there would be thousands.
 - The raw results stay readable at the addresses that the page uses. See rule 4.
 
 ## How it fits the site
 
 - **Two kinds of picture, drawn in two places.** The site draws previews, because chat apps don't run a page's scripts. The visitor's browser makes saved pictures, which costs the Pi nothing.
 - **No new football facts.** Previews use the same published figures as the page: the season, its tables at every matchweek, and the ratings.
-- **The football page never waits for a picture.** It only names the picture's address. That address changes with each nightly update, so apps don't show an old one under a new link.
+- **The football page never waits for a picture.** It only names the picture's address, which changes with each nightly update.
+- **The page's "canonical" address and its `og:url`** (the two tags that say which address this page counts as) carry every part that changes the preview, the date included, always in the same order. Unknown parts are left out.
+- **The date of the last update** goes into the page itself, not into the figures that the page loads, so rule 4 holds.
 - **Drawing is kept in check.** A picture is drawn once and kept until the next update, in a store of its own with a limit. Only real leagues, seasons, matchweeks and clubs have one. Only a few are drawn at once.
 - **Nothing to install on the Pi.** The drawing tool, Pillow, is already part of the website. The lettering needs a font file in the repo: Inter, which is free and open. It must cover the accents in club names.
 - **No change to the web server's settings,** and the block on other sites framing the page stays.
@@ -243,22 +258,22 @@ Links
 
 1. Each card's link opens with that card's title just under the header, on a computer and on a phone, and it is still there once everything has loaded.
 2. Scrolling, tapping or typing while the page loads stops it from moving again.
-3. A link restores every part of the address in the table above. A matchweek is there only when it isn't the latest.
+3. A link restores every part of the address in the table above. A matchweek is there only when it isn't the latest. The date changes nothing on the page.
 4. Nonsense in the address never breaks the page or its preview.
 5. Today's links and `#fd-fixtures` work as before.
 
 Previews
 
 6. Each row of the table of previews gives its own title, sentence, picture and description of the picture.
-7. Each row of the table of headlines is right, on made-up seasons for each.
+7. Each row of the table of headlines is right, on made-up seasons for each, one with points taken off among them.
 8. The picture is 1200 by 630, under 300 KB, and can be read at 400 pixels wide, with the longest and the most accented club names.
-9. A link with a matchweek shows that matchweek in its preview.
+9. A link with a matchweek shows that matchweek in its preview. Two links that should look different never share a canonical address, and the same link copied after an update has a new one.
 10. The picture's address changes after an update. An unknown league, season, matchweek or club is "not found" and nothing is drawn or kept.
 11. The football page opens as fast when no picture has been drawn, and when drawing fails.
 
 Enlarge, Share and pictures
 
-12. Every enlarged chart has text of 12 pixels or more, upright and sideways, at 390 and 320 pixels wide.
+12. Every enlarged chart has text of 12 pixels or more, upright and sideways, on phones 390 and 320 pixels wide. With 24 clubs, every name can be reached and the slider stays in view.
 13. The close button, Esc and Back all close it, and the keyboard returns to the button.
 14. The slider, play button and views work while enlarged.
 15. Every item in the Share menu does what it says, and nothing loads from another site before a press.
@@ -282,7 +297,7 @@ There are no visitor numbers. After the second release, the owner sends a link t
 
 - **What the data supplier's terms say about pictures** made from the data. I couldn't open [the](https://www.api-football.com/terms) [pages](https://api-sports.io/terms) from here, so the owner is to read them before the first release.
 - How long the Pi takes to draw a preview. It took 0.35 seconds on this machine.
-- Real previews in WhatsApp, Mastodon, Bluesky, LinkedIn or Signal. From search results, not from the makers' own pages: [WhatsApp](https://developers.facebook.com/documentation/business-messaging/whatsapp/link-previews/) wants a picture under 600 KB, and Mastodon goes by the page's "canonical" address.
+- Real previews in WhatsApp, Mastodon, Bluesky, LinkedIn or Signal. From search results, not from the makers' own pages: [WhatsApp](https://developers.facebook.com/documentation/business-messaging/whatsapp/link-previews/) wants a picture under 600 KB, and Mastodon goes by the page's "canonical" address. A reviewer read the two weeks in Mastodon's own code. How long the others keep a preview isn't known.
 - Mastodon's [official share link](https://blog.joinmastodon.org/2026/03/a-new-share-button/): the exact form of its address.
 - Firefox, a real iPhone, a real Android phone, and a real screen reader.
 
