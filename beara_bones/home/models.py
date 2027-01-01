@@ -156,7 +156,7 @@ class Job(DatedEntry):
 
     @property
     def heading(self) -> str:
-        return f"{self.role}, {self.years}"
+        return ", ".join(part for part in (self.role, self.years) if part)
 
     @property
     def result_lines(self) -> list[str]:
@@ -168,7 +168,8 @@ class Job(DatedEntry):
 
     @property
     def has_more(self) -> bool:
-        return bool(self.what_you_did or self.results or self.skills)
+        # Only what would show: a job mustn't open onto nothing.
+        return bool(self.what_you_did.strip() or self.result_lines or self.skill_lines)
 
 
 class Course(DatedEntry):

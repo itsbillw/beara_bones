@@ -49,6 +49,10 @@ class PastedListTests(SimpleTestCase):
     def test_a_bullet_with_nothing_after_it_is_an_empty_line(self):
         self.assertEqual(split_lines("• \n•\n - \t\n*\n–\nLed a team"), ["Led a team"])
 
+    def test_any_space_after_a_bullet_counts(self):
+        pasted = "•\u00a0Led a team\n-\u2003Wrote it up\n*\u202fSpoke about it\n-5% costs"
+        self.assertEqual(split_lines(pasted), ["Led a team", "Wrote it up", "Spoke about it", "-5% costs"])
+
 
 class LinkTests(SimpleTestCase):
     def test_links_to_this_site_and_https_are_accepted(self):
@@ -117,6 +121,12 @@ class TableTests(TestCase):
             with self.subTest(type(entry).__name__):
                 self.assertEqual(entry.heading, "T")
 
+    def test_a_half_filled_job_is_titled_by_what_is_there(self):
+        # After a refused save the form shows jobs with parts still empty.
+        self.assertEqual(Job(from_year=2022).heading, "2022 to now")
+        self.assertEqual(Job(role="Senior product manager").heading, "Senior product manager")
+        self.assertEqual(Job().heading, "")
+
     def test_a_job_gives_its_years_and_lists(self):
         job = Job(from_year=2018, to_year=2022, results="• One\r\n• Two", skills="SQL\n\nResearch")
         self.assertEqual(job.years, "2018 to 2022")
@@ -129,6 +139,11 @@ class TableTests(TestCase):
         for box in ("what_you_did", "results", "skills"):
             with self.subTest(box):
                 self.assertTrue(Job(**{box: "x"}).has_more)
+
+    def test_a_job_has_no_more_when_its_texts_would_show_nothing(self):
+        for box, text in (("what_you_did", " \r\n\u00a0"), ("results", "• \n\n-"), ("skills", "*\t\n  ")):
+            with self.subTest(box):
+                self.assertFalse(Job(**{box: text}).has_more)
 
     def test_what_goes_on_comes_first_and_no_years_comes_last(self):
         me = AboutMe.objects.create()

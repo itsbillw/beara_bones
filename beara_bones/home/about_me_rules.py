@@ -13,8 +13,9 @@ from django.core.validators import URLValidator
 FIRST_YEAR = 1950
 YEARS_AHEAD = 10  # a course may end in the future
 
-# A bullet pasted from Word or a phone. Only with a space or tab after it, so that "-5% costs" stays whole.
-_BULLET = re.compile(r"^[•\-*–](?:[ \t]+|$)")
+# A bullet pasted from Word or a phone. Only with white space after it (Word may use a non-breaking space), or
+# nothing at all, so that "-5% costs" stays whole.
+_BULLET = re.compile(r"^[•\-*–](?:\s+|$)")
 
 _BAD_LINK = "Start with / for a page on this site, or with https:// for another site."
 
