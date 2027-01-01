@@ -33,6 +33,8 @@ LONG = {
     "Hull City": [1, 2, 14],
 }
 LEVEL = {**LONG, "Wolverhampton Wanderers": [3, 41, 46]}  # so the headline names the first two
+# A headline that needs three lines.
+LAST_LEVEL = {"Arsenal": [85], "Borussia M\u00f6nchengladbach": [14], "Eintracht Braunschweig": [14]}
 LINE_COLOURS = ((0x33, 0x8C, 0xED), (0xE7, 0x66, 0x24), (0x00, 0xA8, 0x88))
 MANY = {f"Club {n}": [n * k // 12 for k in range(1, 47)] for n in range(1, 25)}
 
@@ -173,6 +175,9 @@ class PictureTests(SimpleTestCase):
             apart = a.right <= b.left or b.right <= a.left or a.bottom <= b.top or b.bottom <= a.top
             self.assertTrue(apart, f"{a} touches {b}")
 
+    def assert_whole(self, canvas: Canvas, headline: str) -> None:
+        self.assertEqual(" ".join(box.text for box in canvas.texts if box.size >= 42), headline)
+
     def box(self, canvas: Canvas, text: str) -> TextBox:
         return next(box for box in canvas.texts if box.text == text)
 
@@ -189,7 +194,8 @@ class PictureTests(SimpleTestCase):
         seasons = {
             "long names": made_up_season(LONG),
             "a headline of two long names": made_up_season(LEVEL),
-            "finished level at the bottom": made_up_season(LEVEL, final=True),
+            "finished": made_up_season(LEVEL, final=True),
+            "two long names level at the bottom": made_up_season(LAST_LEVEL, final=True),
             "24 clubs and 46 matchweeks": made_up_season(MANY),
             "one matchweek": made_up_season({"Arsenal": [1], "Chelsea": [1]}),
             "points taken off": made_up_season({"Arsenal": [3], "Derby": [-12]}),
@@ -207,15 +213,29 @@ class PictureTests(SimpleTestCase):
                 "show=table&week=1",
             ):
                 with self.subTest(season, address=address):
-                    self.assert_tidy(self.canvas(address, payload, tables=tables))
+                    canvas = self.canvas(address, payload, tables=tables)
+                    self.assert_tidy(canvas)
+                    self.assert_whole(canvas, words(address, payload).headline)
 
-    def test_the_longest_headline_keeps_all_its_words(self) -> None:
-        payload = made_up_season(LEVEL)
-        canvas = self.canvas("show=race", payload)
-        self.assertEqual(
-            " ".join(box.text for box in canvas.texts if box.size == 42),
-            "Borussia M\u00f6nchengladbach and Wolverhampton Wanderers are level on 46 points",
-        )
+    def test_the_longest_headlines_keep_all_their_words(self) -> None:
+        for address, payload, headline, lines_needed in (
+            (
+                "show=race",
+                made_up_season(LEVEL),
+                "Borussia M\u00f6nchengladbach and Wolverhampton Wanderers are level on 46 points",
+                2,
+            ),
+            (
+                "show=race&clubs=bottom",
+                made_up_season(LAST_LEVEL, final=True),
+                "Borussia M\u00f6nchengladbach and Eintracht Braunschweig finished level at the bottom, on 14 points",
+                3,
+            ),
+        ):
+            with self.subTest(headline):
+                canvas = self.canvas(address, payload)
+                self.assert_whole(canvas, headline)
+                self.assertEqual(sum(box.size == 42 for box in canvas.texts), lines_needed)
 
     def test_a_headline_or_a_name_too_long_for_its_room_ends_in_dots(self) -> None:
         endless = "Verein f\u00fcr Bewegungsspiele und Leibes\u00fcbungen " * 4
@@ -238,8 +258,9 @@ class PictureTests(SimpleTestCase):
             for found, data in ((race, {text for pair in labels(race) for text in pair}), (table, in_rows)):
                 said = words("show=race", payload)
                 with self.subTest(said.headline, kind=type(found).__name__):
-                    boxes = paint(said, found).texts
-                    self.assertEqual(" ".join(box.text for box in boxes if box.size >= 42), said.headline)
+                    canvas = paint(said, found)
+                    boxes = canvas.texts
+                    self.assert_whole(canvas, said.headline)
                     self.assertGreaterEqual(min(box.size for box in boxes), 24)
                     for text in data:  # a number on the axis can be the same as a club's
                         self.assertGreaterEqual(max(box.size for box in boxes if box.text == text), 28, text)
@@ -270,6 +291,12 @@ class PictureTests(SimpleTestCase):
                 row = [picture.getpixel((x, y)) for x in range(round(box.left) - 30, round(box.left))]
                 self.assertIn(colour, row)
 
+    def test_by_position_first_place_is_at_the_top(self) -> None:
+        canvas = self.canvas("show=race&by=position", made_up_season(CLUBS))
+        tops = [self.box(canvas, text).top for text in ("Arsenal", "Chelsea", "Leeds United")]
+        self.assertEqual(tops, sorted(tops))
+        self.assertLess(self.box(canvas, "1").top, self.box(canvas, "5").top)  # the numbers on the axis
+
     def test_by_position_the_lines_start_where_the_axis_does(self) -> None:
         """As on the page, though nobody has a place before the first game: one matchweek would be an empty chart."""
         address = "show=race&by=position"
@@ -289,6 +316,37 @@ class PictureTests(SimpleTestCase):
         canvas = self.canvas("show=table", payload)
         edges = [self.box(canvas, text).right for text in ("100", "9", "\u22123")]
         self.assertLess(max(edges) - min(edges), 3)  # the space beside each figure differs a little
+
+    def test_a_goal_difference_has_its_sign(self) -> None:
+        payload = made_up_season({"Arsenal": [41], "Chelsea": [36], "Derby": [20]})
+        for row, goals in zip(payload["table"], ((31, 11), (17, 17), (8, 23)), strict=True):
+            row[5], row[6] = goals
+        canvas = self.canvas("show=table", payload)
+        for name, difference in (("Arsenal", "+20"), ("Chelsea", "0"), ("Derby", "\u221215")):
+            with self.subTest(name):
+                self.assertAlmostEqual(self.box(canvas, difference).top, self.box(canvas, name).top, delta=3)
+
+    def test_each_club_s_code_is_beside_its_name(self) -> None:
+        canvas = self.canvas("show=table", made_up_season(CLUBS))
+        for code, name in (("ARS", "Arsenal"), ("LEE", "Leeds United"), ("DER", "Derby")):
+            with self.subTest(code):
+                disc, beside = self.box(canvas, code), self.box(canvas, name)
+                self.assertLess(disc.right, beside.left)
+                self.assertTrue(beside.top < (disc.top + disc.bottom) / 2 < beside.bottom)
+
+    def test_a_club_s_code_fits_inside_its_disc(self) -> None:
+        """Also the widest there are, and with a long headline, which leaves the rows less room."""
+        colour = (166, 48, 148)
+        rows = tuple(Row(n, Club("Club", code, colour), 1, 2, 3) for n, code in enumerate(("WHA", "WWW", "MUN"), 1))
+        for headline in ("Short", "Two lines " * 7, "Three lines " * 10):
+            canvas = paint(Words("", headline.strip(), "Now", "", "", "Label"), Table(rows))
+            self.assert_whole(canvas, headline.strip())
+            picture = canvas.picture()
+            for row in rows:
+                with self.subTest(row.club.code, headline=headline):
+                    box = self.box(canvas, row.club.code)
+                    corners = [(x, y) for x in (box.left - 1, box.right + 1) for y in (box.top - 1, box.bottom + 1)]
+                    self.assertEqual({picture.getpixel((round(x), round(y))) for x, y in corners}, {colour})
 
     def test_every_letter_has_a_shape(self) -> None:
         letters = (

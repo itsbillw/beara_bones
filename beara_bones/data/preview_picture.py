@@ -7,12 +7,14 @@ each picture shows; to add a kind, add its facts there and a function here, and 
 import io
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import combinations_with_replacement, pairwise
+from math import hypot
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 from .headlines import Words, number
-from .preview_facts import ROWS, Facts, Lines, Series, Table
+from .preview_facts import ROWS, Club, Facts, Lines, Series, Table
 
 WIDTH, HEIGHT = 1200, 630
 LEFT, RIGHT = 48, WIDTH - 48
@@ -33,7 +35,7 @@ MEDIUM, BOLD = "Inter-Medium.otf", "Inter-Bold.otf"
 CAPITALS = 0.727  # the height of Inter's capitals and figures, for a size of 1
 
 # Shrunk to 400 wide, 42 is 14, 30 is 10 and 24 is 8.
-HEADLINE, HEADLINE_ON_TWO_LINES = 52, 42
+HEADLINE, HEADLINE_ON_MORE_LINES = 52, 42
 DATA, TABLE_DATA = 30, 34
 LABEL, SMALL = 26, 24
 
@@ -99,18 +101,36 @@ class Canvas:
     def disc(self, x: float, y: float, radius: float, colour: str | tuple[int, int, int]) -> None:
         self._draw.circle((x * SCALE, y * SCALE), radius * SCALE, fill=colour)
 
+    def badge(self, club: Club, x: float, y: float, radius: float) -> None:
+        """A disc in the club's colour with its code, which gets smaller if it is too wide for the disc."""
+        size = SMALL
+        while hypot(_width(club.code, size), size * CAPITALS) / 2 > radius - 2:
+            size -= 1
+        self.disc(x, y, radius, club.colour)
+        self.text(club.code, x, y, size, align="middle")
+
     def picture(self) -> Image.Image:
         return self._image.reduce(SCALE)
 
 
+def _on_lines(text: str, count: int, size: int) -> list[str]:
+    """The text on so many lines, as even as can be."""
+    words = text.split()
+    ways = [
+        [" ".join(words[start:end]) for start, end in pairwise((0, *breaks, len(words)))]
+        for breaks in combinations_with_replacement(range(1, len(words) + 1), count - 1)
+    ]
+    return min(ways, key=lambda lines: max(_width(line, size) for line in lines))
+
+
 def _headline(canvas: Canvas, text: str) -> float:
-    """The headline on one line, or on two that are as even as can be. Returns where it ends."""
+    """The headline on one line, or smaller on two or three. Returns where it ends."""
     size, lines = HEADLINE, [text]
-    if _width(text, HEADLINE) > ROOM:
-        size = HEADLINE_ON_TWO_LINES
-        words = text.split()
-        halves = [[" ".join(words[:i]), " ".join(words[i:])] for i in range(1, len(words) + 1)]
-        lines = min(halves, key=lambda pair: max(_width(half, size) for half in pair))
+    for count in (2, 3):
+        if all(_width(line, size) <= ROOM for line in lines):
+            break
+        size = HEADLINE_ON_MORE_LINES
+        lines = _on_lines(text, count, size)
     y = 84 + size * CAPITALS / 2
     for i, line in enumerate(lines):
         canvas.text(_cut(line, size, ROOM), LEFT, y + i * 48, size)
@@ -218,8 +238,7 @@ def _table(canvas: Canvas, facts: Table, top: float) -> None:
         if i:  # from the name on, because it would touch the discs
             canvas.line([(name, y + i * pitch), (RIGHT, y + i * pitch)], GRID, 1.5)
         canvas.text(str(row.place), LEFT + 10, middle, TABLE_DATA, align="middle")
-        canvas.disc(disc, middle, pitch / 2 - 2.5, row.club.colour)
-        canvas.text(row.club.code, disc, middle, SMALL, align="middle")
+        canvas.badge(row.club, disc, middle, pitch / 2 - 2.5)
         canvas.text(_cut(row.club.name, TABLE_DATA, 480), name, middle, TABLE_DATA)
         canvas.text(str(row.played), played, middle, TABLE_DATA, weight=MEDIUM, align="right")
         plus = "+" if row.difference > 0 else ""
