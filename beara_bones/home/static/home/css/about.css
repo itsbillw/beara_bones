@@ -3,8 +3,80 @@
  * (blobs, pill buttons, chips, glow cards, service cards, .reveal).
  */
 
+/* The coloured words. Dark enough, or pale enough, to be read where the glows are strongest
+   (home/tests/test_colours.py works it out). */
+[data-theme="light"] .about {
+  --about-pop: linear-gradient(
+    100deg,
+    var(--color-accent),
+    color-mix(in srgb, var(--fun-lilac) 35%, var(--color-text)) 55%,
+    color-mix(in srgb, var(--fun-coral) 35%, var(--color-text))
+  );
+}
+
+[data-theme="dark"] .about {
+  --about-pop: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--color-accent) 65%, var(--color-text)),
+    color-mix(in srgb, var(--fun-lilac) 68%, var(--color-text)) 55%,
+    color-mix(in srgb, var(--fun-coral) 68%, var(--color-text))
+  );
+}
+
+/* Without JavaScript no theme is set, and the glows would be at full strength, too bright to read on. */
+:root:not([data-theme]) .about {
+  --blob-opacity: 0.28;
+}
+
 .about-container {
   max-width: 1080px;
+}
+
+/* ---------- The switch between the two About pages ---------- */
+
+.view-switch {
+  display: flex;
+  gap: 0.2rem;
+  width: fit-content;
+  margin: 1.75rem auto 0;
+  padding: 0.3rem;
+  border-radius: 999px;
+  background: var(--card-bg);
+  border: 1px solid var(--color-border-strong);
+}
+
+.view-switch a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0 1.15rem;
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.view-switch a:hover {
+  color: var(--color-text);
+  background: var(--color-hover-bg);
+}
+
+/* White also without JavaScript, when no theme is set and the variable is empty. */
+.view-switch a[aria-current] {
+  color: var(--color-on-brand, #fff);
+  background: var(--color-brand);
+}
+
+@media (max-width: 399.98px) {
+  .view-switch a {
+    padding: 0 0.8rem;
+    font-size: 0.95rem;
+  }
 }
 
 /* ---------- Hero ---------- */
@@ -52,8 +124,10 @@
   text-wrap: balance;
 }
 
+/* The second colour is for a browser without JavaScript: a script sets the theme, and --about-pop
+   with it. The words would be invisible. */
 .about-title-pop {
-  background: var(--fun-gradient);
+  background: var(--about-pop, linear-gradient(CanvasText, CanvasText));
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
@@ -64,7 +138,7 @@
   margin: 0 0 1.75rem;
   font-size: 1.1rem;
   line-height: 1.65;
-  color: var(--color-text-muted);
+  color: var(--color-text);
 }
 
 .about-strip {
@@ -234,7 +308,7 @@
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1.1;
-  background: var(--fun-gradient);
+  background: var(--about-pop, linear-gradient(CanvasText, CanvasText));
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
@@ -717,4 +791,15 @@
 
 .about-cta .hero-actions {
   justify-content: center;
+}
+
+/* ---------- Print ---------- */
+
+/* Browsers drop backgrounds when printing, which would leave these words invisible. */
+@media print {
+  .about-title-pop,
+  .number-value {
+    background: none;
+    color: inherit;
+  }
 }

@@ -21,12 +21,12 @@ Nobody else approves anything.
 
 The owner is the main user. Other visitors are occasional.
 
-| Type of user                                   | What they're trying to do                                             | How confident they are with technology                      | What frustrates them today                                                                                                           |
-| ---------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| The owner                                      | Learn, follow football, and show the work                             | A product manager, not an engineer                          | Not asked yet                                                                                                                        |
-| Someone looking at the owner's work            | See quickly what was built, why, and what the owner decided (_guess_) | Mixed: some read code, some don't (_guess_)                 | The home page, About page and README show the engineering. None of them says that the owner is a product manager, or shows that work |
-| Someone who wants to learn from it or reuse it | Understand how it works, copy ideas, run it themselves (_guess_)      | Comfortable with code, perhaps new to these tools (_guess_) | Not known                                                                                                                            |
-| A football follower                            | Look up a table, a team or a result (_guess_)                         | Any level, often on a phone (_guess_)                       | See [section 7 of the project map](PROJECT_MAP.md#7-where-people-get-stuck-or-give-up-today)                                         |
+| Type of user                                   | What they're trying to do                                             | How confident they are with technology                      | What frustrates them today                                                                                                                                  |
+| ---------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The owner                                      | Learn, follow football, and show the work                             | A product manager, not an engineer                          | Not asked yet                                                                                                                                               |
+| Someone looking at the owner's work            | See quickly what was built, why, and what the owner decided (_guess_) | Mixed: some read code, some don't (_guess_)                 | The home page, About page and README show the engineering. Only the About me page, once shown, says that the owner is a product manager, or shows that work |
+| Someone who wants to learn from it or reuse it | Understand how it works, copy ideas, run it themselves (_guess_)      | Comfortable with code, perhaps new to these tools (_guess_) | Not known                                                                                                                                                   |
+| A football follower                            | Look up a table, a team or a result (_guess_)                         | Any level, often on a phone (_guess_)                       | See [section 7 of the project map](PROJECT_MAP.md#7-where-people-get-stuck-or-give-up-today)                                                                |
 
 ## What we've already promised
 
@@ -42,7 +42,7 @@ No dates and nothing to a named person, as far as the project shows. The site, t
 Decided by the owner on 27 December 2026:
 
 1. Done: the private notes library, which only the owner used, has been removed ([ADR-0030](adr/0030-the-learning-vault-is-removed.md)). Everything on the site but its admin is now open to everybody.
-2. **Next: add an "About me" page** next to the About page, which stays. It says who the owner is and what they are doing.
+2. Done: an "About me" page next to the About page, which stays. It says who the owner is and what they are doing. The owner writes it in the site's admin, and it is hidden until they show it ([ADR-0031](adr/0031-the-owners-details-live-in-the-database.md)).
 
 **Not decided:** a blog.
 
@@ -53,6 +53,8 @@ _Guess: the owner said "generally fully open". The details below are proposed, n
 Open is the starting point: code, decisions, how the data is made, and what went wrong. These stay private: passwords, keys and anything that would help someone break in.
 
 If something else has to stay private, say so and say why.
+
+- **The owner's details on the About me page are kept out of this repository,** as the owner asked on 1 January 2027. GitHub keeps every old version for ever, and anybody can copy the project. The words are kept in the site's database. Once the owner shows the page, it is public, and search engines may list it.
 
 ## Words to use and avoid
 

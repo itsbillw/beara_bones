@@ -4,6 +4,8 @@
 
 **Do you want to go back to an earlier copy of the database?** Go to [Restore a database backup](#restore-a-database-backup).
 
+**Do you need to hide the About me page now?** Go to [Hide the About me page in a hurry](#hide-the-about-me-page-in-a-hurry).
+
 How to run beara_bones in production on a single Linux host. The reference deployment is a Raspberry Pi 4, but nothing here depends on ARM: any machine that runs Python 3.14 works the same way.
 
 ```
@@ -1033,6 +1035,8 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
 
 Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign in and type [the block at the start](#start-here), unless you have done that since you last signed in. If you broke off after step 4, go on where you were. Once the release has started, don't start it again: type only `tail -f ~/deploy.log`.
 
+Does the site still open, and is the About me page shown? First read [Before you undo the release that added the About me page](#before-you-undo-the-release-that-added-the-about-me-page).
+
 1. **Pause the Pi's own releases.** Without this, it puts the bad version back:
 
    ```bash
@@ -1215,7 +1219,7 @@ The site has probably recovered, so don't restart it.
 
 **Have you begun already, and signed in again or lost your place?** Type [the first block](#step-0-sign-in-and-choose-the-backup), then go to [Where am I?](#where-am-i)
 
-The **database** is where the site keeps its accounts, its settings and the history of its football updates. A **backup** is a copy of it, made at one moment. To **restore** a backup is to put that copy in the place of the database that the site uses now. This page calls that one **the live database**.
+The **database** is where the site keeps its accounts, its settings, the history of its football updates and the text of the About me page. A **backup** is a copy of it, made at one moment. To **restore** a backup is to put that copy in the place of the database that the site uses now. This page calls that one **the live database**.
 
 These steps load the backup beside the live database, look at it there, and then swap the two names. The live database isn't deleted, so a bad backup can't cost you anything. Until the swap, in step 7, you can [give up](#give-up-before-the-swap) at any point. After it, you can swap back.
 
@@ -1233,6 +1237,7 @@ These steps load the backup beside the live database, look at it there, and then
 
 - Changes to accounts and settings since the backup are lost, and so is the history of football updates since then. Football results aren't: step 8 builds them again.
 - Everybody has to sign in again, with the password from the day of the backup.
+- The About me text goes back to the day of the backup. The page is then hidden until you have read it and ticked its box again (step 8).
 - The site is down from step 6 to step 8.
 
 **When to begin:** between 05:00 and about 21:00 Spain time. The nightly jobs run from 23:30 to 05:00, and you must be done by then. Nobody has timed a restore on the Pi, so 21:00 is a guess.
@@ -1413,10 +1418,10 @@ The site stays up during this step.
    - The last line is "No migrations to apply." or ends in `OK`: go on. (A migration is a recorded change of the database.)
    - "Error" in the last lines: [give up](#give-up-before-the-swap), and ask Claude.
 
-2. **Sign everybody out of it.** Otherwise a browser that was signed in on the day of the backup would be let in again. The same box makes sure that no browser shows an old football page that it has kept:
+2. **Sign everybody out of it, and hide the About me page.** Otherwise a browser that was signed in on the day of the backup would be let in again. And the backup could show words on the About me page that you have hidden or removed since. The same box makes sure that no browser shows an old football page that it has kept. It also stops an About me form, opened before the restore, from showing the page again when saved:
 
    ```bash
-   site "restored_${DB:?type the first block again}" dbshell -- -X -At -P pager=off -v ON_ERROR_STOP=1 -c "DELETE FROM django_session" -c "SELECT setval(pg_get_serial_sequence('serving.publish_log', 'id'), extract(epoch FROM now())::bigint)" && echo READY || echo 'NOT READY'
+   site "restored_${DB:?type the first block again}" dbshell -- -X -At -P pager=off -v ON_ERROR_STOP=1 -c "DELETE FROM django_session" -c "UPDATE home_aboutme SET shown = false, saved_at = now(), saved_form = ''" -c "SELECT setval(pg_get_serial_sequence('serving.publish_log', 'id'), extract(epoch FROM now())::bigint)" && echo READY || echo 'NOT READY'
    ```
 
    - `READY`: go on.
@@ -1548,8 +1553,19 @@ It takes a few minutes. Look at the last lines:
 2. Sign in, with "Owner sign-in" at the bottom of the page and the password from step 4.
 3. See whether what you restored for is right again, such as an account that had been deleted.
 
-- All three are right: go on to step 10.
+- All three are right: do what stands below about the About me page. It ends by sending you to step 10.
 - One of them isn't: wait two minutes and try again. If it still isn't, go on to step 9.
+
+**The About me page is hidden now.** If you want it shown again, do this now or later: it stays hidden until you do. If you don't want it shown, leave it.
+
+1. Sign in, and open [the About me form](https://itsbillw.eu/admin/home/aboutme/) at `/admin/home/aboutme/`. (On another server, use its own address.)
+2. Read every part. Open each of the five lists, and each job, too. The words are as they were on the day of the backup: take out what you have removed since, and type in again what is missing.
+3. Tick "Show this page to visitors".
+4. Press Save. Good is "Saved. Visitors can see this now." If it says "Saved. Only you can see this.", the box isn't ticked: tick it, and save again.
+
+If the form doesn't open or refuses to save, the page stays hidden, and nothing is lost by asking Claude.
+
+Did [After losing the Pi](#after-losing-the-pi), item 8, send you here? Then go back there, to item 9. **Otherwise go on to step 10,** also if you leave the page hidden or show it later.
 
 ### Step 9. Only if something is wrong: swap back
 
@@ -1774,7 +1790,7 @@ There is no live database to protect then, so the steps are nearly the same. **D
    sudo systemctl start beara-web beara-worker beara-dagster.target && make rebuild-football
    ```
 
-   Nobody has timed it. If the connection drops, sign in, type the first block, and then only `make rebuild-football`. Good is a last line that says "Rebuild completed.", and just above it one with "0 failed; published 17 tables", or another number of tables. Then look at the site, as step 8 says. If it says "0 loaded, 0 empty" and "0 failed" instead, it found no football files in the store that it can use: do item 5, and then only `make rebuild-football` again. If it says so again: [stop](#what-stop-means).
+   Nobody has timed it. If the connection drops, sign in, type the first block, and then only `make rebuild-football`. Good is a last line that says "Rebuild completed.", and just above it one with "0 failed; published 17 tables", or another number of tables. Then look at the site, as step 8 says, and read what it says there about the About me page. If it says "0 loaded, 0 empty" and "0 failed" instead, it found no football files in the store that it can use: do item 5, and then only `make rebuild-football` again. If it says so again: [stop](#what-stop-means).
 
 9. **Leave out step 10, if you left out step 1.** Set up the two parts that you left out in item 3: first [Off-site backups and the restore test](#off-site-backups-and-the-restore-test), with the old name after `createdb -O`, then [Self-deploying](#self-deploying). If you fetched the backups from off-site, rclone and its configuration are there already. The empty database is now the spare: [delete it](#later-delete-the-old-database) when the four things there are true. If the new database has another name, the Pi never deletes the old files in `backups/`: set a reminder for 90 days from now, and ask Claude to do it then.
 
@@ -1871,6 +1887,63 @@ dbt builds the football facts as marts on top of the warehouse's `fixtures_curre
   This has only been seen with two copies of the project sharing that file, never with one folder updated in place, as on the Pi.
 
 - **CSP problems after a deploy:** set `CSP_REPORT_ONLY=true` to log violations in the browser console without blocking anything, while you find the cause.
+
+### Hide the About me page in a hurry
+
+**First, use the form:**
+
+1. Open [the About me form](https://itsbillw.eu/admin/home/aboutme/), and sign in. (On another server, use its own address.)
+2. Untick "Show this page to visitors".
+3. Press Save.
+
+Good is "Saved. Only you can see this." Then [check that it worked](#check-that-it-worked).
+
+"Saved. Visitors can see this now." means that the box is still ticked: untick it, and press Save again.
+
+"Nothing was saved. Visitors still see the page as it was." means that the page is still public, even if the tick looks off. Open the form again from the link above, change nothing but the tick, and press Save.
+
+**Only if the form doesn't open or won't save:** sign in to the Pi. Copy the whole box, paste it, and press Enter:
+
+```bash
+cd "$(systemctl show -p WorkingDirectory --value beara-self-deploy | grep . || echo /srv/beara_bones)/beara_bones" &&
+DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run --no-dev python manage.py shell --no-imports -c "from django.utils.timezone import now; from home.models import AboutMe; print(AboutMe.objects.update(shown=False, saved_at=now(), saved_form=''))"
+```
+
+Wait until you can type again, and look at the last line:
+
+- `1`: the page is hidden. [Check that it worked](#check-that-it-worked).
+- `0`: there is no About me text in the database, so there is nothing to hide. [Check that it worked](#check-that-it-worked) all the same.
+- A line with only `>`: part of the box is missing. Press Ctrl and C, and copy the whole box again.
+- "No such file or directory": the project is in another folder. Type `cd`, a space, that folder's name and `/beara_bones`, and press Enter. Then paste the box's second line, and press Enter.
+- "Permission denied": you are signed in as another user than the project's. Sign in as that one, and type the box again.
+- Anything else: the page may still be public. Ask Claude now, and show it a screenshot of the last lines. Cut out anything personal first.
+
+A form that you had open before this box is refused when you save it. Open it again.
+
+#### Check that it worked
+
+Open [the About me page](https://itsbillw.eu/about/me) in a private window, which isn't signed in. Your browser may call it "Incognito".
+
+- "This page wandered off.": it is hidden.
+- Your words: it isn't hidden. Ask Claude now.
+- Anything else: wait two minutes, and reload. If it is still something else, ask Claude.
+
+In a window where you are signed in, you still see the page. That is meant: it says "Only you can see this page."
+
+Hiding can't take back what search engines or other people have already copied.
+
+### Before you undo the release that added the About me page
+
+Do this **before** you press **Revert** on GitHub, or begin [part 4 of "When the site is down"](#4-go-back-to-the-version-before). After the undo there is no form.
+
+An undo removes the page, but the words and the tick stay in the database.
+
+1. Open the form, as above.
+2. Untick "Show this page to visitors". Otherwise the page is public at once if the release comes back.
+3. Only if the words should go for good: empty every box. Then open each of the five lists, and each job, and tick "Delete" on every entry.
+4. Press Save. Good is "Saved. Only you can see this."
+
+If the form doesn't open or won't save, use [the box above](#hide-the-about-me-page-in-a-hurry) to hide the page. It doesn't remove the words. Older backups still hold them either way.
 
 ### The correct table and shared ratings (once, after the release that adds them)
 

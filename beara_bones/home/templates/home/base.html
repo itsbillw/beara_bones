@@ -32,7 +32,7 @@
       <meta property="og:image" content="{{ og_image_url }}" />
       <meta property="og:image:width" content="1200" />
       <meta property="og:image:height" content="630" />
-      <meta property="og:image:alt" content="itsbillw: a Django playground on a Raspberry Pi" />
+      <meta property="og:image:alt" content="{{ og_image_alt|default:"itsbillw: a Django playground on a Raspberry Pi" }}" />
       <meta name="twitter:card" content="summary_large_image" />
     {% endif %}
     <link rel="icon" href="{% static 'home/images/tukibill-64.png' %}" sizes="64x64" type="image/png" />
@@ -124,7 +124,7 @@
               <a
                 class="site-nav-link"
                 href="{% url 'home:about' %}"
-                {% if path == '/about' %}aria-current="page"{% endif %}
+                {% if path == '/about' or path|slice:':7' == '/about/' %}aria-current="page"{% endif %}
                 >About</a
               >
             </li>
