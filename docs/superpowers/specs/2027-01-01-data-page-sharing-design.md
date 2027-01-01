@@ -4,7 +4,7 @@
 
 **Lane:** Standard. It changes public pages only. No stored data, sign-in or permission changes.
 
-**Before anything is built,** the owner reads the data supplier's terms ([one](https://www.api-football.com/terms), [two](https://api-sports.io/terms)). If they don't allow pictures made from the data, the previews and "Save picture" go, and the rest still stands.
+The owner said on 1 January 2027 that the data supplier's terms are not an issue.
 
 ## Why
 
@@ -24,7 +24,7 @@ Decided on 1 January 2027:
 
 1. **No raw data leaves the site.** No data files, and no charts embedded on other sites. Pictures only.
 2. **A shared link shows a picture**, as most links do.
-3. **Visitors can save a chart as a still picture,** such as a JPEG. That includes the Results grid and the fixtures, with their scores, if the supplier's terms allow it.
+3. **Visitors can save a chart as a still picture,** such as a JPEG. That includes the Results grid and the fixtures, with their scores.
 4. **The addresses that the page loads its figures from stay as they are.** They already answer anybody who finds them, and the charts need them. Nothing new links to them.
 
 ## Goals
@@ -333,7 +333,7 @@ There are no visitor numbers. After the third release, the owner sends a link to
 
 ## Not checked
 
-- **The data supplier's terms.** Nobody in this work could open the pages. Search summaries suggest that the supplier gives no licence to publish the data. If so, that concerns the site as it is today, not only pictures.
+- **The data supplier's terms.** Nobody in this work could open the pages. The owner says that they are not an issue.
 - How long the Pi takes to draw a preview. It took 0.35 seconds on this machine.
 - Real previews in any app. From search results, not from the makers' own pages: [WhatsApp](https://developers.facebook.com/documentation/business-messaging/whatsapp/link-previews/) wants a picture under 600 KB. A reviewer read Mastodon's two weeks in its own code. How long the others keep a preview isn't known.
 - What a phone's own share button sends. Reports say that it is the "canonical" address. They are some years old.

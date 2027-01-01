@@ -4,7 +4,9 @@
 
 **The result:** three approved with conditions, and the QA engineer blocked. The plan was changed, and the QA engineer looked at it again: approved with conditions, no longer blocked. Those last conditions are written in as well, and nobody has reviewed that final change.
 
-**Waiting for the owner:** the three questions at the end of the plan, and the list "What this plan adds to the design".
+**The owner's answers,** on 1 January 2027: the supplier's terms are not an issue, and in a rush an app gets the mascot. So the plan's list of what to leave out if the supplier says no (A5, P9, R G) is gone again. A third question, about the public list of plans, had nothing to do with this work and was dropped.
+
+**Waiting for the owner:** approval of the plan, with its list "What this plan adds to the design".
 
 ## What changed in the plan
 
@@ -18,7 +20,7 @@ Q is the QA engineer, A the architect, S the security reviewer and P the platfor
 | Q6, A3                  | After an empty download, the date on a picture could be newer than its figures                             | Downloads without games don't count                                                                                      |
 | S3                      | Other websites could show the pictures, against the owner's rule                                           | The picture tells browsers to refuse                                                                                     |
 | S1                      | One person could keep the Pi drawing, so that everybody else's new links show the mascot                   | At most 20 new pictures a minute for one visitor, in each process                                                        |
-| Q3, A6, P10             | In a rush, apps can get the mascot for the same picture that is being drawn, and the plan played it down   | Said plainly, tested with ten at once, and put to the owner as question 2                                                |
+| Q3, A6, P10             | In a rush, apps can get the mascot for the same picture that is being drawn, and the plan played it down   | Said plainly, tested with ten at once, and the owner chose the mascot                                                    |
 | A7, S4, P8              | Pictures and club badges together could use every place that answers visitors                              | Written down in the guides, and tried in the rehearsal with a file store that doesn't answer                             |
 | Q4                      | "The alert was called" doesn't prove that a message is sent                                                | The test looks for the message itself                                                                                    |
 | P5                      | Previews could quietly turn into mascots                                                                   | A line in the log for each drawing and each stand-in, with the reason                                                    |
@@ -47,7 +49,7 @@ Q is the QA engineer, A the architect, S the security reviewer and P the platfor
 
 | Finding    | Suggestion                                                | Why not                                                                                                                         |
 | ---------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| A6         | Send the last good picture in a rush, not the mascot      | It changes what the owner approved, so it is question 2. The plan's writer suggests yes                                         |
+| A6         | Send the last good picture in a rush, not the mascot      | It changes what the owner approved, so the owner was asked, and chose the mascot                                                |
 | Q7, R 7    | Other words for cups                                      | The site has no cup today. It must not fail, and the plan names the odd wording as a known limit                                |
 | Q11        | Keep links to a club as they are today                    | It was in the plan already, for the owner to approve. Otherwise a shared club link would open at the top of the page            |
 | S1         | A limit in the web server too                             | The design rules out changes to the web server's settings. The limit inside the site comes first                                |

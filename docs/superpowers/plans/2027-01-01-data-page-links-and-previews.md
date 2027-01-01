@@ -14,14 +14,9 @@
 
 ## Before anything is built
 
-The owner reads the data supplier's terms ([one](https://www.api-football.com/terms), [two](https://api-sports.io/terms)). **If they don't allow pictures made from the data,** every link keeps today's mascot picture. Then leave out:
+The owner said on 1 January 2027 that the data supplier's terms are not an issue, so nothing waits for them.
 
-- Tasks 3, 4 and 5. Task 2 writes ADR-0032 instead, about the headlines only.
-- `alt` and `label` in Task 2. Otherwise the words would describe a chart while the picture is the mascot.
-- The comparison of the fixtures in Task 6, and the picture in Task 8's menu.
-- Steps 2 and 3 of Task 9, the first two guards in its step 4, and the first live check of its deployment plan.
-
-The rest stands as it is. Part B of the [no lost data plan](2026-12-29-no-lost-data.md) also changes `how_it_works.py` and its page. Whichever is built second merges with the first.
+Part B of the [no lost data plan](2026-12-29-no-lost-data.md) also changes `how_it_works.py` and its page. Whichever is built second merges with the first.
 
 ## Global Constraints
 
@@ -582,7 +577,7 @@ currentView();
 
 **Engineer:** platform-engineer. **Criteria:** 11, 13, 22, 23, 24.
 
-**Files:** Modify `data/templates/data/how_it_works.html`, `docs/adr/0022-speed-budgets.md`, `docs/PROJECT_MAP.md`, `docs/development.md`, `docs/deployment.md`, `docs/STAKEHOLDERS.md`, `e2e/test_sharing.py`. Create `docs/releases/data-page-sharing/deployment-plan.md` and `decisions.md`.
+**Files:** Modify `data/templates/data/how_it_works.html`, `docs/adr/0022-speed-budgets.md`, `docs/PROJECT_MAP.md`, `docs/development.md`, `docs/deployment.md`, `e2e/test_sharing.py`. Create `docs/releases/data-page-sharing/deployment-plan.md` and `decisions.md`.
 
 - [ ] **Step 1: The sentence about downloads,** test first. Under "The steps", "How this works" says: "There is no data download, because the football data isn't ours to pass on."
 - [ ] **Step 2: A whole trip,** as a browser test. Copy the race's link. Then do what an update does: take 2 points off the leader in `serving.fct_standings_by_round`, add a row to `serving.publish_log` that copies the last one's `rows`, and call `invalidate_football_dashboard_cache()`, or the page goes on using its stored figures. Load the page again and copy the link again. Do that twice, as on a day with two updates. The three links have three different `v`. Each one's canonical address is its own. The first link's picture has changed, and is now the same as the last link's.
@@ -598,7 +593,7 @@ currentView();
 
 - [ ] **Step 4: Show that the guards work.** Take each of these out once, see its test fail, put it back, and note it in `decisions.md`: nothing is drawn for an unknown league; the third request gets the stand-in; the page survives when `words_for` fails.
 - [ ] **Step 5: Weigh it** a last time with `make lighthouse`, and write the figure in ADR-0022. Over 100.5 KB, stop and say so: two more releases need the rest of the 4 KB.
-- [ ] **Step 6: Documents.** In `PROJECT_MAP.md`: what the page does, and off the "where people get stuck" list what this mends. In `development.md`: how to add a card, with its word, headline and picture, and how to cut the font. In `deployment.md`: what a message about `data/preview.jpg` means, how to see the drawings (`sudo journalctl -u beara-web --since today | grep "Link preview"`), and that deleting `beara_bones/cache/previews` is safe. On the list of work put off in `PROJECT_MAP.md`: made-up league numbers on `/data` fill the shared cache, which is older than this work. In `STAKEHOLDERS.md`: what the owner answers to the question at the end of this plan.
+- [ ] **Step 6: Documents.** In `PROJECT_MAP.md`: what the page does, and off the "where people get stuck" list what this mends. In `development.md`: how to add a card, with its word, headline and picture, and how to cut the font. In `deployment.md`: what a message about `data/preview.jpg` means, how to see the drawings (`sudo journalctl -u beara-web --since today | grep "Link preview"`), and that deleting `beara_bones/cache/previews` is safe. On the list of work put off in `PROJECT_MAP.md`: made-up league numbers on `/data` fill the shared cache, which is older than this work.
 - [ ] **Step 7: The deployment plan,** from the template. No settings, migrations or server changes. Copy its steps into the pull request too, because a revert takes the plan out of the repo. Any command starts with the "Start here" block of `docs/deployment.md`, which finds the site's folder. It says:
   - **Before:** the commit to go back to. Merging in the morning leaves the day to go back in. "Tried on staging" and "Rollback rehearsed" stay empty, with the words "there is no staging".
   - **First check, before any chat app:** open `/data/preview.jpg?league=39&season=2026&show=race` on the live site. A football picture is healthy. The mascot twice, a minute apart, isn't. This tells "the site can't draw" from "WhatsApp didn't show it".
@@ -638,7 +633,7 @@ Approving the plan approves these, and the design is then changed to match. Each
 6. **A finished season with a clear leader and no C** says "Arsenal finished top, with 85 points". The design has no line for it. And if the site can't tell whether a season is over, clubs that are level are called level, where the design would name one of them as top. None of the 109 stored seasons with games needs either today.
 7. **Any address that opens the Team tab on a club now lands on the club's card.** Today it opens at the top of the page. The link words have none for "the club as a whole", and they are permanent, so I didn't add one.
 8. **The page keeps room for the projection and the ratings** while they load. This also helps visitors who didn't come by a link.
-9. **In a rush, a third request while a picture is being drawn gets the stand-in,** not a place in the queue, even if it wants that same picture. Otherwise requests for pictures could take every place that answers visitors. Opening the Share menu draws the picture first, but every nightly update and every release start afresh. So a link copied yesterday and posted today can meet a rush with no picture ready. See question 2 below.
+9. **In a rush, a third request while a picture is being drawn gets the stand-in,** not a place in the queue, even if it wants that same picture. Otherwise requests for pictures could take every place that answers visitors. Opening the Share menu draws the picture first, but every nightly update and every release start afresh. So a link copied yesterday and posted today can meet a rush with no picture ready. The owner chose the mascot for that.
 10. **Other websites can't show the pictures.** The picture's address tells browsers so. The design's block on framing doesn't cover pictures, and your rule is "no charts embedded on other sites". Chat apps that fetch the picture themselves aren't affected. One that lets the reader's browser fetch it would show none, which the first live check finds out.
 11. **One visitor can have 20 new pictures drawn a minute,** in each of the site's two processes. Otherwise one person could keep the Pi drawing, and everybody else's new links would show the mascot.
 
@@ -651,8 +646,9 @@ Approving the plan approves these, and the design is then changed to match. Each
 - If Firefox or Safari remember that `share.js` failed to load, pressing again won't help until the page is reloaded. In Chromium it does (tried).
 - A tab left open over a nightly update writes that morning's update number. The link still opens on the latest figures.
 
-## For the owner to decide
+## The owner's decisions
 
-1. **The supplier's terms:** do they allow pictures made from the data? Nothing is built before this.
-2. **What does an app get when many ask at once and the new picture isn't ready?** The plan is written for the mascot, as the design says. I suggest the last good picture of that link instead, if the site has one from the same release. It has its own date, so it stays true: "Arsenal lead by 5 points. As of 31 December 2026." It matters most on Mastodon, which keeps what it got for up to two weeks. It would be kept for a minute at most, like the mascot. In Task 5 it changes what is sent in a rush and the tests for it, and no more.
-3. **The public list:** `docs/STAKEHOLDERS.md` says that an "About me" page is next. Does this work go above it? I suggest yes, as that is the order you have chosen in practice.
+Both on 1 January 2027.
+
+1. **The supplier's terms are not an issue.** Pictures made from the data can go ahead.
+2. **In a rush, an app gets the mascot** while the new picture isn't ready, as the design says.
