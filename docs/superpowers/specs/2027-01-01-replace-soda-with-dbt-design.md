@@ -1,6 +1,6 @@
 # Replace Soda with dbt tests: design
 
-Status: **waiting for the owner's approval.** The owner chose the approach, "dbt only", on 1 January 2027, and the answers that came out of the [trio review](../../releases/replace-soda/trio-review.md). Lane: standard.
+Status: **approved by the owner on 1 January 2027.** The owner chose the approach, "dbt only", on 1 January 2027, and the answers that came out of the [trio review](../../releases/replace-soda/trio-review.md). Lane: standard.
 
 ## Why
 
