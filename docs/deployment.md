@@ -1551,15 +1551,19 @@ It takes a few minutes. Look at the last lines:
 2. Sign in, with "Owner sign-in" at the bottom of the page and the password from step 4.
 3. See whether what you restored for is right again, such as an account that had been deleted.
 
-- All three are right: go on to step 10.
+- All three are right: do what stands below about the About me page. It ends by sending you to step 10.
 - One of them isn't: wait two minutes and try again. If it still isn't, go on to step 9.
 
-**The About me page is hidden now.** If you want it shown again, do this when you have time. It stays hidden until you do. If you don't want it shown, do nothing.
+**The About me page is hidden now.** If you want it shown again, do this now or later: it stays hidden until you do. If you don't want it shown, leave it.
 
 1. Sign in, and open [the About me form](https://itsbillw.eu/admin/home/aboutme/) at `/admin/home/aboutme/`. (On another server, use its own address.)
 2. Read every part. Open each of the five lists, and each job, too. The words are as they were on the day of the backup: take out what you have removed since, and type in again what is missing.
 3. Tick "Show this page to visitors".
 4. Press Save. Good is "Saved. Visitors can see this now." If it says "Saved. Only you can see this.", the box isn't ticked: tick it, and save again.
+
+If the form doesn't open or refuses to save, the page stays hidden, and nothing is lost by asking Claude.
+
+**Then go on to step 10,** also if you leave the page hidden or show it later.
 
 ### Step 9. Only if something is wrong: swap back
 
@@ -1784,7 +1788,7 @@ There is no live database to protect then, so the steps are nearly the same. **D
    sudo systemctl start beara-web beara-worker beara-dagster.target && make rebuild-football
    ```
 
-   Nobody has timed it. If the connection drops, sign in, type the first block, and then only `make rebuild-football`. Good is a last line that says "Rebuild completed.", and just above it one with "0 failed; published 17 tables", or another number of tables. Then look at the site, as step 8 says. If it says "0 loaded, 0 empty" and "0 failed" instead, it found no football files in the store that it can use: do item 5, and then only `make rebuild-football` again. If it says so again: [stop](#what-stop-means).
+   Nobody has timed it. If the connection drops, sign in, type the first block, and then only `make rebuild-football`. Good is a last line that says "Rebuild completed.", and just above it one with "0 failed; published 17 tables", or another number of tables. Then look at the site, as step 8 says, and read what it says there about the About me page. If it says "0 loaded, 0 empty" and "0 failed" instead, it found no football files in the store that it can use: do item 5, and then only `make rebuild-football` again. If it says so again: [stop](#what-stop-means).
 
 9. **Leave out step 10, if you left out step 1.** Set up the two parts that you left out in item 3: first [Off-site backups and the restore test](#off-site-backups-and-the-restore-test), with the old name after `createdb -O`, then [Self-deploying](#self-deploying). If you fetched the backups from off-site, rclone and its configuration are there already. The empty database is now the spare: [delete it](#later-delete-the-old-database) when the four things there are true. If the new database has another name, the Pi never deletes the old files in `backups/`: set a reminder for 90 days from now, and ask Claude to do it then.
 
@@ -1892,16 +1896,21 @@ dbt builds the football facts as marts on top of the warehouse's `fixtures_curre
 
 Good is "Saved. Only you can see this." Then [check that it worked](#check-that-it-worked).
 
-**Only if the form doesn't open or won't save:** sign in to the Pi, and type this box:
+"Saved. Visitors can see this now." means that the box is still ticked: untick it, and press Save again.
+
+**Only if the form doesn't open or won't save:** sign in to the Pi. Copy the whole box, paste it, and press Enter:
 
 ```bash
-cd "$(systemctl show -p WorkingDirectory --value beara-self-deploy | grep . || echo /srv/beara_bones)/beara_bones" && DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run --no-dev python manage.py shell --no-imports -c "from django.utils.timezone import now; from home.models import AboutMe; print(AboutMe.objects.update(shown=False, saved_at=now(), saved_form=''))"
+cd "$(systemctl show -p WorkingDirectory --value beara-self-deploy | grep . || echo /srv/beara_bones)/beara_bones" &&
+DJANGO_SETTINGS_MODULE=beara_bones.settings.prod uv run --no-dev python manage.py shell --no-imports -c "from django.utils.timezone import now; from home.models import AboutMe; print(AboutMe.objects.update(shown=False, saved_at=now(), saved_form=''))"
 ```
 
 Wait until you can type again, and look at the last line:
 
 - `1`: the page is hidden. [Check that it worked](#check-that-it-worked).
 - `0`: there is no About me text in the database, so there is nothing to hide. [Check that it worked](#check-that-it-worked) all the same.
+- "No such file or directory": the project is in another folder. Type `cd`, a space, that folder's name and `/beara_bones`, and press Enter. Then paste the box's second line, and press Enter.
+- "Permission denied": you are signed in as another user than the project's. Sign in as that one, and type the box again.
 - Anything else: the page may still be public. Ask Claude now, and show it a screenshot of the last lines. Cut out anything personal first.
 
 A form that you had open before this box is refused when you save it. Open it again.
@@ -1921,6 +1930,8 @@ Hiding can't take back what search engines or other people have already copied.
 ### Before you undo the release that added the About me page
 
 Do this **before** you press **Revert** on GitHub, or begin [part 4 of "When the site is down"](#4-go-back-to-the-version-before). After the undo there is no form.
+
+An undo removes the page, but the words and the tick stay in the database.
 
 1. Open the form, as above.
 2. Untick "Show this page to visitors". Otherwise the page is public at once if the release comes back.

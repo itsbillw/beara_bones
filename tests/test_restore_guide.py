@@ -28,6 +28,7 @@ from pathlib import Path
 import psycopg
 import pytest
 from data.batch_report import BatchReport
+from home.tests.test_about_me_form import HIDDEN, SHOWN
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
@@ -866,13 +867,27 @@ owner.force_login(User.objects.get(username='owner'))
 answer = owner.post(CHANGE, json.loads(pathlib.Path({file!r}).read_text()))
 visit = Client().get('/about/me')
 print(json.dumps([answer.status_code, escape(STALE) in answer.content.decode(), AboutMe.objects.get().shown,
-                  visit.status_code, 'This page wandered off.' in visit.content.decode()]))
+                  visit.status_code, {not_found!r} in visit.content.decode()]))
 """
 
 
-def _hiding_guide() -> str:
+def _words_in(template: str, pattern: str) -> str:
+    """The site's own words, so that the guide can't quote what it no longer says."""
+    (words,) = re.findall(pattern, (REPO / "beara_bones/home/templates" / template).read_text())
+    return words
+
+
+def _not_found() -> str:
+    return _words_in("404.html", r'id="error-title">(.*?)</h1>')
+
+
+def _guide_part(heading: str) -> str:
     guide = (REPO / "docs/deployment.md").read_text()
-    return guide.split("\n### Hide the About me page in a hurry\n")[1].split("\n### ")[0]
+    return guide.split(f"\n### {heading}\n")[1].split("\n### ")[0]
+
+
+def _hiding_guide() -> str:
+    return _guide_part("Hide the About me page in a hurry")
 
 
 def test_the_page_can_be_hidden_without_the_form(server: Server, tmp_path: Path) -> None:
@@ -881,6 +896,7 @@ def test_the_page_can_be_hidden_without_the_form(server: Server, tmp_path: Path)
     (box,) = _boxes_in(section)
     server.make_database(server.db)
     server.env["DB_NAME"] = server.db  # on the Pi, `.env` names it
+    server.env["PS2"] = ""  # the box has two lines, and a terminal shows this mark beside the typing
 
     _manage(server, "migrate")
     assert server.type(box, first=False).splitlines()[-1] == "0"  # no entry yet
@@ -891,13 +907,70 @@ def test_the_page_can_be_hidden_without_the_form(server: Server, tmp_path: Path)
     assert server.type(box, first=False).splitlines()[-1] == "1"
     assert server.ask(server.db, ABOUT_ME_SHOWN) == "false "
     # Refused as an older copy, still hidden, and a visitor finds no page.
-    shown = _manage(server, "shell", "--no-imports", "-c", SEND_THE_FORM.format(file=file))
+    shown = _manage(server, "shell", "--no-imports", "-c", SEND_THE_FORM.format(file=file, not_found=_not_found()))
     assert json.loads(shown.splitlines()[-1]) == [200, True, False, 404, True]
 
     # The form comes first, and the reader is told what each way shows when it has worked.
     assert section.index("Show this page to visitors") < section.index("```")
-    for words in ("Saved. Only you can see this.", "This page wandered off.", "private window", "search engines"):
+    preview = _words_in("home/about_me.html", r'class="about-preview">(Only you can see this page\.)')
+    for words in (HIDDEN, _not_found(), preview, "private window", "search engines"):
         assert words.lower() in section.lower(), words
+    (still,) = [line for line in section.splitlines() if SHOWN in line]
+    assert "still ticked" in still
+    # A reader from the link at the top has not read what the restore guide says about its boxes.
+    before_the_box = section.split("```")[0]
+    assert all(words in before_the_box for words in ("Copy the whole box", "paste it", "press Enter"))
+    undoing = _guide_part("Before you undo the release that added the About me page")
+    assert "the words and the tick stay in the database" in undoing
+
+
+@pytest.mark.parametrize("trouble", ["No such file or directory", "Permission denied"])
+def test_the_box_that_hides_the_page_says_what_to_do_when_it_fails(server: Server, trouble: str) -> None:
+    section = _hiding_guide()
+    (box,) = _boxes_in(section)
+    (answer,) = [line for line in section.splitlines() if line.startswith(f'- "{trouble}"')]
+    server.make_database(server.db)
+    server.env["DB_NAME"] = server.db  # on the Pi, `.env` names it
+    server.env["PS2"] = ""  # the box has two lines, and a terminal shows this mark beside the typing
+    _manage(server, "migrate")
+    _manage(server, "seed_demo_about_me", "--force")
+    if trouble == "Permission denied":  # another user's folder
+        server.root.chmod(0)
+    else:  # the project is in another folder than the box looks in
+        (server.stand_ins / "project").write_text(f"{server.home / 'elsewhere'}\n")
+    try:
+        shown = server.type(box, first=False)
+        assert trouble in shown.splitlines()[-1]
+        assert server.ask(server.db, ABOUT_ME_SHOWN).startswith("true")
+    finally:
+        server.root.chmod(0o755)
+    if trouble == "Permission denied":  # signed in as the project's user, the box as it stands
+        assert "Sign in as that one" in answer and "type the box again" in answer
+        again = [box]
+    else:
+        assert all(words in answer for words in ("`cd`", "`/beara_bones`", "the box's second line"))
+        again = [f"cd {shlex.quote(str(server.root))}/beara_bones", box.strip().splitlines()[1]]
+    assert server.type(*again, first=False).splitlines()[-1] == "1"
+    assert server.ask(server.db, ABOUT_ME_SHOWN) == "false "
+
+
+def test_the_reader_of_step_8_passes_the_about_me_page() -> None:
+    """Whoever types the guide in order goes where a line sends them, and reads no further."""
+    step = _part("Step 8.")
+    (right,) = [line for line in step.splitlines() if line.startswith("- All three are right")]
+    assert "About me" in right and "go on to step 10" not in right
+    (wrong,) = [line for line in step.splitlines() if line.startswith("- One of them isn't")]
+    assert "About me" not in wrong and wrong.endswith("go on to step 9.")
+    about = step.split("**The About me page is hidden now.**")[1]
+    assert step.index(wrong) < step.index("**The About me page is hidden now.**")
+    assert about.strip().splitlines()[-1].startswith("**Then go on to step 10,**")
+    assert "leave the page hidden" in about.strip().splitlines()[-1]
+    for words in ("Show this page to visitors", SHOWN, HIDDEN, "doesn't open or refuses to save", "stays hidden"):
+        assert words in about, words
+    assert "Ask Claude" in about or "asking Claude" in about
+    # A new Pi has a step 8 of its own, which sends the reader here to look.
+    (new_pi,) = [line for line in _part("After losing the Pi").splitlines() if "as step 8 says" in line]
+    assert "About me" in new_pi
 
 
 # --- Steps 6 to 10: the swap, the way back, and the end ---
