@@ -10,16 +10,16 @@
 
 **Spec:** [the design](../specs/2027-01-01-about-me-page-design.md), approved by the owner on 1 January 2027. "Criterion 4" below is its number 4. The agreed look is [the picture](../../images/about-me-mockup.webp).
 
-**Lane:** high care (personal data). **Status:** [reviewed by four specialists](../../releases/about-me-page/plan-review.md) on 1 January 2027, and waiting for the owner's approval.
+**Lane:** high care (personal data). **Status:** [reviewed by four specialists](../../releases/about-me-page/plan-review.md) and **approved by the owner** on 1 January 2027.
 
 ## Decisions for the owner
 
 1. **Colours. Decided on 1 January 2027: the proposed ones, on both About pages.** The design's first figures were measured against the plain page. On a phone the title sits on the soft glows, where the colours first approved measure only 2.0 to 1. The owner saw [the picture](../../images/about-me-colours.webp) and chose darker words in light mode, slightly paler ones in dark mode, and the intro in the main text colour. The design now says so. After the review, lilac and coral keep 68% in dark mode instead of 70%: between the measured colours the blend fell to 2.97. Nobody will see the difference.
 2. **A download.** The browser tests need the browser that Playwright's current version asks for: `uv run playwright install chromium`, from Playwright's own site. The copy already here is one version older, and takes about 700 MB.
 3. **Does the drafted text fit?** The table in [Task 1](#task-1-the-tables-and-their-rules) says how long each box may be. Changing one is cheap now and needs a release later.
-4. **After a restored backup, the page starts hidden.** A backup holds the text and the tick as they were on its day. So restoring one could publish something the owner had taken down.
-   - **Proposed, and what this plan builds:** the restore guide hides the page, and the owner reads it and ticks the box again.
-   - **Or only a reminder** in the guide. The page is back sooner, but the old text is public until the owner looks.
+4. **After a restored backup, the page starts hidden. Decided on 1 January 2027: yes.** A backup holds the text and the tick as they were on its day. So restoring one could publish something the owner had taken down.
+   - **Chosen, and what this plan builds:** the restore guide hides the page, and the owner reads it and ticks the box again.
+   - **Not chosen: only a reminder** in the guide. The page would be back sooner, but the old text would be public until the owner looks.
 
 ## Global Constraints
 
