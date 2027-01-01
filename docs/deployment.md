@@ -1563,7 +1563,7 @@ It takes a few minutes. Look at the last lines:
 
 If the form doesn't open or refuses to save, the page stays hidden, and nothing is lost by asking Claude.
 
-**Then go on to step 10,** also if you leave the page hidden or show it later.
+**Then go on to step 10,** also if you leave the page hidden or show it later. Did [After losing the Pi](#after-losing-the-pi), item 8, send you here? Then go back there, to item 9.
 
 ### Step 9. Only if something is wrong: swap back
 
@@ -1909,6 +1909,7 @@ Wait until you can type again, and look at the last line:
 
 - `1`: the page is hidden. [Check that it worked](#check-that-it-worked).
 - `0`: there is no About me text in the database, so there is nothing to hide. [Check that it worked](#check-that-it-worked) all the same.
+- A line with only `>`: part of the box is missing. Press Ctrl and C, and copy the whole box again.
 - "No such file or directory": the project is in another folder. Type `cd`, a space, that folder's name and `/beara_bones`, and press Enter. Then paste the box's second line, and press Enter.
 - "Permission denied": you are signed in as another user than the project's. Sign in as that one, and type the box again.
 - Anything else: the page may still be public. Ask Claude now, and show it a screenshot of the last lines. Cut out anything personal first.

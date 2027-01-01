@@ -917,6 +917,9 @@ def test_the_page_can_be_hidden_without_the_form(server: Server, tmp_path: Path)
         assert words.lower() in section.lower(), words
     (still,) = [line for line in section.splitlines() if SHOWN in line]
     assert "still ticked" in still
+    # Whoever copies only the first of the box's two lines gets a shell that waits, and says nothing.
+    (waiting,) = [line for line in section.splitlines() if line.startswith("- A line with only `>`")]
+    assert "Ctrl and C" in waiting and "copy the whole box again" in waiting
     # A reader from the link at the top has not read what the restore guide says about its boxes.
     before_the_box = section.split("```")[0]
     assert all(words in before_the_box for words in ("Copy the whole box", "paste it", "press Enter"))
@@ -935,6 +938,9 @@ def test_the_box_that_hides_the_page_says_what_to_do_when_it_fails(server: Serve
     _manage(server, "migrate")
     _manage(server, "seed_demo_about_me", "--force")
     if trouble == "Permission denied":  # another user's folder
+        assert "Sign in as that one" in answer and "type the box again" in answer
+        if os.geteuid() == 0:
+            pytest.skip("the administrator account (root) opens a closed folder all the same")
         server.root.chmod(0)
     else:  # the project is in another folder than the box looks in
         (server.stand_ins / "project").write_text(f"{server.home / 'elsewhere'}\n")
@@ -945,7 +951,6 @@ def test_the_box_that_hides_the_page_says_what_to_do_when_it_fails(server: Serve
     finally:
         server.root.chmod(0o755)
     if trouble == "Permission denied":  # signed in as the project's user, the box as it stands
-        assert "Sign in as that one" in answer and "type the box again" in answer
         again = [box]
     else:
         assert all(words in answer for words in ("`cd`", "`/beara_bones`", "the box's second line"))
@@ -965,6 +970,8 @@ def test_the_reader_of_step_8_passes_the_about_me_page() -> None:
     assert step.index(wrong) < step.index("**The About me page is hidden now.**")
     assert about.strip().splitlines()[-1].startswith("**Then go on to step 10,**")
     assert "leave the page hidden" in about.strip().splitlines()[-1]
+    # A new Pi comes here from item 8 of its own list, and its item 9 may leave step 10 out.
+    assert "item 9" in about.strip().splitlines()[-1]
     for words in ("Show this page to visitors", SHOWN, HIDDEN, "doesn't open or refuses to save", "stays hidden"):
         assert words in about, words
     assert "Ask Claude" in about or "asking Claude" in about
