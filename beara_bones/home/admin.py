@@ -233,7 +233,8 @@ class AboutMeAdmin(admin.ModelAdmin):
         form_url: str = "",
         extra_context: dict[str, Any] | None = None,
     ) -> HttpResponse:
-        if object_id is None and not self.has_view_or_change_permission(request):
+        # Every address, as one that names an entry that has gone is treated as "add" further down.
+        if not self.has_view_or_change_permission(request):
             raise PermissionDenied
         # Save stays on the form, so the other two buttons would do nothing of their own.
         extra = {**(extra_context or {}), "show_save_and_add_another": False, "show_save_and_continue": False}

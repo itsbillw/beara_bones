@@ -147,11 +147,15 @@ class FormTests(TestCase):
         self.assertEqual(response.status_code, 200)
         where = rf'id="id_{box}_error"[^>]*>' if box else ""
         self.assertRegex(response.content.decode(), rf"{where}\s*<li>{re.escape(escape(message))}</li>")
+        self.assert_kept(response)
+        self.assertEqual(everything_saved(), before)
+
+    def assert_kept(self, response: Any, *, but: str = "") -> None:
+        """Every box still holds what was sent, save the one named."""
         still = boxes(response)
-        for name in self.sent.keys() - {"_save", "csrfmiddlewaretoken"}:
+        for name in self.sent.keys() - {"_save", "csrfmiddlewaretoken", but}:
             if not name.endswith("-about_me"):  # Django's own, and the same for every entry
                 self.assertEqual(still.get(name), self.sent[name], name)
-        self.assertEqual(everything_saved(), before)
 
     # Who gets in, and where the addresses lead
 
@@ -198,9 +202,16 @@ class FormTests(TestCase):
         AboutMe.objects.all().delete()
         opened = self.form_as_opened(ADD)
         self.client.force_login(staff("adder", "add_aboutme"))
-        self.assertEqual(self.client.get(ADD).status_code, 403)
-        self.assertEqual(self.post_as(opened, path=ADD, name="Theirs").status_code, 403)
-        self.assertEqual(AboutMe.objects.count(), 0)
+        for with_entry in (False, True):
+            if with_entry:
+                AboutMe.objects.create(name="Robin Sample")
+            before = everything_saved()
+            for path in (ADD, CHANGE):
+                with self.subTest(path=path, with_entry=with_entry):
+                    self.assertEqual(self.client.get(path).status_code, 403)
+                    sent = self.post_as(opened, path=path, shown="on", name="Theirs", bold_line="Theirs")
+                    self.assertEqual(sent.status_code, 403)
+                    self.assertEqual(everything_saved(), before)
 
     def test_somebody_who_may_change_jobs_but_not_add_them_can_save(self) -> None:
         self.client.force_login(staff("editor", "change_aboutme", "change_job"))
@@ -347,7 +358,10 @@ class FormTests(TestCase):
             {"interests-0-icon": "rocket"},
         ):
             with self.subTest(changes=list(changes)):
-                self.assertEqual(self.post(**changes).status_code, 200)
+                response = self.post(**changes)
+                self.assertEqual(response.status_code, 200)
+                # An icon is picked from a list, not typed, and the list can't show one that it doesn't have.
+                self.assert_kept(response, but="interests-0-icon")
                 self.assertEqual(everything_saved(), before)
 
     def test_a_deleted_card_makes_room_for_another(self) -> None:
