@@ -29,7 +29,7 @@ import psycopg
 import pytest
 from data.batch_report import BatchReport
 from home.admin import AboutMeForm
-from home.tests.test_about_me_form import HIDDEN, SHOWN
+from home.tests.test_about_me_form import HIDDEN, NOT_SAVED_BUT_PUBLIC, SHOWN
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
@@ -919,6 +919,9 @@ def test_the_page_can_be_hidden_without_the_form(server: Server, tmp_path: Path)
         assert words.lower() in section.lower(), words
     (still,) = [line for line in section.splitlines() if SHOWN in line]
     assert "still ticked" in still
+    # A refused form shows the tick as it was sent, which isn't what visitors live by.
+    (refused,) = [line for line in section.split("```")[0].splitlines() if f'"{NOT_SAVED_BUT_PUBLIC}"' in line]
+    assert "still public" in refused and "change nothing but the tick" in refused
     # Whoever copies only the first of the box's two lines gets a shell that waits, and says nothing.
     (waiting,) = [line for line in section.splitlines() if line.startswith("- A line with only `>`")]
     assert "Ctrl and C" in waiting and "copy the whole box again" in waiting

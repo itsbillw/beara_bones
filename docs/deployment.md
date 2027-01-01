@@ -1900,6 +1900,8 @@ Good is "Saved. Only you can see this." Then [check that it worked](#check-that-
 
 "Saved. Visitors can see this now." means that the box is still ticked: untick it, and press Save again.
 
+"Nothing was saved. Visitors still see the page as it was." means that the page is still public, even if the tick looks off. Open the form again from the link above, change nothing but the tick, and press Save.
+
 **Only if the form doesn't open or won't save:** sign in to the Pi. Copy the whole box, paste it, and press Enter:
 
 ```bash

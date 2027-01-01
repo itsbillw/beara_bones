@@ -369,7 +369,9 @@ class AboutMeFormTests(AxeTestCase):
         self.context.add_cookies([{"name": "sessionid", "value": session, "url": self.live_server_url}])
         self.visit(self.FORM)
         intro, place = self.page.locator("#id_intro"), self.page.locator("#id_jobs-1-place")
+        shown = self.page.locator("#id_shown")
         intro.fill("Typed")
+        shown.uncheck()
         for summary in ("Experience", "Data product manager"):
             self.page.locator("summary", has_text=summary).click()
         place.fill("Typed too")
@@ -387,6 +389,7 @@ class AboutMeFormTests(AxeTestCase):
         self.page.go_back(wait_until="networkidle")
         expect(intro).to_have_value("Typed")
         expect(place).to_have_value("Typed too")
+        expect(shown).to_be_checked()  # as saved, so the form says to check it
         self.save()
         self.assertEqual(AboutMe.objects.get().intro, "Typed")
         self.assertEqual(Job.objects.get(role="Data product manager").place, "Typed too")
