@@ -12,6 +12,7 @@ ends. The shell is an interactive one, so that a command that stops leaves the n
 
 import gzip
 import itertools
+import json
 import os
 import re
 import shlex
@@ -773,6 +774,130 @@ def test_the_old_users_name_is_read_before_the_new_user_is_made(ready: tuple[Ser
 def test_the_live_databases_size_is_shown(ready: tuple[Server, str]) -> None:
     server, _ = ready
     assert re.search(r"The live database: \d+ [kMG]B", server.type(_box("Step 3.", "pg_database_size")))
+
+
+# --- The About me page: only its owner shows it (ADR-0031) ---
+
+
+ABOUT_ME_SHOWN = "SELECT shown::text || ' ' || saved_form FROM home_aboutme"
+# All that was typed, without the three columns that say whether and when it was shown or saved.
+ABOUT_ME_WORDS = """
+SELECT concat_ws(' ', (SELECT to_jsonb(a) - '{shown,saved_at,saved_form}'::text[] FROM home_aboutme a),
+    (SELECT jsonb_agg(l ORDER BY id) FROM home_rightnowline l), (SELECT jsonb_agg(c ORDER BY id) FROM home_workcard c),
+    (SELECT jsonb_agg(j ORDER BY id) FROM home_job j), (SELECT jsonb_agg(c ORDER BY id) FROM home_course c),
+    (SELECT jsonb_agg(i ORDER BY id) FROM home_interest i))
+"""
+
+
+def _manage(server: Server, *command: str) -> str:
+    """One of the site's own commands, on the server's live database."""
+    env = {**server.env, "DB_NAME": server.db, "DJANGO_SETTINGS_MODULE": "beara_bones.settings.test"}
+    done = subprocess.run(
+        ["uv", "run", "python", "manage.py", *command],
+        cwd=REPO / "beara_bones",
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+def test_a_restore_never_shows_the_about_me_page_by_itself(server: Server) -> None:
+    """The backup holds the words and the tick as they were on its day. The owner may have taken either back."""
+    server.make_database(server.db)
+    _manage(server, "migrate")
+    _manage(server, "seed_demo_about_me", "--force")
+    ensure_serving_schema(server.conninfo(server.db))
+    with server.connect(server.db) as conn:
+        conn.execute("UPDATE home_aboutme SET saved_form = 'the last Save'")
+    _manage(server, "backup_db", "--dir", str(server.root / "backups"))
+    saved = "SELECT extract(epoch FROM saved_at) FROM home_aboutme"
+    before = server.ask(server.db, saved)
+    (made,) = (server.root / "backups").iterdir()
+    server.choose(made.name)
+    server.create_restored()
+    assert server.load() == "LOADED"
+    shown = server.type(_box("Step 4.", " migrate"), _box("Step 4.", "django_session"))
+    assert shown.splitlines()[-1] == "READY"
+
+    assert server.ask(server.restored, ABOUT_ME_SHOWN) == "false "
+    assert server.ask(server.db, ABOUT_ME_SHOWN) == "true the last Save"
+    assert server.ask(server.db, saved) == before
+    words = server.ask(server.restored, ABOUT_ME_WORDS)
+    assert "Robin Sample" in words and words == server.ask(server.db, ABOUT_ME_WORDS)
+    # A form that was opened before the restore counts as an older copy only if this has moved on.
+    assert float(server.ask(server.restored, saved)) > float(before)
+
+    (cost,) = [line for line in _part("Is a restore what you need?").splitlines() if "- The About me" in line]
+    assert "hidden" in cost and "tick" in cost
+    to_do = _part("Step 8.")
+    assert "Show this page to visitors" in to_do and "/admin/home/aboutme/" in to_do
+
+
+# Signs in, opens the form, and keeps what a browser would send back, with the box ticked.
+OPEN_THE_FORM = """
+import json, pathlib
+from django.contrib.auth.models import User
+from django.test import Client
+from django.test.utils import setup_test_environment
+from home.tests.test_about_me_form import CHANGE, boxes
+setup_test_environment(debug=False)
+owner = Client()
+owner.force_login(User.objects.create_superuser('owner'))
+sent = boxes(owner.get(CHANGE))
+assert sent['shown'] == 'on'
+pathlib.Path({file!r}).write_text(json.dumps(sent))
+"""
+
+# Sends that form, and then looks as a visitor does.
+SEND_THE_FORM = """
+import json, pathlib
+from django.contrib.auth.models import User
+from django.test import Client
+from django.test.utils import setup_test_environment
+from home.models import AboutMe
+from home.tests.test_about_me_form import CHANGE, STALE
+from html import escape
+setup_test_environment(debug=False)
+owner = Client()
+owner.force_login(User.objects.get(username='owner'))
+answer = owner.post(CHANGE, json.loads(pathlib.Path({file!r}).read_text()))
+visit = Client().get('/about/me')
+print(json.dumps([answer.status_code, escape(STALE) in answer.content.decode(), AboutMe.objects.get().shown,
+                  visit.status_code, 'This page wandered off.' in visit.content.decode()]))
+"""
+
+
+def _hiding_guide() -> str:
+    guide = (REPO / "docs/deployment.md").read_text()
+    return guide.split("\n### Hide the About me page in a hurry\n")[1].split("\n### ")[0]
+
+
+def test_the_page_can_be_hidden_without_the_form(server: Server, tmp_path: Path) -> None:
+    """The guide's own box, for when the form doesn't open or won't save."""
+    section = _hiding_guide()
+    (box,) = _boxes_in(section)
+    server.make_database(server.db)
+    server.env["DB_NAME"] = server.db  # on the Pi, `.env` names it
+
+    _manage(server, "migrate")
+    assert server.type(box, first=False).splitlines()[-1] == "0"  # no entry yet
+    _manage(server, "seed_demo_about_me", "--force")
+    file = str(tmp_path / "form.json")
+    _manage(server, "shell", "--no-imports", "-c", OPEN_THE_FORM.format(file=file))
+
+    assert server.type(box, first=False).splitlines()[-1] == "1"
+    assert server.ask(server.db, ABOUT_ME_SHOWN) == "false "
+    # Refused as an older copy, still hidden, and a visitor finds no page.
+    shown = _manage(server, "shell", "--no-imports", "-c", SEND_THE_FORM.format(file=file))
+    assert json.loads(shown.splitlines()[-1]) == [200, True, False, 404, True]
+
+    # The form comes first, and the reader is told what each way shows when it has worked.
+    assert section.index("Show this page to visitors") < section.index("```")
+    for words in ("Saved. Only you can see this.", "This page wandered off.", "private window", "search engines"):
+        assert words.lower() in section.lower(), words
 
 
 # --- Steps 6 to 10: the swap, the way back, and the end ---
