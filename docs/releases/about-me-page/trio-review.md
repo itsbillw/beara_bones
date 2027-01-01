@@ -24,7 +24,7 @@ The owner answered each one. Where they gave no reason of their own, the reason 
 
 ## Checked after the reviews
 
-- **The coloured words are too pale in light mode.** Confirmed from the colours: 2.5 to 1 for the lilac and 2.3 for the coral, where large text needs 3. The poem page's darker mix gives 5.3 and 4.7.
+- **The coloured words are too pale in light mode.** Confirmed from the colours: 2.5 to 1 for the lilac and 2.3 for the coral, where large text needs 3. The poem page's darker mix gives 5.3 and 4.7. _Corrected later the same day, while planning: those figures are against the plain page. On a phone the words sit on the glows, where that mix measures 2.0. The owner then chose [darker colours](../../images/about-me-colours.webp)._
 - **`/about` and the sitemap open without a database today.** Confirmed by asking for both with the database out of reach.
 - **The guide to going back stops at anything but a new table, column or index.** Confirmed in its step 3.
 - **The tool for the icon file finds only icons named in page templates and in the list of services.** Confirmed in `scripts/build_icon_sprite.py`.

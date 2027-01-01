@@ -155,7 +155,7 @@ About me                    [ Save ]  [ View saved page ]
 17. The demo command refuses to run on the live site's settings. It also refuses, when forced, to write over anybody but Robin Sample.
 18. The database change creates tables and does nothing else.
 
-**By hand, as a test can't hold the words it looks for:** at the release check, the owner searches the project on GitHub for their surname and their employers.
+**By hand, as a test can't hold the words it looks for:** before the pull request is merged, the owner searches every version of the project for their surname and their employers, with [the command in the plan](../plans/2027-01-01-about-me-page.md#by-hand-before-the-pull-request-is-merged). GitHub's own search isn't enough, as it looks only at the main branch as it is now.
 
 ## Putting it live, and going back
 
@@ -169,9 +169,13 @@ It is in the **high care** lane, as it keeps personal data. That is the owner's 
 
 **To take the page down,** untick the box and press Save. It is gone at once.
 
-**To undo the release,** press **Revert** on the pull request. The tables stay behind, unused, with what the owner typed. If the release comes back later, so does the text. As the release changes the database, the Pi doesn't go back by itself if something fails: it sends a message.
+**To undo the release,** press **Revert** on the pull request. The tables stay behind, unused, with what the owner typed. If the release comes back later, so does the text, and the page too if it was shown: untick the box first. To be rid of the words, empty the form and save before pressing Revert. As the release changes the database, the Pi doesn't go back by itself if something fails: it sends a message.
 
 **What taking something off the page doesn't do.** Google and web archives may keep a copy for a while, or for good. Database backups keep the old text until they are replaced: the newest 10 on the Pi, and 90 days off-site once that is set up. A separate backup at 04:00 may hold it too, and the project doesn't know where that one goes or for how long ([question 8 of the project map](../../PROJECT_MAP.md#8-questions-for-you)).
+
+If the database ever refuses a save for a reason nobody foresaw, its log on the Pi may hold what was typed. The form is built so that it never comes to that.
+
+**Restoring a backup** brings back the text of that day. The restore guide hides the page, and the owner reads it before ticking the box again.
 
 **The text is as safe as the database backups.** On 29 December 2026 the owner looked on the Pi, and [the off-site backup wasn't set up](../../releases/no-lost-data/trio-review.md#checked-after-the-reviews). Until it is, the text is only on the Pi's one disk. There is no history either, so a job deleted by mistake is gone. The owner should always keep a copy of the text somewhere else.
 
