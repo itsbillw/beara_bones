@@ -389,7 +389,7 @@ class AboutMeFormTests(AxeTestCase):
         self.page.go_back(wait_until="networkidle")
         expect(intro).to_have_value("Typed")
         expect(place).to_have_value("Typed too")
-        expect(shown).to_be_checked()  # as saved, so the form says to check it
+        expect(shown).to_be_checked()  # as saved, so the form says to look at it
         self.save()
         self.assertEqual(AboutMe.objects.get().intro, "Typed")
         self.assertEqual(Job.objects.get(role="Data product manager").place, "Typed too")

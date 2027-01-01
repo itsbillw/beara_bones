@@ -358,8 +358,8 @@ class FormTests(TestCase):
         """e2e/test_about_me.py takes the way that this describes."""
         warning = (
             "Writing for a while? Keep a copy in your notes. If a sign-in page appears when you press Save, don't sign "
-            "in there. Open a new tab, sign in, then come back and press Back. Then check the tick box, and add any "
-            "new job or line again."
+            "in there. Open a new tab, sign in, then come back and press Back. Then make sure that 'Show this page to "
+            "visitors' is as you want it, and add any new job or line again."
         )
         for path in (CHANGE, ADD):
             with self.subTest(path=path):

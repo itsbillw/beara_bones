@@ -31,8 +31,8 @@ REMINDER = (
 # Signing in on the page that Save then leads to opens a fresh form, without what was typed (ADR-0031).
 KEEP_A_COPY = (
     "Writing for a while? Keep a copy in your notes. If a sign-in page appears when you press Save, don't sign in "
-    "there. Open a new tab, sign in, then come back and press Back. Then check the tick box, and add any new job or "
-    "line again."
+    "there. Open a new tab, sign in, then come back and press Back. Then make sure that 'Show this page to visitors' "
+    "is as you want it, and add any new job or line again."
 )
 CARD_ADVICE = "A card says most with a link to a real decision, such as why the notes library was removed."
 POSITION_HINT = "Lower numbers come first."
