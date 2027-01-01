@@ -1,22 +1,27 @@
-"""Tests of the form behind the About me page: who may use it, what it refuses, and that it loses and leaks nothing."""
+"""Tests of the About me form: who may use it, what it shows, what it refuses, and that it loses and leaks nothing."""
 
+import hashlib
 import logging
 import re
 import threading
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import date
 from html import escape
 from html.parser import HTMLParser
 from io import StringIO
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from django.contrib import admin
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission, User
 from django.core.management import call_command
 from django.db import connection, models
 from django.test import Client, TestCase, TransactionTestCase
+from django.test.html import Element, parse_html
 from django.urls import reverse
 from django.utils import timezone
 
@@ -37,6 +42,8 @@ STALE = (
     "This was saved after you opened it here, perhaps in another window or before you pressed Back. "
     "Copy anything new, then open the form again."
 )
+GONE = "This was deleted after you opened it here. Copy anything you need, then open the form again."
+CARD_ADVICE = "A card says most with a link to a real decision, such as why the notes library was removed."
 
 MODELS: tuple[type[models.Model], ...] = (AboutMe, RightNowLine, WorkCard, Job, Course, Interest)
 # Each list's name in the form, and its boxes for words.
@@ -89,6 +96,49 @@ def boxes(response: Any) -> Sent:
     form = _Boxes()
     form.feed(html[html.index('id="aboutme_form"') : html.index("</form>", html.index('id="aboutme_form"'))])
     return {name: value for name, value in form.values.items() if "__prefix__" not in name}
+
+
+def _under(element: Element, hidden: bool = False) -> Iterator[tuple[Element, bool]]:
+    """Every element below this one, and whether a closed fold hides it."""
+    closed = element.name == "details" and "open" not in dict(element.attributes)
+    for child in element.children:
+        if isinstance(child, Element):
+            hides = hidden or (closed and child.name != "summary")
+            yield child, hides
+            yield from _under(child, hides)
+
+
+def text_of(element: Element) -> str:
+    parts = (child if isinstance(child, str) else text_of(child) for child in element.children)
+    return " ".join(" ".join(parts).split())
+
+
+class Page:
+    """The form as it stands before anything is pressed."""
+
+    def __init__(self, response: Any) -> None:
+        self._all = list(_under(parse_html(response.content.decode())))
+
+    def find(self, **wanted: str) -> Element:
+        """The one element with these attributes."""
+        found = [element for element, _ in self._all if wanted.items() <= dict(element.attributes).items()]
+        assert len(found) == 1, f"{len(found)} elements with {wanted}"
+        return found[0]
+
+    def titles(self, name: str) -> list[str]:
+        """What each entry of a list is called, and last the one that "Add another" copies."""
+        return [text_of(each) for each, _ in _under(self.find(id=f"{name}-group")) if each.name == "h3"]
+
+    def open_jobs(self) -> list[str]:
+        """The titles of the jobs whose own fold is open."""
+        group = self.find(id="jobs-group")
+        folds = [each for each, _ in _under(group) if {("class", "entry"), ("open", None)} <= set(each.attributes)]
+        return [text_of(part) for fold in folds for part, _ in _under(fold) if part.name == "summary"]
+
+    def in_sight(self, *names: str) -> list[str]:
+        """Those of these boxes that no closed fold hides."""
+        shown = [dict(element.attributes).get("name") for element, hidden in self._all if not hidden]
+        return [name for name in names if name in shown]
 
 
 def new_row(name: str, number: int, **values: Any) -> Sent:
@@ -225,7 +275,7 @@ class FormTests(TestCase):
         labels = [label.strip(" :") for label in re.findall(r"<label[^>]*>([^<]*)</label>", html)]
         opening = [
             "Show this page to visitors", "Name", "Role", "Bold line", "Bold line, second part in colour", "Intro",
-            "Tag 1", "Tag 2", "Tag 3", "Still true today",
+            "Tag 1", "Tag 2", "Tag 3",
         ]  # fmt: skip
         start = labels.index(opening[0])
         self.assertEqual(labels[start : start + len(opening)], opening)
@@ -251,7 +301,6 @@ class FormTests(TestCase):
             "Everything here is public once the page is shown. Leave out phone numbers, home addresses and anything "
             "about other people. You can describe an employer instead of naming it: a transport company.",
             "While this is ticked, every save is public at once.",
-            "A card says most with a link to a real decision, such as why the notes library was removed.",
             "You can describe it: a transport company. Up to 80 letters.",
             "One per line. Up to 1000 letters.",
             "One per line. Up to 300 letters.",
@@ -260,11 +309,136 @@ class FormTests(TestCase):
         ):
             with self.subTest(advice=advice):
                 self.assertContains(response, advice)
+        for name in ("right_now", "cards", "interests"):
+            with self.subTest(position_in=name):
+                self.assertEqual(
+                    text_of(Page(response).find(id=f"id_{name}-0-position_helptext")), "Lower numbers come first."
+                )
+
+    def test_the_reminder_stands_once_above_everything_else(self) -> None:
+        for path in (CHANGE, ADD):
+            with self.subTest(path=path):
+                html = self.client.get(path).content.decode()
+                self.assertEqual(html.count("Everything here is public once the page is shown."), 1)
+                form = html[html.index('id="aboutme_form"') :]
+                self.assertLess(form.index("Everything here is public"), form.index('name="_save"'))
+            AboutMe.objects.all().delete()
+
+    def test_the_advice_about_cards_stands_once_under_its_heading(self) -> None:
+        for cards in (3, 0):
+            with self.subTest(cards=cards):
+                response = self.client.get(CHANGE)
+                self.assertContains(response, CARD_ADVICE, count=1)
+                section = text_of(Page(response).find(id="cards-group"))
+                self.assertTrue(section.startswith(f"How I work {CARD_ADVICE}"), section)
+            WorkCard.objects.all().delete()
+
+    def test_still_true_today_closes_right_now(self) -> None:
+        response = self.client.get(CHANGE)
+        self.assertContains(response, 'name="still_true"', count=1)
+        group = Page(response).find(id="right_now-group")
+        names = [dict(element.attributes).get("name") for element, _ in _under(group)]
+        self.assertEqual([name for name in names if name][-1], "still_true")
+        self.assertTrue(text_of(group).endswith("Still true today Moves the 'Updated' date without changing a line."))
+        # Somebody who may only look sees the lines, and no box that they can't tick.
+        self.client.force_login(staff("reader", "view_aboutme", "view_rightnowline"))
+        response = self.client.get(CHANGE)
+        self.assertEqual(Page(response).titles("right_now"), ["Working on", "Learning", "Building"])
+        self.assertNotContains(response, "Still true")
+
+    def test_view_saved_page_opens_in_a_new_tab(self) -> None:
+        link = Page(self.client.get(CHANGE)).find(href="/about/me")
+        self.assertEqual(text_of(link), "View saved page")
+        self.assertLessEqual({"target": "_blank", "rel": "noopener"}.items(), dict(link.attributes).items())
+        AboutMe.objects.all().delete()
+        self.assertNotContains(self.client.get(ADD), "View saved page")
+
+    def test_jobs_fold_under_a_title(self) -> None:
+        response = self.client.get(CHANGE)
+        page = Page(response)
+        self.assertEqual(
+            page.titles("jobs"),
+            [
+                "Senior product manager, 2022 to now",
+                "Data product manager, 2018 to 2022",
+                "Data analyst, 2015 to 2018",
+                "New job",
+            ],
+        )
+        self.assertNotContains(response, "Job 1")
+        summaries = [text_of(each) for each, _ in _under(page.find(id="jobs-group")) if each.name == "summary"]
+        self.assertEqual(summaries, ["Experience", *page.titles("jobs")])
+        self.assertEqual(page.open_jobs(), ["New job"])
+
+    def test_every_other_entry_has_a_title_too(self) -> None:
+        page = Page(self.client.get(CHANGE))
+        for name, first, new in (
+            ("right_now", "Working on", "New line"),
+            ("cards", "Start with the question", "New card"),
+            ("courses", "Certificate in user research", "New course"),
+            ("interests", "Football", "New interest"),
+        ):
+            with self.subTest(list=name):
+                titles = [title.removesuffix(" Delete") for title in page.titles(name)]
+                self.assertEqual((titles[0], titles[-1]), (first, new))
+
+    def test_everything_is_folded_at_first(self) -> None:
+        page = Page(self.client.get(CHANGE))
+        boxes_of_lists = ("right_now-0-text", "cards-0-title", "jobs-0-role", "courses-0-title", "interests-0-title")
+        self.assertEqual(page.in_sight("shown", "name", "intro", *boxes_of_lists), ["shown", "name", "intro"])
+
+    def test_a_section_with_a_mistake_is_open(self) -> None:
+        first_boxes = ("right_now-0-text", "cards-0-title", "jobs-0-role", "courses-0-title", "interests-0-title")
+        mistake: dict[str, Any] = {"jobs-1-from_year": 2022, "jobs-1-to_year": 2018}
+        page = Page(self.post(**mistake, **a_new_job()))
+        self.assertEqual(page.open_jobs(), ["Data product manager, 2022 to 2018", "A new job, 2024 to now", "New job"])
+        self.assertEqual(page.in_sight(*first_boxes, "jobs-1-role", "jobs-3-role"), ["jobs-1-role", "jobs-3-role"])
+        # A message of the section's own, where no card has a mistake.
+        page = Page(self.post(**new_row("cards", 3, position=4, title="A fourth")))
+        self.assertEqual(page.in_sight(*first_boxes), ["cards-0-title"])
+
+    def test_titles_say_what_was_typed(self) -> None:
+        older = self.form_as_opened()
+        self.assert_saved(self.post(**{"jobs-0-DELETE": "on"}))
+        emptied = {"jobs-0-role": "", "jobs-0-from_year": ""}
+        refused = self.post_as(older, **emptied, **{"jobs-1-role": "Typed"}, **a_new_job(role="<b>New</b>"))
+        self.assertEqual(
+            Page(refused).titles("jobs"),
+            ["Job", "Typed, 2018 to 2022", "Data analyst, 2015 to 2018", "<b>New</b>, 2024 to now", "New job"],
+        )
+
+    def test_a_mistake_in_a_hidden_box_is_said_in_words(self) -> None:
+        """A job that went without the form: with a restored backup, say."""
+        opened = self.form_as_opened()
+        Job.objects.get(role="Data product manager").delete()
+        before = everything_saved()
+        response = self.post_as(opened, **{"jobs-1-place": "Typed"})
+        self.assert_refused(response, GONE, before, box="jobs-1-id")
+        self.assertContains(response, GONE, count=1)
+        entry = text_of(Page(response).find(id="jobs-1"))
+        self.assertTrue(entry.startswith(f"Data product manager, 2018 to 2022 {GONE}"), entry)
+        self.assertEqual(Page(response).in_sight("jobs-0-role", "jobs-1-role"), ["jobs-1-role"])
+
+    def test_the_list_template_still_matches_django_s(self) -> None:
+        """list_inline.html is a changed copy of Django's template, so a change there doesn't reach it."""
+        original = Path(admin.__file__).parent / "templates" / "admin" / "edit_inline" / "stacked.html"
+        self.assertEqual(
+            hashlib.sha256(original.read_bytes()).hexdigest(),
+            "ab80d40a24dfae5572a4c57a4ebbe4378ce5d500dee7b97e553bd870eeb29754",  # pragma: allowlist secret
+            "Django changed its stacked.html. Compare it with the one in the version that list_inline.html names, "
+            "carry over what matters, and put the new version there and the new fingerprint here.",
+        )
 
     def test_there_is_a_save_at_the_top_and_the_bottom_and_no_other_button(self) -> None:
         html = self.client.get(CHANGE).content.decode()
         self.assertEqual(re.findall(r'<input type="submit"[^>]* name="(\w+)"', html), ["_save", "_save"])
         self.assertNotIn("deletelink", html)
+
+    def test_every_hidden_box_is_sent(self) -> None:
+        opened = self.form_as_opened()
+        for name in LISTS:
+            counters = (f"{name}-{counter}_FORMS" for counter in ("TOTAL", "INITIAL", "MIN_NUM", "MAX_NUM"))
+            self.assertLessEqual({"opened_at", *counters, f"{name}-0-id", f"{name}-0-about_me"}, opened.keys())
 
     def test_boxes_never_cut_a_paste(self) -> None:
         response = self.client.get(CHANGE)

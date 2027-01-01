@@ -39,6 +39,52 @@ LIES_STILL = """() => {
   return still;
 }"""
 
+# What can be pushed sideways on the form: the page itself, or a part of it. A one-line box may be.
+SCROLLS_SIDEWAYS = """() => [document.documentElement, ...document.querySelectorAll("main *")]
+  .filter((element) => !element.matches("input, textarea") && element.scrollWidth > element.clientWidth + 1)
+  .filter((element) => element.matches("html") || /auto|scroll/.test(getComputedStyle(element).overflowX))
+  .map((element) => `${element.tagName} ${element.id}`)"""
+
+# Each list's heading on the form, what one entry is called, and something for every box of it.
+LISTS: dict[str, tuple[str, str, dict[str, str]]] = {
+    "right_now": ("Right now", "line", {"position": "1", "label": "Reading", "text": "A book about maps"}),
+    "cards": (
+        "How I work",
+        "card",
+        {
+            "position": "1",
+            "title": "Ask first",
+            "text": "I ask before I build.",
+            "link_words": "See how",
+            "link_address": "/data",
+        },
+    ),
+    "jobs": (
+        "Experience",
+        "job",
+        {
+            "role": "Product manager",
+            "place": "A transport company",
+            "from_year": "2019",
+            "to_year": "2023",
+            "what_you_did": "I looked after the timetable.",
+            "results": "Fewer late buses",
+            "skills": "Listening",
+        },
+    ),
+    "courses": (
+        "Education",
+        "course",
+        {"title": "BSc Geography", "place": "A university", "from_year": "2012", "to_year": "2015"},
+    ),
+    "interests": (
+        "Interests",
+        "interest",
+        {"position": "1", "icon": "books", "title": "Maps", "text": "Old ones above all."},
+    ),
+}
+NOT_IN_WORDS = ("position", "icon", "link_address", "from_year", "to_year")  # on the page as something else
+
 
 def longest(field: models.Field[Any, Any]) -> str:
     """As much as the box takes, starting with one word of 60 letters, or as many as fit."""
@@ -232,3 +278,93 @@ class AboutMeFormTests(AxeTestCase):
         expect(intro).to_have_value("Typed")
         self.save()
         self.assertEqual(AboutMe.objects.get().intro, "Typed")
+
+    def start_on_a_phone(self) -> None:
+        AboutMe.objects.all().delete()
+        self.page.set_viewport_size({"width": 390, "height": 800})
+        self.visit("/admin/home/aboutme/")
+
+    def add(self, name: str) -> None:
+        _, thing, _ = LISTS[name]
+        self.page.get_by_role("button", name=f"Add another {thing}").click()
+
+    def assert_all_in_reach(self) -> None:
+        """Nothing scrolls sideways, and every box and button in sight shows whole and can be pressed."""
+        self.assertEqual(self.page.evaluate(SCROLLS_SIDEWAYS), [])
+        reachable = self.page.locator("main :is(input, textarea, select, summary, a, button):visible").all()
+        self.assertGreater(len(reachable), 10)
+        for each in reachable:
+            each.click(trial=True)  # scrolls to it, and fails if something lies on top
+            expect(each).to_be_in_viewport(ratio=0.99)  # and if an edge is cut off
+
+    def test_the_whole_form_can_be_filled_in_on_a_phone(self) -> None:
+        self.start_on_a_phone()
+        opening = {
+            "name": "Robin Sample",
+            "role": "product manager",
+            "bold_line": "I turn messy data into",
+            "bold_line_in_colour": "things people can use.",
+            "intro": "I like plain words.",
+            "tag_1": "Product",
+            "tag_2": "Data",
+            "tag_3": "Open source",
+        }
+        for box, words in opening.items():
+            self.page.locator(f"#id_{box}").fill(words)
+        self.assert_all_in_reach()
+        for name, (heading, _, entry) in LISTS.items():
+            self.page.locator("summary", has_text=heading).click()
+            self.add(name)
+            for box, words in entry.items():
+                target = self.page.locator(f"#id_{name}-0-{box}")
+                if box == "icon":
+                    target.select_option(words)
+                else:
+                    target.fill(words)
+            if name == "jobs":
+                self.add(name)
+                self.page.locator("#id_jobs-1-role").fill("Typed by mistake")
+                self.page.locator("#jobs-1").get_by_role("button", name="Remove").click()
+                expect(self.page.locator("#id_jobs-1-role")).to_have_count(0)
+            self.assert_all_in_reach()
+        self.save()
+        expect(self.page.locator(".messagelist")).to_have_text("Saved. Only you can see this.")
+        self.page.locator("summary", has_text="Experience").click()
+        self.page.locator("summary", has_text="Product manager, 2019 to 2023").click()
+        self.assert_all_in_reach()
+
+        self.page.locator("#id_intro").fill("Not saved yet")
+        with self.context.expect_page() as opened:
+            self.page.get_by_role("link", name="View saved page").click()
+        saved = opened.value
+        saved.wait_for_url("**/about/me")
+        entries = [entry for _, _, entry in LISTS.values()]
+        typed = [words for entry in entries for box, words in entry.items() if box not in NOT_IN_WORDS]
+        for words in (*opening.values(), *typed, "2019 to 2023", "2012 to 2015"):
+            with self.subTest(words=words):
+                expect(saved.locator("main").get_by_text(words).first).to_be_visible()
+        expect(saved.get_by_role("link", name="See how")).to_have_attribute("href", "/data")
+        expect(saved.get_by_text("Typed by mistake")).to_have_count(0)
+        expect(self.page.locator("#id_intro")).to_have_value("Not saved yet")
+        self.assertNoBrowserErrors()
+
+    def test_adding_an_entry_leaves_the_other_titles_alone(self) -> None:
+        """Django's script counts the entries anew, and takes any "#7" it finds for its own number."""
+        Job.objects.filter(role="Data analyst").update(role="Analyst, team #7")
+        self.visit(self.FORM)
+        self.page.locator("summary", has_text="Experience").click()
+        self.add("jobs")
+        expect(self.page.locator("#jobs-2 h3")).to_have_text("Analyst, team #7, 2015 to 2018")
+
+    def test_a_double_click_on_save(self) -> None:
+        """An extra: the browser may send one request only. test_about_me_form.py sends two at the same moment."""
+        self.start_on_a_phone()
+        self.page.locator("summary", has_text="Experience").click()
+        self.add("jobs")
+        self.page.locator("#id_jobs-0-role").fill("Product manager")
+        self.page.locator("#id_jobs-0-from_year").fill("2019")
+        self.page.locator("input[name=_save]").first.dblclick()
+        expect(self.page.locator(".messagelist")).to_have_text("Saved. Only you can see this.")
+        expect(self.page.locator("#jobs-0 h3")).to_have_text("Product manager, 2019 to now")
+        self.assertEqual(Job.objects.count(), 1)
+        self.assertNoBrowserErrors()

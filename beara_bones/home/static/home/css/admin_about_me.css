@@ -1,0 +1,136 @@
+/*
+ * The form behind /about/me, in the admin. Django's own classes and colours do most of the work. This folds
+ * each job under its title, and makes the form fit a phone.
+ *
+ * The page loads it after Django's forms.css and before its responsive.css, so the rules for a phone name more
+ * classes than they seem to need.
+ */
+
+form > .description {
+  max-width: 48rem;
+  margin: 0 0 15px;
+  padding: 0;
+  font-size: 0.8125rem;
+}
+
+/* A title is whatever the owner typed, in one long word if need be. */
+.entry-title {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+
+/* Once ticked, also where the job is folded and its tick can't be seen. */
+.inline-related:has(.delete input:checked) .entry-title {
+  text-decoration: line-through;
+}
+
+/* ---------- Folding ---------- */
+
+.inline-group .module {
+  margin-bottom: 0;
+}
+
+/* A message of the whole section, or of one entry. */
+.inline-group details > .errorlist,
+.inline-group .module > .errorlist,
+.inline-related > .errorlist {
+  padding: 10px 10px 0;
+}
+
+.inline-group summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+
+/* Django means this blue for the section's own heading. */
+.inline-group .entry > summary {
+  background: var(--darkened-bg);
+  border-color: var(--hairline-color);
+  color: var(--body-fg);
+}
+
+.inline-group[data-inline-type="stacked"] .entry > summary h3 {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+}
+
+/* "Delete" on a saved job, "Remove" on a new one. */
+.entry > span {
+  display: block;
+  padding: 10px;
+}
+
+/* In words, as "Delete" is. Django shows a cross. */
+.inline-group .inline-deletelink {
+  float: none;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding-left: 20px;
+  background-position: left center;
+  background-size: 14px;
+  font-size: 0.8125rem;
+  font-weight: normal;
+  text-indent: 0;
+}
+
+.inline-related h3 > span:not([class]) {
+  float: right;
+}
+
+/* ---------- A phone ---------- */
+
+@media (max-width: 767px) {
+  .inline-group {
+    margin-bottom: 12px;
+  }
+
+  form div.help,
+  .inline-group .description {
+    font-size: 0.8125rem;
+  }
+
+  /* Django makes these as wide as the screen, which cuts off their right edge inside an entry. */
+  .inline-group .aligned .form-row > div {
+    width: auto;
+  }
+
+  .entry > .module {
+    box-sizing: border-box;
+  }
+
+  .aligned .form-row .vTextField {
+    width: 100%;
+  }
+
+  /* Big enough for a finger. */
+  .inline-group .collapse summary,
+  .inline-group[data-inline-type="stacked"] div.add-row a {
+    padding-top: 13px;
+    padding-bottom: 13px;
+    background-position-y: center;
+    font-size: 0.875rem;
+  }
+
+  .inline-group .inline-deletelink,
+  .inline-group .inline-related .delete label,
+  .aligned .checkbox .vCheckboxLabel {
+    display: inline-block;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    font-size: 0.875rem;
+  }
+
+  .inline-related .delete input,
+  .aligned .checkbox input {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  .aligned .checkbox {
+    align-items: center;
+  }
+}

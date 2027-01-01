@@ -12,6 +12,7 @@ from typing import Any
 
 from django import forms
 from django.contrib import admin, messages
+from django.contrib.admin.helpers import Fieldset
 from django.core.exceptions import PermissionDenied
 from django.db import connection, models, transaction
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
@@ -28,11 +29,13 @@ REMINDER = (
     "other people. You can describe an employer instead of naming it: a transport company."
 )
 CARD_ADVICE = "A card says most with a link to a real decision, such as why the notes library was removed."
+POSITION_HINT = "Lower numbers come first."
 SHOW_NEEDS = "Fill this in before you show the page, or untick 'Show this page to visitors'."
 STALE = (
     "This was saved after you opened it here, perhaps in another window or before you pressed Back. "
     "Copy anything new, then open the form again."
 )
+GONE = "This was deleted after you opened it here. Copy anything you need, then open the form again."
 
 
 class WordsField(forms.CharField):
@@ -106,15 +109,22 @@ class ListFormSet(forms.BaseInlineFormSet):
             return [form.instance for form in self.initial_forms]
         return super().get_queryset()
 
+    def add_fields(self, form: Any, index: int | None) -> None:
+        super().add_fields(form, index)
+        # The hidden box with the entry's number. Django says "Select a valid choice", as if there were a list.
+        form.fields["id"].error_messages["invalid_choice"] = GONE
+
 
 class ListInline(admin.StackedInline):
     """What the five lists share. Labels and hints stand here, as on the models they would change the migration."""
 
+    template = "admin/home/aboutme/list_inline.html"
     extra = 0
     classes = ("collapse",)
     formset = ListFormSet
     formfield_overrides = WORDS
     fold_items = False  # whether each entry folds under its own title
+    advice = ""  # stands under the list's heading
     labels: dict[str, str] = {}
     help_texts: dict[str, str] = {}
     error_messages: dict[str, dict[str, str]] = {}
@@ -138,6 +148,7 @@ class RightNowInline(ListInline):
     verbose_name_plural = "Right now"
     max_num = 5
     fields = ("position", "label", "text")
+    help_texts = {"position": POSITION_HINT}
 
 
 class WorkCardInline(ListInline):
@@ -146,7 +157,8 @@ class WorkCardInline(ListInline):
     verbose_name_plural = "How I work"
     max_num = 3
     fields = ("position", "title", "text", "link_words", "link_address")
-    help_texts = {"link_words": CARD_ADVICE}
+    help_texts = {"position": POSITION_HINT}
+    advice = CARD_ADVICE
 
 
 class JobInline(ListInline):
@@ -180,6 +192,7 @@ class InterestInline(ListInline):
     verbose_name_plural = "Interests"
     max_num = 6
     fields = ("position", "icon", "title", "text")
+    help_texts = {"position": POSITION_HINT}
 
 
 def _fingerprint(request: HttpRequest) -> str:
@@ -199,7 +212,6 @@ class AboutMeAdmin(admin.ModelAdmin):
         (
             None,
             {
-                "description": REMINDER,
                 "fields": (
                     "shown",
                     "name",
@@ -210,12 +222,14 @@ class AboutMeAdmin(admin.ModelAdmin):
                     "tag_1",
                     "tag_2",
                     "tag_3",
-                    "still_true",
                     "opened_at",
                 ),
             },
         ),
     )
+
+    class Media:
+        css = {"all": ("home/css/admin_about_me.css",)}
 
     def has_delete_permission(self, request: HttpRequest, obj: AboutMe | None = None) -> bool:
         return False  # it can be emptied or hidden
@@ -264,10 +278,14 @@ class AboutMeAdmin(admin.ModelAdmin):
         form_url: str = "",
         obj: AboutMe | None = None,
     ) -> HttpResponse:
+        form = context["adminform"].form
+        context["reminder"] = REMINDER
+        if add or self.has_change_permission(request, obj):
+            context["still_true"] = Fieldset(form, fields=("still_true",))  # shown at the end of Right now
         # On Back, a browser fetches the form anew and then fills in what was typed there before. That may be older
         # than what was saved since, and it would pass for new. Browsers tell forms apart by where they are sent, so
         # each saved state gets an address of its own. The part after "#" stays in the browser.
-        opened_at = context["adminform"].form["opened_at"].value()
+        opened_at = form["opened_at"].value()
         return super().render_change_form(request, context, add, change, f"#{opened_at}" if opened_at else "", obj)
 
     def get_inline_formsets(self, *args: Any, **kwargs: Any) -> list[Any]:
