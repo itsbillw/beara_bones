@@ -14,9 +14,7 @@
 
 ## Decisions for the owner
 
-1. **Colours: darker than the design says.** The design's figures (5.3 and 4.7 to 1) were measured against the plain page. On a phone the title sits on the soft glows, and there the approved colours measure only 2.0 to 1 at their weakest, in light mode. Dark mode, which the design calls fine, falls to 2.6. The grey intro under the title has the same fault: worked out from the colours, it can fall to 2.1, where small text needs 4.5. [The picture](../../images/about-me-colours.webp) shows today's, the approved and the proposed colours.
-   - **Proposed, and what this plan builds:** darker words in light mode, slightly paler ones in dark mode, and the intro in the main text colour, on both About pages. All of it then passes where the glows are strongest. `/about` changes a little more than the owner was told.
-   - **Or keep the approved colours,** and change criterion 12 to say "against the plain page". On a phone they stay hard to read.
+1. **Colours. Decided on 1 January 2027: the proposed ones, on both About pages.** The design's first figures were measured against the plain page. On a phone the title sits on the soft glows, where the colours first approved measure only 2.0 to 1. The owner saw [the picture](../../images/about-me-colours.webp) and chose darker words in light mode, slightly paler ones in dark mode, and the intro in the main text colour. The design now says so.
 2. **A download.** The browser tests need the browser that Playwright's current version asks for: `uv run playwright install chromium`, from Playwright's own site. The copy already here is one version older, and takes about 700 MB.
 3. **Does the drafted text fit?** The table in [Task 1](#task-1-the-tables-and-their-rules) says how long each box may be. Changing one is cheap now and needs a release later.
 
@@ -320,7 +318,7 @@ class WhoSeesItTests(TestCase):
 
 ### Task 4: The page
 
-**Who:** frontend-engineer. **Criteria:** 3, 4, 7, 11, 12, 15. Needs decisions 1 and 2.
+**Who:** frontend-engineer. **Criteria:** 3, 4, 7, 11, 12, 15. Needs decision 2.
 
 **Files:** Modify `about_me.html`, `about.css`, `base.html`, `views.py`, `scripts/build_site_images.py`. Create `about_me.css`, `images/og-me.png`, `home/tests/test_colours.py`, `e2e/test_about_me.py`. Add tests to `test_about_me_page.py`.
 
@@ -512,7 +510,7 @@ class AboutMeFormTests(BrowserTestCase):                 # 390 x 800, superuser,
 
 **Who:** platform-engineer. **Criterion:** 13.
 
-**Files:** Modify `scripts/lighthouse.sh`, `lighthouserc.cjs`, `docs/development.md`, `docs/STAKEHOLDERS.md`, `docs/PROJECT_MAP.md`, `README.md`, and the design (colours, if decision 1 is yes).
+**Files:** Modify `scripts/lighthouse.sh`, `lighthouserc.cjs`, `docs/development.md`, `docs/STAKEHOLDERS.md`, `docs/PROJECT_MAP.md`, `README.md`.
 
 - [ ] **Step 1: Add the page without a limit.** In `lighthouse.sh`, `manage seed_demo_about_me --force`, and `/about/me` in the list of pages; in `lighthouserc.cjs`, the address in `url`. Run `make lighthouse`. Expected: FAIL, "Pages without exactly one budget".
 - [ ] **Step 2: Add** `budget("/about/me", { totalKB: 125, scriptKB: 30, blockedMs: 300 })`. Run it again. Expected: PASS, with the other limits untouched. If the page is too heavy, make the portrait smaller.
@@ -520,7 +518,6 @@ class AboutMeFormTests(BrowserTestCase):                 # 390 x 800, superuser,
   - `STAKEHOLDERS.md`: the page moves from "next" to "done", and "How open is open" names it as kept out of the repository, with the reason.
   - `PROJECT_MAP.md`: what the page is and how to hide it. In section 9: the homepage link, and that the homepage's coloured words and grey text are as pale on the glows as the About page's were.
   - `README.md` and `development.md`: the page, and the fourth page in the speed check.
-  - The design: the real figures in "The coloured words are darker", and the intro's colour.
 - [ ] **Step 4: Run everything on the final version and read the output.** First `make coverage`, with `make typecheck`, `make test-js` and `uv run pre-commit run --all-files` beside it. Then, one after the other, `make test-site`, `make test-e2e` and `make lighthouse`. Expected: all pass, coverage at 90% or more.
 - [ ] **Step 5: Write `docs/releases/about-me-page/decisions.md`** ("Rulings I made" and "Deferred minors", word for word). Commit and push: "Check the About me page's speed, and bring the papers up to date". Ask the owner to run `/release-check`.
 

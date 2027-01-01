@@ -1,6 +1,6 @@
 # An About me page: design
 
-Status: **approved by the owner on 1 January 2027,** after the [trio review](../../releases/about-me-page/trio-review.md).
+Status: **approved by the owner on 1 January 2027,** after the [trio review](../../releases/about-me-page/trio-review.md). The colours were corrected the same day, as the owner chose, when planning showed that the first ones were too pale on a phone.
 
 This file is public. The person in it, Robin Sample, is made up.
 
@@ -21,7 +21,7 @@ What the owner said on 1 January 2027:
 1. Somebody who opens the page knows within seconds who the owner is, what they do and what they stand for. Three people try it before it goes live ([below](#putting-it-live-and-going-back)).
 2. The owner can write and change all of it in the admin, from a phone, without a release.
 3. None of the owner's details are in the repository, the tests or the project's papers.
-4. Until the owner says so, visitors notice nothing but darker coloured words on `/about`.
+4. Until the owner says so, visitors notice nothing but easier-to-read colours on `/about`: its coloured words and its intro.
 
 **Not part of this:** a photo or any other upload, a CV to download, a version for printing, other languages, a blog, formatted text, a history of old versions of the text, and a link to the page from the top menu or the footer.
 
@@ -70,7 +70,7 @@ The picture shows the layout, not exact sizes. The page uses the site's own colo
 - A job with nothing more to show is a plain row, without an arrow that opens nothing.
 - **Order.** Jobs and education sort themselves: what is still going on first, then the latest to end, then the latest to start. An entry without years goes last. The other lists follow a position number, as leagues do in the admin today.
 - **In search results and link previews,** the title is the name and role, and the description is the start of the intro. A shared link shows the cartoon portrait, with a description to match. The other pages keep the site's general picture, which says "a Django playground".
-- **The coloured words are darker in light mode,** on both pages, and so are the big coloured numbers on `/about`. Today's lilac and coral measure 2.5 and 2.3 to 1 against the page. Large text needs 3 to 1, and the darker mix that the poem page uses gives 5.3 and 4.7. Dark mode is fine as it is.
+- **The coloured words and the intro are easier to read,** on both pages. The coloured words, and the big coloured numbers on `/about`, are darker in light mode and a little paler in dark mode. The intro takes the main text colour instead of grey. On a phone both sit on the page's soft glows, where today's colours are too pale in either mode. Large text needs 3 to 1 and small text 4.5. Where the glows are strongest, the new words reach 3.2 in light mode and 3.0 in dark, and the intro 5.9 and 5.3. [The picture](../../images/about-me-colours.webp) shows today's colours, the ones first approved (2.0 to 1 on a phone) and these.
 
 ## How the owner edits it
 
@@ -109,7 +109,7 @@ About me                    [ Save ]  [ View saved page ]
                                                  [ Save ]
 ```
 
-- **Hidden at first.** While "Show this page" isn't ticked, visitors get "page not found" at `/about/me`, no switch on `/about`, and nothing in the list of pages for search engines (the sitemap). But for the darker colours, the site is as it is today.
+- **Hidden at first.** While "Show this page" isn't ticked, visitors get "page not found" at `/about/me`, no switch on `/about`, and nothing in the list of pages for search engines (the sitemap). But for the colours, the site is as it is today.
 - **Preview.** Signed in, the owner sees the switch and the page also while it is hidden, with a line at the top: "Only you can see this page. Visitors can't until you tick 'Show this page to visitors'."
 - **Changes show at once.** Nothing keeps an old copy of the page. So once the page is live there is no preview, and a half-written job is public when it is saved. The form says so beside the tick box, and each save answers "Saved. Visitors can see this now" or "Saved. Only you can see this".
 - **Made for a phone.** The boxes are stacked and each section folds, so nothing scrolls sideways. There is a Save at the top and at the bottom, and both stay on the form. "View saved page" opens in a new tab, so text that isn't saved yet isn't lost.
@@ -136,7 +136,7 @@ About me                    [ Save ]  [ View saved page ]
 
 ## How we know that it works
 
-1. With nothing filled in, or with "Show this page" unticked, a visitor sees `/about` as today but for its darker colours, with no switch. `/about/me` answers "page not found", and the sitemap doesn't have it.
+1. With nothing filled in, or with "Show this page" unticked, a visitor sees `/about` as today but for its new colours, with no switch. `/about/me` answers "page not found", and the sitemap doesn't have it.
 2. With the page shown, both pages have the switch with the right half marked, "About" is marked in the top menu, and the sitemap has `/about/me`.
 3. Everything in the form appears in its place on the page, and each section that is empty is gone, heading included. With only a name and a bold line the page still looks finished.
 4. Jobs and education are in the right order and show the right years, including two jobs that are both still going on, a course still being studied, a course with only the year it was finished, and one with no years.
@@ -147,7 +147,7 @@ About me                    [ Save ]  [ View saved page ]
 9. Each save says whether visitors can see the result.
 10. With the database stopped, a visitor can still open `/about` and the sitemap, and `/about/me` asks them to try again in a few minutes.
 11. The page works at 1280, 390 and 320 pixels, in light and dark, with a keyboard alone and without JavaScript. The automatic accessibility check finds nothing.
-12. The coloured words on both pages reach 3 to 1 in light and dark. This is worked out from the colours, as the automatic check can't be relied on for blended text.
+12. On both pages, in light and dark, the coloured words reach 3 to 1 and the intro 4.5 to 1, also where the glows behind them are strongest. This is worked out from the colours, as the automatic check can't be relied on for blended text.
 13. `/about/me`, filled with the made-up person, is within its speed limits, and the other pages are within theirs.
 14. The form can be filled in on a phone 390 pixels wide, without scrolling sideways and with nothing out of reach.
 15. A link to `/about/me` shows the portrait in previews. Links to other pages show what they show today.
@@ -162,7 +162,7 @@ About me                    [ Save ]  [ View saved page ]
 It is in the **high care** lane, as it keeps personal data. That is the owner's own, and is meant to be read.
 
 1. **Before the build, the owner drafts the text,** outside the repository and not with Claude. They say only which boxes don't fit, as changing a box is cheap now and needs a release later.
-2. The release adds empty tables. Visitors notice nothing but the darker colours on `/about`.
+2. The release adds empty tables. Visitors notice nothing but the new colours on `/about`.
 3. The owner fills in the form and previews it on a phone and a computer.
 4. **Three people see the preview for ten seconds,** on the owner's own screen. Who is this, and what do they do? If one of them can't say, the owner rewrites the opening first. Their answers stay out of the repository.
 5. The owner ticks the box and saves.
