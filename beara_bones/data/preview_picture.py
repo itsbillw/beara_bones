@@ -112,7 +112,7 @@ class Canvas:
 
     def badge(self, club: Club, x: float, y: float, radius: float) -> None:
         """A disc in the club's colour with its code, which gets smaller if it is too wide for the disc."""
-        size = SMALL
+        size = SMALL  # it may go under 24, the least for all other words: the club's whole name is always beside it
         while hypot(_width(club.code, size), size * CAPITALS) / 2 > radius - 2:
             size -= 1
         self.disc(x, y, radius, club.colour)

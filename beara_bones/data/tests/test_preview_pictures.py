@@ -502,13 +502,20 @@ class PictureTests(SimpleTestCase):
                 self.assertGreaterEqual(sum(box.text.endswith("\u2026") for box in canvas.texts), 3)
 
     def test_the_sizes_can_be_read_on_a_phone(self) -> None:
-        """At 400 pixels wide, a third of these."""
-        for payload in (made_up_season(CLUBS, playoffs=True), made_up_season(LEVEL, playoffs=True)):
+        """At 400 pixels wide, a third of these.
+
+        Only a club's code may go under 24, to fit its disc, because the club's whole name always stands beside it.
+        """
+        wide_codes = made_up_season({**CLUBS, **{f"Club {n}": [0, 0, 1] for n in range(9)}}, playoffs=True)
+        wide_codes["teams"][0]["short"], wide_codes["teams"][1]["short"] = "WHA", "WWW"
+        for payload in (made_up_season(CLUBS, playoffs=True), made_up_season(LEVEL, playoffs=True), wide_codes):
+            codes = {team["short"] for team in payload["teams"]}
             for address in KINDS:
                 with self.subTest(address, clubs=len(payload["teams"])):
                     canvas = self.canvas(address, payload)
                     self.assert_whole(canvas, words(address, payload, ratings=RATINGS).headline)
-                    self.assertGreaterEqual(min(box.size for box in canvas.texts), 24)
+                    for box in canvas.texts:
+                        self.assertGreaterEqual(box.size, 18 if box.text in codes else 24, box)
                     for text in names_and_numbers(self.shown(address, payload)):
                         # A number on the axis can be the same as a club's.
                         self.assertGreaterEqual(max(box.size for box in canvas.texts if box.text == text), 28, text)
