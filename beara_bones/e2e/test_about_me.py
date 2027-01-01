@@ -356,6 +356,13 @@ class AboutMeFormTests(AxeTestCase):
         self.add("jobs")
         expect(self.page.locator("#jobs-2 h3")).to_have_text("Analyst, team #7, 2015 to 2018")
 
+    def test_the_form_passes_the_accessibility_check(self) -> None:
+        self.page.set_viewport_size({"width": 390, "height": 800})
+        for summary in ("How I work", "Experience", "Senior product manager"):
+            self.page.locator("summary", has_text=summary).click()
+        expect(self.page.locator("#id_jobs-0-role")).to_be_visible()
+        self.check("the About me form at 390")
+
     def test_a_double_click_on_save(self) -> None:
         """An extra: the browser may send one request only. test_about_me_form.py sends two at the same moment."""
         self.start_on_a_phone()

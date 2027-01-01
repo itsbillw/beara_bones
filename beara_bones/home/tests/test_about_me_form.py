@@ -43,7 +43,13 @@ STALE = (
     "Copy anything new, then open the form again."
 )
 GONE = "This was deleted after you opened it here. Copy anything you need, then open the form again."
-CARD_ADVICE = "A card says most with a link to a real decision, such as why the notes library was removed."
+# What stands under three of the headings.
+ADVICE = {
+    "right_now": "Up to 5 lines.",
+    "cards": "Up to 3 cards. A card says most with a link to a real decision, "
+    "such as why the notes library was removed.",
+    "interests": "Up to 6 interests.",
+}
 
 MODELS: tuple[type[models.Model], ...] = (AboutMe, RightNowLine, WorkCard, Job, Course, Interest)
 # Each list's name in the form, and its boxes for words.
@@ -54,6 +60,7 @@ LISTS = {
     "courses": ("title", "place"),
     "interests": ("title", "text"),
 }
+FIRST_BOXES = ("right_now-0-text", "cards-0-title", "jobs-0-role", "courses-0-title", "interests-0-title")
 OPENING = ("name", "role", "bold_line", "bold_line_in_colour", "intro", "tag_1", "tag_2", "tag_3")
 
 Sent = dict[str, str]
@@ -324,14 +331,22 @@ class FormTests(TestCase):
                 self.assertLess(form.index("Everything here is public"), form.index('name="_save"'))
             AboutMe.objects.all().delete()
 
-    def test_the_advice_about_cards_stands_once_under_its_heading(self) -> None:
-        for cards in (3, 0):
-            with self.subTest(cards=cards):
-                response = self.client.get(CHANGE)
-                self.assertContains(response, CARD_ADVICE, count=1)
-                section = text_of(Page(response).find(id="cards-group"))
-                self.assertTrue(section.startswith(f"How I work {CARD_ADVICE}"), section)
-            WorkCard.objects.all().delete()
+    def test_each_limit_stands_once_under_its_heading(self) -> None:
+        headings = {"right_now": "Right now", "cards": "How I work", "interests": "Interests"}
+        too_many: Sent = {}
+        for name, room in (("right_now", 5), ("cards", 3), ("interests", 6)):
+            for number in range(3, room + 1):
+                too_many |= new_row(name, number, position=9, title="One more", label="One more", text="One more")
+        filled, refused = self.client.get(CHANGE), self.post(**too_many)
+        AboutMe.objects.all().delete()
+        for state, response in (("filled", filled), ("refused", refused), ("empty", self.client.get(ADD))):
+            for name, advice in ADVICE.items():
+                with self.subTest(state=state, list=name):
+                    self.assertContains(response, advice, count=1)
+                    section = text_of(Page(response).find(id=f"{name}-group"))
+                    limit = advice.split()[2]
+                    message = f"There is room for {limit}. Delete one, then save again. " if state == "refused" else ""
+                    self.assertTrue(section.startswith(f"{headings[name]} {message}{advice}"), section)
 
     def test_still_true_today_closes_right_now(self) -> None:
         response = self.client.get(CHANGE)
@@ -384,18 +399,66 @@ class FormTests(TestCase):
 
     def test_everything_is_folded_at_first(self) -> None:
         page = Page(self.client.get(CHANGE))
-        boxes_of_lists = ("right_now-0-text", "cards-0-title", "jobs-0-role", "courses-0-title", "interests-0-title")
-        self.assertEqual(page.in_sight("shown", "name", "intro", *boxes_of_lists), ["shown", "name", "intro"])
+        self.assertEqual(page.in_sight("shown", "name", "intro", *FIRST_BOXES), ["shown", "name", "intro"])
 
     def test_a_section_with_a_mistake_is_open(self) -> None:
-        first_boxes = ("right_now-0-text", "cards-0-title", "jobs-0-role", "courses-0-title", "interests-0-title")
         mistake: dict[str, Any] = {"jobs-1-from_year": 2022, "jobs-1-to_year": 2018}
         page = Page(self.post(**mistake, **a_new_job()))
         self.assertEqual(page.open_jobs(), ["Data product manager, 2022 to 2018", "A new job, 2024 to now", "New job"])
-        self.assertEqual(page.in_sight(*first_boxes, "jobs-1-role", "jobs-3-role"), ["jobs-1-role", "jobs-3-role"])
+        self.assertEqual(page.in_sight(*FIRST_BOXES, "jobs-1-role", "jobs-3-role"), ["jobs-1-role", "jobs-3-role"])
         # A message of the section's own, where no card has a mistake.
         page = Page(self.post(**new_row("cards", 3, position=4, title="A fourth")))
-        self.assertEqual(page.in_sight(*first_boxes), ["cards-0-title"])
+        self.assertEqual(page.in_sight(*FIRST_BOXES), ["cards-0-title"])
+
+    def test_what_is_not_saved_yet_is_in_sight_after_a_refusal(self) -> None:
+        WorkCard.objects.get(title="Say what doesn't work").delete()  # room for another
+        older = self.form_as_opened()
+        self.assert_saved(self.post(intro="Newer"))
+        new_card = new_row("cards", 2, position=3, title="A new card")
+        senior, data, analyst = Page(self.client.get(CHANGE)).titles("jobs")[:3]
+        analyst_now = "Data analyst, 2015 to now"  # its year in To is taken out
+        for what, changes, sections, jobs in (
+            ("nothing of the lists", {"intro": "Typed"}, [], []),
+            ("a changed job and a new card", {"jobs-1-place": "Typed", **new_card}, ["cards-0-title"], [data]),
+            ("a job to delete", {"jobs-2-DELETE": "on"}, [], [analyst]),
+            ("two jobs", {"jobs-0-skills": "", "jobs-2-to_year": ""}, ["jobs-0-role"], [senior, analyst_now]),
+            ("a changed line", {"right_now-2-text": "Typed"}, ["right_now-0-text", "still_true"], []),
+            ("only the tick in Right now", {"still_true": "on"}, ["right_now-0-text", "still_true"], []),
+        ):  # fmt: skip
+            with self.subTest(what=what):
+                response = self.post_as(older, **changes)
+                self.assertContains(response, STALE)
+                page = Page(response)
+                self.assertEqual(page.in_sight(*FIRST_BOXES, "still_true"), sections)
+                self.assertEqual(page.open_jobs(), [*jobs, "New job"])
+                # The row that "Add another" copies is there whenever the section is open.
+                self.assertEqual(page.in_sight("jobs-__prefix__-role"), ["jobs-__prefix__-role"] if jobs else [])
+
+    def test_a_refused_first_save_shows_what_was_typed(self) -> None:
+        AboutMe.objects.all().delete()
+        typed = a_new_job(0) | new_row("courses", 0, title="A new course", from_year="", to_year="")
+        typed |= {"jobs-0-about_me": "", "courses-0-about_me": ""}  # there is no entry yet to belong to
+        response = self.post(path=ADD, shown="on", bold_line="A line", **typed)
+        self.assertContains(response, escape(SHOW_NEEDS))
+        in_sight = Page(response).in_sight(*FIRST_BOXES, "still_true")
+        self.assertEqual(in_sight, ["jobs-0-role", "courses-0-title"])
+
+    def test_jobs_that_somebody_may_not_change_open_only_for_what_they_did(self) -> None:
+        new, tick = a_new_job(), {"jobs-1-DELETE": "on"}
+        for rights, changes, expected in (
+            (("view_job",), {}, []),
+            (("view_job", "add_job"), {}, ["New job"]),
+            (("view_job", "add_job"), new, ["A new job", "New job"]),
+            (("view_job", "delete_job"), {}, []),
+            (("view_job", "delete_job"), tick, ["Data product manager"]),
+        ):
+            with self.subTest(rights=rights, changes=list(changes)):
+                self.client.force_login(staff("-".join((*rights, *changes)), "change_aboutme", *rights))
+                response = self.post(name="", **changes)
+                self.assertContains(response, escape(SHOW_NEEDS))
+                page = Page(response)
+                self.assertEqual([title.split(",")[0] for title in page.open_jobs()], expected)
+                self.assertEqual(page.in_sight("jobs-0-id"), ["jobs-0-id"] if changes else [])  # the section
 
     def test_titles_say_what_was_typed(self) -> None:
         older = self.form_as_opened()
@@ -603,7 +666,12 @@ class FormTests(TestCase):
         # A backup from before the first save was restored, say.
         opened = self.form_as_opened()
         AboutMe.objects.all().delete()
-        self.assert_refused(self.post_as(opened, intro="Typed"), STALE, everything_saved())
+        response = self.post_as(opened, intro="Typed", **{"courses-1-place": "Typed"}, **a_new_job())
+        self.assert_refused(response, STALE, everything_saved())
+        self.assertContains(response, GONE, count=3 + 3 + 3 + 2 + 3)  # one for each entry that was saved
+        self.assertNotContains(response, "parent instance")
+        # None of it is saved any more, so all of it is in sight.
+        self.assertEqual(Page(response).in_sight(*FIRST_BOXES, "jobs-3-role"), [*FIRST_BOXES, "jobs-3-role"])
 
     def test_a_second_entry_is_refused_before_the_database_sees_it(self) -> None:
         opened = self.form_as_opened()

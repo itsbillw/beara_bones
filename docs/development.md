@@ -68,7 +68,7 @@ Both refuse where `DEBUG` is off, as on the live site, unless given `--force`. T
 
 They need Chromium once: `uv run playwright install chromium`. They load each page, then try the theme toggle, menus, mobile navigation, signing in, and the football page's tables, cards and charts. Any error in the browser's console fails the test.
 
-They also check every page but the admin against the WCAG 2.2 A and AA accessibility rules, in both themes. The tool can't measure contrast where elements overlap, so check the football page's colours by eye.
+They also check every page against the WCAG 2.2 A and AA accessibility rules, in both themes. Of the admin, they check only the form for the About me page. The tool can't measure contrast where elements overlap, so check the football page's colours by eye.
 
 ## Speed budgets
 

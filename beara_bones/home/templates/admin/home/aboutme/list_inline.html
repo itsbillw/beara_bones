@@ -2,9 +2,9 @@
 One of the five lists on the About me form. A changed copy of admin/edit_inline/stacked.html from Django 6.1.4, as
 that one has no blocks to fill in. A test notices when Django changes its own (test_about_me_form.py).
 
-What differs: each entry is titled by what is in it, and a job folds under its title. A section also opens for a
-message of its own. A mistake in a hidden box is shown. Advice may stand under the heading, and "Still true today"
-closes Right now. What no list here uses is left out.
+What differs: each entry is titled by what is in it, and a job folds under its title, unless it holds something that
+isn't saved yet. (admin.py opens the sections in the same way.) A mistake in the hidden box with an entry's number is
+shown. Advice may stand under the heading, and a box of the form's own at the end. What no list here uses is left out.
 
 Django's inlines.js finds its way by the classes and ids here. It puts "Remove" at the end of an entry's first
 element, so for a job that is the end of the fold, where a saved job has "Delete". One class is left out on purpose:
@@ -15,16 +15,16 @@ in an "inline_label" the script turns any "#7" into the entry's own number, also
      data-inline-type="stacked"
      data-inline-formset="{{ inline_admin_formset.inline_formset_data }}">
 <fieldset class="module {{ inline_admin_formset.classes }}" aria-labelledby="{{ inline_admin_formset.formset.prefix }}-heading">
-  {% if inline_admin_formset.is_collapsible and not inline_admin_formset.non_form_errors %}<details><summary>{% endif %}
+  {% if inline_admin_formset.is_collapsible %}<details><summary>{% endif %}
   <h2 id="{{ inline_admin_formset.formset.prefix }}-heading" class="inline-heading">{{ inline_admin_formset.opts.verbose_name_plural }}</h2>
-  {% if inline_admin_formset.is_collapsible and not inline_admin_formset.non_form_errors %}</summary>{% endif %}
+  {% if inline_admin_formset.is_collapsible %}</summary>{% endif %}
 {{ inline_admin_formset.formset.management_form }}
 {{ inline_admin_formset.formset.non_form_errors }}
 {% if inline_admin_formset.opts.advice %}<p class="description">{{ inline_admin_formset.opts.advice }}</p>{% endif %}
 
 {% for inline_admin_form in inline_admin_formset %}<div class="inline-related{% if inline_admin_form.original %} has_original{% endif %}{% if forloop.last and inline_admin_formset.has_add_permission %} empty-form last-related{% endif %}" id="{{ inline_admin_formset.formset.prefix }}-{% if forloop.last and inline_admin_formset.has_add_permission %}empty{% else %}{{ forloop.counter0 }}{% endif %}">
   {% if inline_admin_formset.opts.fold_items %}
-    <details class="entry"{% if not inline_admin_form.original or inline_admin_form.errors %} open{% endif %}>
+    <details class="entry"{% if not inline_admin_form.original or inline_admin_form.errors or inline_admin_form.form.unsaved %} open{% endif %}>
       <summary><h3>{% partial title %}</h3></summary>
       {% partial boxes %}
       {% partial delete %}
@@ -37,8 +37,8 @@ in an "inline_label" the script turns any "#7" into the entry's own number, also
   {% if inline_admin_form.needs_explicit_pk_field %}{{ inline_admin_form.pk_field.field }}{% endif %}
   {% if inline_admin_form.fk_field %}{{ inline_admin_form.fk_field.field }}{% endif %}
 </div>{% endfor %}
-  {% if still_true and inline_admin_formset.formset.prefix == "right_now" %}{% include "admin/includes/fieldset.html" with fieldset=still_true %}{% endif %}
-  {% if inline_admin_formset.is_collapsible and not inline_admin_formset.non_form_errors %}</details>{% endif %}
+  {% if inline_admin_formset.last_box %}{% include "admin/includes/fieldset.html" with fieldset=inline_admin_formset.last_box %}{% endif %}
+  {% if inline_admin_formset.is_collapsible %}</details>{% endif %}
 </fieldset>
 </div>
 
@@ -51,7 +51,7 @@ in an "inline_label" the script turns any "#7" into the entry's own number, also
 {% endpartialdef %}
 
 {% partialdef boxes %}
-{% for box in inline_admin_form.form.hidden_fields %}{{ box.errors }}{% endfor %}
+{{ inline_admin_form.pk_field.field.errors }}
 {{ inline_admin_form.form.non_field_errors }}
 {% for fieldset in inline_admin_form %}{% include "admin/includes/fieldset.html" %}{% endfor %}
 {% endpartialdef %}

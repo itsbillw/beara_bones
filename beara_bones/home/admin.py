@@ -12,7 +12,7 @@ from typing import Any
 
 from django import forms
 from django.contrib import admin, messages
-from django.contrib.admin.helpers import Fieldset
+from django.contrib.admin.helpers import Fieldset, InlineAdminFormSet
 from django.core.exceptions import PermissionDenied
 from django.db import connection, models, transaction
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
@@ -125,6 +125,7 @@ class ListInline(admin.StackedInline):
     formfield_overrides = WORDS
     fold_items = False  # whether each entry folds under its own title
     advice = ""  # stands under the list's heading
+    last_box = ""  # a box of the form's own that stands at the end of the list
     labels: dict[str, str] = {}
     help_texts: dict[str, str] = {}
     error_messages: dict[str, dict[str, str]] = {}
@@ -147,6 +148,8 @@ class RightNowInline(ListInline):
     verbose_name = "line"
     verbose_name_plural = "Right now"
     max_num = 5
+    advice = f"Up to {max_num} lines."
+    last_box = "still_true"
     fields = ("position", "label", "text")
     help_texts = {"position": POSITION_HINT}
 
@@ -156,9 +159,9 @@ class WorkCardInline(ListInline):
     verbose_name = "card"
     verbose_name_plural = "How I work"
     max_num = 3
+    advice = f"Up to {max_num} cards. {CARD_ADVICE}"
     fields = ("position", "title", "text", "link_words", "link_address")
     help_texts = {"position": POSITION_HINT}
-    advice = CARD_ADVICE
 
 
 class JobInline(ListInline):
@@ -191,8 +194,21 @@ class InterestInline(ListInline):
     verbose_name = "interest"
     verbose_name_plural = "Interests"
     max_num = 6
+    advice = f"Up to {max_num} interests."
     fields = ("position", "icon", "title", "text")
     help_texts = {"position": POSITION_HINT}
+
+
+def _mark_unsaved(entries: InlineAdminFormSet) -> bool:
+    """Mark each entry of a refused list that holds something not saved yet. True if any does."""
+    forms: list[Any] = entries.forms if entries.is_bound else []
+    for form in forms:
+        if form in entries.formset.extra_forms or entries.has_change_permission:
+            form.unsaved = form.has_changed()
+        else:
+            # Somebody who may not change it isn't shown its boxes, so every one of them comes back empty.
+            form.unsaved = "DELETE" in form.changed_data
+    return any(form.unsaved for form in forms)
 
 
 def _fingerprint(request: HttpRequest) -> str:
@@ -280,8 +296,14 @@ class AboutMeAdmin(admin.ModelAdmin):
     ) -> HttpResponse:
         form = context["adminform"].form
         context["reminder"] = REMINDER
-        if add or self.has_change_permission(request, obj):
-            context["still_true"] = Fieldset(form, fields=("still_true",))  # shown at the end of Right now
+        for entries in context["inline_admin_formsets"]:
+            in_sight = _mark_unsaved(entries) or bool(entries.non_form_errors())
+            last_box = entries.opts.last_box
+            if last_box and (add or self.has_change_permission(request, obj)):
+                entries.last_box = Fieldset(form, fields=(last_box,))
+                in_sight = in_sight or bool(form[last_box].value())
+            if in_sight:
+                entries.is_collapsible = False  # Django itself does this only for a mistake inside an entry
         # On Back, a browser fetches the form anew and then fills in what was typed there before. That may be older
         # than what was saved since, and it would pass for new. Browsers tell forms apart by where they are sent, so
         # each saved state gets an address of its own. The part after "#" stays in the browser.
