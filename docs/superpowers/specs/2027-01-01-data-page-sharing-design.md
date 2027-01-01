@@ -1,6 +1,6 @@
 # Sharing and accessibility on the football page: design
 
-**Status:** Updated on 1 January 2027 after the [trio review](../../releases/data-page-sharing/trio-review.md). Waiting for the owner's approval. Anything marked "my call" is a proposal the owner hasn't ruled on.
+**Status:** Updated on 1 January 2027 after the [trio review](../../releases/data-page-sharing/trio-review.md). **Approved by the owner** the same day, including everything marked "my call". The first release has [its plan](../plans/2027-01-01-data-page-links-and-previews.md).
 
 **Lane:** Standard. It changes public pages only. No stored data, sign-in or permission changes.
 
@@ -212,7 +212,7 @@ These are trials, cut off at the bottom. The phone ones don't have the league, d
 
 ### Why there is no data download
 
-The "How this works" page gets one sentence: "There is no data download, because the football data isn't ours to pass on." (My call. The README gives much the same reason, but the owner hasn't said that it is theirs.)
+The "How this works" page gets one sentence: "There is no data download, because the football data isn't ours to pass on." The owner approved this sentence on 1 January 2027.
 
 ## Limits
 
