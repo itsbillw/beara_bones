@@ -64,7 +64,7 @@ The picture shows the layout, not exact sizes. The page uses the site's own colo
 
 - A section that is left out leaves no heading and no gap.
 - A job with nothing more to show is a plain row, without an arrow that opens nothing.
-- **Order.** Jobs and education sort themselves: what is still going on first, then the latest to end, then the latest to start. The other lists follow a position number, as leagues do in the admin today.
+- **Order.** Jobs and education sort themselves: what is still going on first, then the latest to end, then the latest to start. An entry without years goes last. The other lists follow a position number, as leagues do in the admin today.
 - **In search results and link previews,** the title is the name and role, and the description is the start of the intro.
 
 ## How the owner edits it
@@ -84,7 +84,7 @@ About me                                              [ View page ]
   How I work      Position | Title | Text | Link words | Link address   + Add
   Experience      Role | Place | From | To (empty: now)
                   What you did | Results, one per line | Skills, one per line   + Add
-  Education       Course | Place | From | To                + Add
+  Education       Course | Place | From | To (empty: now)   + Add
   Interests       Position | Icon | Title | Text            + Add
                                                             [ Save ]
 ```
@@ -93,7 +93,7 @@ About me                                              [ View page ]
 - **Preview.** Signed in, the owner sees the switch and the page also while it is hidden, with a line at the top: "Only you can see this page. Visitors can't until you tick 'Show this page to visitors'."
 - **Changes show at once.** Nothing keeps an old copy of the page.
 - **Name and bold line are needed before the page can be shown.** Everything else is optional. A mistake in the form says which box, and what to write instead.
-- **Years are plain years,** such as 2019. A job needs "From", and no "To" means "now". Education may have both, one or none, and shows what there is. "To" can't be before "From".
+- **Years are plain years,** such as 2019. "From" without "To" means "now", for a job and for a course: "2024 to now". A job needs "From". A course may have only "To", the year it was finished, and then shows that year alone: "2019". It may also have no years. "To" can't be before "From". The form says this beside the boxes.
 - **Text is plain text.** An empty line starts a new paragraph. Code that somebody types is shown as typed, never run.
 - **Links** go to an address on this site (`/data/how-it-works`) or to a full `https://` address. Anything else is refused.
 - **Icons** come from a short list in plain words: football, music, books, film, games, cooking, cycling, photography, travel, gardening, home servers and code.
@@ -116,7 +116,7 @@ About me                                              [ View page ]
 1. With nothing filled in, or with "Show this page" unticked, a visitor sees `/about` as today with no switch, `/about/me` answers "page not found", and the sitemap doesn't have it.
 2. With the page shown, both pages have the switch with the right half marked, "About" is marked in the top menu, and the sitemap has `/about/me`.
 3. Everything in the form appears in its place on the page, and each section that is empty is gone, heading included. With only a name and a bold line the page still looks finished.
-4. Jobs and education are in the right order, including two jobs that are both still going on.
+4. Jobs and education are in the right order and show the right years, including two jobs that are both still going on, a course still being studied, a course with only the year it was finished, and one with no years.
 5. The owner, signed in, can preview the hidden page and sees the line that says so. A visitor and a signed-in account without the right can't.
 6. The form refuses: showing the page without a name or a bold line, "To" before "From", a fourth How I work card, and a link such as `javascript:…` or `http://…`. Each message says what to do.
 7. Typed code appears as text.
