@@ -42,7 +42,7 @@ No dates and nothing to a named person, as far as the project shows. The site, t
 Decided by the owner on 27 December 2026:
 
 1. Done: the private notes library, which only the owner used, has been removed ([ADR-0030](adr/0030-the-learning-vault-is-removed.md)). Everything on the site but its admin is now open to everybody.
-2. **Next: add an "About me" page** next to the About page, which stays. It says who the owner is and what they are doing.
+2. Done: an "About me" page next to the About page, which stays. It says who the owner is and what they are doing. The owner writes it in the site's admin, and it is hidden until they show it ([ADR-0031](adr/0031-the-owners-details-live-in-the-database.md)).
 
 **Not decided:** a blog.
 
@@ -53,6 +53,8 @@ _Guess: the owner said "generally fully open". The details below are proposed, n
 Open is the starting point: code, decisions, how the data is made, and what went wrong. These stay private: passwords, keys and anything that would help someone break in.
 
 If something else has to stay private, say so and say why.
+
+- **The owner's details on the About me page are kept out of this repository,** as the owner asked on 1 January 2027. GitHub keeps every old version for ever, and anybody can copy the project. The words are kept in the site's database. Once the owner shows the page, it is public, and search engines may list it.
 
 ## Words to use and avoid
 

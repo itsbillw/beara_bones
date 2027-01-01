@@ -72,7 +72,7 @@ They also check every page against the WCAG 2.2 A and AA accessibility rules, in
 
 ## Speed budgets
 
-`make lighthouse` serves the site as production does, with the demo league in a database of its own, and loads `/`, `/data` and `/about` as a mid-range phone would. It fails when a page outgrows its budget in `lighthouserc.cjs` ([ADR-0022](adr/0022-speed-budgets.md)). Reports are left in `.lighthouseci/`. If it can't find Chrome, set `CHROME_PATH`.
+`make lighthouse` serves the site as production does, with the demo league and Robin Sample's About me page in a database of its own, and loads `/`, `/data`, `/about` and `/about/me` as a mid-range phone would. It fails when a page outgrows its budget in `lighthouserc.cjs` ([ADR-0022](adr/0022-speed-budgets.md)). Reports are left in `.lighthouseci/`. If it can't find Chrome, set `CHROME_PATH`.
 
 ## Front-end conventions
 

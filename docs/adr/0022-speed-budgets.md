@@ -8,13 +8,13 @@ The pages are light, and nothing would tell us if they stopped being so. Lightho
 
 ## Decision
 
-`make lighthouse` runs in CI on every pull request, on `/`, `/data` and `/about`. It loads each page three times and takes the middle result. It ignores the performance score and checks what lies under it, against the budgets in `lighthouserc.cjs`:
+`make lighthouse` runs in CI on every pull request, on `/`, `/data`, `/about` and `/about/me`. It loads each page three times and takes the middle result. It ignores the performance score and checks what lies under it, against the budgets in `lighthouserc.cjs`:
 
 - **Strict:** the size of everything downloaded, the size of the scripts, and how far the page jumps about while it loads. These come out the same on any computer. The sizes are a sixth to a quarter above what the pages weighed on the day.
 - **Loose:** when the main content shows, and how long the page is too busy to answer a tap. These only catch a page that has become much slower.
-- **Full marks** for accessibility, best practices and search engines, which all three pages have.
+- **Full marks** for accessibility, best practices and search engines, which all four pages have.
 
-The site is served as production serves it: hashed, compressed files from Granian, and compressed pages. It holds the demo league, so the football page's size doesn't change with the real season.
+The site is served as production serves it: hashed, compressed files from Granian, and compressed pages. It holds the demo league, so the football page's size doesn't change with the real season. It also holds Robin Sample's About me page, who is made up, so that page's size doesn't change with the owner's words.
 
 ## Consequences
 
@@ -22,4 +22,5 @@ The site is served as production serves it: hashed, compressed files from Grania
 - The football page's scripts did so on 27 December 2026. They reached 95.1 KB, just over their first budget of 95 KB, when the table and every number that uses points learnt to explain points deductions. The budget went to 100 KB while the same piece of work still had parts to add. The finished page's scripts are 98.0 KB, so the budget is now 99 KB.
 - The first run found the football page jumping as it loaded, by three times what Google calls good. The page now keeps the space for what its script draws.
 - It also found that page too busy to answer a tap for up to a second on a slow phone, mostly while its script plays out the rest of the season 5,000 times. That is allowed for now. Moving the sums to a web worker would fix it, and the budget should then come down.
+- `/about/me` was added on 1 January 2027. It has the budget of `/about`, as its design asks, not one set from its own weight. With Robin Sample it weighed 121.8 KB of its 125 KB, so there is little room. If it outgrows that, the portrait gets smaller, not the budget bigger. The owner's own words aren't weighed.
 - Lighthouse brings about 250 more packages for development; the server has none of them. `npm audit` covers them all, and can't wait for a fix as the Python audit does (ADR-0021).

@@ -12,7 +12,8 @@ The site is getting a page about its owner, at `/about/me`: who they are, what t
 - **Not a JSON or Markdown file on the Pi.** Every edit would mean signing in to the Pi, a typing slip could break the page, and the file would need a backup of its own.
 - **Not one big text box** for the whole page in Markdown. It is less to build, but the page would look like a plain document, and it needs a new package.
 - **The admin's history holds numbers, not words.** It calls entries "Job 2" or "Course 1". Otherwise a name that the owner takes off the page would stay there, and in every new backup.
-- **Every save takes one lock,** so that saves happen one at a time, the first ever included. The form can then refuse a copy that is older than what is saved, and tell a second press of Save from a new one. It must refuse before the database does: Postgres writes a command that it refuses to its log, words and all.
+- **Saves happen one at a time,** the first ever included: every save takes one lock. It locks the entry's row too, as the command that hides the page in a hurry knows nothing of that lock. The form can then refuse a copy that is older than what is saved, and tell a second press of Save from a new one. It must refuse before the database does: Postgres writes a command that it refuses to its log, words and all.
+- **Each saved state of the form has an address of its own,** in the part after "#". After Back, a browser fills in what was typed before, which may be older than what was saved since. With another address, it doesn't.
 - **The release only creates tables.** So the version before runs beside them, and the release can be undone by reverting it. No rule is put in the database as a constraint, as the guide to going back would stop at one.
 - **The database change is never changed once it has been on the live site.** The database remembers the file by its name, also after an undo. Every correction goes in a new file.
 
