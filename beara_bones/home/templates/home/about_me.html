@@ -1,0 +1,31 @@
+{% extends "home/base.html" %}
+{% load static %}
+
+{% block title %}{% if me.name and me.bold_line %}{{ me.name }}{% else %}About me{% endif %}{% endblock %}
+
+{% block header %}
+<link href="{% static 'home/css/about.css' %}" rel="stylesheet" />
+{% endblock %}
+
+{% block content %}
+<div class="landing about">
+  <div class="landing-blobs" aria-hidden="true">
+    <span class="blob blob--one"></span>
+    <span class="blob blob--two"></span>
+    <span class="blob blob--three"></span>
+  </div>
+
+  <div class="container about-container">
+    {% include "home/_about_switch.html" with current="me" %}
+    {% if preview %}
+      <p class="about-preview">Only you can see this page. Visitors can't until you tick 'Show this page to visitors'.</p>
+    {% endif %}
+
+    <section class="about-hero" aria-labelledby="about-title">
+      <div class="about-hero-copy">
+        <h1 class="about-title" id="about-title">{{ me.name|default:"About me" }}</h1>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

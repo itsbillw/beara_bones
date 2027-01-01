@@ -11,12 +11,17 @@ import logging
 from beara_bones.release import release_id
 from data.serving_payload import league_season_defaults, season_payload, teaser
 from django.conf import settings
+from django.contrib.auth.models import AnonymousUser
 from django.db import Error, connection
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.template.response import TemplateResponse
+from django.utils.cache import add_never_cache_headers
 from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET
 
+from .about_me_access import can_see, entry_for, is_public
+from .error_alerts import page_failed
 from .services import SELF_HOSTED_SERVICES
 from .status import MonitorStatus, get_monitor_statuses, status_for, status_for_service
 from .vitals import get_vitals
@@ -84,11 +89,40 @@ def football_teaser(request: HttpRequest) -> HttpResponse:
     )
 
 
-def about_me(request: HttpRequest) -> HttpResponse:
-    """About page: site and itsbillw background."""
+def about_site(request: HttpRequest) -> HttpResponse:
+    """/about: the page about the site, with the switch to /about/me for whoever may see that."""
+    try:
+        switch = can_see(request.user)
+    except Error:
+        logger.exception("Could not look up the About me page, so /about has no switch")
+        page_failed(request)
+        switch = False
     enabled = bool(settings.NETDATA_URL)
-    context = {"vitals_enabled": enabled, "vitals": get_vitals() if enabled else None}
+    context = {"switch": switch, "vitals_enabled": enabled, "vitals": get_vitals() if enabled else None}
     return TemplateResponse(request, "home/about.html", context)
+
+
+# A hidden page must answer a sent form as a missing address does: 404, not 403. So there is no CSRF check and
+# no require_GET. The view changes nothing.
+@csrf_exempt
+def about_me(request: HttpRequest) -> HttpResponse:
+    """/about/me: the page about the owner (ADR-0031), for whoever may see it."""
+    try:
+        me = entry_for(request.user)
+    except Error:
+        logger.exception("Could not read the About me entry, so /about/me says it is taking a short break")
+        page_failed(request)
+        # Rendered for nobody: otherwise the header would ask the database who is signed in.
+        response = TemplateResponse(request, "home/about_me_break.html", {"user": AnonymousUser()}, status=503)
+        response["Retry-After"] = "300"
+        return response
+    if me is None:
+        raise Http404
+    preview = not is_public(me)
+    response = TemplateResponse(request, "home/about_me.html", {"me": me, "preview": preview})
+    if preview:
+        add_never_cache_headers(response)  # so that Back on a shared computer doesn't bring it up again
+    return response
 
 
 @require_GET

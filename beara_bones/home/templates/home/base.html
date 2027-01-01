@@ -124,7 +124,7 @@
               <a
                 class="site-nav-link"
                 href="{% url 'home:about' %}"
-                {% if path == '/about' %}aria-current="page"{% endif %}
+                {% if path == '/about' or path|slice:':7' == '/about/' %}aria-current="page"{% endif %}
                 >About</a
               >
             </li>

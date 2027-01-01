@@ -9,12 +9,23 @@ from django.contrib.sitemaps.views import sitemap
 from django.urls import path
 
 from . import site_files
-from .views import about_me, football_teaser, healthz, index, pi_vitals, poetry, service_status, site_pulse
+from .views import (
+    about_me,
+    about_site,
+    football_teaser,
+    healthz,
+    index,
+    pi_vitals,
+    poetry,
+    service_status,
+    site_pulse,
+)
 
 app_name = "home"
 urlpatterns = [
     path("", index, name="index"),
-    path("about", about_me, name="about"),
+    path("about", about_site, name="about"),
+    path("about/me", about_me, name="about_me"),
     path("_landing/status", service_status, name="service_status"),
     path("_site/pulse", site_pulse, name="site_pulse"),
     path("healthz", healthz, name="healthz"),

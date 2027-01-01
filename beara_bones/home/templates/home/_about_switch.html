@@ -1,0 +1,5 @@
+{# The two About pages. "true", not "page": the top menu has the one aria-current="page". #}
+<nav class="view-switch" aria-label="About">
+  <a href="{% url 'home:about' %}"{% if current == "site" %} aria-current="true"{% endif %}>About the site</a>
+  <a href="{% url 'home:about_me' %}"{% if current == "me" %} aria-current="true"{% endif %}>About me</a>
+</nav>

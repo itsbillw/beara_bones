@@ -17,6 +17,8 @@
   </div>
 
   <div class="container about-container">
+    {% if switch %}{% include "home/_about_switch.html" with current="site" %}{% endif %}
+
     {# ---------- Hero ---------- #}
     <section class="about-hero" aria-labelledby="about-title">
       <div class="about-hero-copy">
