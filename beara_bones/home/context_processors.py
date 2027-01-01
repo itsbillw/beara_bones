@@ -24,7 +24,8 @@ def release(request: HttpRequest) -> dict[str, str]:
 
 
 def site_meta(request: HttpRequest) -> dict[str, str]:
-    """Absolute URLs for the canonical link and link previews (query strings dropped)."""
+    """Absolute URLs for the canonical link and link previews (query strings dropped; the football page
+    keeps its own, data/views.py link_tags)."""
     return {
         "canonical_url": request.build_absolute_uri(request.path),
         "og_image_url": request.build_absolute_uri(static(OG_IMAGE)),

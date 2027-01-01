@@ -5,6 +5,8 @@
 {% block description %}An animated season race, league table, team form, head-to-heads and season records, from my football data pipeline.{% endblock %}
 
 {% block header %}
+{% if noindex %}<meta name="robots" content="noindex">{% endif %}
+{% if link_state %}{{ link_state|json_script:"fd-link" }}{% endif %}
 <link rel="stylesheet" href="{% static 'data/css/season.css' %}">
 {% if user.is_staff %}<link rel="stylesheet" href="{% static 'data/css/pipeline.css' %}">{% endif %}
 {% endblock %}

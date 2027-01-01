@@ -13,6 +13,7 @@ from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.template.response import TemplateResponse
 from django.utils.html import escape
 from django.views.decorators.http import require_GET, require_http_methods
+from home.error_alerts import page_failed
 from home.file_store import badge_store
 from minio.error import MinioException
 from urllib3.exceptions import HTTPError
@@ -44,6 +45,7 @@ from .serving_payload import (
     season_tables,
     short_name,
 )
+from .share_link import names_the_page, page_state, read_link
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +92,26 @@ def _opening_games(season_data: dict[str, Any]) -> int:
     return sum(m["round"] == card["open"] for m in season_data["matches"])
 
 
+def link_tags(payload: dict[str, Any], request: HttpRequest) -> dict[str, Any]:
+    """The page's tags for the link that was opened: its canonical address, noindex, and what the scripts open.
+
+    A fault leaves today's tags (home/context_processors.py), never a broken page, and the owner is told.
+    """
+    try:
+        found = read_link(request.GET, payload, published_version())
+        if found is None:
+            return {}
+        link, _ = found
+        address = request.build_absolute_uri(request.path)
+        if names_the_page(request.GET, link):
+            address = f"{address}?{link.query()}"
+        return {"canonical_url": address, "noindex": link.names_a_part(), "link_state": page_state(link, payload)}
+    except Exception:
+        logger.exception("Could not read what a link to the football page shows")
+        page_failed()
+        return {}
+
+
 def how_it_works(request: HttpRequest) -> HttpResponse:
     """GET /data/how-it-works: the pipeline's steps, lineage, latest runs and publishes. Public (ADR-0016)."""
     latest = pipeline_figures.latest_runs()
@@ -134,6 +156,7 @@ def data_page(request: HttpRequest) -> HttpResponse:
             "kpi_boxes": range(_kpi_count(season_data)),
             "fixture_rows": range(_opening_games(season_data)),
             "pipeline_status": get_pipeline_status() if request.user.is_staff else None,
+            **link_tags(season_data, request),
         },
     )
 
