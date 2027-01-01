@@ -1,6 +1,6 @@
 # An About me page: design
 
-Status: **draft, 1 January 2027. Updated after the [trio review](../../releases/about-me-page/trio-review.md), with the owner's decisions. Not approved yet.**
+Status: **approved by the owner on 1 January 2027,** after the [trio review](../../releases/about-me-page/trio-review.md).
 
 This file is public. The person in it, Robin Sample, is made up.
 
