@@ -1035,6 +1035,8 @@ Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign 
 
 Not between 23:30 and 05:00 Spain time: see [the night rule](#start-here). Sign in and type [the block at the start](#start-here), unless you have done that since you last signed in. If you broke off after step 4, go on where you were. Once the release has started, don't start it again: type only `tail -f ~/deploy.log`.
 
+Does the site still open, and is the About me page shown? First read [Before you undo the release that added the About me page](#before-you-undo-the-release-that-added-the-about-me-page).
+
 1. **Pause the Pi's own releases.** Without this, it puts the bad version back:
 
    ```bash

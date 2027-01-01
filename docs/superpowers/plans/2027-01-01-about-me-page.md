@@ -653,6 +653,8 @@ def test_the_page_can_be_hidden_without_the_form()                   # takes the
 
 As a test can't hold the words it looks for, the owner does this in their own terminal, once for their surname and once for each employer. Not through Claude. GitHub's own search would miss it: it looks only at the main branch as it is now.
 
+The search looks at one line at a time, and for exactly what is typed. So type one distinctive word at a time, not a whole name, which may be split over two lines. Search for a word with an accent twice: with it, and without it.
+
 ```bash
 git fetch --all
 ```
@@ -684,3 +686,5 @@ For the deployment plan, which the platform-engineer writes at the release check
   ```bash
   sudo -u postgres psql -c "SHOW log_statement" -c "SHOW log_min_duration_statement"
   ```
+
+  The two settings can also be set for the site's own database alone, which this command doesn't see. The release plan (`docs/releases/about-me-page/deployment-plan.md`) has a better check.

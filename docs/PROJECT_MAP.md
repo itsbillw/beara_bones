@@ -131,7 +131,7 @@ It can be done sooner by someone who can sign in to the Pi: follow [part 4 of "W
 
 **Well overall, and very well for the football data.**
 
-- There are about 1,700 automated tests, 154 of them in a real browser. None failed here on 1 January 2027. The 17 that need a real file store (`make test-store`) weren't run.
+- There are about 1,700 automated tests, 158 of them in a real browser. None failed here on 1 January 2027. The 17 that need a real file store (`make test-store`) weren't run.
 - We let bad football data through on purpose, to see if the tests would notice. Nine of them did.
 - A plain `make test` can skip the tests of backups and of the restore steps without saying so loudly, if the machine's database tool is older than version 17. GitHub has the right version and runs them.
 
