@@ -10,7 +10,7 @@ The pages are light, and nothing would tell us if they stopped being so. Lightho
 
 `make lighthouse` runs in CI on every pull request, on `/`, `/data`, `/about` and `/about/me`. It loads each page three times and takes the middle result. It ignores the performance score and checks what lies under it, against the budgets in `lighthouserc.cjs`:
 
-- **Strict:** the size of everything downloaded, the size of the scripts, and how far the page jumps about while it loads. These come out the same on any computer. The sizes are a sixth to a quarter above what the pages weighed on the day.
+- **Strict:** the size of everything downloaded, the size of the scripts, and how far the page jumps about while it loads. These come out the same on any computer. The sizes were first set a sixth to a quarter above what the pages weighed on the day. Some pages have less room now: the football page's scripts, which outgrew theirs, and `/about/me`, which has about 3% (both below).
 - **Loose:** when the main content shows, and how long the page is too busy to answer a tap. These only catch a page that has become much slower.
 - **Full marks** for accessibility, best practices and search engines, which all four pages have.
 

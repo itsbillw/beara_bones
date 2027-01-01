@@ -657,6 +657,12 @@ As a test can't hold the words it looks for, the owner does this in their own te
 git fetch --all
 ```
 
+That leaves out what is only in pull requests that were closed without a merge, so fetch those too:
+
+```bash
+git fetch origin '+refs/pull/*/head:refs/remotes/pr/*'
+```
+
 ```bash
 read -rs W; git log --all -p -m --format=fuller | grep -aciF -- "$W"
 ```

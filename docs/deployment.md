@@ -1563,7 +1563,7 @@ It takes a few minutes. Look at the last lines:
 
 If the form doesn't open or refuses to save, the page stays hidden, and nothing is lost by asking Claude.
 
-**Then go on to step 10,** also if you leave the page hidden or show it later. Did [After losing the Pi](#after-losing-the-pi), item 8, send you here? Then go back there, to item 9.
+Did [After losing the Pi](#after-losing-the-pi), item 8, send you here? Then go back there, to item 9. **Otherwise go on to step 10,** also if you leave the page hidden or show it later.
 
 ### Step 9. Only if something is wrong: swap back
 

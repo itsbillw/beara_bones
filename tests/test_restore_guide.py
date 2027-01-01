@@ -970,10 +970,11 @@ def test_the_reader_of_step_8_passes_the_about_me_page() -> None:
     assert "About me" not in wrong and wrong.endswith("go on to step 9.")
     about = step.split("**The About me page is hidden now.**")[1]
     assert step.index(wrong) < step.index("**The About me page is hidden now.**")
-    assert about.strip().splitlines()[-1].startswith("**Then go on to step 10,**")
-    assert "leave the page hidden" in about.strip().splitlines()[-1]
-    # A new Pi comes here from item 8 of its own list, and its item 9 may leave step 10 out.
-    assert "item 9" in about.strip().splitlines()[-1]
+    end = about.strip().splitlines()[-1]
+    assert "**Otherwise go on to step 10,**" in end and "leave the page hidden" in end
+    # A new Pi comes here from item 8 of its own list, and its item 9 may leave step 10 out. Its reader comes
+    # first, as whoever meets step 10 first may well go there.
+    assert "item 9" in end and end.index("item 9") < end.index("step 10")
     for words in (TICK, SHOWN, HIDDEN, "doesn't open or refuses to save", "stays hidden"):
         assert words in about, words
     assert "Ask Claude" in about or "asking Claude" in about

@@ -20,7 +20,7 @@ This file is public. Some security details are left out on purpose and were give
 It is the source of [itsbillw.eu](https://itsbillw.eu), a personal website run from a Raspberry Pi (a small, cheap computer) at home. It has:
 
 - **Public pages:** a homepage, an About page, a football page with tables, charts and team pages, and a "How this works" page about the football data. The league table takes off the points that a league took off a club, with a footnote that says why, and marks who won, went up and went down. Each club has a strength rating, on one scale for the Premier League and the Championship, so its line goes on when it moves between them. A "Fixtures and results" card shows a season's games a matchweek at a time, the play-offs, and the clubs that went up and down.
-- **A page about the owner,** at `/about/me`. The owner writes it in the admin, and none of their details are in this repository ([ADR-0031](adr/0031-the-owners-details-live-in-the-database.md)). It is hidden until they tick "Show this page to visitors". While it is shown, `/about` links to it. To hide it again, they untick that and press Save. If the form doesn't work, [there is another way](deployment.md#hide-the-about-me-page-in-a-hurry).
+- **A page about the owner,** at `/about/me`. The owner writes it in the admin, and none of their details are in this repository ([ADR-0031](adr/0031-the-owners-details-live-in-the-database.md)). It is hidden until they tick "Show this page to visitors". While it is shown, `/about` links to it. To hide it again, they untick that and press Save. If the form doesn't work, [there is another way](deployment.md#hide-the-about-me-page-in-a-hurry). Typed text can be lost if your sign-in has run out, or if the database is stopped when you press Save ([what comes back](adr/0031-the-owners-details-live-in-the-database.md#consequences)). So sign in afresh before a long session, and keep a copy of the text elsewhere.
 - **An admin area** for the owner: leagues, seasons, accounts and the words of the About me page. The way in is the small "Owner sign-in" link at the bottom of every page.
 
 | Part            | What it does                                                                                                            | Where it lives                                             |
@@ -131,7 +131,7 @@ It can be done sooner by someone who can sign in to the Pi: follow [part 4 of "W
 
 **Well overall, and very well for the football data.**
 
-- There are about 1,700 automated tests, 153 of them in a real browser. None failed here on 1 January 2027.
+- There are about 1,700 automated tests, 153 of them in a real browser. None failed here on 1 January 2027. The 17 that need a real file store (`make test-store`) weren't run.
 - We let bad football data through on purpose, to see if the tests would notice. Nine of them did.
 - A plain `make test` can skip the tests of backups and of the restore steps without saying so loudly, if the machine's database tool is older than version 17. GitHub has the right version and runs them.
 
@@ -214,7 +214,7 @@ When this was written there was no list of stakeholders, so none of it was check
 
 ## 9. Work that was put off
 
-None of this is done, and none of it has a date. The list was moved here from the papers of finished releases, on 26 and 29 December 2026. The papers themselves are [in git](https://github.com/itsbillw/beara_bones/tree/f9398f3/docs/releases).
+None of this is done, and none of it has a date. The list was moved here from the papers of finished releases, on 26 and 29 December 2026. The points about the homepage and the About pages were added with the About me page, on 1 January 2027. The papers themselves are [in git](https://github.com/itsbillw/beara_bones/tree/f9398f3/docs/releases).
 
 **To do once, after the first nightly backup that follows the release without the notes library**
 
@@ -226,7 +226,7 @@ None of this is done, and none of it has a date. The list was moved here from th
 - Link to the About me page from the homepage. Today its links to `/about` say "How it's built", so few people will look there for a person. The link should show only while the page does, and the homepage must still open when the database is stopped.
 - The homepage's coloured words are too pale where they sit on the soft glows, and so is the grey text there and on `/about`. This was worked out from the colours.
 - Without JavaScript, the homepage's coloured words can't be seen at all.
-- Without JavaScript, in light mode, the words of the main button on `/about` are black on teal.
+- Without JavaScript, in light mode, the words of the main button on the homepage and on `/about` are black on teal.
 - On `/about`, a row of "The stack" shows no visible sign when the keyboard is on it.
 - On `/about`, the button "See how it's built" jumps to a heading that the top bar hides.
 - `/about` gives an error page to somebody who is signed in while the database is stopped.

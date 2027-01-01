@@ -41,7 +41,8 @@ module.exports = {
       },
     },
     assert: {
-      // A sixth to a quarter above what each page weighed when this was written.
+      // First set a sixth to a quarter above what each page weighed. /data's scripts have less room since they
+      // grew, and /about/me has about 3% (ADR-0022).
       assertMatrix: [
         budget("/", { totalKB: 150, scriptKB: 32, blockedMs: 300 }),
         // Its script plays out the rest of the season 5,000 times, which is most of the busy time.
