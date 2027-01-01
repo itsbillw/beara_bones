@@ -53,6 +53,7 @@ cp .env.example .env
 make db-up
 uv run python beara_bones/manage.py migrate
 uv run python beara_bones/manage.py seed_demo_football
+uv run python beara_bones/manage.py seed_demo_about_me
 make run-dev
 ```
 
