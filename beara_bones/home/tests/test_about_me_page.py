@@ -120,10 +120,14 @@ class WhoSeesItTests(TestCase):
         inactive = staff("gone", may_view=True)
         inactive.is_active = False
         inactive.save()
+        not_staff = staff("viewer", may_view=True)
+        not_staff.is_staff = False
+        not_staff.save()
         for user, status in (
             (get_user_model().objects.create_user("reader"), 404),
             (staff("helper", may_view=False), 404),
             (inactive, 404),
+            (not_staff, 404),
             (staff("editor", may_view=True), 200),
             (get_user_model().objects.create_superuser("owner"), 200),
         ):

@@ -37,6 +37,14 @@ class DemoPersonTests(TestCase):  # tests run with DEBUG off, as the live site d
                 self.assertEqual(AboutMe.objects.values("name", "intro").get(), {"name": "", "intro": "", **words})
                 self.assertFalse(Job.objects.exists())
 
+    @override_settings(DEBUG=True)
+    def test_without_force_it_never_writes_over_anybody_else(self):
+        AboutMe.objects.create(name="Somebody Else")
+        with self.assertRaisesMessage(CommandError, "holds somebody else's text"):
+            seed()
+        self.assertEqual(AboutMe.objects.values("name", "intro").get(), {"name": "Somebody Else", "intro": ""})
+        self.assertFalse(Job.objects.exists())
+
     def test_running_it_twice_leaves_one_robin(self):
         for _ in range(2):
             seed("--force")
