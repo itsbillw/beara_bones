@@ -61,21 +61,20 @@ https://itsbillw.eu/data/preview.jpg?league=39&season=2026&show=race
 
 - A football picture is healthy. Write down the date at its bottom left.
 - The mascot: wait a minute and reload before you judge.
-- **If you don't see that:** skip steps 9 and 10, so that nothing is posted. Do step 11 and tell Claude. The mascot twice means that the site can't draw: **don't go back for that.** For "Page not found", check step 6 again too.
+- **If you still don't see a football picture:** skip steps 9 and 10, so that nothing is posted. Still do step 8. Without step 9 there is no kept link, so leave out step 12. Do step 11 and tell Claude. The mascot twice means that the site can't draw: **don't go back for that.**
+- "This page wandered off" means that the new version isn't live: check step 6 again. "There is no such picture" means that the site has no figures for that league and season: tell Claude.
 
 **Step 8.** On your phone, open the football page. Press the Share button on a card (on a phone it may be only an icon), then **Copy link**, and paste the link into a new tab. Do this for "The season race", for "Attack vs defence", and, on the Team tab, for the club's own card. Each must open with that card's title just under the top bar.
 
-**If you don't see that:** press Share and try once more. A wrong card twice: do "Rollback". Anything else, such as no Share button or a title in the wrong place: tell Claude, and skip steps 9 and 10.
+**If you don't see that:** press Share and try once more. A wrong card twice: do "Rollback". Anything else, such as no Share button or a title in the wrong place: tell Claude, and skip steps 9 and 10. Step 12 then has no link to use, so leave it out too.
 
-**Step 9.** Paste the season race's link into a WhatsApp chat with yourself. Wait for the picture to appear, then send it. Keep the link.
+**Step 9.** Paste the season race's link into a WhatsApp chat with yourself. Wait for the picture to appear. Check that it is the season race, and that its leader is the club at the top of the "League table" card. Only then send it. Keep the link.
 
 **If you don't see that:** don't send it. A wrong name: do "Rollback". No picture, or the mascot: it is no reason to go back, as step 7 showed that the site can draw. Tell Claude.
 
-**Step 10.** Post the same link on Mastodon. Anyone who can see your posts will see it.
+**Step 10.** Do this only if the picture in step 9 was right, as a post can't be taken back once it has been seen. Post the same link on Mastodon, where anyone who can see your posts will see it. Then check the picture in the same way.
 
 **If you don't see that:** delete the post. A wrong name: do "Rollback". No picture, or the mascot: it is no reason to go back. Tell Claude.
-
-In steps 9 and 10, the picture's leader must be the club at the top of the "League table" card.
 
 **Step 11.** Sign in to the Pi, type only the first grey box under ["Start here"](https://github.com/itsbillw/beara_bones/blob/main/docs/deployment.md#start-here), then come back here and type this. It shows the site's record of the pictures it drew today. It may ask for your password.
 
@@ -140,7 +139,7 @@ It takes about 20 to 40 minutes, and then the Pi's own time. After 22:45 Spain t
 1. If a later release of this work is live (reading, or enlarge and save), undo the newest first, with these same steps.
 2. Open this release's pull request on GitHub. Press **Revert** near the bottom, then **Create pull request**. If GitHub says it can't revert: tell Claude.
 3. Wait until every check on the new pull request is green. Press **Merge pull request**, then **Confirm merge**. A red check: tell Claude.
-4. Wait for the Pi, and reload the football page now and then until the code at the bottom is no longer NEW. If it still is an hour after your merge (or at 08:00, if you merged late), read Telegram and tell Claude.
+4. Wait for the Pi, and reload the football page now and then until the code at the bottom is no longer NEW. If the code is still NEW an hour after your merge (or at 08:00, if you merged late), read Telegram and tell Claude.
 
 **Settings**
 
@@ -150,7 +149,7 @@ It takes about 20 to 40 minutes, and then the Pi's own time. After 22:45 Spain t
 
 1. Nothing to undo. The drawn pictures left on the Pi's disk do no harm.
 
-**How you know the rollback worked:** the football page opens, the code at the bottom is no longer NEW, the cards have no Share button, and the address in step 7 says "Page not found".
+**How you know the rollback worked:** the football page opens, the code at the bottom is no longer NEW, the cards have no Share button, and the address in step 7 says "This page wandered off". Your phone may keep the old picture for five minutes: wait, then reload.
 
 **What is lost by rolling back:** the Share buttons, opening on a card, and the pictures. No stored data. Links already sent still open the football page on the right league and season. A picture that is already in somebody's chat can't be taken back.
 

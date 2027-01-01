@@ -78,11 +78,11 @@ A card can be shared: its link opens on it, and apps show a headline and a pictu
 1. **Its word.** Add it and the card's title to `CARDS` in `share_link.py`, or to `CLUB_CHARTS` for a chart on the Team tab. The word goes in the link, so never change or remove it: links that people have sent must go on working.
 2. **The card itself.** Give its `<section>` in `templates/data/data.html` a `data-card` attribute with that word, and the Share button from `templates/data/_share_button.html`. If there may be nothing to show, its script hides the button with `shareable(card, on)` from `static/data/js/season/dom.js`.
 3. **Its headline.** Add a rule to `words_for` in `headlines.py`. Without one, a card has its own title, and borrows a headline and picture: the league table's, or the club's for a chart on the Team tab. A headline may sort and subtract the published figures, and no more ([ADR-0006](adr/0006-football-logic-in-dbt-marts.md), and ADR-0032 for the one exception).
-4. **Its picture.** In `preview_facts.py`, say what it shows in `facts_for`. If it is a new kind of picture, add a function to draw it in `preview_picture.py` and name it in `paint()`. In `previews.py`, give it its own key in the store of pictures, or it shares one with another card.
+4. **Its picture.** In `preview_facts.py`, say what it shows in `facts_for`. If it is a new kind of picture, add a function to draw it in `preview_picture.py` and name it in `paint()`. A new picture gets its own place in the store of drawn pictures by itself. Only a card that borrows the league table's picture and headline must be listed, in `_BORROW_THE_TABLE` in `previews.py`, so that it shares the table's.
 
-The tests are `test_share_link.py`, `test_headlines.py` and `test_preview_pictures.py` in `tests/`, and `beara_bones/e2e/test_sharing.py` for the browser. Then look at the picture shrunk to 400 pixels wide, as a phone shows it.
+The tests are `test_share_link.py`, `test_headlines.py`, `test_preview_pictures.py` and `test_previews.py` in `tests/`, and `beara_bones/e2e/test_sharing.py` for the browser. Then look at the picture shrunk to 400 pixels wide, as a phone shows it.
 
-To read headlines before releasing a change to a rule, this applies the rules in your copy of the code to a running site's figures. For each league and season it prints four: the race, the bottom of the race, attack vs defence and the ratings.
+To read headlines before releasing a change to a rule, run this. It applies the rules in your copy of the code to a running site's figures. For each league and season it prints four: the race, the bottom of the race, attack vs defence and the ratings.
 
 ```bash
 uv run python beara_bones/manage.py list_headlines https://itsbillw.eu
