@@ -23,6 +23,11 @@
   );
 }
 
+/* Without JavaScript no theme is set, and the glows would be at full strength, too bright to read on. */
+:root:not([data-theme]) .about {
+  --blob-opacity: 0.28;
+}
+
 .about-container {
   max-width: 1080px;
 }

@@ -229,6 +229,25 @@
   margin-left: 0;
 }
 
+/* On the smallest phones the years go under the place, or a long word in the title is broken. */
+@media (max-width: 359.98px) {
+  .stack--flat summary,
+  .stack-row {
+    flex-wrap: wrap;
+    row-gap: 0.15rem;
+  }
+
+  .stack--flat .stack-heading {
+    flex: 1 1 0;
+  }
+
+  .stack--flat .stack-years {
+    order: 1; /* after the arrow, which stays beside the title */
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}
+
 /* Inside the row, as the row's corners cut off what is outside it. */
 .stack--flat summary:focus-visible {
   outline-offset: -4px;

@@ -8,6 +8,7 @@ from typing import Any
 
 from django.core.management import call_command
 from django.db import models
+from home.models import Course, Job
 from home.tests.test_about_me_page import fill
 from playwright.sync_api import Locator, expect
 
@@ -98,6 +99,24 @@ class AboutMePageTests(AxeTestCase):
             expect(results).to_be_visible()
         self.assertEqual(self.runs_off(), [])
 
+    def test_a_long_word_in_a_title_is_not_broken_on_the_smallest_phones(self) -> None:
+        Job.objects.filter(role="Senior product manager").update(role="Telecommunications manager")
+        Course.objects.filter(title="BSc Geography").update(title="Telecommunications studies")
+        self.page.set_viewport_size({"width": 320, "height": 900})
+        self.visit("/about/me")
+        names = self.page.locator(".stack-name", has_text="Telecommunications")
+        expect(names).to_have_count(2)
+        for name in names.all():
+            lines = name.evaluate(
+                """element => {
+                  const range = document.createRange();
+                  range.setStart(element.firstChild, 0);
+                  range.setEnd(element.firstChild, "Telecommunications".length);
+                  return range.getClientRects().length;
+                }"""
+            )
+            self.assertEqual(lines, 1, name.inner_text())
+
     def test_with_a_keyboard_alone(self) -> None:
         self.visit("/about")
         self.tab_to(self.page.get_by_role("link", name="About me", exact=True))
@@ -123,6 +142,7 @@ class AboutMePageTests(AxeTestCase):
         header = page.locator("#site-header").bounding_box()
         assert heading and header
         self.assertGreaterEqual(heading["y"], header["height"])
+        self.assertLess(heading["y"] + heading["height"], 800)  # in the window, not still far down the page
 
     def test_the_switch_is_easy_to_hit_and_shows_the_focus(self) -> None:
         self.page.set_viewport_size({"width": 320, "height": 900})
@@ -159,3 +179,12 @@ class AboutMePageTests(AxeTestCase):
         expect(second.locator(".stack-body")).not_to_be_visible()
         second.locator("summary").click()
         expect(second.locator(".stack-body")).to_be_visible()
+
+    def test_without_javascript_the_glows_stay_soft_on_a_dark_device(self) -> None:
+        context = self._new_context(color_scheme="dark", java_script_enabled=False)
+        self.addCleanup(context.close)
+        page = context.new_page()
+        for path in ("/about", "/about/me"):
+            page.goto(self.url(path))
+            opacity = page.locator(".blob--one").evaluate("e => Number(getComputedStyle(e).opacity)")
+            self.assertLessEqual(opacity, 0.28, path)
