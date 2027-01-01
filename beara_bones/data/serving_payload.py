@@ -665,8 +665,8 @@ def season_tables(league_id: int | None, season: int | None) -> dict[str, list[l
 
 def known_season(league: int, season: int) -> bool:
     """Whether the league and season have fixtures. Ask it before season_payload where anybody can make up the
-    numbers: that one stores an empty season for each."""
-    return published_version() is not None and ServingLeagueSeason.objects.filter(**_season(league, season)).exists()
+    numbers: that one stores an empty season for each. Only after a publish: before the first there is no table."""
+    return ServingLeagueSeason.objects.filter(**_season(league, season)).exists()
 
 
 def latest_season(league_id: int) -> int | None:

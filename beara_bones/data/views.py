@@ -106,11 +106,25 @@ def _opening_games(season_data: dict[str, Any]) -> int:
     return sum(m["round"] == card["open"] for m in season_data["matches"])
 
 
+def _word_tags(link: ShareLink, payload: dict[str, Any], version: int | None, request: HttpRequest) -> dict[str, Any]:
+    """The link's words, and the address of its picture. The page never draws the picture."""
+    updated = pipeline_figures.updated_on(link.league, link.season)
+    if updated is None:  # only if the publish has just gone
+        return {}
+    ratings = elo_history(link.league) if link.show == "ratings" else None
+    words = words_for(link, payload, updated, ratings)
+    # Always the latest update's number, also in a link that names an older one: apps keep the picture that they
+    # got from an address.
+    picture = f"{reverse('data:preview')}?{replace(link, v=version).query()}"
+    return {"words": words, "og_image_url": request.build_absolute_uri(picture), "og_image_alt": words.alt}
+
+
 def link_tags(payload: dict[str, Any], request: HttpRequest) -> dict[str, Any]:
     """The page's tags for the link that was opened: its canonical address, noindex, its words, its picture's
-    address, and what the scripts open. The page never draws the picture.
+    address, and what the scripts open.
 
-    A fault leaves today's tags (home/context_processors.py), never a broken page, and the owner is told.
+    A fault leaves today's tags (home/context_processors.py), never a broken page, and the owner is told. A fault
+    in the words leaves the rest of the link as it is, so that it still opens on its card.
     """
     try:
         version = published_version()
@@ -122,23 +136,16 @@ def link_tags(payload: dict[str, Any], request: HttpRequest) -> dict[str, Any]:
         if names_the_page(request.GET, link):
             address = f"{address}?{link.query()}"
         tags = {"canonical_url": address, "noindex": link.names_a_part(), "link_state": page_state(link, payload)}
-        updated = pipeline_figures.updated_on(link.league, link.season)
-        if updated is not None:  # None only if the publish has just gone
-            ratings = elo_history(link.league) if link.show == "ratings" else None
-            words = words_for(link, payload, updated, ratings)
-            # Always the latest update's number, also in a link that names an older one: apps keep the picture that
-            # they got from an address.
-            picture = f"{reverse('data:preview')}?{replace(link, v=version).query()}"
-            tags |= {
-                "words": words,
-                "og_image_url": request.build_absolute_uri(picture),
-                "og_image_alt": words.alt,
-            }
-        return tags
     except Exception:
         logger.exception("Could not read what a link to the football page shows")
         page_failed(request)
         return {}
+    try:
+        return tags | _word_tags(link, payload, version, request)
+    except Exception:
+        logger.exception("Could not write the words of a link to the football page")
+        page_failed(request)
+        return tags
 
 
 def how_it_works(request: HttpRequest) -> HttpResponse:
@@ -178,7 +185,7 @@ def data_page(request: HttpRequest) -> HttpResponse:
             "current_season": current_seasons_label() if request.user.is_staff else None,
             "league_id": league_id,
             "season": season,
-            "selected_team": _int_param(request, "team", None),
+            "selected_team": plain_number(request.GET.get("team")),  # read as in a link, so the two agree
             "view": "team" if request.GET.get("view") == "team" else "overview",
             "season_data": season_data,
             # The page keeps this many empty boxes and rows until its script draws them, so that nothing jumps.
@@ -208,11 +215,12 @@ def _preview_answer(request: HttpRequest) -> HttpResponse:
     league, season = (plain_number(request.GET.get(word)) for word in ("league", "season"))
     if league is None or season is None:
         return missing
+    kind = "unknown"  # until the link is read
     try:
         # The number comes first: if a publish lands now, the new picture is only kept for a shorter time.
         version = published_version()
-        stamp = previews.stamp()
-        if not known_season(league, season):
+        stamp = previews.stamp(version)
+        if version is None or not known_season(league, season):
             return missing
         payload = season_payload(league, season)
         found = read_link(request.GET, payload, version)
@@ -221,9 +229,11 @@ def _preview_answer(request: HttpRequest) -> HttpResponse:
         link, misfits = found
         if PREVIEW_WORDS.intersection(misfits):
             return missing
+        kind = previews.kind_of(link)
         picture = previews.preview(link, stamp, client_ip(request), lambda: _draw_preview(link, payload))
     except Exception:
-        logger.exception("Link preview: could not make the picture")
+        logger.exception("Link preview: could not make the picture for league %s, season %s", league, season)
+        previews.log_stand_in(kind, "failed")
         page_failed(request)
         picture = None
     if picture is None:
@@ -232,7 +242,7 @@ def _preview_answer(request: HttpRequest) -> HttpResponse:
         seconds = TROUBLE_CACHE_SECONDS
     else:
         response = HttpResponse(picture, content_type="image/jpeg")
-        seconds = PREVIEW_CACHE_SECONDS if link.v is not None and link.v == version else OTHER_PREVIEW_CACHE_SECONDS
+        seconds = PREVIEW_CACHE_SECONDS if link.v == version else OTHER_PREVIEW_CACHE_SECONDS
     response["Cache-Control"] = f"public, max-age={seconds}"
     return response
 

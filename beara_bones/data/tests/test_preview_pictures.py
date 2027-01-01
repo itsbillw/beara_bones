@@ -14,6 +14,7 @@ from data import preview_picture
 from data.headlines import Words, number
 from data.preview_facts import (
     Bars,
+    BestClub,
     Club,
     Dots,
     Facts,
@@ -90,7 +91,7 @@ def names_and_numbers(found: Facts) -> set[str]:
         case Games():
             return {text for game in found.games for text in (game.home.name, game.middle, game.away.name)}
         case Dots():
-            return {name for _, _, name in found.named}
+            return {club.name for club in found.named}
         case Bars():
             return {text for club, rating, _ in found.bars for text in (club.name, str(rating))}
     return set()
@@ -347,19 +348,37 @@ class AttackDefenceFactsTests(SimpleTestCase):
         self.assertEqual(found.dots, ((2.0, 0.5), (1.5, 2.25)))
 
     def test_the_best_attack_and_the_best_defence_have_names(self) -> None:
+        attack, defence = {"attack": True}, {"defence": True}
+        both = attack | defence
         for why, goals, named in (
-            ("goals per game, not goals", [(11, 21, 9), (10, 20, 10), (10, 5, 5)], [(2.0, 1.0, "B"), (0.5, 0.5, "C")]),
-            ("one club is both, and named once", [(10, 20, 5), (10, 10, 10)], [(2.0, 0.5, "A")]),
+            (
+                "goals per game, not goals",
+                [(11, 21, 9), (10, 20, 10), (10, 5, 5)],
+                [(2.0, 1.0, "B", attack), (0.5, 0.5, "C", defence)],
+            ),
+            ("one club is both, and named once", [(10, 20, 5), (10, 10, 10)], [(2.0, 0.5, "A", both)]),
             (
                 "level clubs are all named",
                 [(10, 20, 9), (5, 10, 8), (10, 20, 7), (10, 1, 4), (5, 1, 2)],
-                [(2.0, 0.9, "A"), (2.0, 1.6, "B"), (2.0, 0.7, "C"), (0.1, 0.4, "D"), (0.2, 0.4, "E")],
+                [
+                    (2.0, 0.9, "A", attack),
+                    (2.0, 1.6, "B", attack),
+                    (2.0, 0.7, "C", attack),
+                    (0.1, 0.4, "D", defence),
+                    (0.2, 0.4, "E", defence),
+                ],
             ),
-            ("more than three are not", [(1, 2, 3), (1, 2, 4), (1, 2, 5), (1, 2, 6), (1, 1, 1)], [(1.0, 1.0, "E")]),
-            ("nor here", [(1, 2, 0), (1, 1, 0), (1, 0, 0), (2, 1, 0)], [(2.0, 0.0, "A")]),
+            (
+                "more than three are not",
+                [(1, 2, 3), (1, 2, 4), (1, 2, 5), (1, 2, 6), (1, 1, 1)],
+                [(1.0, 1.0, "E", defence)],
+            ),
+            # A has the best defence too, though that alone would not name it.
+            ("nor here", [(1, 2, 0), (1, 1, 0), (1, 0, 0), (2, 1, 0)], [(2.0, 0.0, "A", both)]),
         ):
             with self.subTest(why):
-                self.assertEqual(list(self.dots(*goals).named), named)
+                expected = [BestClub(name, scored, conceded, **best) for scored, conceded, name, best in named]
+                self.assertEqual(list(self.dots(*goals).named), expected)
 
 
 class RatingsFactsTests(SimpleTestCase):
@@ -492,7 +511,7 @@ class PictureTests(SimpleTestCase):
             Lines((Series((0, 3), endless, "3"),), 0, "Start", "Now"),
             Table((Row(1, club, 1, 2, 3),)),
             Games((Game(club, "Postponed", club),), 0),
-            Dots(((1.0, 1.0),), ((1.0, 1.0, endless),)),
+            Dots(((1.0, 1.0),), (BestClub(endless, 1.0, 1.0, attack=True, defence=True),)),
             Bars(((club, 1500, 1.0),)),
         ):
             with self.subTest(type(drawn).__name__):
@@ -626,7 +645,7 @@ class PictureTests(SimpleTestCase):
         dots = ((3.5, 1.25), (2.25, 0.5), (2.0, 1.5), (3.0, 1.0))
         canvas = paint(
             Words("", "Headline", "Now", "", "", "Label"),
-            Dots(dots, ((3.5, 1.25, "Arsenal"), (2.25, 0.5, "Chelsea"))),
+            Dots(dots, (BestClub("Arsenal", 3.5, 1.25, attack=True), BestClub("Chelsea", 2.25, 0.5, defence=True))),
         )
         boxes = [self.box(canvas, text) for text in ("2.0", "3.0", "0.5", "1.5")]
         two, three = ((box.left + box.right) / 2 for box in boxes[:2])
@@ -669,7 +688,11 @@ class PictureTests(SimpleTestCase):
             ),
         ):
             with self.subTest(headline, names=len(named)):
-                found = Dots(((1.0, 2.0), *((scored, conceded) for scored, conceded, _ in named)), tuple(named))
+                clubs = tuple(
+                    BestClub(name, scored, conceded, attack=scored == 3.0, defence=conceded == 0.5)
+                    for scored, conceded, name in named
+                )
+                found = Dots(((1.0, 2.0), *((club.scored, club.conceded) for club in clubs)), clubs)
                 canvas = paint(Words("", headline, "Now", "", "", "Label"), found)
                 self.assert_tidy(canvas)
                 texts = [box.text for box in canvas.texts]
@@ -755,8 +778,7 @@ class PublishedPicturesTests(TestCase):
                     # What the picture shows is what its headline says.
                     match shown:
                         case Dots():
-                            most = max(scored for scored, _ in shown.dots)
-                            best = [name for scored, _, name in shown.named if scored == most]
+                            best = [club.name for club in shown.named if club.attack]
                             if len(best) in (1, 2):  # the headline counts more than two
                                 self.assertTrue(said.headline.startswith(f"{' and '.join(best)} ha"))
                         case Bars():

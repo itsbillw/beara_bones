@@ -32,7 +32,7 @@ from data.serving_payload import elo_history, known_season, published_version, s
 from data.share_link import CARDS, CLUB_CHARTS, ShareLink, read_link
 from football.testing import FIXED_LISTS, story_pages
 
-from .helpers import _publish, made_up_season
+from .helpers import _publish, _unpublish, made_up_season
 from .test_fixtures_card import NOW
 from .test_headlines import rated
 
@@ -152,10 +152,6 @@ class PreviewAddressTests(TestCase):
             self.assertEqual(self.ask("league=39&season=1999").status_code, 404)
         self.draw.assert_not_called()
 
-    def test_without_a_publish_nothing_is_found(self) -> None:
-        with patch("data.serving_payload.published_version", return_value=None):
-            self.assertEqual(self.ask(BASE).status_code, 404)
-
     def test_other_words_that_don_t_fit_are_ignored(self) -> None:
         """As on the page."""
         race = self.assert_picture(self.ask(f"{BASE}&show=race"), seconds=300)
@@ -267,16 +263,62 @@ class PreviewAddressTests(TestCase):
         self.assertNotEqual(self.ask(f"{BASE}&show=table&table=home").content, grid)
         self.assertEqual(self.draw.call_count, 2)
 
+    def test_a_stored_picture_that_can_t_be_read_is_drawn_again(self) -> None:
+        """Else that link would have the mascot until somebody emptied the store: a new publish doesn't help."""
+        picture = self.ask(BASE).content
+        [file] = Path(str(settings.CACHES["previews"]["LOCATION"])).glob("*.djcache")
+        whole = file.read_bytes()
+        for why, damaged in (
+            ("cut short", whole[: len(whole) // 2]),
+            ("without its last byte", whole[:-1]),
+            ("zeros", bytes(len(whole))),
+        ):
+            with self.subTest(why):
+                file.write_bytes(damaged)
+                self.draw.reset_mock()
+                with self.assertLogs("data", "WARNING") as logs:
+                    self.assertEqual(self.assert_picture(self.ask(BASE), seconds=300), picture)
+                self.assertEqual({record.levelname for record in logs.records}, {"WARNING"})
+                self.assertIn("Link preview: could not read a stored picture", logs.output[0])
+                with self.assertNoLogs("data", "WARNING"):  # a good file has taken its place
+                    self.assertEqual(self.ask(BASE).content, picture)
+                self.draw.assert_called_once()
+        file.write_bytes(b"")  # Django takes an empty file for one that is too old
+        self.assertEqual(self.ask(BASE).content, picture)
+
+    def test_a_stored_picture_costs_few_questions(self) -> None:
+        self.ask(BASE)
+        with self.assertNumQueries(3):  # two for the publish's number, and one for the season
+            self.assert_picture(self.ask(BASE), seconds=300)
+
     # ------------------------------------------------------------- when it can't be drawn
 
+    def assert_one_stand_in(self, logs: Any, kind: str, why: str) -> None:
+        said = [record.getMessage() for record in logs.records if "stand-in" in record.getMessage()]
+        self.assertEqual(said, [f"Link preview: stand-in for {kind} ({why})"])
+
     def test_a_fault_gives_the_mascot_and_is_not_kept(self) -> None:
-        for target in ("words_for", "facts_for", "draw", "season_payload", "read_link"):
+        number = published_version()
+        for target, kind in (
+            ("published_version", "unknown"),
+            ("previews.stamp", "unknown"),
+            ("known_season", "unknown"),
+            ("season_payload", "unknown"),
+            ("read_link", "unknown"),
+            ("words_for", "race"),
+            ("facts_for", "race"),
+            ("draw", "race"),
+        ):
             with self.subTest(target):
                 caches["previews"].clear()
                 with patch(f"data.views.{target}", side_effect=RuntimeError("broken")):
-                    with self.assertLogs("data.views", "ERROR") as logs:
-                        self.assert_mascot(self.ask(f"{BASE}&v={published_version()}"))
-                self.assertIn("RuntimeError: broken", logs.output[0])
+                    with self.assertLogs("data", "INFO") as logs:
+                        self.assert_mascot(self.ask(f"{BASE}&v={number}&by=typed"))
+                self.assert_one_stand_in(logs, kind, "failed")
+                [error] = [line for line in logs.output if line.startswith("ERROR:")]
+                self.assertIn("could not make the picture for league 39, season 2025\n", error)
+                self.assertIn("RuntimeError: broken", error)
+                self.assertNotIn("typed", "".join(logs.output))
                 self.assertFalse([name for name in kept() if "/previews/" in name])
                 self.assert_picture(self.ask(BASE), seconds=300)
 
@@ -296,11 +338,19 @@ class PreviewAddressTests(TestCase):
 
     def test_a_store_that_can_t_be_written_gives_the_mascot(self) -> None:
         """As on a full disk. The owner hears of it, and the next request can still draw."""
-        with patch.object(FileBasedCache, "set", side_effect=OSError("No space left on device")):
-            for _ in range(previews.AT_ONCE + 1):
-                with self.assertLogs("data.views", "ERROR"):
-                    self.assert_mascot(self.ask(BASE))
-        self.assert_picture(self.ask(BASE), seconds=300)
+        for why, store, kind in (
+            ("no store can, so the season's figures fail first", FileBasedCache, "unknown"),
+            ("only the pictures' own", caches["previews"], "race"),
+        ):
+            with self.subTest(why):
+                caches["previews"].clear()
+                with patch.object(store, "set", side_effect=OSError("No space left on device")):
+                    for _ in range(previews.AT_ONCE + 1):
+                        with self.assertLogs("data", "INFO") as logs:
+                            self.assert_mascot(self.ask(BASE))
+                        self.assertIn("No space left on device", "".join(logs.output))
+                        self.assert_one_stand_in(logs, kind, "failed")
+                self.assert_picture(self.ask(BASE), seconds=300)
 
     def test_tables_from_another_publish_give_the_mascot(self) -> None:
         """The two are stored apart, so just after a publish one can be older than the other."""
@@ -331,7 +381,9 @@ class PreviewAddressTests(TestCase):
             one, other = {"X-Real-IP": "192.0.2.1"}, {"X-Real-IP": "192.0.2.2"}
             self.assert_picture(self.ask(f"{BASE}&show=race", **one), seconds=300)
             with self.assertNoLogs("data.views", "ERROR"):  # it is no fault, so nobody is told
-                self.assert_mascot(self.ask(f"{BASE}&show=table&v={published_version()}", **one))
+                with self.assertLogs("data", "INFO") as logs:
+                    self.assert_mascot(self.ask(f"{BASE}&show=table&v={published_version()}", **one))
+            self.assert_one_stand_in(logs, "table", "limit")
             self.assert_picture(self.ask(f"{BASE}&show=race", **one), seconds=300)
             self.assert_picture(self.ask(f"{BASE}&show=table", **other), seconds=300)
 
@@ -379,6 +431,15 @@ class PreviewAddressTests(TestCase):
         robots.parse(self.client.get("/robots.txt").content.decode().splitlines())
         self.assertTrue(robots.can_fetch("*", f"http://testserver/data/preview.jpg?{BASE}"))
         self.assertFalse(robots.can_fetch("*", "http://testserver/data/api/season"))
+
+
+class BeforeTheFirstPublishTests(TestCase):
+    def test_nothing_is_found(self) -> None:
+        """There are no tables yet, which is no fault."""
+        _unpublish()
+        cache.clear()
+        with self.assertNoLogs("data", "INFO"):
+            self.assertEqual(self.client.get(f"/data/preview.jpg?{BASE}").status_code, 404)
 
 
 class OnePublishTests(SimpleTestCase):
@@ -582,11 +643,10 @@ class RushTests(SimpleTestCase):
         self.assertEqual(self.ask(race(1), unexpected), PICTURE)
 
     def test_a_drawing_that_fails_lets_the_next_one_try(self) -> None:
-        with self.assertLogs("data.previews", "INFO") as logs:
+        with self.assertNoLogs("data.previews", "INFO"):  # the view says it, whatever failed
             for _ in range(previews.AT_ONCE + 1):
                 with self.assertRaisesMessage(RuntimeError, "broken"):
                     self.ask(race(1), broken)
-        self.assertEqual(logs.output, ["INFO:data.previews:Link preview: stand-in for race (failed)"] * 3)
         self.assertEqual(self.ask(race(1), lambda: PICTURE), PICTURE)
 
     def test_a_picture_of_another_stamp_is_drawn_again(self) -> None:

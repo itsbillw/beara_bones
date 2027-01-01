@@ -13,7 +13,8 @@ from typing import Any
 from .headlines import fixtures_page, goals_per_game, latest_ratings, number, ordinal, short_day
 from .share_link import ShareLink, place_of
 
-NAMED = 3  # the lines of the race that have a name, and the most clubs named for one thing
+NAMED_LINES = 3  # in the race
+MOST_LEVEL = 3  # if more clubs than this are level for the best attack, or the best defence, none is named for it
 ROWS = 5
 GAMES = 6
 
@@ -71,11 +72,22 @@ class Games:
 
 
 @dataclass(frozen=True)
+class BestClub:
+    """A club with a name beside its dot, and what it is best at."""
+
+    name: str
+    scored: float
+    conceded: float
+    attack: bool = False
+    defence: bool = False  # or both
+
+
+@dataclass(frozen=True)
 class Dots:
     """Goals per game, scored then conceded: a dot for each club, and the ones that have a name."""
 
     dots: tuple[tuple[float, float], ...]
-    named: tuple[tuple[float, float, str], ...]
+    named: tuple[BestClub, ...]
 
 
 @dataclass(frozen=True)
@@ -114,7 +126,7 @@ def _race(link: ShareLink, payload: dict[str, Any], k: int) -> Lines:
     by_place = link.by == "position"
     # Rows are [team, places, points, differences], each list with a value for every matchweek.
     rows = sorted(payload["series"], key=lambda row: row[1][k])
-    named = rows[-NAMED:] if link.clubs == "bottom" else rows[:NAMED]
+    named = rows[-NAMED_LINES:] if link.clubs == "bottom" else rows[:NAMED_LINES]
     series = []
     for row in rows:
         team, values = row[0], tuple((row[1] if by_place else row[2])[: k + 1])
@@ -196,11 +208,14 @@ def _attack_defence(payload: dict[str, Any]) -> Dots:
     most, fewest = max(scored for _, scored, _ in rates), min(conceded for _, _, conceded in rates)
     named: list[tuple[int, float, float]] = []
     for best in ([row for row in rates if row[1] == most], [row for row in rates if row[2] == fewest]):
-        if len(best) <= NAMED:
+        if len(best) <= MOST_LEVEL:
             named += [row for row in best if row not in named]
     return Dots(
         tuple((scored, conceded) for _, scored, conceded in rates),
-        tuple((scored, conceded, clubs[team].name) for team, scored, conceded in named),
+        tuple(
+            BestClub(clubs[team].name, scored, conceded, attack=scored == most, defence=conceded == fewest)
+            for team, scored, conceded in named
+        ),
     )
 
 

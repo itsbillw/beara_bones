@@ -194,6 +194,23 @@ class LinkPageTests(TestCase):
         self.assertNotContains(self.client.get(f"/data?{BASE}"), 'id="fd-link"')
         self.assertNotContains(self.client.get("/data"), 'id="fd-link"')
 
+    def test_the_page_opens_on_the_link_s_club_or_on_none(self) -> None:
+        club = season_payload(39, 2025)["teams"][0]["id"]
+        for word, team in (
+            (f"{club}", club),
+            ("-7", -7),  # no club of this season, which the scripts see
+            (f"%2B{club}", None),
+            (f"%20{club}", None),
+            (f"{club}_0", None),
+            ("\u0661", None),
+            ("9" * 30, None),
+            ("", None),
+        ):
+            for view in ("", "&view=team"):  # the page also takes a club without the tab
+                with self.subTest(word, view=view):
+                    response = self.client.get(f"/data?{BASE}{view}&team={word}")
+                    self.assertContains(response, f'data-team="{"" if team is None else team}"')
+
     def test_a_season_without_games_keeps_today_s_tags(self) -> None:
         html = self.assert_address("/data?league=39&season=1999&show=race", "/data")
         self.assertNotIn('name="robots"', html)

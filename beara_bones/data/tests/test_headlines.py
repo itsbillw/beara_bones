@@ -513,13 +513,22 @@ class PublishedWordsTests(TestCase):
         self.assertIn("rated highest, on ", html)
 
     def test_a_fault_keeps_today_s_words_and_tells_the_owner(self) -> None:
-        for target in ("data.views.words_for", "data.how_it_works.updated_on"):
+        """The rest of the link still works."""
+        for target, card in (
+            ("data.views.words_for", "race"),
+            ("data.how_it_works.updated_on", "race"),
+            ("data.views.elo_history", "ratings"),
+        ):
             broken = RuntimeError(target)
             with self.subTest(target), patch(target, side_effect=broken):
                 with override_settings(ERROR_ALERTS=True), patch("home.error_alerts._report") as told:
                     with self.assertLogs("data.views", "ERROR"):
-                        response = self.client.get("/data?league=39&season=2025&show=race")
+                        response = self.client.get(f"/data?league=39&season=2025&show={card}")
                 self.assertEqual(response.status_code, 200)
+                address = f"http://testserver/data?league=39&amp;season=2025&amp;show={card}"
+                self.assertContains(response, f'<link rel="canonical" href="{address}" />')
+                self.assertContains(response, '<meta name="robots" content="noindex">')
+                self.assertContains(response, f'<script id="fd-link" type="application/json">{{"show": "{card}", ')
                 html = response.content.decode()
                 self.assertIn("<title>itsbillw - Football data</title>", html)
                 self.assertIn('content="An animated season race,', html)

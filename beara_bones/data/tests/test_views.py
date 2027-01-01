@@ -9,13 +9,18 @@ from django.conf import settings
 from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
+from django.utils.html import escape
 
 from data.models import League, Season
 from data.serving_payload import season_payload
+from data.share_link import CARDS
 from data.views import _opening_games
 from football.testing import story_pages
 
 from .helpers import _pipeline_running, _publish, _unpublish
+
+# A description, or a title for apps, that says "live".
+LIVE = re.compile(r'<meta[^>]*content="[^"]*\blive\b', re.IGNORECASE)
 
 
 class DataViewTests(TestCase):
@@ -44,7 +49,7 @@ class DataViewTests(TestCase):
         cache.clear()
         response = self.client.get("/data")
         self.assertContains(response, 'content="An animated season race, league table, team form,')
-        self.assertNotRegex(response.content.decode(), r'<meta[^>]*content="[^"]*\blive\b')
+        self.assertNotRegex(response.content.decode(), LIVE)
 
     def test_data_page_opens_on_overview_tab(self) -> None:
         html = self.client.get(reverse("data:data")).content.decode()
@@ -180,21 +185,33 @@ class DataViewParamTests(TestCase):
         self.assertEqual(data["season"]["year"], 2025)
 
 
-class FixturesCardSpaceTests(TestCase):
-    """The page keeps a row for each game the fixtures card opens on, so that nothing below it jumps."""
+class PublishedPageTests(TestCase):
+    """The page over the made-up story, as it is published."""
 
     NOW = datetime(2025, 12, 27, 16, tzinfo=UTC)
 
     @classmethod
     def setUpTestData(cls) -> None:
-        _publish(cls, {**story_pages(cls.NOW)}, run_id="fixtures-card-space-tests", pulled_at=cls.NOW)
+        _publish(cls, {**story_pages(cls.NOW)}, run_id="published-page-tests", pulled_at=cls.NOW)
 
     def setUp(self) -> None:
         from django.core.cache import cache
 
         cache.clear()
 
+    def test_a_season_s_words_don_t_promise_live_scores(self) -> None:
+        club = season_payload(39, 2025)["teams"][0]["id"]
+        for season in ("league=39&season=2025", "league=40&season=2024", "league=2&season=2025"):
+            links = [season, *(f"{season}&show={card}" for card in CARDS)]
+            for query in (*links, f"league=39&season=2025&view=team&team={club}"):
+                with self.subTest(query):
+                    response = self.client.get(f"/data?{query}")
+                    words = response.context["words"]
+                    self.assertContains(response, f'content="{escape(words.description)}"')
+                    self.assertNotRegex(response.content.decode(), LIVE)
+
     def test_a_row_waits_for_each_game_of_the_page_that_opens(self) -> None:
+        """So that nothing below the fixtures card jumps when the script draws them."""
         for league, season, games in ((39, 2025, 4), (40, 2024, 5), (2, 2025, 0)):
             with self.subTest(league=league, season=season):
                 self.assertEqual(_opening_games(season_payload(league, season)), games)

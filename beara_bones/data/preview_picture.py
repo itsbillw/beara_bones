@@ -15,7 +15,7 @@ from typing import assert_never
 from PIL import Image, ImageDraw, ImageFont
 
 from .headlines import Words, number
-from .preview_facts import GAMES, ROWS, Bars, Club, Dots, Facts, Games, Lines, Series, Table
+from .preview_facts import GAMES, ROWS, Bars, BestClub, Club, Dots, Facts, Games, Lines, Series, Table
 
 WIDTH, HEIGHT = 1200, 630
 LEFT, RIGHT = 48, WIDTH - 48
@@ -29,7 +29,7 @@ SMALL_INK = "#a9b6b8"
 GRID = "#26353a"
 OTHERS = "#3a4a4e"  # the lines without a name
 DOTS = "#5b6c71"  # and the dots: one alone is harder to see than a line
-NAMED = ("#338ced", "#e76624", "#00a888")  # apart for people who are colour-blind too
+COLOURS = ("#338ced", "#e76624", "#00a888")  # apart for people who are colour-blind too
 
 # Inter, cut to the letters of European names (U+0020-024F, U+1E00-1EFF) and our own punctuation.
 FONTS = Path(__file__).parent / "fonts"
@@ -45,7 +45,12 @@ SITE = "itsbillw.eu"
 NAMES_WIDTH = 420  # the most that the names beside a chart get; the chart has the rest
 TABLE_NAMES_WIDTH = 480
 NAMES_APART = 40
-BEST = ("Best attack", "Best defence", "Best attack and defence")  # each has the colour of NAMED in its place
+# By whether the attack is the best, and whether the defence is.
+BEST = {
+    (True, False): ("Best attack", COLOURS[0]),
+    (False, True): ("Best defence", COLOURS[1]),
+    (True, True): ("Best attack and defence", COLOURS[2]),
+}
 
 
 @dataclass(frozen=True)
@@ -215,15 +220,15 @@ def _lines(canvas: Canvas, facts: Lines, top: float) -> None:
     for series in facts.series:
         if not series.name:
             canvas.line(points(series), OTHERS, 2)
-    for series, colour in reversed(list(zip(named, NAMED, strict=False))):  # the first one on top
+    for series, colour in reversed(list(zip(named, COLOURS, strict=False))):  # the first one on top
         canvas.line(points(series), colour, 5)
 
     ends = [points(series)[-1] for series in named]
     from_the_top = sorted(range(len(named)), key=lambda i: ends[i][1])  # level ones stay in the order they came
     for i, y in zip(from_the_top, _apart([ends[i][1] for i in from_the_top], top, bottom), strict=True):
         dot = names_left - 20
-        canvas.line([ends[i], (dot, y)], NAMED[i], 2)
-        canvas.disc(dot, y, 8, NAMED[i])
+        canvas.line([ends[i], (dot, y)], COLOURS[i], 2)
+        canvas.disc(dot, y, 8, COLOURS[i])
         canvas.text(names[i], names_left, y, DATA)
         canvas.text(named[i].label, RIGHT, y, DATA, align="right")
 
@@ -290,35 +295,26 @@ def _scale(values: list[float]) -> list[float]:
     return [n * step for n in range(first, last + 1)]
 
 
-def _best_at(facts: Dots) -> dict[int, list[tuple[float, float, str]]]:
-    """The named clubs by what they are best at (the place in BEST), from the top of the chart down."""
-    most = max(scored for scored, _ in facts.dots)
-    fewest = min(conceded for _, conceded in facts.dots)
-    groups: dict[int, list[tuple[float, float, str]]] = {}
-    for scored, conceded, name in sorted(facts.named, key=lambda dot: (dot[1], -dot[0])):
-        best = 0 if conceded > fewest else 1 if scored < most else 2
-        groups.setdefault(best, []).append((scored, conceded, name))
-    return groups
-
-
 def _dots(canvas: Canvas, facts: Dots, top: float) -> None:
     across_words, down_words = "Goals scored per game", "Goals conceded per game"
     canvas.text(down_words, LEFT, top + 34, SMALL, weight=MEDIUM, colour=SMALL_INK)
     top, bottom = top + 68, 508
     across, down = (_scale([dot[i] for dot in facts.dots]) for i in (0, 1))
 
-    groups = _best_at(facts)
-    widths = [_width(BEST[best], SMALL, MEDIUM) for best in groups]
-    widths += [_width(_cut(name, DATA, NAMES_WIDTH), DATA) for clubs in groups.values() for _, _, name in clubs]
+    # The named clubs by what they are best at, from the top of the chart down.
+    groups: dict[tuple[bool, bool], list[BestClub]] = {}
+    for club in sorted(facts.named, key=lambda club: (club.conceded, -club.scored)):
+        groups.setdefault((club.attack, club.defence), []).append(club)
+    widths = [_width(BEST[best][0], SMALL, MEDIUM) for best in groups]
+    widths += [_width(_cut(club.name, DATA, NAMES_WIDTH), DATA) for club in facts.named]
     names_left = RIGHT - max(widths, default=0)
     left = LEFT + max(_width(f"{value:.1f}", SMALL, MEDIUM) for value in down) + 24
     right = min(names_left - 60, RIGHT - _width(across_words, SMALL, MEDIUM) - 44)
 
     def at(scored: float, conceded: float) -> tuple[float, float]:
         x = left + (right - left) * (scored - across[0]) / (across[-1] - across[0])
-        y = top + (bottom - top) * (conceded - down[0]) / (
-            down[-1] - down[0]
-        )  # few conceded at the top, as on the page
+        # Few conceded at the top, as on the page.
+        y = top + (bottom - top) * (conceded - down[0]) / (down[-1] - down[0])
         return x, y
 
     for value in down:
@@ -336,18 +332,19 @@ def _dots(canvas: Canvas, facts: Dots, top: float) -> None:
     # The names stand on the right, each joined to its dot by a thin line, with what they are best at above them.
     wanted = []
     for clubs in groups.values():
-        heights = [at(scored, conceded)[1] for scored, conceded, _ in clubs]
+        heights = [at(club.scored, club.conceded)[1] for club in clubs]
         wanted += [heights[0] - NAMES_APART, *heights]
     rows = iter(_apart(wanted, top, bottom))
     for best, clubs in groups.items():
-        canvas.text(BEST[best], names_left, next(rows), SMALL, weight=MEDIUM, colour=SMALL_INK)
-        for scored, conceded, name in clubs:
+        what, colour = BEST[best]
+        canvas.text(what, names_left, next(rows), SMALL, weight=MEDIUM, colour=SMALL_INK)
+        for club in clubs:
             y = next(rows)
-            canvas.line([at(scored, conceded), (names_left - 14, y)], NAMED[best], 2)
-            canvas.text(_cut(name, DATA, NAMES_WIDTH), names_left, y, DATA)
+            canvas.line([at(club.scored, club.conceded), (names_left - 14, y)], colour, 2)
+            canvas.text(_cut(club.name, DATA, NAMES_WIDTH), names_left, y, DATA)
     for best, clubs in groups.items():  # over every line
-        for scored, conceded, _ in clubs:
-            canvas.disc(*at(scored, conceded), 14, NAMED[best])
+        for club in clubs:
+            canvas.disc(*at(club.scored, club.conceded), 14, BEST[best][1])
 
 
 def _bars(canvas: Canvas, facts: Bars, top: float) -> None:
@@ -362,7 +359,7 @@ def _bars(canvas: Canvas, facts: Bars, top: float) -> None:
         y = top + (i + 0.5) * pitch
         canvas.badge(club, LEFT + radius, y, radius)
         canvas.text(names[i], name, y, TABLE_DATA)
-        canvas.bar(left, y, (right - left) * share, 26, NAMED[0])
+        canvas.bar(left, y, (right - left) * share, 26, COLOURS[0])
         canvas.text(str(rating), RIGHT, y, TABLE_DATA, align="right")
 
 
