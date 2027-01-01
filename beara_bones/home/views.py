@@ -7,6 +7,8 @@ first paint; those views render named partials of home/index.html.
 """
 
 import logging
+from textwrap import shorten
+from typing import Any
 
 from beara_bones.release import release_id
 from data.serving_payload import league_season_defaults, season_payload, teaser
@@ -15,6 +17,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.db import Error, connection
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.template.response import TemplateResponse
+from django.templatetags.static import static
 from django.utils.cache import add_never_cache_headers
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
@@ -22,6 +25,7 @@ from django.views.decorators.http import require_GET
 
 from .about_me_access import can_see, entry_for, is_public
 from .error_alerts import page_failed
+from .models import AboutMe, Course, Interest, Job, RightNowLine, WorkCard
 from .services import SELF_HOSTED_SERVICES
 from .status import MonitorStatus, get_monitor_statuses, status_for, status_for_service
 from .vitals import get_vitals
@@ -29,6 +33,9 @@ from .vitals import get_vitals
 logger = logging.getLogger(__name__)
 
 FOOTBALL_TEASER_ROWS = 3
+
+ABOUT_ME_IMAGE = "home/images/og-me.png"
+DESCRIPTION_LETTERS = 155  # about as much as a search result shows
 
 
 def index(request: HttpRequest) -> HttpResponse:
@@ -102,6 +109,24 @@ def about_site(request: HttpRequest) -> HttpResponse:
     return TemplateResponse(request, "home/about.html", context)
 
 
+def _about_me_lists(me: AboutMe) -> dict[str, list[Any]]:
+    """The page's five lists, read now: a template that read them would do it where nothing catches an error."""
+    return {
+        "right_now": list(RightNowLine.objects.filter(about_me=me)),
+        "cards": list(WorkCard.objects.filter(about_me=me)),
+        "jobs": list(Job.objects.filter(about_me=me)),
+        "courses": list(Course.objects.filter(about_me=me)),
+        "interests": list(Interest.objects.filter(about_me=me)),
+    }
+
+
+def _about_me_description(me: AboutMe) -> str:
+    """For search results and link previews: the start of the intro, or the bold line if there is none."""
+    if me.intro:
+        return shorten(me.intro, DESCRIPTION_LETTERS, placeholder="…", break_on_hyphens=False)
+    return f"{me.bold_line} {me.bold_line_in_colour}".strip()
+
+
 # A hidden page must answer a sent form as a missing address does: 404, not 403. So there is no CSRF check and
 # no require_GET. The view changes nothing.
 @csrf_exempt
@@ -109,6 +134,7 @@ def about_me(request: HttpRequest) -> HttpResponse:
     """/about/me: the page about the owner (ADR-0031), for whoever may see it."""
     try:
         me = entry_for(request.user)
+        lists = _about_me_lists(me) if me else {}
     except Error:
         logger.exception("Could not read the About me entry, so /about/me says it is taking a short break")
         page_failed(request)
@@ -119,7 +145,15 @@ def about_me(request: HttpRequest) -> HttpResponse:
     if me is None:
         raise Http404
     preview = not is_public(me)
-    response = TemplateResponse(request, "home/about_me.html", {"me": me, "preview": preview})
+    context = {
+        "me": me,
+        **lists,
+        "preview": preview,
+        "description": _about_me_description(me),
+        "og_image_url": request.build_absolute_uri(static(ABOUT_ME_IMAGE)),
+        "og_image_alt": f"Cartoon portrait of {me.name}" if me.name else "Cartoon portrait",
+    }
+    response = TemplateResponse(request, "home/about_me.html", context)
     if preview:
         add_never_cache_headers(response)  # so that Back on a shared computer doesn't bring it up again
     return response

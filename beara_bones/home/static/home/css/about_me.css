@@ -1,0 +1,293 @@
+/*
+ * /about/me, the page about the owner. Loaded after about.css, whose classes do most of the work.
+ *
+ * The owner writes the text, so any of it may be as long as its box allows, in one long word: nothing
+ * may leave a small screen, and what is a pill on one line has corners that also suit five.
+ */
+
+.about-me {
+  overflow-wrap: anywhere;
+}
+
+/* These sit on the glows, where the muted grey is too pale. */
+.about-me .section-kicker {
+  color: var(--color-text);
+}
+
+/* White also without JavaScript, when no theme is set and the variable is empty. */
+.about-me .pill-btn--primary {
+  color: var(--color-on-brand, #fff);
+}
+
+/* ---------- Opening ---------- */
+
+@media (min-width: 900px) {
+  /* A little more room for the words than on /about, as the portrait is smaller than the computer. */
+  .about-me .about-hero {
+    grid-template-columns: 1.35fr 1fr;
+  }
+}
+
+.about-preview {
+  width: fit-content;
+  max-width: 44rem;
+  margin: 1rem auto 0;
+  padding: 0.7rem 1.1rem;
+  border-radius: 14px;
+  border: 1px dashed var(--color-accent);
+  background: var(--card-bg);
+  font-size: 0.95rem;
+  text-align: center;
+}
+
+.about-me .about-eyebrow {
+  border-radius: 1.2rem;
+}
+
+.about-lede p:last-child,
+.theme-text p:last-child,
+.interest-text p:last-child {
+  margin-bottom: 0;
+}
+
+/* As the mascot on the homepage, but it isn't a button. */
+.portrait {
+  position: relative;
+  width: min(260px, 62vw);
+  aspect-ratio: 1;
+  margin: 1.5rem auto;
+}
+
+.portrait::before {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  border: 2px dashed color-mix(in srgb, var(--color-accent) 60%, transparent);
+}
+
+.portrait-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 20px 50px var(--color-shadow);
+}
+
+.portrait-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Crop to the character: the source image has generous margins. */
+  transform: scale(1.45) translateY(8%);
+}
+
+.portrait-tags {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A background also without JavaScript, or the words would lie on the face. */
+.portrait .pi-tag {
+  max-width: 100%;
+  background: var(--color-surface-raised, Canvas);
+  border-radius: 1rem;
+  white-space: normal;
+  animation: none;
+}
+
+.portrait-tag--1 {
+  --tag-color: var(--fun-mint);
+  top: 2%;
+  left: -16%;
+}
+
+.portrait-tag--2 {
+  --tag-color: var(--fun-sun);
+  top: 58%; /* below the eyes, as the longest tag reaches half across the face */
+  right: -22%;
+}
+
+.portrait-tag--3 {
+  --tag-color: var(--fun-coral);
+  bottom: 2%;
+  left: -8%;
+}
+
+@media (max-width: 559.98px) {
+  .portrait-tag--1 {
+    left: -6%;
+  }
+
+  .portrait-tag--2 {
+    right: -14%;
+  }
+}
+
+/* ---------- Right now ---------- */
+
+.now {
+  margin: 0;
+  padding: 0.4rem 1.4rem;
+  border-radius: var(--radius-xl);
+  background: var(--card-bg);
+  border: 1px solid var(--color-border);
+  backdrop-filter: blur(10px);
+}
+
+.now-line {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  gap: 1rem;
+  padding: 0.95rem 0;
+}
+
+.now-line + .now-line {
+  border-top: 1px solid var(--color-border);
+}
+
+.now dt {
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+
+.now dd {
+  margin: 0;
+  color: var(--color-text-muted);
+  line-height: 1.55;
+}
+
+@media (max-width: 559.98px) {
+  .now-line {
+    grid-template-columns: 1fr;
+    gap: 0.2rem;
+  }
+}
+
+.now-updated {
+  margin: 0.85rem 0 0;
+  color: var(--color-text);
+  font-size: 0.85rem;
+}
+
+/* ---------- How I work ---------- */
+
+@media (min-width: 768px) {
+  /* One card or two fill the row as well. */
+  .about-me .theme-grid {
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  }
+}
+
+.about-me .theme-card > :last-child {
+  margin-bottom: 0;
+}
+
+/* ---------- Experience and Education ---------- */
+
+/* "See my experience" jumps here while the section is still 32px low (reveal, in site.css). */
+#experience {
+  scroll-margin-top: calc(var(--header-h) + 1rem + 32px);
+}
+
+/* All of one width, unlike the stack of slabs on /about. */
+.stack--flat .stack-layer {
+  --layer: var(--fun-lilac);
+  margin-inline: 0;
+}
+
+.stack--flat .stack-layer:nth-child(4n + 2) {
+  --layer: var(--fun-mint);
+}
+
+.stack--flat .stack-layer:nth-child(4n + 3) {
+  --layer: var(--fun-sun);
+}
+
+.stack--flat .stack-layer:nth-child(4n) {
+  --layer: var(--fun-coral);
+}
+
+.stack-row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.95rem 1.1rem;
+}
+
+.stack-years {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.stack-years + .stack-chevron {
+  margin-left: 0;
+}
+
+/* Inside the row, as the row's corners cut off what is outside it. */
+.stack--flat summary:focus-visible {
+  outline-offset: -4px;
+  border-radius: 18px;
+}
+
+.stack--flat .stack-body {
+  padding-left: 1.1rem;
+}
+
+.stack--flat .stack-body > :last-child {
+  margin-bottom: 0;
+}
+
+.job-results {
+  max-width: 44rem;
+  margin: 0 0 0.9rem;
+  padding-left: 1.15rem;
+  line-height: 1.6;
+}
+
+.stack--flat .stack-chips li {
+  border-radius: 0.9rem;
+}
+
+/* ---------- Away from work ---------- */
+
+.interests {
+  display: grid;
+  /* Three across on wide screens, so that six fill two rows. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 0.85rem;
+}
+
+.interest {
+  padding: 1.1rem 1.2rem;
+  border-radius: 18px;
+  background: var(--card-bg);
+  border: 1px solid var(--color-border);
+  backdrop-filter: blur(10px);
+}
+
+.interest-title {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.interest-title .bi {
+  color: var(--color-accent);
+}
+
+.interest-text {
+  margin-top: 0.35rem;
+  color: var(--color-text-muted);
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
