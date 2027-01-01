@@ -19,6 +19,14 @@ def _forget_store_trouble() -> None:
     file_store.reset()
 
 
+@pytest.fixture(autouse=True)
+def _forget_link_previews() -> None:
+    """No test starts with the allowance for link previews used up: every test's visitor has the same address."""
+    from data import previews
+
+    previews.reset()
+
+
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """Keep each test class on one worker, and spread everything else.
 

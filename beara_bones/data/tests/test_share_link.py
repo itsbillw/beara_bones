@@ -6,6 +6,7 @@ from unittest.mock import patch
 from django.core.cache import cache
 from django.http import QueryDict
 from django.test import SimpleTestCase, TestCase, override_settings
+from home import error_alerts
 
 from data.serving_payload import published_version, season_payload
 from data.share_link import CARDS, CLUB_CHARTS, LINK_WORDS, ShareLink, page_state, place_of, read_link
@@ -224,6 +225,19 @@ class LinkPageTests(TestCase):
                             self.assertNotIn('name="robots"', html)
                             self.assertNotIn('id="fd-link"', html)
         self.assertEqual([call.args[0] for call in told.call_args_list], [broken, broken])
+
+    @override_settings(ERROR_ALERTS=True)
+    def test_the_owner_s_message_names_the_page(self) -> None:
+        error_alerts._recent.clear()
+        with (
+            patch("home.error_alerts.notify", return_value=True) as notify,
+            patch("data.views.read_link", side_effect=RuntimeError("broken")),
+            self.assertLogs(level="ERROR"),
+        ):
+            self.client.get(f"/data?{BASE}&show=race")
+            error_alerts.wait()
+        notify.assert_called_once()
+        self.assertIn("Page: GET /data\n", notify.call_args.args[0])
 
     def test_the_made_up_season_has_the_shape_of_a_real_one(self) -> None:
         real = season_payload(39, 2025)

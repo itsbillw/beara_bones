@@ -3,16 +3,21 @@ Data app views: the football page, its JSON endpoints, crest images and the pipe
 """
 
 import logging
+from dataclasses import replace
 from typing import Any
 from xml.etree.ElementTree import ParseError  # nosec B405 - only the error's name; nothing is parsed here
 
+from django.conf import settings
 from django.core.cache import caches
-from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseNotFound, JsonResponse
 from django.template.response import TemplateResponse
+from django.urls import reverse
 from django.utils.html import escape
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods, require_safe
+from home.context_processors import OG_IMAGE
 from home.error_alerts import page_failed
 from home.file_store import badge_store
+from home.throttle import client_ip
 from minio.error import MinioException
 from urllib3.exceptions import HTTPError
 
@@ -26,18 +31,21 @@ from football.object_store import (
 )
 
 from . import how_it_works as pipeline_figures
+from . import previews
 from .headlines import words_for
 from .http_cache import cached_api
 from .lineage_layout import project_layout
 from .models import Fixture, League, Season, current_seasons_label
 from .pipeline_service import enqueue_pipeline_refresh
 from .pipeline_status import get_pipeline_status
-from .preview_facts import club_colour
+from .preview_facts import club_colour, facts_for, from_one_publish, needs_tables
+from .preview_picture import draw
 from .serving_models import ServingTeam
 from .serving_payload import (
     club_elo,
     elo_history,
     head_to_head,
+    known_season,
     latest_season,
     league_season_defaults,
     published_version,
@@ -45,13 +53,19 @@ from .serving_payload import (
     season_tables,
     short_name,
 )
-from .share_link import names_the_page, page_state, read_link
+from .share_link import ShareLink, names_the_page, page_state, plain_number, read_link
 
 logger = logging.getLogger(__name__)
 
 CREST_CACHE_SECONDS = 60 * 60 * 24
-# How long a browser keeps the initials it got because the file store couldn't say what the badge is.
+# How long a browser or an app keeps what it got in place of a badge or a link's picture that couldn't be had.
 TROUBLE_CACHE_SECONDS = 60
+# The page names a link's picture with the latest update's number, and that picture stays right. Any other number,
+# or none, gets the current picture too, which the next update changes.
+PREVIEW_CACHE_SECONDS = 60 * 60 * 24
+OTHER_PREVIEW_CACHE_SECONDS = 60 * 5
+# The words of a link that say what its picture is of. If one doesn't fit the season, there is no such picture.
+PREVIEW_WORDS = {"view", "team", "show", "week"}
 
 
 def _int_param(request: HttpRequest, name: str, default: int | None) -> int | None:
@@ -93,13 +107,14 @@ def _opening_games(season_data: dict[str, Any]) -> int:
 
 
 def link_tags(payload: dict[str, Any], request: HttpRequest) -> dict[str, Any]:
-    """The page's tags for the link that was opened: its canonical address, noindex, its words, and what the
-    scripts open.
+    """The page's tags for the link that was opened: its canonical address, noindex, its words, its picture's
+    address, and what the scripts open. The page never draws the picture.
 
     A fault leaves today's tags (home/context_processors.py), never a broken page, and the owner is told.
     """
     try:
-        found = read_link(request.GET, payload, published_version())
+        version = published_version()
+        found = read_link(request.GET, payload, version)
         if found is None:
             return {}
         link, _ = found
@@ -111,11 +126,18 @@ def link_tags(payload: dict[str, Any], request: HttpRequest) -> dict[str, Any]:
         if updated is not None:  # None only if the publish has just gone
             ratings = elo_history(link.league) if link.show == "ratings" else None
             words = words_for(link, payload, updated, ratings)
-            tags |= {"words": words, "og_image_alt": words.alt}
+            # Always the latest update's number, also in a link that names an older one: apps keep the picture that
+            # they got from an address.
+            picture = f"{reverse('data:preview')}?{replace(link, v=version).query()}"
+            tags |= {
+                "words": words,
+                "og_image_url": request.build_absolute_uri(picture),
+                "og_image_alt": words.alt,
+            }
         return tags
     except Exception:
         logger.exception("Could not read what a link to the football page shows")
-        page_failed()
+        page_failed(request)
         return {}
 
 
@@ -166,6 +188,66 @@ def data_page(request: HttpRequest) -> HttpResponse:
             **link_tags(season_data, request),
         },
     )
+
+
+def _draw_preview(link: ShareLink, payload: dict[str, Any]) -> bytes:
+    """Gathers the other figures that the link's picture needs, and draws it."""
+    updated = pipeline_figures.updated_on(link.league, link.season)
+    if updated is None:
+        raise ValueError("The publish has gone, so nothing says what day the figures are from")
+    # Both get the same ratings, or the headline could name another club than the picture.
+    ratings = elo_history(link.league) if link.show == "ratings" else None
+    tables = season_tables(link.league, link.season) if needs_tables(link, payload) else None
+    if tables is not None and not from_one_publish(payload, tables):
+        raise ValueError("The season and its tables are from different publishes")
+    return draw(words_for(link, payload, updated, ratings), facts_for(link, payload, tables=tables, ratings=ratings))
+
+
+def _preview_answer(request: HttpRequest) -> HttpResponse:
+    missing = HttpResponseNotFound("There is no such picture.", content_type="text/plain")
+    league, season = (plain_number(request.GET.get(word)) for word in ("league", "season"))
+    if league is None or season is None:
+        return missing
+    try:
+        # The number comes first: if a publish lands now, the new picture is only kept for a shorter time.
+        version = published_version()
+        stamp = previews.stamp()
+        if not known_season(league, season):
+            return missing
+        payload = season_payload(league, season)
+        found = read_link(request.GET, payload, version)
+        if found is None:
+            return missing
+        link, misfits = found
+        if PREVIEW_WORDS.intersection(misfits):
+            return missing
+        picture = previews.preview(link, stamp, client_ip(request), lambda: _draw_preview(link, payload))
+    except Exception:
+        logger.exception("Link preview: could not make the picture")
+        page_failed(request)
+        picture = None
+    if picture is None:
+        stand_in = (settings.BASE_DIR / "home" / "static" / OG_IMAGE).read_bytes()
+        response = HttpResponse(stand_in, content_type="image/png")
+        seconds = TROUBLE_CACHE_SECONDS
+    else:
+        response = HttpResponse(picture, content_type="image/jpeg")
+        seconds = PREVIEW_CACHE_SECONDS if link.v is not None and link.v == version else OTHER_PREVIEW_CACHE_SECONDS
+    response["Cache-Control"] = f"public, max-age={seconds}"
+    return response
+
+
+@require_safe
+def link_preview(request: HttpRequest) -> HttpResponse:
+    """GET /data/preview.jpg?<the link's own words>: the picture that apps show with a link to the football page.
+
+    The site's own picture stands in while that one can't be had (data/previews.py), and when drawing it fails. 404
+    for a league, season, matchweek, club or card that doesn't exist: nothing is drawn or kept for those.
+    """
+    response = _preview_answer(request)
+    # Browsers then refuse to show it on another site: no charts are embedded elsewhere. Apps fetch it themselves.
+    response["Cross-Origin-Resource-Policy"] = "same-origin"
+    return response
 
 
 @require_GET

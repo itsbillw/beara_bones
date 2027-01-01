@@ -1,7 +1,7 @@
 """A link to the football page in words: its title, its headline, its date and what its picture shows.
 
 No new football facts (ADR-0006): the published figures are only sorted, subtracted and, for the best attack,
-divided into goals per game, as the page's own chart does.
+divided into goals per game, as the page's own chart does. ADR-0032 says why no more than that.
 """
 
 from dataclasses import dataclass

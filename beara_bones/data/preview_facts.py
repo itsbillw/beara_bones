@@ -126,9 +126,34 @@ def _race(link: ShareLink, payload: dict[str, Any], k: int) -> Lines:
     return Lines(tuple(series), len(rows) if by_place else 0, "Start", _end(payload, k))
 
 
+def needs_tables(link: ShareLink, payload: dict[str, Any]) -> bool:
+    """Whether the picture needs season_tables: for a view of the table or an earlier matchweek."""
+    latest = len(payload["snapshots"]) - 1
+    if link.show != "table" or latest < 1:  # before the first game there is no table
+        return False
+    return link.table is not None or (place_of(link, payload) or latest) < latest
+
+
+def from_one_publish(payload: dict[str, Any], tables: dict[str, Any]) -> bool:
+    """Whether season_payload and season_tables hold the same figures.
+
+    They are stored apart, so just after a publish one can be older. The headline goes by the first and the rows
+    by the second, and the two must not contradict each other.
+    """
+    overall = tables["overall"]
+    if len(overall) != len(payload["snapshots"]) or overall[-1] != payload["table"]:
+        return False
+    return all(
+        # Nobody has a place at the start.
+        {row[0]: (place if k else None, row[7]) for place, row in enumerate(rows, start=1)}
+        == {team: (places[k], points[k]) for team, places, points, _differences in payload["series"]}
+        for k, rows in enumerate(overall)
+    )
+
+
 def _table(link: ShareLink, payload: dict[str, Any], k: int, tables: dict[str, Any] | None) -> Table:
     clubs = _clubs(payload)
-    if link.table is None and k == len(payload["snapshots"]) - 1:
+    if not needs_tables(link, payload):
         rows = payload["table"]
     elif tables is None:
         raise ValueError("a view of the table, or an earlier matchweek, needs season_tables()")

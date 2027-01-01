@@ -60,7 +60,8 @@ class ShareLink:
         return any(getattr(self, word) is not None for word in LINK_WORDS)
 
 
-def _number(word: str | None) -> int | None:
+def plain_number(word: str | None) -> int | None:
+    """The number that a word of an address says, or None."""
     return int(word) if word is not None and _NUMBER.fullmatch(word) else None
 
 
@@ -70,7 +71,7 @@ def _one_of(word: str | None, allowed: tuple[str, ...]) -> str | None:
 
 def _week(word: str | None, show: str | None, payload: dict[str, Any]) -> int | str | None:
     """The matchweek the card can be set to; None if the season or the card has no such week."""
-    number = _number(word)
+    number = plain_number(word)
     if show in ("race", "table"):
         # The first snapshot is the start of the season, which isn't a matchweek.
         return number if any(snapshot[2] == number for snapshot in payload["snapshots"][1:]) else None
@@ -92,7 +93,7 @@ def read_link(
     if not payload["matches"]:
         return None
     clubs_in_season = {team["id"] for team in payload["teams"]}
-    team = _number(address.get("team")) if address.get("view") == "team" else None
+    team = plain_number(address.get("team")) if address.get("view") == "team" else None
     if team not in clubs_in_season:
         team = None
     show = _one_of(address.get("show"), tuple(CLUB_CHARTS if team is not None else CARDS))
@@ -104,11 +105,11 @@ def read_link(
         table = None
 
     # The opponent under "Head to head" belongs to the link to the club as a whole.
-    against = _number(address.get("against")) if team is not None and show is None else None
+    against = plain_number(address.get("against")) if team is not None and show is None else None
     if against not in clubs_in_season or against == team:
         against = None
 
-    v = _number(address.get("v"))
+    v = plain_number(address.get("v"))
     if v is None or version is None or not 0 < v <= version:
         v = None
 
@@ -134,8 +135,8 @@ def names_the_page(address: Mapping[str, str], link: ShareLink) -> bool:
     return (
         link.team is not None
         or link.names_a_part()
-        or _number(address.get("league")) == link.league
-        or _number(address.get("season")) == link.season
+        or plain_number(address.get("league")) == link.league
+        or plain_number(address.get("season")) == link.season
     )
 
 

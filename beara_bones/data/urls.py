@@ -11,6 +11,7 @@ from .views import (
     elo_club_api,
     h2h_api,
     how_it_works,
+    link_preview,
     pipeline_activity,
     pipeline_status,
     season_api,
@@ -21,6 +22,7 @@ app_name = "data"
 urlpatterns = [
     path("data", data_page, name="data"),
     path("data/how-it-works", how_it_works, name="how_it_works"),
+    path("data/preview.jpg", link_preview, name="preview"),
     path("data/api/season", season_api, name="season_api"),
     path("data/api/season/tables", season_tables_api, name="season_tables_api"),
     path("data/api/h2h", h2h_api, name="h2h_api"),
