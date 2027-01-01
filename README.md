@@ -96,4 +96,4 @@ To sign in, stop the server and make yourself an account with `uv run python bea
 
 ## Licence
 
-[MIT](LICENSE). The football data and team crests come from API-Football and belong to their owners, so the licence doesn't cover them.
+[MIT](LICENSE). The football data and team crests come from API-Football and belong to their owners, so the licence doesn't cover them. The Inter font in `beara_bones/data/fonts/` is under the [SIL Open Font License](beara_bones/data/fonts/OFL.txt).

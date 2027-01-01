@@ -57,15 +57,15 @@ def _day_of(kick_off: str) -> date:
     return timezone.localtime(datetime.fromisoformat(kick_off)).date()
 
 
-def _number(value: int) -> str:
+def number(value: int) -> str:
     return f"\u2212{-value}" if value < 0 else str(value)  # a real minus sign, as on the page
 
 
 def _points(value: int) -> str:
-    return f"{_number(value)} point{'' if abs(value) == 1 else 's'}"
+    return f"{number(value)} point{'' if abs(value) == 1 else 's'}"
 
 
-def _ordinal(place: int) -> str:
+def ordinal(place: int) -> str:
     suffix = "th" if 10 <= place % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(place % 10, "th")
     return f"{place}{suffix}"
 
@@ -191,8 +191,8 @@ def _club_headline(link: ShareLink, payload: dict[str, Any], final: bool) -> str
     place, points = next((i, row[7]) for i, row in enumerate(payload["table"], start=1) if row[0] == link.team)
     name = _names(payload)[link.team or 0]
     if final:
-        return f"{name} finished {_ordinal(place)}, with {_points(points)}"
-    return f"{name}: {_ordinal(place)} with {_points(points)}"
+        return f"{name} finished {ordinal(place)}, with {_points(points)}"
+    return f"{name}: {ordinal(place)} with {_points(points)}"
 
 
 def _title(link: ShareLink, payload: dict[str, Any]) -> str:

@@ -2,9 +2,7 @@
 Data app views: the football page, its JSON endpoints, crest images and the pipeline controls.
 """
 
-import colorsys
 import logging
-import zlib
 from typing import Any
 from xml.etree.ElementTree import ParseError  # nosec B405 - only the error's name; nothing is parsed here
 
@@ -34,6 +32,7 @@ from .lineage_layout import project_layout
 from .models import Fixture, League, Season, current_seasons_label
 from .pipeline_service import enqueue_pipeline_refresh
 from .pipeline_status import get_pipeline_status
+from .preview_facts import club_colour
 from .serving_models import ServingTeam
 from .serving_payload import (
     club_elo,
@@ -251,8 +250,7 @@ def _team_code(team_id: int, name: str) -> str:
 def _monogram_svg(team_id: int) -> bytes:
     """A round badge with the team's initials, for teams without a stored crest."""
     name = _team_name(team_id)
-    hue = zlib.crc32(name.encode()) % 360 / 360
-    r, g, b = (round(c * 255) for c in colorsys.hls_to_rgb(hue, 0.42, 0.55))
+    r, g, b = club_colour(name)
     initials = escape(_team_code(team_id, name)[:3])
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
