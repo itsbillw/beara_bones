@@ -6,7 +6,7 @@ for that, and whoever waits gives up after seconds. Everybody else gets None at 
 site's own picture as a stand-in. A stand-in is never stored, so the next request tries again.
 
 A new card that borrows the table's picture goes in ``_BORROW_THE_TABLE``. One with a picture of its own needs
-nothing here.
+nothing here, unless it is a chart on the Team tab: ``kind_of`` gives "club" for every link to a club.
 """
 
 import ipaddress

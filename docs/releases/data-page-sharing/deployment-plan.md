@@ -70,7 +70,7 @@ https://itsbillw.eu/data/preview.jpg?league=39&season=2026&show=race
 
 **Step 9.** Paste the season race's link into a WhatsApp chat with yourself. Wait for the picture to appear. Check that it is the season race, and that its leader is the club at the top of the "League table" card. Only then send it. Keep the link.
 
-**If you don't see that:** don't send it. A wrong name: do "Rollback". No picture, or the mascot: it is no reason to go back, as step 7 showed that the site can draw. Tell Claude.
+**If you don't see that:** don't send it. A wrong name: do "Rollback". No picture, or the mascot: it is no reason to go back, as step 7 showed that the site can draw. Tell Claude. With nothing sent, step 12 has no link to use, so leave it out.
 
 **Step 10.** Do this only if the picture in step 9 was right, as a post can't be taken back once it has been seen. Post the same link on Mastodon, where anyone who can see your posts will see it. Then check the picture in the same way.
 
@@ -84,6 +84,8 @@ sudo journalctl -u beara-web --since today | grep "Link preview"
 
 - Healthy: lines such as `Link preview: drew race in 1.8 s`, each under 3 seconds.
 - A line with `stand-in` means that an app got the mascot. Ending in `(busy)`, `(slow)` or `(limit)`, it is normal when many pictures are asked for at once. Ending in `(failed)`, the site couldn't draw: tell Claude.
+- `Link preview: could not make the picture for league …` comes before each `(failed)` line, and belongs to it.
+- `Link preview: could not read a stored picture` means that a stored file is damaged. The site draws the picture again: nothing to do.
 - A slower drawing, or no lines at all: tell Claude.
 
 **Step 12, the next morning.** Take the link you kept in step 9. Change `/data?` in it to `/data/preview.jpg?` and open it. The date on the picture should be newer than the one from step 7. If it isn't, tell Claude. It is no reason to go back, and nothing else waits for this.

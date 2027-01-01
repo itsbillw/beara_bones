@@ -1793,7 +1793,9 @@ Without them, failures are only logged.
 
 **When a page fails,** the message gives the kind of error, the line of code, the page and the running version, and the command that shows the full error in the site's log. The same fault is normally sent once an hour. If the site can't connect to the database, nothing is sent, as a nightly backup may stop it. An Uptime Kuma monitor on `/healthz` reports that (see [Self-deploying](#self-deploying)).
 
-**A message about `data/preview.jpg`** means that the picture for a link to the football page couldn't be made. Its `Page:` line reads `GET /data/preview.jpg`, or `?, address not known` if the fault was in reading the figures. The football page doesn't draw pictures, so look whether it opens as usual. The app that asked got the mascot, the site's usual picture. It wasn't stored, so the next request tries again. The command in the message shows the error. One during a football update can be a false alarm: for a moment the season's figures and its tables came from different publishes. A minute later, open the picture's address, such as `https://example.com/data/preview.jpg?league=39&season=2026&show=race`. A football picture means that all is well.
+**A message about `data/preview.jpg`** means that the picture for a link to the football page couldn't be made. Its `Page:` line reads `GET /data/preview.jpg`. The football page doesn't draw pictures, so look whether it opens as usual. The app that asked got the mascot, the site's usual picture. It wasn't stored, so the next request tries again. The command in the message shows the error. One during a football update can be a false alarm: for a moment the season's figures and its tables came from different publishes. A minute later, open a picture's address, such as `https://example.com/data/preview.jpg?league=39&season=2026&show=race`. A football picture shows only that the site can still draw. The picture of the season race doesn't read the league tables, a stored picture comes back without being drawn, and the message doesn't say which link failed. If the same message comes again after the update (it is sent at most once an hour), tell Claude.
+
+**A message that names `serving_payload.py` on its second line, with `Page: ?, address not known`,** means that a card or some facts are hidden on the football page: the fixtures card, the facts under the league table, or the ratings that two leagues share. The football page can cause it by itself, and a link's picture may still be drawn.
 
 **To see what pictures the site has drawn today:**
 
@@ -1803,6 +1805,7 @@ sudo journalctl -u beara-web --since today | grep "Link preview"
 
 - `Link preview: drew race in 1.8 s`: a picture was drawn, and how long it took. A picture that was already stored writes no line.
 - `Link preview: stand-in for race (busy)`: an app got the mascot. `busy` and `slow` mean that other pictures were being drawn, and `limit` that one visitor asked for more than 20 new pictures in a minute. All three are normal in a rush. `failed` means that drawing went wrong.
+- `Link preview: could not make the picture for league …`: it comes before each `failed` line, and says which league and season. The error follows it in the full log.
 - `Link preview: could not read a stored picture`: its file is damaged. The site draws it again.
 
 Why the site draws these itself, and what limits it: [ADR-0032](adr/0032-the-site-draws-its-own-link-previews.md).
