@@ -1,4 +1,5 @@
-"""Browser tests of the two About pages: they fit any screen, and work with a keyboard alone or without JavaScript.
+"""Browser tests of the two About pages, and of the form behind /about/me. The pages fit any screen, and work with a
+keyboard alone or without JavaScript.
 
 make test-e2e            # or: E2E=1 uv run pytest beara_bones/e2e/test_about_me.py
 """
@@ -8,7 +9,7 @@ from typing import Any
 
 from django.core.management import call_command
 from django.db import models
-from home.models import Course, Job
+from home.models import AboutMe, Course, Job
 from home.tests.test_about_me_page import fill
 from playwright.sync_api import Locator, expect
 
@@ -188,3 +189,46 @@ class AboutMePageTests(AxeTestCase):
             page.goto(self.url(path))
             opacity = page.locator(".blob--one").evaluate("e => Number(getComputedStyle(e).opacity)")
             self.assertLessEqual(opacity, 0.28, path)
+
+
+class AboutMeFormTests(AxeTestCase):
+    """What only a browser can show of the form in the admin."""
+
+    FORM = "/admin/home/aboutme/1/change/"
+
+    def setUp(self) -> None:
+        super().setUp()
+        call_command("seed_demo_about_me", "--force", stdout=StringIO())
+        owner = self.sign_in()
+        owner.is_staff = owner.is_superuser = True
+        owner.save()
+        self.visit(self.FORM)
+
+    def save(self) -> None:
+        self.page.locator("input[name=_save]").first.click()
+        expect(self.page.locator(".messagelist .success")).to_be_visible()
+
+    def test_back_never_puts_older_text_into_a_newer_form(self) -> None:
+        """Back fetches the form anew. A browser then fills in what was typed there, which may be older by now."""
+        intro, shown = self.page.locator("#id_intro"), self.page.locator("#id_shown")
+        intro.fill("Older")
+        self.save()
+        intro.fill("Newer")
+        shown.uncheck()
+        self.save()
+        for _ in range(2):
+            self.page.go_back(wait_until="networkidle")
+            expect(intro).to_have_value("Newer")
+            expect(shown).not_to_be_checked()
+        self.save()
+        me = AboutMe.objects.get()
+        self.assertEqual((me.intro, me.shown), ("Newer", False))
+
+    def test_back_keeps_what_was_not_saved_yet(self) -> None:
+        intro = self.page.locator("#id_intro")
+        intro.fill("Typed")
+        self.visit("/about")
+        self.page.go_back(wait_until="networkidle")
+        expect(intro).to_have_value("Typed")
+        self.save()
+        self.assertEqual(AboutMe.objects.get().intro, "Typed")
