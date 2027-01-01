@@ -1,19 +1,21 @@
 """What the picture of a link to the football page shows, with nothing about how it looks.
 
 data/preview_picture.py draws it. No new football facts (ADR-0006): the published figures are only picked,
-sorted and subtracted.
+sorted, subtracted and, for goals per game, divided, as the page's own chart does.
 """
 
 import colorsys
 import zlib
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
-from .headlines import number, ordinal
+from .headlines import fixtures_page, goals_per_game, latest_ratings, number, ordinal, short_day
 from .share_link import ShareLink, place_of
 
-NAMED = 3  # the lines of the race that have a name
+NAMED = 3  # the lines of the race that have a name, and the most clubs named for one thing
 ROWS = 5
+GAMES = 6
 
 
 @dataclass(frozen=True)
@@ -55,7 +57,33 @@ class Table:
     rows: tuple[Row, ...]
 
 
-Facts = Lines | Table | None
+@dataclass(frozen=True)
+class Game:
+    home: Club
+    middle: str  # the score, or why there is none, or the day
+    away: Club
+
+
+@dataclass(frozen=True)
+class Games:
+    games: tuple[Game, ...]
+    more: int  # how many games there are besides these
+
+
+@dataclass(frozen=True)
+class Dots:
+    """Goals per game, scored then conceded: a dot for each club, and the ones that have a name."""
+
+    dots: tuple[tuple[float, float], ...]
+    named: tuple[tuple[float, float, str], ...]
+
+
+@dataclass(frozen=True)
+class Bars:
+    bars: tuple[tuple[Club, int, float], ...]  # the club, its rating, and its share of the full width
+
+
+Facts = Lines | Table | Games | Dots | Bars | None
 
 
 def club_colour(name: str) -> tuple[int, int, int]:
@@ -65,11 +93,24 @@ def club_colour(name: str) -> tuple[int, int, int]:
 
 
 def _clubs(payload: dict[str, Any]) -> dict[int, Club]:
-    return {team["id"]: Club(team["name"], team["short"][:3], club_colour(team["name"])) for team in payload["teams"]}
+    outside = payload["fixtures"]["clubs"] if payload["fixtures"] else []  # in the play-offs, from another league
+    return {
+        team["id"]: Club(team["name"], team["short"][:3], club_colour(team["name"]))
+        for team in (*payload["teams"], *outside)
+    }
+
+
+def _end(payload: dict[str, Any], k: int) -> str:
+    """The word at the end of an axis that stops at the matchweek in place k."""
+    snapshots, facts = payload["snapshots"], payload["table_facts"]
+    if k < len(snapshots) - 1:
+        return str(snapshots[k][0])
+    # Not the matchweek's own number: a game brought forward makes that one of weeks to come.
+    return "End" if facts and facts["final"] else "Now"
 
 
 def _race(link: ShareLink, payload: dict[str, Any], k: int) -> Lines:
-    clubs, snapshots, facts = _clubs(payload), payload["snapshots"], payload["table_facts"]
+    clubs = _clubs(payload)
     by_place = link.by == "position"
     # Rows are [team, places, points, differences], each list with a value for every matchweek.
     rows = sorted(payload["series"], key=lambda row: row[1][k])
@@ -82,12 +123,7 @@ def _race(link: ShareLink, payload: dict[str, Any], k: int) -> Lines:
             series.append(Series(values, clubs[team].name, label))
         else:
             series.append(Series(values))
-    if k < len(snapshots) - 1:
-        end = snapshots[k][0]
-    else:
-        # Not the matchweek's own number: a game brought forward makes that one of weeks to come.
-        end = "End" if facts and facts["final"] else "Now"
-    return Lines(tuple(series), len(rows) if by_place else 0, "Start", end)
+    return Lines(tuple(series), len(rows) if by_place else 0, "Start", _end(payload, k))
 
 
 def _table(link: ShareLink, payload: dict[str, Any], k: int, tables: dict[str, Any] | None) -> Table:
@@ -107,6 +143,66 @@ def _table(link: ShareLink, payload: dict[str, Any], k: int, tables: dict[str, A
     )
 
 
+def _middle(game: dict[str, Any]) -> str:
+    """What stands between the two clubs: the same cases as the page's card, which has a time, "P" and a dash."""
+    if game["status"] == "PST":
+        return "Postponed"
+    if game["state"] == "cancelled":
+        return "Abandoned" if game["status"] == "ABD" else "Cancelled"
+    if game["hg"] is not None and game["ag"] is not None:
+        return f"{game['hg']}\u2013{game['ag']}"
+    if game["date"] is None or game["status"] == "TBD":
+        return "TBC"
+    return short_day(game["date"])
+
+
+def _fixtures(link: ShareLink, payload: dict[str, Any]) -> Games:
+    clubs, (_title, games) = _clubs(payload), fixtures_page(link, payload)
+    # Undated last; the sort keeps games at the same time in the payload's order, as the page does.
+    games = sorted(games, key=lambda game: (not game["date"], game["date"] and datetime.fromisoformat(game["date"])))
+    return Games(
+        tuple(Game(clubs[game["home"]], _middle(game), clubs[game["away"]]) for game in games[:GAMES]),
+        more=max(0, len(games) - GAMES),
+    )
+
+
+def _attack_defence(payload: dict[str, Any]) -> Dots:
+    clubs, rates = _clubs(payload), goals_per_game(payload)
+    most, fewest = max(scored for _, scored, _ in rates), min(conceded for _, _, conceded in rates)
+    named: list[tuple[int, float, float]] = []
+    for best in ([row for row in rates if row[1] == most], [row for row in rates if row[2] == fewest]):
+        if len(best) <= NAMED:
+            named += [row for row in best if row not in named]
+    return Dots(
+        tuple((scored, conceded) for _, scored, conceded in rates),
+        tuple((scored, conceded, clubs[team].name) for team, scored, conceded in named),
+    )
+
+
+def _ratings(payload: dict[str, Any], ratings: dict[str, Any] | None) -> Bars | None:
+    """None for a season without ratings."""
+    clubs = _clubs(payload)
+    latest = sorted(latest_ratings(payload, ratings), key=lambda row: -row[1])
+    if not latest:
+        return None
+    highest, lowest = latest[0][1], latest[-1][1]
+    return Bars(
+        tuple(
+            # As on the page: the league's lowest has a short bar and not none.
+            (clubs[team], rating, 0.15 + 0.85 * (rating - lowest) / (highest - lowest) if highest > lowest else 1.0)
+            for team, rating in latest[:ROWS]
+        )
+    )
+
+
+def _club(link: ShareLink, payload: dict[str, Any], k: int) -> Lines:
+    places = next(row[1] for row in payload["series"] if row[0] == link.team)
+    won, drawn, lost = next(row[2:5] for row in payload["table"] if row[0] == link.team)
+    line = Series(tuple(places), _clubs(payload)[link.team or 0].name, ordinal(places[k]))
+    note = f"Won {won}, drawn {drawn}, lost {lost}"
+    return Lines((line,), len(payload["series"]), "Start", _end(payload, k), note)
+
+
 def facts_for(
     link: ShareLink,
     payload: dict[str, Any],
@@ -114,16 +210,24 @@ def facts_for(
     tables: dict[str, Any] | None = None,
     ratings: dict[str, Any] | None = None,
 ) -> Facts:
-    """What the picture of a link that read_link made from `payload` shows; None before the first game.
+    """What the picture of a link that read_link made from `payload` shows.
+
+    None before the first game, when only the fixtures have something to show.
 
     `tables` is what season_tables gives, for a view of the table or an earlier matchweek, and `ratings` what
     elo_history gives, for the ratings.
     """
+    if link.show == "fixtures":
+        return _fixtures(link, payload)
     if len(payload["snapshots"]) < 2:
         return None
     k = place_of(link, payload) or len(payload["snapshots"]) - 1
-    if link.team is not None or link.show in ("fixtures", "attack-defence", "ratings"):
-        raise NotImplementedError(f"no picture for {link.query()}")
+    if link.team is not None:
+        return _club(link, payload, k)  # also for its three charts
     if link.show in (None, "race"):
         return _race(link, payload, k)
+    if link.show == "attack-defence":
+        return _attack_defence(payload)
+    if link.show == "ratings" and (bars := _ratings(payload, ratings)):
+        return bars
     return _table(link, payload, k, tables)  # also for the cards without a picture of their own

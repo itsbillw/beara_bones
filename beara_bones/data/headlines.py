@@ -27,6 +27,7 @@ _MONTHS = (
     "November",
     "December",
 )
+_WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _COUNTS = ("Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten")
 _TABLE_VIEWS = {
     "home": "home games",
@@ -55,6 +56,12 @@ def _day(day: date) -> str:
 def _day_of(kick_off: str) -> date:
     """The day of a kick-off in the site's time zone."""
     return timezone.localtime(datetime.fromisoformat(kick_off)).date()
+
+
+def short_day(kick_off: str) -> str:
+    """ "Sat 3 Jan": the day without a time, because the site can't know the reader's time zone."""
+    day = _day_of(kick_off)
+    return f"{_WEEKDAYS[day.weekday()]} {day.day} {_MONTHS[day.month - 1][:3]}"
 
 
 def number(value: int) -> str:
@@ -147,14 +154,18 @@ def _dates(games: list[dict[str, Any]], rearranged: set[int]) -> list[date]:
     return [_day_of(game["date"]) for game in kept or games if game["date"]]
 
 
-def _fixtures_headline(link: ShareLink, payload: dict[str, Any]) -> str:
-    card, matches = payload["fixtures"], payload["matches"]
+def fixtures_page(link: ShareLink, payload: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
+    """The name and the games of the fixtures' page that the link opens, in the payload's order."""
+    card = payload["fixtures"]
     page = link.week if link.week is not None else card["open"]
     if page == "playoffs":
-        title, games = "Play-offs", card["playoffs"]
-    else:
-        title, games = f"Matchweek {page}", [m for m in matches if m["round"] == page]
-    days = _dates(games, {matches[i]["id"] for i in card["rearranged"]})
+        return "Play-offs", card["playoffs"]
+    return f"Matchweek {page}", [match for match in payload["matches"] if match["round"] == page]
+
+
+def _fixtures_headline(link: ShareLink, payload: dict[str, Any]) -> str:
+    title, games = fixtures_page(link, payload)
+    days = _dates(games, {payload["matches"][i]["id"] for i in payload["fixtures"]["rearranged"]})
     return f"{title}: {_date_range(days)}" if days else title
 
 
@@ -163,27 +174,41 @@ def _starts_headline(payload: dict[str, Any]) -> str:
     return f"Starts on {_day(min(days))}" if days else "Not started yet"
 
 
+def goals_per_game(payload: dict[str, Any]) -> list[tuple[int, float, float]]:
+    """Each club that has played, in the table's order: its id, goals scored and goals conceded.
+
+    Per game, so that a game in hand costs nothing.
+    """
+    # Rows are [team, played, won, drawn, lost, scored, conceded, ...].
+    return [(row[0], row[5] / row[1], row[6] / row[1]) for row in payload["table"] if row[1]]
+
+
 def _attack_headline(payload: dict[str, Any], final: bool) -> str:
-    names = _names(payload)
-    # Rows are [team, played, won, drawn, lost, scored, ...]. Goals per game, so a game in hand costs nothing.
-    rates = [(names[row[0]], row[5] / row[1]) for row in payload["table"] if row[1]]
-    best = max(rate for _, rate in rates)
-    return f"{_who([name for name, rate in rates if rate == best])} {'had' if final else 'have'} the best attack"
+    names, rates = _names(payload), goals_per_game(payload)
+    best = max(scored for _, scored, _ in rates)
+    level = [names[team] for team, scored, _ in rates if scored == best]
+    return f"{_who(level)} {'had' if final else 'have'} the best attack"
 
 
-def _ratings_headline(payload: dict[str, Any], ratings: dict[str, Any] | None, final: bool) -> str | None:
-    """None for a season without ratings."""
+def latest_ratings(payload: dict[str, Any], ratings: dict[str, Any] | None) -> list[tuple[int, int]]:
+    """Each club's id and its last rating of the season, for the clubs that have one."""
     year = payload["season"]["year"]
-    latest: list[tuple[str, int]] = []
+    latest = []
     for team in payload["teams"]:
         series = ((ratings or {}).get("teams", {}).get(str(team["id"])) or {}).get("series", [])
         of_season = [rating for _day, season, rating in series if season == year]
         if of_season:
-            latest.append((team["name"], round(of_season[-1])))
+            latest.append((team["id"], round(of_season[-1])))
+    return latest
+
+
+def _ratings_headline(payload: dict[str, Any], ratings: dict[str, Any] | None, final: bool) -> str | None:
+    """None for a season without ratings."""
+    names, latest = _names(payload), latest_ratings(payload, ratings)
     if not latest:
         return None
     highest = max(rating for _, rating in latest)
-    level = [name for name, rating in latest if rating == highest]
+    level = [names[team] for team, rating in latest if rating == highest]
     return f"{_who(level)} {'were' if final else 'are'} rated highest, on {highest}"
 
 
