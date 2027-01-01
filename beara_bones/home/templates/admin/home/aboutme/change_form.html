@@ -6,4 +6,4 @@
   <li><a href="{% url 'home:about_me' %}" class="viewsitelink" target="_blank" rel="noopener">View saved page</a></li>
 {% endblock %}
 
-{% block form_top %}<p class="description">{{ reminder }}</p>{% endblock %}
+{% block form_top %}{% for reminder in reminders %}<p class="description">{{ reminder }}</p>{% endfor %}{% endblock %}

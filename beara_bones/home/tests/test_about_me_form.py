@@ -37,6 +37,11 @@ SHOWN = "Saved. Visitors can see this now."
 HIDDEN = "Saved. Only you can see this."
 SHOW_NEEDS = "Fill this in before you show the page, or untick 'Show this page to visitors'."
 NEEDS_FROM = "Fill in the year it began."
+FOUR_DIGITS = "Use all four digits of the year, such as 2022."
+YEAR_ONLY = "Use only the year, such as 2018."
+WHOLE_NUMBER = "Use a whole number, 0 or higher."
+NOT_SAVED = "Nothing was saved."
+NOT_SAVED_BUT_PUBLIC = "Nothing was saved. Visitors still see the page as it was."
 LINK = "Start with / for a page on this site, or with https:// for another site."
 STALE = (
     "This was saved after you opened it here, perhaps in another window or before you pressed Back. "
@@ -61,6 +66,11 @@ LISTS = {
     "interests": ("title", "text"),
 }
 FIRST_BOXES = ("right_now-0-text", "cards-0-title", "jobs-0-role", "courses-0-title", "interests-0-title")
+# Every box for a number, and what it says to anything else.
+NUMBERS = {
+    **dict.fromkeys(("jobs-0-from_year", "jobs-0-to_year", "courses-0-from_year", "courses-0-to_year"), YEAR_ONLY),
+    **dict.fromkeys(("right_now-0-position", "cards-0-position", "interests-0-position"), WHOLE_NUMBER),
+}
 OPENING = ("name", "role", "bold_line", "bold_line_in_colour", "intro", "tag_1", "tag_2", "tag_3")
 
 Sent = dict[str, str]
@@ -207,6 +217,11 @@ class FormTests(TestCase):
         self.assert_kept(response)
         self.assertEqual(everything_saved(), before)
 
+    def said(self, response: Any) -> list[str]:
+        """What stands at the top of the page, where "Saved" stands after a save."""
+        return [text_of(each) for each, _ in _under(parse_html(response.content.decode()))
+                if each.name == "li" and dict(each.attributes).get("class") in ("success", "error")]  # fmt: skip
+
     def assert_kept(self, response: Any, *, but: str = "") -> None:
         """Every box still holds what was sent, save the one named."""
         still = boxes(response)
@@ -337,6 +352,20 @@ class FormTests(TestCase):
                 self.assertEqual(html.count("Everything here is public once the page is shown."), 1)
                 form = html[html.index('id="aboutme_form"') :]
                 self.assertLess(form.index("Everything here is public"), form.index('name="_save"'))
+            AboutMe.objects.all().delete()
+
+    def test_the_form_warns_before_typing_is_lost(self) -> None:
+        """e2e/test_about_me.py takes the way that this describes."""
+        warning = (
+            "Writing for a while? Keep a copy in your notes. If a sign-in page appears when you press Save, don't sign "
+            "in there. Open a new tab, sign in, then come back and press Back."
+        )
+        for path in (CHANGE, ADD):
+            with self.subTest(path=path):
+                form = Page(self.client.get(path)).find(id="aboutme_form")
+                first = [text_of(each) for each, _ in _under(form) if each.name == "p"][:2]
+                self.assertTrue(first[0].startswith("Everything here is public once the page is shown."), first)
+                self.assertEqual(first[1], warning)
             AboutMe.objects.all().delete()
 
     def test_each_limit_stands_once_under_its_heading(self) -> None:
@@ -582,16 +611,76 @@ class FormTests(TestCase):
             ({"name": "x" * 61}, "name", "This is 61 letters. Shorten it to 60 or fewer."),
             ({"cards-0-link_address": "javascript:alert(1)"}, "cards-0-link_address", LINK),
             ({"cards-0-link_address": "http://example.com"}, "cards-0-link_address", LINK),
-            (
-                {"courses-0-to_year": 20222},
-                "courses-0-to_year",
-                "Use all four digits of the year, such as 2022.",
-            ),
+            ({"courses-0-to_year": 20222}, "courses-0-to_year", FOUR_DIGITS),
+            ({"jobs-0-from_year": 18}, "jobs-0-from_year", FOUR_DIGITS),
+            ({"cards-0-position": -1}, "cards-0-position", WHOLE_NUMBER),
         )
         before = everything_saved()
         for changes, box, message in cases:
             with self.subTest(changes=list(changes), message=message):
                 self.assert_refused(self.post(**changes), message, before, box=box)
+
+    def test_a_box_for_a_number_refuses_words_and_keeps_them(self) -> None:
+        """A box of the kind that takes only numbers drops the words without saying so, and an empty To means now."""
+        before = everything_saved()
+        for box, message in NUMBERS.items():
+            for typed in ("June 2018", "first", "20.18"):
+                with self.subTest(box=box, typed=typed):
+                    response = self.post(**{box: typed})
+                    self.assert_refused(response, message, before, box=box)
+                    attributes = dict(Page(response).find(id=f"id_{box}").attributes)
+                    kind = [attributes.get(name) for name in ("type", "inputmode", "value")]
+                    self.assertEqual(kind, ["text", "numeric", typed])
+
+    def test_spaces_around_a_number_do_no_harm(self) -> None:
+        opened = self.form_as_opened()
+        boxes_with_one = [box.replace("-0-", "-1-") for box in NUMBERS]  # the second job and course have both years
+        numbers = {box: opened[box] for box in boxes_with_one}
+        self.assertNotIn("", numbers.values())
+        self.assert_saved(self.post_as(opened, **{box: f" {number} " for box, number in numbers.items()}))
+        again = self.form_as_opened()
+        self.assertEqual({box: again[box] for box in boxes_with_one}, numbers)
+        self.assert_saved(self.post(**{"jobs-2-to_year": "  "}))
+        self.assertIsNone(Job.objects.get(role="Data analyst").to_year)
+
+    def test_an_empty_box_says_what_to_do(self) -> None:
+        before = everything_saved()
+        for name, thing, needed in (
+            ("right_now", "line", ("position", "label", "text")),
+            ("cards", "card", ("position", "title")),
+            ("jobs", "job", ("role",)),
+            ("courses", "course", ("title",)),
+            ("interests", "interest", ("position", "title")),
+        ):
+            for box in needed:
+                with self.subTest(list=name, box=box):
+                    response = self.post(**{f"{name}-0-{box}": ""})
+                    message = f"Fill this in, or remove this {thing}."
+                    self.assert_refused(response, message, before, box=f"{name}-0-{box}")
+                    self.assertNotContains(response, "This field is required.")
+
+    def test_a_refused_save_says_what_visitors_see(self) -> None:
+        """As the database has it, whatever the form that was sent says."""
+        older = self.form_as_opened()
+        mistake = {"jobs-0-role": ""}
+        for what, shown_now, opened, changes, expected in (
+            ("a mistake", True, None, mistake, NOT_SAVED_BUT_PUBLIC),
+            ("a mistake, and just unticked", True, None, {"shown": None, **mistake}, NOT_SAVED_BUT_PUBLIC),
+            ("a mistake while hidden", False, None, mistake, NOT_SAVED),
+            ("a mistake while hidden, and just ticked", False, None, {"shown": "on", **mistake}, NOT_SAVED),
+            ("an older copy", True, older, {}, NOT_SAVED_BUT_PUBLIC),
+            ("an older copy, unticked", True, older, {"shown": None}, NOT_SAVED_BUT_PUBLIC),
+            ("an older copy, ticked, of a page hidden since", False, older, {}, NOT_SAVED),
+        ):
+            with self.subTest(what=what):
+                AboutMe.objects.update(shown=shown_now, saved_at=timezone.now())
+                response = self.post_as(opened or self.form_as_opened(), **changes)
+                self.assertEqual(self.said(response), [expected])
+                self.assertEqual(self.said(self.client.get(CHANGE)), [])  # only once
+        AboutMe.objects.update(shown=True, name="")  # ticked, but without a name it isn't public
+        self.assertEqual(self.said(self.post(**mistake)), [NOT_SAVED])
+        AboutMe.objects.all().delete()
+        self.assertEqual(self.said(self.post_as(older)), [NOT_SAVED])
 
     def test_what_the_database_would_refuse_never_reaches_it(self) -> None:
         before = everything_saved()

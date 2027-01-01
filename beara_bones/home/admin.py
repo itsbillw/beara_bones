@@ -8,7 +8,7 @@ that it refuses to its log, words and all.
 import hashlib
 import json
 from datetime import datetime
-from typing import Any
+from typing import Any, ClassVar
 
 from django import forms
 from django.contrib import admin, messages
@@ -19,7 +19,7 @@ from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
 
-from .about_me_access import is_public
+from .about_me_access import is_public, is_shown
 from .models import AboutMe, Course, Interest, Job, RightNowLine, WorkCard
 
 SAVE_LOCK_ID = 0x61626F75  # "abou": nothing else in this database may lock it (data/pipeline_service.py has the other)
@@ -27,6 +27,11 @@ SAVE_LOCK_ID = 0x61626F75  # "abou": nothing else in this database may lock it (
 REMINDER = (
     "Everything here is public once the page is shown. Leave out phone numbers, home addresses and anything about "
     "other people. You can describe an employer instead of naming it: a transport company."
+)
+# Signing in on the page that Save then leads to opens a fresh form, without what was typed (ADR-0031).
+KEEP_A_COPY = (
+    "Writing for a while? Keep a copy in your notes. If a sign-in page appears when you press Save, don't sign in "
+    "there. Open a new tab, sign in, then come back and press Back."
 )
 CARD_ADVICE = "A card says most with a link to a real decision, such as why the notes library was removed."
 POSITION_HINT = "Lower numbers come first."
@@ -36,6 +41,9 @@ STALE = (
     "Copy anything new, then open the form again."
 )
 GONE = "This was deleted after you opened it here. Copy anything you need, then open the form again."
+NOT_SAVED = "Nothing was saved."
+STILL_PUBLIC = "Visitors still see the page as it was."
+WHOLE_NUMBER = "Use a whole number, 0 or higher."
 
 
 class WordsField(forms.CharField):
@@ -59,7 +67,34 @@ class WordsField(forms.CharField):
         return attrs
 
 
-WORDS = {models.CharField: {"form_class": WordsField}, models.TextField: {"form_class": WordsField}}
+class NumberField(forms.IntegerField):
+    """A box for a whole number, which refuses anything else beside the box and keeps it there.
+
+    It is an ordinary text box. In one for numbers, a browser drops what it can't read and sends nothing, and an
+    empty To means now: "June 2018" became "to now", and Save said that all was well.
+    """
+
+    default_error_messages = {"invalid": WHOLE_NUMBER, "min_value": WHOLE_NUMBER}
+
+    def __init__(self, **kwargs: Any) -> None:
+        # "numeric" brings up a phone's number keypad. The admin would pass a box for numbers, hence the order.
+        box = forms.TextInput(attrs={"class": "vIntegerField", "inputmode": "numeric"})
+        super().__init__(**{**kwargs, "widget": box})
+
+    def to_python(self, value: Any) -> int | None:
+        return super().to_python(value.strip() if isinstance(value, str) else value)
+
+
+class YearField(NumberField):
+    default_error_messages = {"invalid": "Use only the year, such as 2018."}
+
+
+BOXES: dict[type[models.Field[Any, Any]], dict[str, Any]] = {
+    models.CharField: {"form_class": WordsField},
+    models.TextField: {"form_class": WordsField},
+    models.PositiveSmallIntegerField: {"form_class": NumberField},
+    models.IntegerField: {"form_class": YearField},  # the only other numbers here are years
+}
 
 
 def _as_sent(saved_at: datetime | None) -> str:
@@ -125,7 +160,8 @@ class ListInline(admin.StackedInline):
     extra = 0
     classes = ("collapse",)
     formset = ListFormSet
-    formfield_overrides = WORDS
+    formfield_overrides = BOXES
+    fields: ClassVar[tuple[str, ...]] = ()
     fold_items = False  # whether each entry folds under its own title
     advice = ""  # stands under the list's heading
     last_box = ""  # a box of the form's own that stands at the end of the list
@@ -134,6 +170,7 @@ class ListInline(admin.StackedInline):
     error_messages: dict[str, dict[str, str]] = {}
 
     def get_formset(self, request: HttpRequest, obj: AboutMe | None = None, **kwargs: Any) -> Any:
+        fill_in = {"required": f"Fill this in, or remove this {self.verbose_name}."}
         return super().get_formset(
             request,
             obj,
@@ -141,7 +178,7 @@ class ListInline(admin.StackedInline):
             validate_max=self.has_add_permission(request, obj),
             labels=self.labels,
             help_texts=self.help_texts,
-            error_messages=self.error_messages,
+            error_messages={box: {**fill_in, **self.error_messages.get(box, {})} for box in self.fields},
             **kwargs,
         )
 
@@ -224,7 +261,7 @@ class AboutMeAdmin(admin.ModelAdmin):
     """One entry, so the list and "add" lead to it, and every save stays on it."""
 
     form = AboutMeForm
-    formfield_overrides = WORDS
+    formfield_overrides = BOXES
     inlines = (RightNowInline, WorkCardInline, JobInline, CourseInline, InterestInline)
     save_on_top = True
     fieldsets = (
@@ -298,7 +335,10 @@ class AboutMeAdmin(admin.ModelAdmin):
         obj: AboutMe | None = None,
     ) -> HttpResponse:
         form = context["adminform"].form
-        context["reminder"] = REMINDER
+        context["reminders"] = (REMINDER, KEEP_A_COPY)
+        if request.method == "POST":  # a save that was refused, as any other leads away from here
+            # From the database: the form may hold another tick than the one that visitors live by.
+            self.message_user(request, f"{NOT_SAVED} {STILL_PUBLIC}" if is_shown() else NOT_SAVED, messages.ERROR)
         for entries in context["inline_admin_formsets"]:
             in_sight = _mark_unsaved(entries) or bool(entries.non_form_errors())
             last_box = entries.opts.last_box

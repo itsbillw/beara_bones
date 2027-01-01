@@ -19,6 +19,11 @@ form > .description {
   overflow-wrap: anywhere;
 }
 
+/* Room for "June 2018", so that what is refused shows whole. */
+.vIntegerField {
+  width: 7em;
+}
+
 /* Once ticked, also where the job is folded and its tick can't be seen. */
 .inline-related:has(.delete input:checked) .entry-title {
   text-decoration: line-through;

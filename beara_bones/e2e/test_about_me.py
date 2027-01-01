@@ -8,8 +8,11 @@ import re
 from io import StringIO
 from typing import Any
 
+from django.contrib.auth.models import User
+from django.contrib.sessions.models import Session
 from django.core.management import call_command
 from django.db import models
+from django.utils.crypto import get_random_string
 from home.models import AboutMe, Course, Job
 from home.tests.test_about_me_page import fill
 from playwright.sync_api import Locator, Route, expect
@@ -228,6 +231,27 @@ class AboutMePageTests(AxeTestCase):
         second.locator("summary").click()
         expect(second.locator(".stack-body")).to_be_visible()
 
+    def test_both_pages_print_whole(self) -> None:
+        """Nobody scrolls on paper, so nothing may wait for that. Nor is there a background to colour words with."""
+        context = self.browser.new_context(viewport={"width": 1280, "height": 900})  # with motion, unlike the others
+        self.addCleanup(context.close)
+        page = self._new_page(context)
+        page.emulate_media(media="print")
+        for path in ("/about/me", "/about"):
+            page.goto(self.url(path))
+            sections = page.locator(".reveal")
+            self.assertGreater(sections.count(), 4)
+            faded = sections.evaluate_all(
+                """all => all.filter((each) => getComputedStyle(each).opacity !== "1")
+                  .map((each) => each.getAttribute("aria-labelledby"))"""
+            )
+            self.assertEqual(faded, [], path)
+            see_through = page.locator("main *").evaluate_all(
+                """all => all.filter((each) => getComputedStyle(each).color === "rgba(0, 0, 0, 0)")
+                  .map((each) => each.textContent.trim())"""
+            )
+            self.assertEqual(see_through, [], path)
+
     def test_without_javascript_the_glows_stay_soft_on_a_dark_device(self) -> None:
         context = self._new_context(color_scheme="dark", java_script_enabled=False)
         self.addCleanup(context.close)
@@ -302,6 +326,71 @@ class AboutMeFormTests(AxeTestCase):
         expect(form).to_have_attribute("action", "")
         expect(shown).not_to_be_checked()
 
+    def type_over(self, box: Locator, words: str) -> None:
+        """As a person does: key by key, so that the browser can drop what the box doesn't take."""
+        box.click()
+        self.page.keyboard.press("ControlOrMeta+a")
+        self.page.keyboard.press("Backspace")
+        self.page.keyboard.type(words)
+
+    def test_an_end_date_with_a_month_is_refused_and_kept(self) -> None:
+        self.page.set_viewport_size({"width": 390, "height": 800})
+        for summary in ("Experience", "Data analyst, 2015 to 2018"):
+            self.page.locator("summary", has_text=summary).click()
+        ended = self.page.locator("#id_jobs-2-to_year")
+        self.type_over(ended, "June 2018")
+        self.page.locator("input[name=_save]").first.click()
+        said = self.page.locator(".messagelist")
+        expect(said).to_have_text("Nothing was saved. Visitors still see the page as it was.")
+        expect(self.page.locator("#id_jobs-2-to_year_error")).to_have_text("Use only the year, such as 2018.")
+        expect(ended).to_be_visible()
+        expect(ended).to_have_value("June 2018")
+        self.assertTrue(ended.evaluate("box => box.scrollWidth <= box.clientWidth"), "the box cuts it off")
+        self.visit("/about/me")
+        expect(self.page.locator("#experience .stack-years").nth(2)).to_have_text("2015 to 2018")
+        self.assertNoBrowserErrors()
+
+    def test_a_position_in_words_is_refused_and_kept(self) -> None:
+        self.page.locator("summary", has_text="Interests").click()
+        position = self.page.locator("#id_interests-0-position")
+        self.type_over(position, "first")
+        self.page.locator("input[name=_save]").first.click()
+        expect(self.page.locator("#id_interests-0-position_error")).to_have_text("Use a whole number, 0 or higher.")
+        expect(position).to_have_value("first")
+
+    def test_signing_in_in_another_tab_and_back_brings_the_text_back(self) -> None:
+        """The way that the form itself describes, for when the sign-in has run out."""
+        password = get_random_string(20)
+        owner = User.objects.get(username="e2e")
+        owner.set_password(password)
+        owner.save()
+        self.client.force_login(owner)
+        session = self.client.cookies["sessionid"].value
+        self.context.add_cookies([{"name": "sessionid", "value": session, "url": self.live_server_url}])
+        self.visit(self.FORM)
+        intro, place = self.page.locator("#id_intro"), self.page.locator("#id_jobs-1-place")
+        intro.fill("Typed")
+        for summary in ("Experience", "Data product manager"):
+            self.page.locator("summary", has_text=summary).click()
+        place.fill("Typed too")
+        Session.objects.all().delete()
+        self.page.locator("input[name=_save]").first.click()
+        expect(self.page.locator("#id_password")).to_be_visible()
+
+        tab = self._new_page(self.context)
+        tab.goto(self.url("/admin/"))
+        tab.locator("#id_username").fill("e2e")
+        tab.locator("#id_password").fill(password)
+        tab.locator("input[type=submit]").click()
+        expect(tab.get_by_role("link", name="About me")).to_be_visible()
+
+        self.page.go_back(wait_until="networkidle")
+        expect(intro).to_have_value("Typed")
+        expect(place).to_have_value("Typed too")
+        self.save()
+        self.assertEqual(AboutMe.objects.get().intro, "Typed")
+        self.assertEqual(Job.objects.get(role="Data product manager").place, "Typed too")
+
     def start_on_a_phone(self) -> None:
         AboutMe.objects.all().delete()
         self.page.set_viewport_size({"width": 390, "height": 800})
@@ -317,7 +406,9 @@ class AboutMeFormTests(AxeTestCase):
         reachable = self.page.locator("main :is(input, textarea, select, summary, a, button):visible").all()
         self.assertGreater(len(reachable), 10)
         for each in reachable:
-            each.click(trial=True)  # scrolls to it, and fails if something lies on top
+            # Not where the browser would stop scrolling, which can leave a pixel of the lower edge outside.
+            each.evaluate("element => element.scrollIntoView({ block: 'center' })")
+            each.click(trial=True)  # fails if something lies on top
             expect(each).to_be_in_viewport(ratio=0.99)  # and if an edge is cut off
 
     def test_the_whole_form_can_be_filled_in_on_a_phone(self) -> None:

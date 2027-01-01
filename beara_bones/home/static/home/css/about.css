@@ -792,3 +792,14 @@
 .about-cta .hero-actions {
   justify-content: center;
 }
+
+/* ---------- Print ---------- */
+
+/* Browsers drop backgrounds when printing, which would leave these words invisible. */
+@media print {
+  .about-title-pop,
+  .number-value {
+    background: none;
+    color: inherit;
+  }
+}
