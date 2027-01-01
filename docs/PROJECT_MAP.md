@@ -19,7 +19,7 @@ This file is public. Some security details are left out on purpose and were give
 
 It is the source of [itsbillw.eu](https://itsbillw.eu), a personal website run from a Raspberry Pi (a small, cheap computer) at home. It has:
 
-- **Public pages:** a homepage, an About page, a football page with tables, charts and team pages, and a "How this works" page about the football data. The league table takes off the points that a league took off a club, with a footnote that says why, and marks who won, went up and went down. Each club has a strength rating, on one scale for the Premier League and the Championship, so its line goes on when it moves between them. A "Fixtures and results" card shows a season's games a matchweek at a time, the play-offs, and the clubs that went up and down.
+- **Public pages:** a homepage, an About page, a football page with tables, charts and team pages, and a "How this works" page about the football data. The league table takes off the points that a league took off a club, with a footnote that says why, and marks who won, went up and went down. Each club has a strength rating, on one scale for the Premier League and the Championship, so its line goes on when it moves between them. A "Fixtures and results" card shows a season's games a matchweek at a time, the play-offs, and the clubs that went up and down. A link to a card on the football page opens on that card. Apps show it with a picture and a headline, which the website draws itself ([ADR-0032](adr/0032-the-site-draws-its-own-link-previews.md)). Each card has a Share button that copies its link. There is no data download.
 - **An admin area** for the owner: leagues, seasons and accounts. The way in is the small "Owner sign-in" link at the bottom of every page.
 
 | Part            | What it does                                                                                                            | Where it lives                                             |
@@ -280,3 +280,4 @@ Found by reviewers in December 2026. Most are older than the releases that found
 - On a phone the ratings list cuts club names to a few letters, and at 320 pixels wide it shows none.
 - Footnotes about points don't link to their own source, and Juventus's for January to April 2023 doesn't say that 10 points came off again in May.
 - `itsbillw.eu/data/`, with a slash at the end, gives "Page not found".
+- Opening `/data` with a made-up league number saves an empty set of figures in the store that the real pages use. It holds 1,000 entries, so many such visits could push real ones out, and pages would be slower until they are worked out again. Older than the links and previews. Found by reading only.
