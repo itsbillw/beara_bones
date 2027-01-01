@@ -1,4 +1,8 @@
-# No lost data, pull request 1: decisions made during the build
+# No lost data: decisions made during the build
+
+Two parts: [the restore guide](#pull-request-1-the-restore-guide), which is live, and [the download rule](#pull-request-2-the-download-rule).
+
+## Pull request 1: the restore guide
 
 This is the record of what Claude, as the lead, decided while the restore guide was being built and checked for release, without asking the owner first. Each ruling ends with what it costs if it was wrong. Any of them can be changed.
 
@@ -13,7 +17,7 @@ A1 to A3 are the three tasks of [the plan](../../superpowers/plans/2026-12-29-no
 - **Ruling 21 (a):** a backup file that somebody has tampered with could run commands on the Pi as the site's own user, though not as its administrator. The guide says to use only a file that has always been in your own hands. The security reviewer asks for the owner's yes to this one.
 - **Rulings 32 and 33:** the last small faults that the release check found wait for pull request 2. One of them could mislead somebody who takes two wrong steps after a swap.
 
-## Rulings I made
+### Rulings I made
 
 Word for word, in the order they were made.
 
@@ -53,11 +57,11 @@ Word for word, in the order they were made.
 - Ruling 34: one sentence of stakeholder-summary.md is the qa-engineer's, not the product-advisor's: "a few sentences could be clearer" said too little — cost if wrong: none.
 - Ruling 35: after the owner approved the evidence, one test was mended (`332b272`), because it failed on GitHub: it looked for a configuration file in a place that GitHub's machines move. The guide and everything that runs on the Pi stayed the same, so the approval was not asked for again; the owner was told — cost if wrong: none for the site.
 
-## Deferred minors
+### Deferred minors
 
 Word for word. Line numbers are those of the day on which each was written.
 
-### Still open
+#### Still open
 
 - Task A3: minor (deferred): a restore test in a database server without UTF-8 says that the scratch database "isn't marked as one", which misleads (older code, not from this work).
 - Final review: minor (deferred): `keep` (first block) overwrites a kept file of the same name; two copies without a `name` file are both kept as backup.sql.gz.
@@ -79,7 +83,7 @@ Word for word. Line numbers are those of the day on which each was written.
 - Release check: minor (deferred): after a swap, somebody who types step 3's box again by mistake makes a new `restored_…`, and "Give up" then says GIVEN UP although the first swap still stands (see ruling 31).
 - Release check: minor (deferred): the advice to cut out anything personal from a failed load's lines names only a name and an e-mail address, not a long row of letters and signs.
 
-### Mended since
+#### Mended since
 
 - Task A2: minor (deferred): docs/deployment.md:576 "item 8 if that one sent you here" -> "or item 8 if you have already done step 7". To A3, which mends the guide.
 - Task A2: minor (deferred): docs/deployment.md:565 `R=offsite:beara` has no quotes, so a folder name with a space breaks it. To A3.
@@ -91,3 +95,56 @@ Word for word. Line numbers are those of the day on which each was written.
 - Final review: minor (deferred): "Give up" typed from another folder after the first block would say GIVEN UP and leave the pause on (from reading, not tried). Step 10 guards against that with `ls`, "Give up" doesn't.
 - Final review: minor (deferred): the trial's record doesn't say that three boxes changed after the trial; the deployment plan does.
 - Final review: minor (deferred): step 1's new answer doesn't say that the first block must have printed a name before `touch deploys.log`. Proposed: "If the first block printed a name, and this box still says so: this Pi has never released anything by itself yet."
+
+## Pull request 2: the download rule
+
+The same kind of record for the second half: refusing a football download that has lost games or results. B1 to B8 are the plan's tasks, and B7b is the one for the restore guide's small faults, added by ruling 37.
+
+**This part grows until the build ends.** It was first saved on 1 January 2027, after tasks B1 to B5.
+
+**The ones most worth a look:**
+
+- **Rulings 43 and 56:** there is a rare case in which the message does ask the owner to act: the Pi's football data file has lost a league and no stored copy could be loaded into it. Then the league may be missing from the site.
+- **Ruling 45:** the nightly clean-up counts the games in the stored files themselves and not in the notes beside them. The plan said the opposite. It costs a few seconds a night, and a damaged copy can no longer push out the only full one.
+- **Rulings 49 and 52:** before the line that accepts a smaller download, the look-first command says what it sees. If every club has lost games, it says "DON'T ACCEPT THIS".
+- **Ruling 57:** when several leagues are refused in one night, one message covers all of them. Its words were written during the build, so the owner hasn't approved them one by one.
+
+### Rulings made for the download rule
+
+Word for word, in the order they were made.
+
+- Ruling 36: with `accept`, the numbers that the owner typed are looked at first (`UNDER_ACCEPTED`, also when results went and none were named); an empty answer comes before everything; without `accept`, the plan's order — the owner must read about the number that they typed, not about 5% — cost if wrong: another sentence in the same refusal.
+- Ruling 37: the small faults of the restore guide become a task of their own, B7b, for the platform-engineer, before B8 — B8 is large already, and these change commands that need the guide's own tests — cost if wrong: one more review.
+- Ruling 38: the sentence that asks for ACCEPT_RESULTS changes, in every case where our copy can be read: "The new download has no result for 10 games that have one in our copy. In all, it has 102 games with a result, and ours has 100. To accept that, add ACCEPT_RESULTS=102." (one: "for 1 game that has one") — the plan's sentence could ask the owner to accept lost results while reading as a gain; words by the ux-expert, who was asked; both numbers stay, as the design wants — cost if wrong: one sentence.
+- Ruling 39: a stored copy of the wrong shape is told apart in B2, not in B1: if our copy's outcome file says that it held rows and none can be read from its pages, it counts as unreadable — `contents` can't know what the copy should have held — cost if wrong: a damaged copy would be replaced by any download. To B2's dispatch, with: `comparison.unreadable` already cuts the reason at 200 characters, so B2 passes only the first line (review minor 1).
+- Ruling 40: done in B2, not left to B5: after a refusal (not with check_only) the stage asks the data file whether it holds a passed copy of that league and season, and adds a second failure if it doesn't — the league then leaves the site, and today only the log says so — cost if wrong: one more small query after a refusal.
+- Ruling 41 (changes point 4 of B2's dispatch): our copy is also loaded again when it "can't be read" at the comparison, if the data file lacks it — one read error of the file store would otherwise take a whole league off the site; a damaged copy raises or fails the checks, so it isn't loaded — cost if wrong: a failed load attempt, in the log.
+- Ruling 42: B2's Minors 1 (log the refusal before writing its outcome) and 2 (two lines in the ADR) go into the same round: the first keeps the refusal in the log when the store fails, the second is a document that would be untrue. Minor 3 is deferred.
+- Ruling 43: words for that second failure, from the ux-expert, who was asked. Name: "Our copy couldn't be put back". Detail: "The Pi's football data file has no copy of this league, and our stored copy couldn't be loaded into it. Until the league loads again, it can be missing from the site." (the lead changed "The Pi lost its football data file": the code knows only that the league isn't in it). For B5, in this case only: in place of "The site still shows ours.": "The Pi's football data file has no copy of this league, and ours couldn't be loaded into it. This league may be missing from the site, now or after the next update." In place of the last paragraph: "When you can, type this on the Pi: make rebuild-football. It loads our stored copies again, and may bring the league back. If not, a good download on a later night will. The steps, and what to do if a club has really left or this goes on for three nights: <GUIDE>". "The other 6 leagues are fine" becomes "The other 6 leagues were updated". B4's guide section must give the steps for that command — cost if wrong: words in a rare message. Tell the owner: this case does ask them to act.
+- Ruling 44: the detail of "Our copy couldn't be put back" becomes "The Pi's football data file has no copy of this league, and no stored copy could be loaded into it. Until the league loads again, it can be missing from the site." — "our stored copy" is untrue when the look-up failed for a season that we never had; the reviewer's words — cost if wrong: one word. Done by B4, which touches the same files, with the reviewer's second Minor (take `raising=False` out of tests/test_stages.py, twice). The same change in B5's sentence: "and none could be loaded into it".
+- Ruling 45 (changes the plan's B3, step 3, "Counting reads the outcome file, and the pages only if that lacks results"): the clean-up always counts from the pages, never from the outcome file — a copy whose pages are damaged would else be kept as "the fullest" while the only readable full one is deleted, for good; the design promises the fullest copy, and one that can't be read isn't one; it costs about 14 page reads a night, beside some 1,490 small reads that the listing makes already, and is less code — cost if wrong: a few seconds a night. It also ends Minors 2 and 3. `"results"` then has no reader, so it goes out of the outcome file and `write_outcome` again, before it was ever live (B2's addition).
+- Ruling 46: a `passed` copy with no readable game can't be counted, whatever its outcome says (Minor 1): it always held games, so this is damage. Kept.
+- Ruling 47: ACCEPT_GAMES must be 1 or more, ACCEPT_RESULTS may be 0 (the plan's test refuses "0 or a negative number" for both) — the refusal's own sentence and compare-download can ask for ACCEPT_RESULTS=0, early in a season, and the command must take what it asks for — cost if wrong: none seen, as the number is still typed by hand.
+- Ruling 48: compare-download's last line always names both numbers, so that no second try is needed; it takes no lock, as it only reads. The guide's section also gives the steps for `make rebuild-football`, for the message of ruling 43.
+- Ruling 49 (ux-expert, asked; task-B4-ux.md): before the line to type, `compare_download` says which picture it sees: our copy unreadable; one club lost all its games and every missing game is one of its; every club lost games ("DON'T ACCEPT THIS. …"); anything else. Then always "Only if you're sure the drop is real, type the line below. …" — a ready-made line under a plainly cut-short answer would be copied by reflex; the line stays last, as the plan wants — cost if wrong: words. Two clubs that leave at once get "DON'T": safe, the line is still there.
+- Ruling 50 (ux-expert): the second number counts only games that are still there without their result, and only when other games are missing.
+- Ruling 51 (ux-expert): the owner reads one of three reasons for an unreadable copy: "a stored file is missing or damaged", "the file store didn't answer", or "the log says why"; the log holds the whole error, no longer cut at 200 characters — an error's own text gives the owner nothing to act on; the design's "the message says why" still holds — cost if wrong: one look at the log. The guide's table says what to do for each.
+- Ruling 52 (joins Important 2 and ruling 49): "every missing game is one of Dundalk's" is enough for "the club may have left", also when the club hasn't lost all its games: in mid-season its played games can stand. Only if no single club has a part in every missing game does "every club has lost games" say DON'T ACCEPT THIS. The guide says the same in words: one club far above the rest, or many missing from every club — cost if wrong: words; the line to type stays last in both cases.
+- Ruling 53: B4's Minors 1, 2, 3, 4, 6, 7, 8 and 9 go into the same round, since each is a line or two in files that the round changes anyway, and 1 and 8 can mislead the owner. Minor 5 (a near copy of `_client()` in home/file_store.py) is deferred.
+- Ruling 54 (completes ruling 51): the three reasons are chosen in one function beside the file store's code; the cut at 200 characters then has no use and goes, with the two tests that hold it. So B5 needs no test of a long reason. "Ask Claude" at once if a stored file is missing or damaged, since waiting won't mend it.
+- Ruling 55 (ux-expert, asked; task-B5-ux.md): two rows go above row 1 of the plan's table of last paragraphs. (a) Our copy couldn't be read because a stored file is missing or damaged, also with an empty answer: "Waiting won't mend this. Please ask Claude."; for a current season from the second night on, the night first: "This is the second night. …", "This is night 3. …". (b) A refusal with the numbers that the owner typed (`UNDER_ACCEPTED`): "Nothing was accepted. Before you try again, please look at what is missing: <GUIDE>". An empty answer to an accept run keeps the table's "empty" column — "Nothing to do" is untrue in both cases — cost if wrong: words in two rare messages.
+- Ruling 56: a damaged copy of ours comes before "Our copy couldn't be put back" in the last paragraph: with a damaged copy every later download is refused too, so neither `make rebuild-football` nor a later night helps; only "ask Claude" is true. The middle still says that the league may be missing.
+- Ruling 57 (ux-expert, asked; task-B5-ux-2.md): the words of the message for several refused leagues, and for several whose data file has no copy. The plan had only "one message, a paragraph for each, at most five, then And 3 more., the web address once" — a bad night at the supplier hits all leagues, so this may be the message that comes most — cost if wrong: words. Where the refused ones are seasons of one league, "seasons" stands in place of "leagues", as in the plan's "The other 101 seasons are fine.". For one league whose data file has no copy, the night stands before "When you can, …" from the second night on (criterion 11); for one past season, ux's words for past seasons.
+- Ruling 58 (replaces the plan's "one implementer at a time" and its order B5, B6, B7, B7b, B8): the tasks that touch different files are built at the same time, each on its own files in this same checkout; the lead runs the full suite after each commit. Whatever touches the same files still goes one after the other — the owner asked for work side by side wherever it can't clash, and finds one at a time too slow — cost if wrong: a clash in a file, which shows in git before anything is pushed.
+
+### Minors deferred from the download rule
+
+Word for word.
+
+- Task B1: minor (deferred): `refuse` looks for "no copy" three times; treating None as an empty Contents at the top would remove most of it.
+- Task B1: minor (deferred): `contents` raises TypeError for {"response": 5} and skips other wrong shapes.
+- Task B2: minor (deferred): four near-identical write_outcome calls in run_league_season; a local helper would shorten it.
+- Task B3: minor (deferred): a copy that has lost some of its games inside a file that is still valid JSON counts as smaller; `rows` could be the alarm (fewer readable games than rows: can't be counted). Very unlikely.
+- Task B4: minor (deferred): `compare_download._client()` nearly repeats `_client()` in beara_bones/home/file_store.py.
+- Task B4: minor (deferred): log the traceback of an unreadable copy, not only the error's text.
+- Task B4: minor (deferred): a refused page that is valid JSON of another shape reads as "The new download is empty". Harmless.
