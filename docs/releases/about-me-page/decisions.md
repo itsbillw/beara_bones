@@ -1,15 +1,16 @@
-# About me page: decisions made during the build
+# About me page: decisions made during the build and the release check
 
-This is the record of what Claude, as the lead, decided while the page was being built, without asking the owner first. Each ruling ends with what it costs if it was wrong. Any of them can be changed.
+This is the record of what Claude, as the lead, decided while the page was being built and checked, without asking the owner first. Each ruling ends with what it costs if it was wrong. Any of them can be changed.
 
-The eight tasks are those of [the plan](../../superpowers/plans/2027-01-01-about-me-page.md). The "fix wave" is the one round of mends after the review of the whole branch. The papers and reviews that some lines name are the build's working papers, which aren't in the repository.
+The eight tasks are those of [the plan](../../superpowers/plans/2027-01-01-about-me-page.md). The "fix wave" is the one round of mends after the review of the whole branch. Rulings 31 to 38 come from the release check, whose findings are in [evidence.md](evidence.md). The papers and reviews that some lines name are the build's working papers, which aren't in the repository.
 
 **The ones most worth a look:**
 
-- **Ruling 17:** a sign-in lasts two weeks. If it runs out while the form is open, a job or line that was just added can be lost. Opening the form could make the sign-in last longer, but that makes the admin a little less safe. That is for the owner to decide.
+- **Ruling 17:** a sign-in lasts two weeks. If it runs out while the form is open, a job or line that was just added can be lost. Opening the form could make the sign-in last longer, but that makes the admin a little less safe. That is for the owner to decide. Since the release check, the form warns about it (Ruling 31).
 - **Ruling 9:** while the database is stopped, `/about/me` says "a short break" also when the page is hidden. So a stranger could learn that the address exists, never what is on it.
 - **Rulings 11, 12 and 14:** three small choices about how the page looks: where the second tag on the portrait sits, which job is open at first, and very wide tags on very small phones. Look at them in the preview.
 - **Rulings 18 and 19:** after a refused save, the form opens every section that holds something not saved yet. The limits, such as "Up to 3 cards.", always stand under the headings.
+- **Rulings 33 and 36:** small points that the release check found, and that wait for later. One example: with a dark setting, the page prints in pale grey.
 - **Rulings 3 and 4:** the tests ran on a slightly older database and browser than the pull request's own checks use. So read those checks before merging.
 
 ## Not checked
@@ -60,6 +61,14 @@ Word for word, in the order they were made.
 - Ruling 28: an account with only the right to change the About me entry gets the preview too. The design says "with the right to see the About me entry", and whoever may change it sees it in the form already. — If wrong: one condition.
 - Ruling 29: everything that the final review set aside ("Declined to judge", 12 lines) stays set aside, for the reasons it gives. — The design, the plan or an earlier ruling settles each. — If wrong: a later change.
 - Ruling 30: two deferred points go along, as their files are open anyway: the icon box in the test of what the database would refuse (Task 5), and the tick box's label in the restore guide's test (Task 7).
+- Ruling 31: mended now, before the pull request, as conditions: an end date typed with a month was dropped by the browser, and the page then said "to now" (quality 1); the form warns what to do when a sign-in page appears (ease of use 1); a refused save says that nothing was saved, and whether visitors still see the page (ease of use 2); the guide's part 4 points to "untick first" (ease of use 3); the search by hand goes word by word, with and without accents (security 1); the plan points to the release plan's better check of the database's log (hosting 1); ADR-0031 names the site's own log too (hosting 3). — Each is a condition or guards a false statement in public. — If wrong: a few lines each.
+- Ruling 32: mended along with them, though nobody made it a condition: the page prints whole, instead of blank below the opening (ease of use 4); "This field is required." and the stock words about numbers say what to write (quality 3, ease of use 6), as the design asks; .gitignore covers every SQLite file (security 4). — A hiring manager may save the page as a PDF, and the rest is a few words. — If wrong: a few lines each.
+- Ruling 33: left for later: "open the form again" as a link (ease of use 5); where the mistake is, said at the top (6, first half); "characters" in place of "letters", and "Add a line" in an empty list (7); the hide box that also works on the older version, in the guide (hosting 2): the release plan and the pull request have it, and the guide's own goes away with an undo; two names of temporary folders in the plan review, which is kept word for word (security 5). — None misleads or loses anything. — If wrong: a later change of a few lines each.
+- Ruling 34: the unasked changes in that round stay, if the second look agrees: a print rule for the coloured words and the big numbers on /about, wider number boxes (a phone showed "June 201"), and the phone test that centres each box before measuring. — The first two finish what was asked; the third keeps its limit. — If wrong: a few lines each.
+- Ruling 35: one more sentence on the form, "Then check the tick box, and add any new job or line again.", and one in the guide's "Hide the About me page in a hurry" about a refused save. — Three of the four met the same gap: who hides the page with an ended sign-in and follows the form's advice leaves it public. — If wrong: two sentences.
+- Ruling 36: left for later: pale grey text when printing with a dark setting; the home page's own print (landing.css), not tried; the technical message for a position above 32767; "delete" in place of "remove" for saved lines. — None loses or misleads. — If wrong: a few lines each.
+- Ruling 37: the form's new sentence names the box, in the qa-engineer's own words, changed by me and not by an implementer. — "Check the tick box" can be read as "tick it", which would publish a hidden page. — If wrong: one sentence. Commit f5d3514; suite stopped on 4e4dff2 and started again on it.
+- Ruling 38: a browser test of the football page that fails at times on a busy computer (`test_a_league_s_season_without_ratings_has_no_average`) stays as it is. — It fails on the live version too, this change doesn't touch it, and a test isn't made more patient in passing. — If wrong: a check on the pull request has to be run again.
 
 ## Deferred minors
 
