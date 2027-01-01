@@ -459,6 +459,25 @@
   font-weight: 800;
 }
 
+/* A link to a card stops at its title; keep it clear of the sticky site header. */
+.fd-card-title,
+.fd-subhead[data-card] {
+  scroll-margin-top: calc(var(--header-h, 64px) + 1rem);
+}
+
+/* In the title that a link opens on: it stays in one piece, on a line of its own if need be. */
+.fd-card-season {
+  display: inline-block;
+  color: var(--color-text-muted);
+  font-weight: 600;
+  text-transform: none; /* a chart's heading on the Team tab is in capitals */
+  letter-spacing: normal;
+}
+
+.fd-card-title .fd-card-season {
+  font-size: 0.95rem;
+}
+
 .fd-card-sub {
   margin: 0.2rem 0 0;
   font-size: 0.9rem;
@@ -860,7 +879,49 @@
   background: var(--fd-ucl);
 }
 
+/* The button hangs below the matchweek, so that the slider and the table stay put when it shows. */
+.fd-mw-box {
+  position: relative;
+}
+
+.fd-mw-box .fd-latest {
+  position: absolute;
+  top: 100%;
+  right: 0;
+}
+
+.fd-latest {
+  min-height: 1.5rem;
+  white-space: nowrap;
+}
+
+/* Buttons that look like links. */
+.fd-latest,
+.fd-fix-jump {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.fd.is-playing .fd-latest {
+  display: none;
+}
+
+.fd-table-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.75rem;
+}
+
 .fd-mw {
+  display: block;
   min-width: 9.5rem;
   font-family: var(--fd-font-display);
   font-weight: 800;
@@ -899,6 +960,11 @@
 
 .fd-table abbr {
   text-decoration: none;
+}
+
+/* Rows that only keep the space until an earlier matchweek's, or another view's, have come. */
+.fd-table .is-waiting {
+  visibility: hidden;
 }
 
 .fd-table tbody tr {
@@ -1107,6 +1173,14 @@ tr.fd-zone--rel .fd-col-pos {
     min-width: 6.5rem;
     font-size: 0.9rem;
   }
+
+  .fd-latest {
+    min-height: 2.75rem;
+  }
+
+  .fd-mw-box .fd-latest {
+    margin-top: -0.5rem; /* its words stay clear of the card's edge */
+  }
 }
 
 /* Phones: the three-letter code, no Played column, tighter columns and smaller form
@@ -1207,7 +1281,7 @@ tr.fd-zone--rel .fd-col-pos {
   }
 
   /* This table scrolls sideways on a phone anyway; keep room for the crest and code. */
-  .fd-proj-table .fd-col-team {
+  .fd-proj .fd-col-team {
     min-width: 4.75rem;
   }
 
@@ -1345,15 +1419,6 @@ tr.fd-zone--rel .fd-col-pos {
   grid-area: jump;
   justify-self: end;
   min-height: 2.75rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-accent);
-  font: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .fd-fix-list {
@@ -2411,8 +2476,29 @@ tr.fd-zone--rel .fd-col-pos {
 }
 
 /* Team names truncate (as in the league table); on narrow screens the table scrolls. */
-.fd-proj-table {
+.fd-proj .fd-table {
   min-width: 620px;
+}
+
+/* A table that nobody sees keeps the space until the projection is in, and the message is over it. */
+.fd-proj.is-waiting > * {
+  visibility: hidden;
+}
+
+.fd-proj.is-waiting > .fd-muted {
+  position: absolute;
+  visibility: visible;
+}
+
+/* Without ratings a projection says nothing about them, but the words leave their room. */
+.fd-card:has(.fd-proj.is-unrated .fd-proj-note) .fd-card-sub::after {
+  content: ", starting from pre-season Elo";
+  visibility: hidden;
+}
+
+.fd-proj.is-unrated .fd-proj-note:last-child::after {
+  content: " and each team's pre-season Elo";
+  visibility: hidden;
 }
 
 /* Above the columns that start off a narrow screen; hidden where the whole table fits. */
@@ -2423,13 +2509,13 @@ tr.fd-zone--rel .fd-col-pos {
   text-align: right;
 }
 
-.fd-proj-table .fd-col-team {
+.fd-proj .fd-col-team {
   width: 28%;
   max-width: 0;
   text-align: left;
 }
 
-.fd-proj-table .fd-team-link {
+.fd-proj .fd-team-link {
   max-width: 100%;
 }
 
@@ -2578,7 +2664,8 @@ tr.fd-zone--rel .fd-col-pos {
 
 /* ------------------------------------------------------------ Elo */
 
-.fd-elo-row {
+.fd-elo-row,
+.fd-elo-waiting {
   display: grid;
   grid-template-columns: 1.6rem minmax(0, 1fr) minmax(3rem, 30%) 2.8rem 2.6rem;
   align-items: center;
@@ -2586,6 +2673,21 @@ tr.fd-zone--rel .fd-col-pos {
   padding: 0.3rem 0.4rem;
   border-radius: 8px;
   font-size: 0.88rem;
+}
+
+/* A message stands over empty rows, as many as there will be ratings, if there are to be any. */
+.fd-elo-waiting {
+  visibility: hidden;
+}
+
+.fd-elo-list .fd-muted:not(:only-child) {
+  position: absolute;
+}
+
+/* The ratings' own caption is longer. About this much goes after the one that waits for it. */
+.fd-card:has(.fd-elo-waiting) .fd-card-sub::after {
+  content: " in the Premier League and Championship, on one scale. The average club in this league is on 1500. Change is over this season.";
+  visibility: hidden;
 }
 
 .fd-elo-row:nth-child(odd) {

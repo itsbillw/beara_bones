@@ -13,7 +13,13 @@ import {
   signed,
   teamButton,
 } from "./dom.js";
-import { lastIndex, resultOf, standings, zoneFor } from "./model.js";
+import {
+  currentTable,
+  lastIndex,
+  resultOf,
+  standings,
+  zoneFor,
+} from "./model.js";
 import { setFocus } from "./race.js";
 import {
   deductionText,
@@ -39,25 +45,27 @@ export function loadTables() {
     encodeURIComponent(data.league.id) +
     "&season=" +
     encodeURIComponent(data.season.year);
-  fetch(url, { headers: { Accept: "application/json" } })
-    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-    .then((tables) => {
-      // Every view at every matchweek, or none.
-      const complete = ["overall", "home", "away", "form", "ht"].every(
-        (view) =>
-          tables[view] && tables[view].length === model.snapshots.length,
-      );
-      if (!complete) return Promise.reject("incomplete");
-      model.tablesLoading = false;
-      if (state.model !== model) return; // a season since switched away from
-      model.tables = tables;
-      if (model.tablesWanted) renderTable(false);
-    })
-    .catch(() => {
-      model.tablesLoading = false;
-      if (state.model !== model || !model.tablesWanted) return;
-      emit("tables:failed");
-    });
+  state.coming.push(
+    fetch(url, { headers: { Accept: "application/json" } })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((tables) => {
+        // Every view at every matchweek, or none.
+        const complete = ["overall", "home", "away", "form", "ht"].every(
+          (view) =>
+            tables[view] && tables[view].length === model.snapshots.length,
+        );
+        if (!complete) return Promise.reject("incomplete");
+        model.tablesLoading = false;
+        if (state.model !== model) return; // a season since switched away from
+        model.tables = tables;
+        if (model.tablesWanted) renderTable(false);
+      })
+      .catch(() => {
+        model.tablesLoading = false;
+        if (state.model !== model || !model.tablesWanted) return;
+        emit("tables:failed");
+      }),
+  );
 }
 
 let rowNodes = new Map();
@@ -71,14 +79,15 @@ export function clearTable() {
 export function renderTable(animate) {
   const model = state.model;
   const tbody = document.querySelector("#fd-table tbody");
-  const rows = standings(state.k, state.tableView);
+  let rows = standings(state.k, state.tableView);
+  // An earlier matchweek or another view, before the tables have landed: they draw it.
+  model.tablesWanted = !rows;
   if (!rows) {
-    // An earlier matchweek or another view, before the tables have landed: they draw it.
-    model.tablesWanted = true;
     if (!model.tables && !model.tablesLoading) loadTables();
-    return;
+    if (rowNodes.size) return;
+    rows = currentTable(); // nobody sees these: they keep the space
   }
-  model.tablesWanted = false;
+  tbody.classList.toggle("is-waiting", model.tablesWanted);
   const latest = state.k === lastIndex();
   const overall = state.tableView === "overall";
   const prevPos = new Map();

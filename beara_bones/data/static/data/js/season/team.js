@@ -233,7 +233,11 @@ export function renderTeam() {
       el(
         "div",
         { class: "fd-team-insight" },
-        el("h4", { class: "fd-subhead", text: "Projected finish" }),
+        el("h4", {
+          class: "fd-subhead",
+          "data-card": "finish",
+          text: "Projected finish",
+        }),
         el("div", { id: "fd-team-proj" }),
       ),
       el(
@@ -248,7 +252,13 @@ export function renderTeam() {
 
   const cols = el("div", { class: "fd-team-cols" });
   const left = el("div", { class: "fd-team-col fd-team-col--fill" });
-  left.appendChild(el("h4", { class: "fd-subhead", text: "League position" }));
+  left.appendChild(
+    el("h4", {
+      class: "fd-subhead",
+      "data-card": "position",
+      text: "League position",
+    }),
+  );
   left.appendChild(positionSparkline(id));
   left.appendChild(el("h4", { class: "fd-subhead", text: "Last ten" }));
   left.appendChild(formTiles(stats.results.slice(-10), id));
@@ -270,6 +280,7 @@ export function renderTeam() {
       { class: "fd-team-elo" },
       el("h4", {
         class: "fd-subhead",
+        "data-card": "rating",
         text: "Elo rating, every stored season",
       }),
       el("div", { id: "fd-team-elo" }),
@@ -579,7 +590,12 @@ function h2hPanel(id, stats) {
       "aria-live": "polite",
     }),
   );
-  setTimeout(loadH2h, 0);
+  // Once the box is on the page.
+  state.coming.push(
+    new Promise((done) => {
+      setTimeout(() => done(loadH2h()), 0);
+    }),
+  );
   return wrap;
 }
 
@@ -613,7 +629,7 @@ function loadH2h() {
     encodeURIComponent(a) +
     "&b=" +
     encodeURIComponent(b);
-  fetch(url, { headers: { Accept: "application/json" } })
+  return fetch(url, { headers: { Accept: "application/json" } })
     .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
     .then((data) => {
       if (ticket !== h2hRequest) return;

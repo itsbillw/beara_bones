@@ -1,5 +1,5 @@
 import { state } from "./state.js";
-import { pressed, root } from "./dom.js";
+import { root, setRaceGroup, setRaceMode, setTableView } from "./dom.js";
 import { buildModel, currentTable, lastIndex } from "./model.js";
 import { hideFixtures, renderFixtures } from "./fixtures.js";
 import { renderKpis } from "./kpis.js";
@@ -16,8 +16,13 @@ import { loadElo } from "./elo.js";
 import { scheduleProjection } from "./projection.js";
 import { renderGrid } from "./grid.js";
 
-export function init(data) {
+/* Show a season, set as the link that opened the page says (page_state in data/share_link.py). Resolves once
+   everything that the season loads has come or failed. */
+/** @param {any} data @param {any} [link] */
+export function init(data, link = {}) {
   state.data = data;
+  state.coming = [];
+  document.querySelector(".fd-card-season")?.remove();
   const facts = data.table_facts;
   data.table_facts = checkedFacts(facts);
   if (facts && !data.table_facts)
@@ -33,17 +38,17 @@ export function init(data) {
 
   state.model = buildModel(data);
   state.projection = null;
+  if (link.by) setRaceMode(link.by);
+  if (link.clubs) setRaceGroup(link.clubs);
+  if (link.table) setTableView(link.table);
+  if (link.against) state.h2hOpponent = link.against;
   const htButton = document.querySelector('[data-table-view="ht"]');
   htButton.hidden = !state.model.hasHt;
   if (!state.model.hasHt && state.tableView === "ht") {
-    state.tableView = "overall";
-    pressed(
-      "[data-table-view]",
-      document.querySelector('[data-table-view="overall"]'),
-    );
+    setTableView("overall");
   }
   clearTable();
-  state.k = lastIndex();
+  state.k = link.k ?? lastIndex();
   state.t = state.k;
   const wanted = Number(
     root.dataset.team || new URL(window.location.href).searchParams.get("team"),
@@ -63,7 +68,7 @@ export function init(data) {
 
   // First, so that the key figures can tell whether the card shows.
   try {
-    renderFixtures();
+    renderFixtures(link.page);
   } catch (error) {
     hideFixtures(error);
   }
@@ -79,7 +84,15 @@ export function init(data) {
   renderRecords();
   renderGrid();
   renderGameState();
-  scheduleProjection(loadElo());
+  const ratings = loadElo();
+  state.coming.push(ratings);
+  scheduleProjection(ratings);
   root.classList.add("is-ready");
   loadTables();
+  return everythingIn(state.coming);
+}
+
+/* A part may ask for another on its way, which then joins the list. */
+async function everythingIn(coming) {
+  for (const part of coming) await part.catch(console.error);
 }

@@ -14,6 +14,7 @@ export function scheduleProjection(eloReady) {
   const box = clear(document.getElementById("fd-proj"));
   if (model.played.length < model.ids.length / 2) {
     sub.textContent = "";
+    box.className = "fd-proj";
     box.appendChild(
       el("p", {
         class: "fd-muted",
@@ -22,20 +23,21 @@ export function scheduleProjection(eloReady) {
     );
     return;
   }
-  sub.textContent = "Simulating the rest of the season…";
-  // Once the Elo history is in (teams start from their pre-season rating), and after
-  // first paint: the simulation takes a moment and nothing else waits on it.
-  const forModel = model;
-  Promise.resolve(eloReady)
-    .catch(() => null)
-    .then((elo) => {
-      setTimeout(() => {
-        if (state.model !== forModel) return;
-        state.projection = computeProjection(forModel, preseasonElo(elo));
-        renderProjection();
-        renderTeamProjection();
-      }, 30);
-    });
+  state.coming.push(project(model, eloReady));
+}
+
+/* The space at once. The projection once the Elo history is in (teams start from their pre-season rating), and
+   after first paint: the simulation takes a moment and nothing else waits on it. */
+async function project(model, eloReady) {
+  renderProjection(computeProjection(model, null, 1), true);
+  const elo = await eloReady;
+  await new Promise((done) => {
+    setTimeout(done, 30);
+  });
+  if (state.model !== model) return;
+  state.projection = computeProjection(model, preseasonElo(elo));
+  renderProjection(state.projection);
+  renderTeamProjection();
 }
 
 /* Each team's Elo rating going into the shown season, or null without the history. */
@@ -51,7 +53,7 @@ function preseasonElo(elo) {
   return out;
 }
 
-function computeProjection(model, elo) {
+function computeProjection(model, elo, runs = SIM_RUNS) {
   const fit = Models.fitStrengths(model.played, model.ids, elo);
   // xPts rates this season's performances alone, so it leaves the Elo prior out.
   const xpts = Models.expectedPoints(
@@ -71,7 +73,7 @@ function computeProjection(model, elo) {
         table,
         remaining,
         model.ids,
-        SIM_RUNS,
+        runs,
         (state.data.league.id || 1) * 10000 + (state.data.season.year || 0),
       )
     : null;
@@ -126,20 +128,23 @@ function oddsText(p) {
   return `${Math.round(p * 100)}%`;
 }
 
-function renderProjection() {
-  const proj = state.projection;
+/* `waiting` draws one that nobody sees, for the space that the real one will need. */
+/** @param {any} proj @param {boolean} [waiting] */
+function renderProjection(proj, waiting) {
   const model = state.model;
   const box = clear(document.getElementById("fd-proj"));
   const sub = document.getElementById("fd-proj-sub");
   const facts = state.data.table_facts;
   const ids = model.ids.slice();
+  const prior = waiting || proj.fit.eloPrior;
+  box.className = `fd-proj${waiting ? " is-waiting" : prior ? "" : " is-unrated"}`;
   if (proj.sim) {
     sub.textContent =
       SIM_RUNS.toLocaleString() +
       " simulations of the " +
       proj.remaining +
       " games left, from a goals model of each team's attack and defence" +
-      (proj.fit.eloPrior ? ", starting from pre-season Elo" : "") +
+      (prior ? ", starting from pre-season Elo" : "") +
       ". Each run also varies team strength by how sure the model is of it. Bars show the middle 80% of final points.";
     ids.sort(
       (a, b) =>
@@ -256,7 +261,7 @@ function renderProjection() {
   if (proj.sim)
     notes.push(
       "A model, not a crystal ball: it knows only this season's goals" +
-        (proj.fit.eloPrior ? " and each team's pre-season Elo" : "") +
+        (prior ? " and each team's pre-season Elo" : "") +
         ", nothing about injuries, transfers or form swings." +
         (facts
           ? " Expected points are compared with the points won on the pitch."
@@ -264,7 +269,7 @@ function renderProjection() {
     );
   const table = el(
     "table",
-    { class: "fd-table fd-proj-table" },
+    { class: `fd-table${waiting ? "" : " fd-proj-table"}` },
     el("thead", null, head),
     body,
   );
@@ -273,15 +278,22 @@ function renderProjection() {
     proj.sim &&
     el("p", { class: "fd-proj-scroll", text: "scroll for chances" });
   append(box, [
+    waiting &&
+      el("p", {
+        class: "fd-muted",
+        text: "Simulating the rest of the season…",
+      }),
     hint,
     wrap,
     notes.map((text) => text && el("p", { class: "fd-proj-note", text: text })),
   ]);
   if (!hint) return;
   // How wide the table is depends on the league's headings and on the screen.
-  const sizes = new ResizeObserver(() => {
+  const fit = () => {
     hint.hidden = wrap.scrollWidth <= wrap.clientWidth;
-  });
+  };
+  fit(); // now too, or the cards below would jump
+  const sizes = new ResizeObserver(fit);
   sizes.observe(wrap);
   sizes.observe(table);
 }

@@ -1,0 +1,562 @@
+"""Browser tests of links to one part of the football page, over the made-up story.
+
+E2E=1 uv run pytest beara_bones/e2e/test_sharing.py
+"""
+
+import re
+from collections.abc import Callable
+from typing import Any
+
+from data.headlines import words_for
+from data.preview_facts import Games, facts_for
+from data.serving_payload import season_payload
+from data.share_link import read_link
+from data.tests.test_share_link import ADDRESSES
+from playwright.sync_api import Locator, Route, expect
+from playwright.sync_api import TimeoutError as TooLate
+
+from .test_fixtures_card import NOW, StoryTestCase
+from .test_smoke import BrowserTestCase
+
+BASE = "/data?league=39&season=2025"
+SEASON = "Premier League 2025/26"
+WIDTHS = (1280, 390)
+
+LINKS: list[tuple[str, dict[str, str]]] = [  # what the address adds to BASE&show=, and what must then be so
+    (
+        "race&week=6&by=position&clubs=top",
+        {"#fd-scrub": "6", "[data-race-mode=position]": "true", "[data-race-group=top]": "true"},
+    ),
+    ("race&week=12", {"#fd-scrub": "8"}),  # matchweek 12 has one early game, so it is the eighth in the list
+    ("table&week=3&table=away", {"#fd-scrub": "3", "[data-table-view=away]": "true"}),
+    ("fixtures&week=5", {"#fd-fixtures-pick": "5", "#fd-scrub": "8"}),
+    ("projection", {}),
+    ("game-state", {}),
+    ("ratings", {}),
+    ("attack-defence", {}),
+    ("records", {}),
+    ("grid", {}),
+]
+CLUB_LINKS = (("", "club"), ("&show=finish", "finish"), ("&show=position", "position"), ("&show=rating", "rating"))
+
+RATINGS = re.compile(r"/data/api/elo\?")
+TABLES = re.compile(r"/data/api/season/tables\?")
+HEAD_TO_HEAD = re.compile(r"/data/api/h2h\?")
+LANDING = re.compile(r"/season/landing\b")
+
+# Some browsers don't steady the page when something above grows. Chrome does, which could hide a fault of ours.
+NO_HELP = """document.addEventListener("readystatechange", () => {
+    document.documentElement.style.overflowAnchor = "none";
+});"""
+FRAMES = """() => new Promise((done) => {
+    let left = 4;
+    const next = () => (left-- ? requestAnimationFrame(next) : done());
+    next();
+})"""
+# How far a title is under the header, and whether the page is at its very end.
+PLACE = """title => {
+    const header = document.getElementById("site-header").getBoundingClientRect();
+    return {
+        gap: title.getBoundingClientRect().top - header.bottom,
+        atEnd: scrollY + innerHeight >= document.documentElement.scrollHeight - 1,
+    };
+}"""
+UNDER_THE_HEADER = f"""title => {{
+    const {{ gap, atEnd }} = ({PLACE})(title);
+    return gap >= 0 && (gap <= 32 || atEnd);
+}}"""
+
+
+class OpeningALinkTests(StoryTestCase):
+    """The page opens on the card that the link names, set as it says, and stays there until somebody touches it."""
+
+    # --- Helpers ---------------------------------------------------------------
+
+    def follow(self, adds: str, width: int = 1280, base: str = BASE) -> None:
+        """Open a link, as from a chat."""
+        self._seed_season()
+        self.page.set_viewport_size({"width": width, "height": 900})
+        self.page.goto("about:blank")  # so that a link to the same page is opened afresh
+        self.page.goto(self.url(f"{base}{adds}"), wait_until="domcontentloaded")
+        expect(self.page.locator("#fd.is-ready")).to_be_attached()
+
+    def title(self, card: str) -> Locator:
+        """The title of a card, or of one of the Team tab's charts."""
+        return self.page.locator(f"section[data-card={card}] h2, h4[data-card={card}]")
+
+    def hold(self, address: re.Pattern[str]) -> list[Route]:
+        """Hold back the answers from an address. Returns them as they are asked for."""
+        held: list[Route] = []
+        self.page.route(address, held.append)
+        return held
+
+    def let_in(self, held: list[Route]) -> None:
+        """Let the answers through, and wait until the page has everything."""
+        for route in held:
+            route.continue_()
+        self.everything_in()
+
+    def everything_in(self) -> None:
+        expect(self.page.locator(".fd-proj-table")).to_be_attached()
+        self.page.wait_for_load_state("networkidle")
+        self.page.evaluate(FRAMES)
+
+    def assert_landed(self, card: str) -> None:
+        title = self.title(card)
+        expect(title).to_be_focused()
+        try:
+            self.page.wait_for_function(UNDER_THE_HEADER, arg=title.element_handle())
+        except TooLate:
+            self.fail(f"the title of {card} isn't under the header: {title.evaluate(PLACE)}")
+        expect(title).to_be_in_viewport()
+
+    def scrolled(self) -> float:
+        return float(self.page.evaluate("scrollY"))
+
+    def push(self) -> None:
+        """Make the card above much taller, as a late part of the page would."""
+        height = "document.body.offsetHeight"
+        before = self.page.evaluate(height)
+        self.page.evaluate(
+            """() => {
+                const card = document.querySelector("[data-card=projection]");
+                card.style.paddingBottom = `${parseFloat(getComputedStyle(card).paddingBottom) + 800}px`;
+            }"""
+        )
+        # With reduced motion every change of style is a very short transition, so it may take some frames.
+        self.page.wait_for_function(f"expected => {height} === expected", arg=before + 800)
+        self.page.evaluate(FRAMES)
+
+    def wheel(self, by: int) -> None:
+        """Turn the wheel over the page, and wait until the page has moved."""
+        before = self.scrolled()
+        self.page.mouse.move(200, 400)
+        self.page.mouse.wheel(0, by)
+        self.page.wait_for_function("y => Math.abs(scrollY - y) < 2", arg=before + by)
+
+    # --- Landing ---------------------------------------------------------------
+
+    def assert_every_link_lands(self, width: int) -> None:
+        links = [(f"&show={adds}", adds.split("&")[0], sets) for adds, sets in LINKS]
+        links += [(f"&view=team&team=1{adds}", card, {}) for adds, card in CLUB_LINKS]
+        held = self.hold(RATINGS)
+        for adds, card, sets in links:
+            with self.subTest(adds):
+                held.clear()
+                self.follow(adds, width)
+                self.assert_landed(card)
+                expect(self.title(card)).to_contain_text(SEASON)
+                self.let_in(held)
+                self.assert_landed(card)
+                for control, value in sets.items():
+                    if control.startswith("#"):
+                        expect(self.page.locator(control)).to_have_value(value)
+                    else:
+                        expect(self.page.locator(control)).to_have_attribute("aria-pressed", value)
+        self.assertNoBrowserErrors()
+
+    def test_every_link_opens_on_its_card_on_a_computer(self) -> None:
+        self.assert_every_link_lands(1280)
+
+    def test_every_link_opens_on_its_card_on_a_phone(self) -> None:
+        self.assert_every_link_lands(390)
+
+    def test_a_link_sets_the_whole_card(self) -> None:
+        """Not only the buttons: the race's sentence, the table's rows and the words on both."""
+        self.follow("&show=race&week=6&by=position&clubs=top")
+        expect(self.page.locator("[data-card=race] .fd-card-sub")).to_contain_text("League position after every")
+        expect(self.page.locator("#fd-mw")).to_have_text("Matchweek 6")
+        expect(self.page.locator(".fd-race-line.is-muted")).to_have_count(2)  # all but the top six of eight
+        self.follow("&show=table&week=3&table=away")
+        expect(self.page.locator("#fd-table-sub")).to_have_text(re.compile("^After matchweek 3 · Away games only"))
+        expect(self.page.locator("#fd-table tbody tr")).to_have_count(8)
+        expect(self.page.locator("#fd-table tbody tr").first).to_be_visible()
+        self.assertNoBrowserErrors()
+
+    def test_a_link_to_the_play_offs(self) -> None:
+        self.follow("&show=fixtures&week=playoffs", base="/data?league=40&season=2024")
+        expect(self.page.locator("#fd-fixtures-pick")).to_have_value("playoffs")
+        self.assert_landed("fixtures")
+        # They are where the card opens anyway, so once more with a matchweek.
+        self.follow("&show=fixtures&week=4", base="/data?league=40&season=2024")
+        expect(self.page.locator("#fd-fixtures-pick")).to_have_value("4")
+        self.assertNoBrowserErrors()
+
+    def test_a_link_to_a_club_and_an_opponent(self) -> None:
+        self.follow("&view=team&team=1&against=3")
+        expect(self.page.locator("#fd-h2h-select")).to_have_value("3")
+        expect(self.page.locator("#fd-h2h-select option:checked")).to_have_text("Chelsea")
+        expect(self.page.locator("#fd-h2h-body")).to_contain_text("Chelsea")
+        self.assertNoBrowserErrors()
+
+    def test_another_season_is_shown_as_usual(self) -> None:
+        self.follow("&show=race&week=6")
+        expect(self.title("race")).to_have_text(f"The season race {SEASON}")
+        self.pick(39, 2024)
+        expect(self.title("race")).to_have_text("The season race")
+        expect(self.page.locator("#fd-scrub")).to_have_value("14")
+        self.assertNoBrowserErrors()
+
+    def test_a_page_without_a_card_opens_at_the_top(self) -> None:
+        landing: list[str] = []
+        self.page.on("request", lambda request: LANDING.search(request.url) and landing.append(request.url))
+        for adds in ("", "&team=1", "&view=team", "&show=nonsense"):
+            with self.subTest(adds):
+                self.follow(adds)
+                self.everything_in()
+                self.assertEqual(landing, [], "a script that only a link needs")
+                self.assertEqual(self.scrolled(), 0)
+                self.assertTrue(self.page.evaluate("document.activeElement === document.body"))
+                expect(self.page.locator("h2, h4").filter(has_text=SEASON)).to_have_count(0)
+        self.assertNoBrowserErrors()
+
+    def test_an_old_link_to_the_fixtures_still_jumps_there(self) -> None:
+        """A # goes before the card that the address names, as it always did."""
+        for adds in ("#fd-fixtures", "&show=grid#fd-fixtures"):
+            with self.subTest(adds):
+                self.follow(adds)
+                self.everything_in()
+                self.on_screen(self.page.locator("#fd-fixtures-title"))
+                expect(self.title("grid")).not_to_be_focused()
+        self.assertNoBrowserErrors()
+
+    def test_nonsense_in_the_address_breaks_nothing(self) -> None:
+        for address, _ in ADDRESSES:
+            with self.subTest(address):
+                self.errors.clear()
+                self.follow(f"&{address}")
+                self.everything_in()
+                self.assertNoBrowserErrors()
+
+    # --- Staying there, and letting go -----------------------------------------
+
+    def assert_lets_go(self, act: Callable[[], object]) -> None:
+        """Once somebody has done this, nothing that arrives moves the page."""
+        for width in WIDTHS:
+            with self.subTest(width=width):
+                self.follow("&show=attack-defence", width)
+                self.assert_landed("attack-defence")
+                act()
+                self.page.evaluate(FRAMES)
+                there = self.scrolled()
+                self.push()
+                self.assertEqual(self.scrolled(), there)
+
+    def test_the_wheel_lets_go(self) -> None:
+        self.page.add_init_script(NO_HELP)
+        self.hold(RATINGS)
+        self.assert_lets_go(lambda: self.wheel(-150))
+
+    def test_a_tap_lets_go(self) -> None:
+        self.page = self._new_page(self._new_context(has_touch=True))
+        self.addCleanup(self.page.context.close)
+        self.page.add_init_script(NO_HELP)
+        self.hold(RATINGS)
+        self.assert_lets_go(lambda: self.title("attack-defence").tap())
+
+    def test_a_key_lets_go(self) -> None:
+        self.page.add_init_script(NO_HELP)
+        self.hold(RATINGS)
+        self.assert_lets_go(lambda: self.page.keyboard.press("a"))
+
+    def test_a_dragged_scroll_bar_lets_go(self) -> None:
+        self.page.add_init_script(NO_HELP)
+        self.hold(RATINGS)
+        self.assert_lets_go(lambda: self.page.evaluate("scrollBy(0, -150)"))
+
+    def test_a_visitor_who_scrolled_first_is_left_alone(self) -> None:
+        """The script that goes to the card may come late on a slow connection."""
+        held = self.hold(LANDING)
+        self.follow("&show=grid")
+        self.wheel(300)
+        self.let_in(held)
+        expect(self.title("grid")).to_contain_text(SEASON)  # so the script has run
+        self.assertEqual(self.scrolled(), 300)
+        self.assertNoBrowserErrors()
+
+    def test_it_holds_on_until_everything_is_in_and_no_longer(self) -> None:
+        self.page.add_init_script(NO_HELP)
+        held = self.hold(RATINGS)
+        for width in WIDTHS:
+            with self.subTest(width=width):
+                held.clear()
+                self.follow("&show=attack-defence", width)
+                self.assert_landed("attack-defence")
+                self.push()
+                self.assert_landed("attack-defence")
+                self.let_in(held)
+                self.assert_landed("attack-defence")
+                self.page.wait_for_timeout(1000)  # it may take a moment to let go, and no longer
+                there = self.scrolled()
+                self.push()
+                self.assertEqual(self.scrolled(), there)
+        self.assertNoBrowserErrors()
+
+    def test_the_head_to_head_may_come_last(self) -> None:
+        """It is above the club's rating chart, and comes on its own."""
+        self.page.add_init_script(NO_HELP)
+        held = self.hold(HEAD_TO_HEAD)
+        for width in WIDTHS:
+            with self.subTest(width=width):
+                held.clear()
+                self.follow("&view=team&team=1&show=rating", width)
+                expect(self.page.locator("#fd-team-elo svg").first).to_be_attached()
+                expect(self.page.locator("#fd-team-proj svg")).to_be_attached()
+                self.page.wait_for_timeout(1000)  # longer than it takes to let go once the rest is in
+                self.assert_landed("rating")
+                before = self.page.evaluate("document.body.offsetHeight")
+                # Arsenal never met their next opponents, Leeds (11), in the story. Against Chelsea (3) the box is tall.
+                held[0].continue_(url=held[0].request.url.replace("b=11", "b=3"))
+                self.everything_in()
+                expect(self.page.locator(".fd-h2h-summary")).to_be_attached()
+                self.assertGreater(self.page.evaluate("document.body.offsetHeight"), before + 50)
+                self.assert_landed("rating")
+        self.assertNoBrowserErrors()
+
+    # --- The space that late parts need ------------------------------------------
+
+    def heights(self) -> dict[str, float]:
+        script = "card => document.querySelector(`[data-card=${card}]`).getBoundingClientRect().height"
+        return {card: self.page.evaluate(script, card) for card in ("projection", "ratings")}
+
+    def assert_steady(self, answer: Callable[[Route], None], words: str) -> None:
+        """Scroll first and then answer for the ratings: what was under the header is still there."""
+        self.page.add_init_script(NO_HELP)
+        held = self.hold(RATINGS)
+        for width in WIDTHS:
+            with self.subTest(width=width):
+                held.clear()
+                self.follow("&show=attack-defence", width)
+                self.assert_landed("attack-defence")
+                self.wheel(60)
+                title = self.title("attack-defence")
+                there, heights = title.evaluate(PLACE)["gap"], self.heights()
+                answer(held[0])
+                self.everything_in()
+                expect(self.page.locator("#fd-elo")).to_contain_text(words)
+                self.assertAlmostEqual(title.evaluate(PLACE)["gap"], there, delta=24)
+                for card, height in self.heights().items():
+                    self.assertAlmostEqual(height, heights[card], delta=24, msg=card)
+
+    def test_the_page_is_steady_when_the_ratings_come(self) -> None:
+        self.assert_steady(lambda route: route.continue_(), "Arsenal")
+        self.assertNoBrowserErrors()
+
+    def test_the_page_is_steady_when_the_ratings_fail(self) -> None:
+        self.assert_steady(lambda route: route.fulfill(status=500), "Couldn't load the ratings just now.")
+
+    def test_the_page_is_steady_when_there_are_no_ratings(self) -> None:
+        def none(route: Route) -> None:
+            ratings = route.fetch().json()
+            route.fulfill(json=ratings | {"teams": {}})
+
+        self.assert_steady(none, "No ratings for this season yet.")
+        self.assertNoBrowserErrors()
+
+    def test_the_page_is_steady_when_an_earlier_table_comes(self) -> None:
+        self.page.add_init_script(NO_HELP)
+        held = self.hold(TABLES)
+        for width in WIDTHS:
+            with self.subTest(width=width):
+                held.clear()
+                self.follow("&show=race&week=6", width)
+                self.assert_landed("race")
+                expect(self.page.locator("#fd-table").get_by_role("button", name="Arsenal")).to_have_count(0)
+                self.wheel(60)
+                there = self.title("fixtures").evaluate(PLACE)["gap"]
+                self.let_in(held)
+                expect(self.page.locator("#fd-table").get_by_role("button", name="Arsenal")).to_be_visible()
+                self.assertAlmostEqual(self.title("fixtures").evaluate(PLACE)["gap"], there, delta=24)
+        self.assertNoBrowserErrors()
+
+    def test_the_space_is_empty_for_screen_readers(self) -> None:
+        held = self.hold(RATINGS)
+        self.follow("&show=projection")
+        cards = self.page.locator("[data-card=projection], [data-card=ratings]")
+        for role in ("button", "row", "table"):
+            expect(cards.get_by_role(role)).to_have_count(0)
+        expect(cards.get_by_role("listitem")).to_have_text("Loading ratings…")
+        expect(self.page.get_by_text("Simulating the rest of the season…")).to_be_visible()
+        self.let_in(held)
+        expect(cards.get_by_role("row")).to_have_count(9)
+        expect(cards.get_by_role("listitem")).to_have_count(8)
+        expect(self.page.get_by_text("Simulating the rest of the season…")).to_have_count(0)
+        self.assertNoBrowserErrors()
+
+    def test_a_season_not_started_keeps_no_space(self) -> None:
+        self.hold(RATINGS)
+        for width in WIDTHS:
+            self.follow("", width, base="/data?league=78&season=2025")
+            expect(self.page.locator("#fd-elo")).to_have_text("Loading ratings…")
+            expect(self.page.locator("#fd-proj")).to_contain_text("Projections start once")
+            for card, height in self.heights().items():
+                with self.subTest(card=card, width=width):
+                    if card == "projection" or width == 390:  # on a computer the ratings are as high as their neighbour
+                        self.assertLess(height, 160)
+        self.assertNoBrowserErrors()
+
+    def test_a_fault_in_the_projection_costs_only_that_card(self) -> None:
+        def broken(route: Route) -> None:
+            script = route.fetch().text()
+            start = "export function fitStrengths("
+            self.assertIn(start, script)
+            fault = "export function fitStrengths() { throw new Error('made up'); }\nfunction unused("
+            route.fulfill(content_type="text/javascript", body=script.replace(start, fault))
+
+        self.page.route("**/goals_model*.js", broken)
+        self.follow("&show=grid")
+        expect(self.page.locator("#fd-elo").get_by_role("button", name="Arsenal")).to_be_visible()
+        expect(self.page.locator("#fd-table tbody tr")).to_have_count(8)
+        self.page.wait_for_load_state("networkidle")
+        self.assert_landed("grid")
+        self.assertTrue(self.errors and all("made up" in error for error in self.errors), self.errors)
+
+    def test_no_space_is_left_over_from_another_season(self) -> None:
+        """Neither from one whose ratings never came, nor from one still waiting for them."""
+        held = self.hold(RATINGS)
+        self.follow("", base="/data?league=78&season=2025")
+        height = self.heights()["projection"]
+        for answer in ("none", "late"):
+            with self.subTest(answer):
+                held.clear()
+                self.follow("")
+                expect(self.page.get_by_text("Simulating the rest of the season…")).to_be_visible()
+                if answer == "none":
+                    held[0].fulfill(status=500)
+                    self.everything_in()
+                self.pick(78, 2025)
+                message = self.page.locator("#fd-proj").get_by_text("Projections start once")
+                expect(message).to_be_visible()
+                self.assertEqual(self.heights()["projection"], height)
+                expect(message).to_have_css("position", "static")
+
+    # --- Coming back -------------------------------------------------------------
+
+    def assert_where_it_was(self, there: float) -> None:
+        """The page is where the visitor left it, not at the grid's title, and the grid still says its season."""
+        self.everything_in()
+        try:
+            self.page.wait_for_function("y => Math.abs(scrollY - y) <= 24", arg=there)
+        except TooLate:
+            self.fail(f"left at {there}, back at {self.scrolled()}")
+        expect(self.title("grid")).to_contain_text(SEASON)
+
+    def leave_the_grid(self) -> float:
+        # On the real clock: with a fixed one, Playwright also hides from the page how the visitor came.
+        self.page = BrowserTestCase._new_page(self, self._new_context())
+        self.addCleanup(self.page.context.close)
+        self.follow("&show=grid")
+        self.assertEqual(self.page.evaluate("performance.getEntriesByType('navigation')[0].type"), "navigate")
+        self.everything_in()
+        self.assert_landed("grid")
+        self.wheel(-600)
+        self.page.evaluate(FRAMES)
+        return self.scrolled()
+
+    def test_reloading_stays_where_the_visitor_was(self) -> None:
+        there = self.leave_the_grid()
+        self.page.reload()
+        self.assert_where_it_was(there)
+        self.assertNoBrowserErrors()
+
+    def test_the_back_button_goes_to_where_the_visitor_was(self) -> None:
+        there = self.leave_the_grid()
+        # Not a click of the mouse, which would scroll up to the link first.
+        with self.page.expect_navigation(url="**/data/how-it-works"):
+            self.page.get_by_role("link", name="How this works").evaluate("link => link.click()")
+        self.page.go_back()
+        self.assert_where_it_was(there)
+        self.assertNoBrowserErrors()
+
+    def test_what_the_address_names_is_still_set_after_reloading(self) -> None:
+        self.follow("&show=race&week=6&by=position")
+        self.page.reload()
+        expect(self.page.locator("#fd.is-ready")).to_be_attached()
+        expect(self.page.locator("#fd-scrub")).to_have_value("6")
+        expect(self.page.locator("[data-race-mode=position]")).to_have_attribute("aria-pressed", "true")
+        self.assertNoBrowserErrors()
+
+    # --- "Show the latest" ---------------------------------------------------------
+
+    def latest(self, card: str) -> Locator:
+        return self.page.locator(f"[data-card={card}]").get_by_text("Show the latest", exact=True)
+
+    def assert_offered(self, offered: bool) -> None:
+        for card in ("race", "table"):
+            expect(self.latest(card)).to_be_visible(visible=offered)
+
+    def test_show_the_latest(self) -> None:
+        for width in WIDTHS:
+            for card in ("race", "table"):
+                with self.subTest(width=width, card=card):
+                    self.follow(f"&show={card}&week=3", width)
+                    self.assert_offered(True)
+                    box = self.latest(card).bounding_box()
+                    assert box is not None
+                    self.assertGreaterEqual(min(box["width"], box["height"]), 24 if width == 1280 else 44)
+                    self.latest(card).focus()
+                    self.page.keyboard.press("Enter")
+                    self.assert_offered(False)
+                    expect(self.page.locator("#fd-scrub")).to_have_value("8")
+                    if width == 1280:  # a phone has room for the matchweek only
+                        expect(self.page.locator("#fd-mw")).to_contain_text("latest")
+                    expect(self.page.locator("#fd-table-sub")).to_have_text("As it stands")
+                    expect(self.title(card)).to_be_focused()
+                    self.on_screen(self.title(card))
+        self.assertNoBrowserErrors()
+
+    def test_the_slider_offers_the_latest_and_moves_nothing(self) -> None:
+        places = """() => ["fd-scrub", "fd-table-title"].map(
+            (id) => document.getElementById(id).getBoundingClientRect().top + scrollY
+        )"""
+        for width in WIDTHS:
+            with self.subTest(width=width):
+                self.follow("", width)
+                self.assert_offered(False)
+                before = self.page.evaluate(places)
+                self.page.locator("#fd-scrub").fill("5")
+                self.assert_offered(True)
+                self.assertEqual(self.page.evaluate(places), before)
+                self.page.locator("#fd-scrub").fill("8")
+                self.assert_offered(False)
+        self.assertNoBrowserErrors()
+
+    def test_the_latest_is_not_offered_while_the_race_plays(self) -> None:
+        self.follow("&show=race&week=3")
+        self.assert_offered(True)
+        self.page.get_by_role("button", name="Play the season").click()
+        self.assert_offered(False)
+        self.page.get_by_role("button", name="Pause").click()
+        self.assert_offered(True)
+        self.assertNoBrowserErrors()
+
+    # --- The picture and the card ------------------------------------------------
+
+    def test_the_picture_and_the_fixtures_card_agree(self) -> None:
+        """The same games in the same order, with the same scores and days, as a visitor in Madrid sees them."""
+        for league, season, week in ((39, 2025, "7"), (39, 2025, "6"), (39, 2025, "8"), (40, 2024, "playoffs")):
+            with self.subTest(league=league, week=week):
+                self.follow(f"&show=fixtures&week={week}", base=f"/data?league={league}&season={season}")
+                card = self.page.locator("#fd-fixtures")
+                expect(card.locator("#fd-fixtures-pick")).to_have_value(week)
+                shown: list[Any] = card.locator("#fd-fixtures-list > li").evaluate_all(
+                    """rows => rows.map(row => {
+                        const words = (name) => row.querySelector(name).textContent;
+                        const middle = words(".fd-fix-mid");
+                        return [
+                            words(".fd-fix-side--home .fd-team-full"),
+                            middle.includes("–") ? middle : words(".fd-fix-day"),
+                            words(".fd-fix-side--away .fd-team-full"),
+                        ];
+                    })"""
+                )
+                payload = season_payload(league, season)
+                found = read_link({"show": "fixtures", "week": week}, payload, None)
+                assert found is not None
+                picture = facts_for(found[0], payload)
+                assert isinstance(picture, Games)
+                self.assertEqual([[g.home.name, g.middle, g.away.name] for g in picture.games], shown[:6])
+                self.assertEqual(picture.more, max(0, len(shown) - 6))
+                dates = words_for(found[0], payload, NOW.date()).headline.split(": ")[1]
+                expect(card.locator("#fd-fixtures-sub")).to_have_text(re.compile(f"^{dates} · "))
+        self.assertNoBrowserErrors()

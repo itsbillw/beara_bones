@@ -25,7 +25,8 @@
  * with textContent (the el() helper), never innerHTML.
  *
  * This file names every module, so the browser fetches them all at once instead of finding
- * them one level at a time. No module may import one that imports it back (see events.js).
+ * them one level at a time. Only landing.js isn't here: a visitor without a link to a card
+ * never needs it. No module may import one that imports it back (see events.js).
  */
 import "./events.js";
 import "./state.js";
@@ -52,9 +53,13 @@ import "./controls.js";
 import { init } from "./start.js";
 
 const initial = document.getElementById("fd-season-data");
+const named = document.getElementById("fd-link");
+const link = named ? JSON.parse(named.textContent) : undefined;
 
-init(
+const loaded = init(
   initial
     ? JSON.parse(initial.textContent)
     : { matches: [], teams: [], league: {}, season: {} },
+  link,
 );
+if (link) import("./landing.js").then(({ land }) => land(link.show, loaded));

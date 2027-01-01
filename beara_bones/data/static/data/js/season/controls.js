@@ -1,19 +1,14 @@
 import { state } from "./state.js";
-import { pressed, root } from "./dom.js";
+import { root, setRaceGroup, setRaceMode, setTableView } from "./dom.js";
 import { lastIndex } from "./model.js";
 import { applyRaceHighlight, buildRace } from "./race.js";
 import { renderTable } from "./table.js";
-import { pause, setupPlayer } from "./player.js";
+import { pause, setupPlayer, showLatest } from "./player.js";
 import { init } from "./start.js";
 
 document.querySelectorAll("[data-race-mode]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    state.raceMode = btn.dataset.raceMode;
-    pressed("[data-race-mode]", btn);
-    document.getElementById("fd-race-title").nextElementSibling.textContent =
-      state.raceMode === "position"
-        ? "League position after every matchweek, with the table zones behind. Hover a line for the result behind each step."
-        : "Every team's points, matchweek by matchweek. Hover a line for the result behind each step.";
+    setRaceMode(btn.dataset.raceMode);
     if (state.raceMode === "position" && state.k < 1) {
       state.k = Math.min(1, lastIndex());
       state.t = state.k;
@@ -25,17 +20,22 @@ document.querySelectorAll("[data-race-mode]").forEach((btn) => {
 
 document.querySelectorAll("[data-race-group]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    state.raceGroup = btn.dataset.raceGroup;
-    pressed("[data-race-group]", btn);
+    setRaceGroup(btn.dataset.raceGroup);
     applyRaceHighlight();
   });
 });
 
 document.querySelectorAll("[data-table-view]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    state.tableView = btn.dataset.tableView;
-    pressed("[data-table-view]", btn);
+    setTableView(btn.dataset.tableView);
     renderTable(true);
+  });
+});
+
+document.querySelectorAll("[data-show-latest]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    showLatest();
+    btn.closest(".fd-card").querySelector(".fd-card-title").focus(); // the button has gone
   });
 });
 

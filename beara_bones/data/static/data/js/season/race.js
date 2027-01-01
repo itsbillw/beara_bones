@@ -98,6 +98,7 @@ export function buildRace() {
   const grid = svg("g", { class: "fd-race-grid" });
   if (state.raceMode === "position") {
     model.zones.forEach((z) => {
+      if (z.from > model.ids.length) return; // not all the clubs are in the games yet
       const y0 =
         sc.y(z.from) - sc.innerH / Math.max(model.ids.length - 1, 1) / 2;
       const y1 = sc.y(z.to) + sc.innerH / Math.max(model.ids.length - 1, 1) / 2;

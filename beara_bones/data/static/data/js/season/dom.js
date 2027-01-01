@@ -181,8 +181,28 @@ export function pct(part, whole) {
   return whole ? `${Math.round((part / whole) * 100)}%` : "–";
 }
 
-export function pressed(selector, active) {
-  document.querySelectorAll(selector).forEach((b) => {
-    b.setAttribute("aria-pressed", String(b === active));
+/* Press one button of a group. */
+function press(group, value) {
+  document.querySelectorAll(`[${group}]`).forEach((b) => {
+    b.setAttribute("aria-pressed", String(b.getAttribute(group) === value));
   });
+}
+
+export function setRaceMode(mode) {
+  state.raceMode = mode;
+  press("data-race-mode", mode);
+  document.getElementById("fd-race-title").nextElementSibling.textContent =
+    mode === "position"
+      ? "League position after every matchweek, with the table zones behind. Hover a line for the result behind each step."
+      : "Every team's points, matchweek by matchweek. Hover a line for the result behind each step.";
+}
+
+export function setRaceGroup(group) {
+  state.raceGroup = group;
+  press("data-race-group", group);
+}
+
+export function setTableView(view) {
+  state.tableView = view;
+  press("data-table-view", view);
 }
