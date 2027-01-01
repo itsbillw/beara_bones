@@ -179,6 +179,9 @@ dbt_checks/.user.yml
 # Django file cache (football dashboard)
 beara_bones/cache/
 
+# A local database. It may hold what somebody typed, and this repo is public.
+beara_bones/db.sqlite3
+
 # Nothing writes here any more. An old copy of the site may still hold private files from the
 # learning vault (removed, ADR-0030), and this repo is public.
 beara_bones/media/
