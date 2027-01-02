@@ -20,7 +20,10 @@ When reviewing a plan:
 
 When checking finished work:
 
-1. Run the full test suite yourself and read the output.
+1. Read the saved output of the full test suite. Check that it is complete, that
+   nothing failed, what was skipped, and that it ran on the commit you are
+   checking. Don't run the full suite again: run the tests for this work yourself.
+   If the saved output is missing, cut short or from other code, that is a BLOCK.
 2. For each criterion, find the test, confirm it tests the real behaviour and not
    a stand-in, and record the proof.
 3. Use the running product like a real person, if it can be run here. Then use it

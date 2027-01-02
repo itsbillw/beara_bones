@@ -12,23 +12,28 @@ Run this when a build is finished and before a pull request is opened.
    happened, and everything is committed and pushed. If not, say what is missing
    and stop.
 
-2. Run the full test suite now, on this version. Save the command and the closing
-   lines of its output. If anything fails, stop and report it.
+2. Find the full test run from the end of the build. If it ran on this commit, or
+   only docs/releases/ has changed since, use it. Otherwise run the full suite now.
+   Save the whole output to a file, with the command and the commit. If anything
+   failed, stop and report it.
 
 3. Round one: does it work? Send these four subagents at the same time: qa-engineer,
    security-reviewer, platform-engineer, ux-expert. Give each the paths to the
    design, the plan, docs/releases/<slice>/decisions.md, docs/PROJECT_MAP.md and
-   docs/STAKEHOLDERS.md, plus the branch to compare against. Say "This is a release
-   check." Don't share your own opinion of the work. Ask the platform-engineer to
-   write the deployment plan as well. If nothing users see has changed, leave out
-   the ux-expert and say so.
+   docs/STAKEHOLDERS.md, plus the branch to compare against and the saved output of
+   the full suite. Say "This is a release check. Run only the tests you need, not
+   the full suite." Don't share your own opinion of the work. Ask the
+   platform-engineer to write the deployment plan as well. If nothing users see has
+   changed, leave out the ux-expert and say so.
 
 4. For every BLOCK, send the fix to the specialist who owns that area, with a test
-   that proves it. Then send the fix back to the reviewer who raised it. Do this
-   at most twice. If something is still blocked after that, stop and explain it. If
-   a fix would change the approved design, ask the person first.
+   that proves it. Then send the fix back to the reviewer who raised it: continue
+   that same subagent, which already knows the work, rather than start a new one. Do
+   this at most twice. If something is still blocked after that, stop and explain it.
+   If a fix would change the approved design, ask the person first.
 
-5. If anything was fixed, run the full test suite again.
+5. If anything was fixed, run the full test suite once more, after the last fix and
+   not after each one. Start it in the background and write step 6 meanwhile.
 
 6. Write docs/releases/<slice>/evidence.md with:
    - The test command and result, and the exact version (commit) tested

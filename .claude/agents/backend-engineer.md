@@ -27,6 +27,8 @@ If other parts of the product rely on what you're changing, keep the old
 behaviour working or flag it before you go further.
 
 Write the failing test first. Cover failure cases as well as success.
+Run the tests of the area you changed, not the full suite: the lead runs that.
+Start the quick checks that fit your change at the same time.
 
 Report: what you built, the tests with their output, anything you noticed but
 didn't change, and anything you're unsure of.
