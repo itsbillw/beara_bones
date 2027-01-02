@@ -315,7 +315,7 @@ It shows our copy and the refused download, with their dates, games and results,
 - **One club is in every missing game,** such as `Dundalk: 16 of 36 missing` where the missing games are all Dundalk's and the others miss 1 or 2: it may have left, so check the league's own site. A club that leaves in mid-season can keep the games it has played.
 - **Even one other game is missing too, and every club has lost games:** probably a cut-short answer. The command says "DON'T ACCEPT THIS". Don't. If you aren't sure, ask Claude.
 - **Every game is there, but results have gone:** check some of those scores on the league's own site.
-- **Our copy says "it can't be read":** nothing could be compared, and there is no list of clubs. The words in brackets say what to do, as in the table above.
+- **Our copy says "it can't be read":** nothing could be compared, and there is no list of clubs and no line that accepts. The words in brackets say what to do, as in the table above.
 
 Under "Nothing has been changed." the command says which of these it sees. Follow that line.
 

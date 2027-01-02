@@ -119,10 +119,19 @@ def _advice(why: str | None, past: bool, clubs: list[tuple[str, int, int]], gone
     return "Check the league's own site first: are these games or results really gone?"
 
 
-def _ending(league: int, season: int, new: Contents, advice: str) -> list[str]:
-    """The line to type comes last, so that it is what the screen shows."""
+def _ending(league: int, season: int, new: Contents, why: str | None, past: bool, advice: str) -> list[str]:
+    """
+    The line to type comes last, so that it is what the screen shows. If our copy couldn't be read (`why`),
+    nothing was compared, so no line that accepts is given.
+    """
     if not new.games:
         return ["Nothing has been changed.", "An empty answer can't be accepted."]
+    if why is not None:
+        lines = ["Nothing has been changed.", advice]
+        # Every download is refused while our copy is damaged, so downloading again wouldn't help.
+        if past and why != DAMAGED:
+            lines += ["", f"make pipeline LEAGUE={league} SEASON={season}"]
+        return lines
     return [
         "Nothing has been changed.",
         advice,
@@ -134,7 +143,7 @@ def _ending(league: int, season: int, new: Contents, advice: str) -> list[str]:
 
 
 class Command(BaseCommand):
-    help = "Show what a refused download lacks, and the line that accepts it (only reads)"
+    help = "Show what a refused download lacks and, if it can be compared, the line that accepts it (only reads)"
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--league", type=int, action="append", dest="leagues", metavar="ID", help="League id.")
@@ -212,5 +221,6 @@ class Command(BaseCommand):
                 clubs = missing_by_club(pages, our_pages)
                 gone, our_clubs = len(held.games - new.games), len(missing_by_club([], our_pages))
                 answer += _missing(clubs, held, new)
-            answer += _ending(league, season, new, _advice(why, is_past(league, season), clubs, gone, our_clubs))
+            past = is_past(league, season)
+            answer += _ending(league, season, new, why, past, _advice(why, past, clubs, gone, our_clubs))
         self.stdout.write("\n".join(answer))

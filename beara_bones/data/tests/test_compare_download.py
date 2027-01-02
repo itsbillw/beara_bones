@@ -12,7 +12,7 @@ from django.test import TestCase
 
 from data.models import League, PipelineRun, Season
 from football import raw_store
-from football.comparison import Accept, contents, refuse, unreadable
+from football.comparison import Accept, contents, refuse
 from tests.fakes import FakeMinio
 
 from .helpers import _pipeline_running
@@ -66,6 +66,15 @@ SURE = (
     "It downloads again, and takes no fewer games or results than this:"
 )
 COMMAND = "data.management.commands.compare_download"
+NOT_COMPARED = "We couldn't compare, so don't accept this yet."
+DAMAGED_ADVICE = f"{NOT_COMPARED} Ask Claude."
+CURRENT_ADVICE = (
+    f"{NOT_COMPARED} Wait up to three nights: the nightly update tries again. If it still says so, ask Claude."
+)
+PAST_ADVICE = (
+    f"{NOT_COMPARED} A past season isn't tried again by itself: download it again, without the ACCEPT_ words. "
+    "If it still says so, ask Claude."
+)
 
 CLUBS = [
     "Bohemians",
@@ -133,6 +142,12 @@ class CompareDownloadTestCase(TestCase):
 
     def last_line(self) -> str:
         return self.compare().splitlines()[-1]
+
+    def assert_ends_with(self, said: str, ending: str) -> None:
+        """How the output ends when our copy can't be read: no line that accepts, and nothing after `ending`."""
+        self.assertTrue(said.endswith(f"Nothing has been changed.\n{ending}"), said)
+        self.assertNotIn(SURE, said)
+        self.assertNotIn("ACCEPT_GAMES", said)
 
     def typed(self) -> Accept:
         """The numbers in the line to type."""
@@ -268,16 +283,7 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
         )
         self.assertIn("  it can't be read", said)
         self.assertNotIn("by club", said)
-        self.assertIn(
-            f"Nothing has been changed.\nWe couldn't compare, so don't accept this yet. Ask Claude.\n{SURE}\n\n"
-            "make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3",
-            said,
-        )
-        with self.assertLogs(COMMAND, "WARNING"):
-            typed = self.typed()
-        new = contents([NO_DUNDALK])
-        self.assertIsNotNone(unreadable(new, "gone"))
-        self.assertIsNone(unreadable(new, "gone", typed))
+        self.assert_ends_with(said, DAMAGED_ADVICE)
 
     def test_our_copy_that_the_store_does_not_hand_over(self) -> None:
         self.ours_and_refused(FULL, NO_DUNDALK)
@@ -297,12 +303,7 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
                 with self.assertLogs(COMMAND, "WARNING"):
                     said = self.compare()
                 self.assertIn(f"Our copy couldn't be read ({reason}).", said)
-                self.assertIn(
-                    "Nothing has been changed.\nWe couldn't compare, so don't accept this yet. "
-                    "Wait up to three nights: the nightly update tries again. If it still says so, ask Claude.\n"
-                    f"{SURE}\n",
-                    said,
-                )
+                self.assert_ends_with(said, CURRENT_ADVICE)
 
     def test_our_copy_of_a_past_season_that_the_store_does_not_hand_over(self) -> None:
         # A past season isn't tried again by itself, so waiting would do nothing.
@@ -319,13 +320,18 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
 
         with patch.object(self.store, "get_object", get), self.assertLogs(COMMAND, "WARNING"):
             said = self.compare()
-        self.assertIn(
-            "Nothing has been changed.\nWe couldn't compare, so don't accept this yet. A past season isn't tried "
-            "again by itself: download it again, without the ACCEPT_ words. If it still says so, ask Claude.\n"
-            f"{SURE}\n",
-            said,
-        )
+        self.assert_ends_with(said, f"{PAST_ADVICE}\n\nmake pipeline LEAGUE=357 SEASON=2026")
         self.assertNotIn("nights", said)
+
+    def test_a_damaged_copy_of_a_past_season_ends_with_the_advice(self) -> None:
+        # Downloading again wouldn't help: every download is refused while our copy can't be read.
+        Season.objects.update(is_current_calendar=False)
+        Season.objects.create(api_year=SEASON + 1, display="2027/28", is_current_calendar=True)
+        self.ours_and_refused(FULL, NO_DUNDALK)
+        del self.store.objects[raw_store.page_key(raw_store.make_pull_id(LEAGUE, SEASON, OURS_AT), 1)]
+        with self.assertLogs(COMMAND, "WARNING"):
+            said = self.compare()
+        self.assert_ends_with(said, DAMAGED_ADVICE)
 
     def test_a_record_of_our_copy_that_cannot_be_read(self) -> None:
         self.ours_and_refused(FULL, NO_DUNDALK)
@@ -334,7 +340,7 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
         with self.assertLogs(COMMAND, "WARNING"):
             said = self.compare()
         self.assertIn("Our copy couldn't be read (a stored file is missing or damaged).", said)
-        self.assertEqual(said.splitlines()[-1], "make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3")
+        self.assert_ends_with(said, DAMAGED_ADVICE)
 
     def test_a_damaged_older_record_does_not_get_in_the_way(self) -> None:
         older = self.pull(OURS_AT - DAY, CUT, "failed")
