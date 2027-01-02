@@ -271,7 +271,7 @@ This part is for somebody who has had a message about a refused download, and ma
 
 **For the season being played, wait up to three nights.** The nightly update tries it again. If the supplier only sent a short answer, a later night brings the full one, and you need do nothing. The league stands still until then: new results don't show. After three nights, [look](#look-first).
 
-From the second night on, the nightly message says which night it is. A night runs from noon to noon in Spain, so pressing Refresh again doesn't add one. When the league loads again, one more message says so: "Premier League 2026/27 is updating again."
+From the second night on, the nightly message says which night it is. A night runs from noon to noon in Spain, so pressing Refresh again that afternoon or evening doesn't add one. A Refresh that is refused before noon counts as the night before, so the next nightly message can be one night ahead. When the league loads again, one more message says so: "Premier League 2026/27 is updating again."
 
 **A past season isn't tried again by itself.** To try it once more:
 
