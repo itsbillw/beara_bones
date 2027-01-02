@@ -3,6 +3,7 @@
 import json
 import uuid
 from datetime import datetime, timedelta
+from html import unescape
 from typing import Any
 
 from django.db import connection
@@ -14,6 +15,7 @@ from data import how_it_works
 from data.lineage_layout import layout, project_layout
 from data.models import League, PipelineRun, Season
 from data.pipeline_runner import fail_interrupted_runs, run_with_pipeline_run
+from football import comparison
 from football.gates import DBT_PROJECT_DIR, SERVING_MARTS, GateFailure
 from football.lineage import Lineage, Node
 from football.stages import CurrentBuildFailed, GatesFailed, Source, StageResult
@@ -159,6 +161,57 @@ class HowItWorksTests(TestCase):
         self.assertEqual((run["outcome"], run["blocked_by"]), ("blocked", ["soda: fixture_id must be unique"]))
         self.assertEqual(how_it_works.gate_record()["blocked"], [("soda", 1)])
 
+    def _refused(self, check: str, *more: str, rows: int = 12) -> None:
+        """Record a download that the comparison with our copy refused, as the commands do."""
+        failures = [GateFailure(comparison.TOOL, name, f"SECRET-REASON for {name}") for name in (check, *more)]
+        result = StageResult(39, 2026, Source.API, rows, False, failures, {"pull": 1.0}, pull_id="SECRET-PULL")
+        self._stage_raises(GatesFailed(result))
+
+    def test_a_refused_download_is_blocked_and_names_the_check_without_a_tool(self) -> None:
+        self._refused(comparison.FEWER_GAMES)
+        run = how_it_works.latest_runs()[0]
+        self.assertEqual((run["outcome"], run["blocked_by"]), ("blocked", ["Fewer games than before"]))
+        body = self._page()
+        self.assertIn('how-badge--blocked">', body)
+        self.assertIn("<li>Fewer games than before</li>", body)
+        self.assertIn("1 blocked by the comparison with our copy.", body)
+        self.assertIn('<td class="how-num">12</td>', body)  # the games that came
+        self.assertNotIn("SECRET", body)  # neither the reason nor any error text (ADR-0016)
+        self.assertNotIn("comparison:", body)
+
+    def test_every_refusal_of_the_comparison_shows_by_its_name(self) -> None:
+        for check in (
+            comparison.FEWER_GAMES,
+            comparison.RESULTS_MISSING,
+            comparison.RESULTS_GONE,
+            comparison.EMPTY,
+            comparison.UNREADABLE,
+            comparison.UNDER_ACCEPTED,
+        ):
+            with self.subTest(check=check):
+                self._refused(check)
+                self.assertIn(f"<li>{check}</li>", unescape(self._page()))
+
+    def test_an_empty_download_that_was_refused_shows_that_no_games_came(self) -> None:
+        self._refused(comparison.EMPTY, rows=0)
+        self.assertEqual(how_it_works.latest_runs()[0]["rows"], 0)
+        self.assertIn('<td class="how-num">0</td>', self._page())
+
+    def test_a_refusal_with_our_copy_not_put_back_counts_once_and_names_the_refusal(self) -> None:
+        self._refused(comparison.FEWER_GAMES, comparison.NOT_PUT_BACK)
+        self.assertEqual(how_it_works.latest_runs()[0]["blocked_by"], ["Fewer games than before"])
+        body = unescape(self._page())
+        self.assertIn("Last 30 days: 1 run, 0 passed, 1 blocked by the comparison with our copy.", body)
+        self.assertNotIn(comparison.NOT_PUT_BACK, body)
+
+    def test_the_thirty_day_line_names_each_blocker(self) -> None:
+        self._refused(comparison.FEWER_GAMES)
+        self._stage_raises(GatesFailed(self._stage_result(GateFailure("soda", "b", "x"))))
+        self._stage_raises(GatesFailed(self._stage_result(GateFailure("dbt", "a", "x"))))
+        self.assertIn(
+            "0 passed, 1 blocked by the comparison with our copy, 1 blocked by dbt, 1 blocked by soda.", self._page()
+        )
+
     def test_a_build_that_fails_after_the_gates_passed_is_not_blocked(self) -> None:
         """The pull passed; it was making it current that failed."""
         self._stage_raises(CurrentBuildFailed("p1", [GateFailure("dbt", "unique_fixtures_current", "x")]))
@@ -299,6 +352,19 @@ class HowItWorksTests(TestCase):
         self.assertEqual(len(how_it_works.publishes()), 10)
 
     # --- the page ----------------------------------------------------------------
+
+    def test_the_compare_step_stands_between_keep_and_load(self) -> None:
+        body = self._page()
+        names = [name for name in ("Keep", "Compare", "Load") if f'<h3 class="how-step-name">{name}</h3>' in body]
+        self.assertEqual(names, ["Keep", "Compare", "Load"])
+        keep, compare, load = (body.index(f'<h3 class="how-step-name">{name}</h3>') for name in names)
+        self.assertTrue(keep < compare < load)
+        step = body[compare:load]
+        self.assertIn('<p class="how-step-tool">Python</p>', step)  # no time of its own
+        self.assertIn(
+            "The pull is compared with the copy in use. One that has clearly lost games or results stops here.", step
+        )
+        self.assertIn("docs/adr/0033-a-shrunken-download-is-refused.md", step)
 
     def test_every_step_links_to_a_decision_record_that_exists(self) -> None:
         records = {path.name for path in (DBT_PROJECT_DIR.parent / "docs" / "adr").glob("*.md")}

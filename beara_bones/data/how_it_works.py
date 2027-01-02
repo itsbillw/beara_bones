@@ -19,7 +19,7 @@ from django.utils import timezone
 
 from data.models import League, PipelineRun, Season
 from data.serving_payload import published_version
-from football import seasons
+from football import comparison, seasons
 
 # As dbt's source freshness warns (sources.yml); a test keeps the two equal.
 STALE_AFTER = timedelta(hours=36)
@@ -49,6 +49,12 @@ STEPS = (
         "Garage",
         "The raw answer is stored untouched and never overwritten, so everything after this can be rebuilt from it.",
         "0003-write-once-raw-layer.md",
+    ),
+    Step(
+        "Compare",
+        "Python",
+        "The pull is compared with the copy in use. One that has clearly lost games or results stops here.",
+        "0033-a-shrunken-download-is-refused.md",
     ),
     Step(
         "Load",
@@ -123,6 +129,16 @@ def _outcome(run: PipelineRun) -> str:
     return "blocked" if run.failures and run.timings else "failed"
 
 
+def _blocked_by(failures: list[dict[str, str]]) -> list[str]:
+    """
+    What refused a blocked run, as the page names it. The comparison with our copy is not a gate tool, so
+    its check stands alone. Only its first failure is the refusal: a second says what happened to our copy.
+    """
+    if failures[0]["tool"] == comparison.TOOL:
+        return [failures[0]["check"]]
+    return [f"{failure['tool']}: {failure['check']}" for failure in failures]
+
+
 def latest_runs() -> list[dict[str, Any]]:
     """The newest finished run of each league-season: leagues in the site's order, newest season first."""
     runs = (
@@ -144,6 +160,8 @@ def latest_runs() -> list[dict[str, Any]]:
         index, league = leagues.get(run.league_id, (len(leagues), None))
         year = run.season_year or 0
         outcome = _outcome(run)
+        # A pull refused at the load has fixtures, but nothing counted them. The comparison counts them first.
+        uncounted = outcome == "blocked" and run.failures[0]["tool"] != comparison.TOOL
         found.append(
             {
                 "sort": (index, run.league_id, -year),
@@ -151,12 +169,9 @@ def latest_runs() -> list[dict[str, Any]]:
                 "season": league.season_label(year) if league else seasons.season_label(year),
                 "current": year == current.get(league.calendar if league else seasons.SPLIT),
                 "outcome": outcome,
-                "blocked_by": [f"{failure['tool']}: {failure['check']}" for failure in run.failures]
-                if outcome == "blocked"
-                else [],
+                "blocked_by": _blocked_by(run.failures) if outcome == "blocked" else [],
                 "finished_at": run.finished_at,
-                # A pull refused at the load has fixtures, but nothing counted them.
-                "rows": run.rows or None if outcome == "blocked" else run.rows,
+                "rows": run.rows or None if uncounted else run.rows,
                 "timings": " · ".join(
                     f"{label} {run.timings[step]:.1f}s" for step, label in STEP_LABELS.items() if step in run.timings
                 ),
@@ -187,7 +202,7 @@ def typical_step_seconds(runs: list[dict[str, Any]]) -> dict[str, float]:
 
 def gate_record() -> dict[str, Any]:
     """How the runs started in the last RECORD_DAYS days ended (a killed one has no finish time).
-    A blocked run counts once, for the first gate that refused it."""
+    A blocked run counts once, for the first thing that refused it."""
     since = timezone.now() - timedelta(days=RECORD_DAYS)
     runs = PipelineRun.objects.exclude(status=PipelineRun.Status.RUNNING).filter(started_at__gte=since)
     outcomes: Counter[str] = Counter()

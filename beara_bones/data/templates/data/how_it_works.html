@@ -50,7 +50,7 @@
     <section class="how-section" aria-labelledby="runs-heading">
       <h2 class="how-heading" id="runs-heading">Latest run of each league</h2>
       <p class="how-sub">
-        Last {{ record_days }} days: {{ record.total }} run{{ record.total|pluralize }}, {{ record.passed }} passed{% for tool, count in record.blocked %}, {{ count }} blocked by {{ tool }}{% endfor %}{% if record.failed %}, {{ record.failed }} failed for another reason{% endif %}{% if record.empty %}, {{ record.empty }} with no fixtures to check{% endif %}{% if record.finished %}, {{ record.finished }} from before results were kept{% endif %}.
+        Last {{ record_days }} days: {{ record.total }} run{{ record.total|pluralize }}, {{ record.passed }} passed{% for tool, count in record.blocked %}, {{ count }} blocked by {% if tool == "comparison" %}the comparison with our copy{% else %}{{ tool }}{% endif %}{% endfor %}{% if record.failed %}, {{ record.failed }} failed for another reason{% endif %}{% if record.empty %}, {{ record.empty }} with no fixtures to check{% endif %}{% if record.finished %}, {{ record.finished }} from before results were kept{% endif %}.
       </p>
       {% if runs %}
         <div class="how-scroll" tabindex="0" role="region" aria-label="Table of current season runs">
