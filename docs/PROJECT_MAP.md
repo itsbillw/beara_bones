@@ -19,7 +19,7 @@ This file is public. Some security details are left out on purpose and were give
 
 It is the source of [itsbillw.eu](https://itsbillw.eu), a personal website run from a Raspberry Pi (a small, cheap computer) at home. It has:
 
-- **Public pages:** a homepage, an About page, a football page with tables, charts and team pages, and a "How this works" page about the football data. The league table takes off the points that a league took off a club, with a footnote that says why, and marks who won, went up and went down. Each club has a strength rating, on one scale for the Premier League and the Championship, so its line goes on when it moves between them. A "Fixtures and results" card shows a season's games a matchweek at a time, the play-offs, and the clubs that went up and down. A link to a card on the football page opens on that card. Apps show it with a picture and a headline, which the website draws itself ([ADR-0032](adr/0032-the-site-draws-its-own-link-previews.md)). Each card has a Share button that copies its link. There is no data download.
+- **Public pages:** a homepage, an About page, a football page with tables, charts and team pages, and a "How this works" page about the football data. The league table takes off the points that a league took off a club, with a footnote that says why, and marks who won, went up and went down. Each club has a strength rating, on one scale for the Premier League and the Championship, so its line goes on when it moves between them. A "Fixtures and results" card shows a season's games a matchweek at a time, the play-offs, and the clubs that went up and down. A link to a card on the football page opens on that card, with its title just under the header. The title stays there while slower parts load, until the visitor does something. When the race and table are set to an earlier matchweek, "Show the latest" takes them back to the latest. Once the visitor changes what is shown, the link's matchweek and other settings leave the address bar. The tab's title, and the address that other apps are given, follow the league, season, tab and club now shown. Apps show it with a picture and a headline, which the website draws itself ([ADR-0032](adr/0032-the-site-draws-its-own-link-previews.md)). Each card has a Share button that copies its link. There is no data download.
 - **An admin area** for the owner: leagues, seasons and accounts. The way in is the small "Owner sign-in" link at the bottom of every page.
 
 | Part            | What it does                                                                                                            | Where it lives                                             |
@@ -267,9 +267,10 @@ Two releases promised this test, for the fixtures card and for the league table,
 Found by reviewers in December 2026. Most are older than the releases that found them, and not all have been checked again.
 
 - Head to head can set a club against itself after a change of league or season.
-- The Team tab says "Loading ratings…" for ever if the ratings can't be loaded.
+- The Team tab says "Loading ratings…" for ever if the ratings can't be loaded. The Overview's ratings card does say that it couldn't load them.
+- If the projection's sums fail, its card says "Simulating the rest of the season…" for good.
 - If you change the league and then the season quickly, the first answer can arrive last and win.
-- After a change of season, the browser's Back button restores the address but not the season.
+- After a change of season, the browser's Back button can bring back the old season's address, for example if the visitor had changed tab before. The page and its title still show the new season.
 - "Season complete" can show too early, when the supplier hasn't listed the next play-off game yet.
 - An old season whose last result never came says "Final table", but still shows "Next up".
 - "Also coming up" leaves out a rearranged game that starts at the same time as the matchweek's last game.
