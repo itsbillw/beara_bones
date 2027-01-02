@@ -11,7 +11,7 @@
 
 **What changes**
 
-- Each card on the football page gets a **Share** button, which copies a link to that card.
+- Each card on the football page, and each of the three charts on the Team tab, gets a **Share** button. It shows how the link will look and copies it. On devices that can, it also hands the link to another app.
 - The link opens on that card.
 - Apps such as WhatsApp show it with a picture and a headline, which the site draws itself.
 - Any address that opens the Team tab on a club now lands on the club's card.
@@ -64,7 +64,7 @@ https://itsbillw.eu/data/preview.jpg?league=39&season=2026&show=race
 - **If you still don't see a football picture:** skip steps 9 and 10, so that nothing is posted. Still do step 8. Without step 9 there is no kept link, so leave out step 12. Do step 11 and tell Claude. The mascot twice means that the site can't draw: **don't go back for that.**
 - "This page wandered off" means that the new version isn't live: check step 6 again. "There is no such picture" means that the site has no figures for that league and season: tell Claude.
 
-**Step 8.** On your phone, open the football page. Press the Share button on a card (on a phone it may be only an icon), then **Copy link**, and paste the link into a new tab. Do this for "The season race", for "Attack vs defence", and, on the Team tab, for the club's own card. Each must open with that card's title just under the top bar.
+**Step 8.** On your phone, open the football page. Press the Share button on a card (on a phone it may be only an icon). Wait for the picture in the menu, as the buttons move up if none comes. Then press **Copy link**, and paste the link into a new tab. Do this for "The season race", for "Attack vs defence", and, on the Team tab, for the club's own card. Each must open with that card's title just under the top bar.
 
 **If you don't see that:** press Share and try once more. A wrong card twice: do "Rollback". Anything else, such as no Share button or a title in the wrong place: tell Claude, and skip steps 9 and 10. Step 12 then has no link to use, so leave it out too.
 

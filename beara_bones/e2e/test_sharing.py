@@ -6,14 +6,17 @@ E2E=1 uv run pytest beara_bones/e2e/test_sharing.py
 import re
 from collections.abc import Callable
 from functools import partial
+from html import unescape
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from data.cache_utils import invalidate_football_dashboard_cache
 from data.headlines import words_for
 from data.preview_facts import Games, facts_for
 from data.serving_payload import season_payload
 from data.share_link import LINK_WORDS, read_link
 from data.tests.test_share_link import ADDRESSES
+from django.db import connection
 from playwright.sync_api import Locator, Page, Route, expect
 from playwright.sync_api import TimeoutError as TooLate
 
@@ -970,4 +973,73 @@ class OpeningALinkTests(LinkTestCase):
                 self.assertEqual(picture.more, max(0, len(shown) - 6))
                 dates = words_for(found[0], payload, NOW.date()).headline.split(": ")[1]
                 expect(card.locator("#fd-fixtures-sub")).to_have_text(re.compile(f"^{dates} · "))
+        self.assertNoBrowserErrors()
+
+
+def update_with_two_points_off(club: str) -> None:
+    """Do what an update does: other figures, another publish, and the cached figures dropped."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE serving.fct_standings_by_round SET pts = pts - 2"
+            " WHERE league = 39 AND season = 2025"
+            " AND team_key = (SELECT team_key FROM serving.dim_team WHERE name = %s)",
+            [club],
+        )
+        assert cursor.rowcount, f"no standings for {club}"
+        cursor.execute(
+            "INSERT INTO serving.publish_log (run_id, rows, seconds)"
+            " SELECT 'again', rows, seconds FROM serving.publish_log ORDER BY id DESC LIMIT 1"
+        )
+    invalidate_football_dashboard_cache()
+
+
+class UpdatedSinceTests(LinkTestCase):
+    """A link that was sent before an update stays its own link, and apps that ask again get the new picture."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        # Not the computer's own clipboard, which is one for all the tests that run at once.
+        self.context.add_init_script(
+            """window.copied = [];
+            Object.defineProperty(navigator, "clipboard", {
+                configurable: true,
+                value: { writeText: async (text) => { window.copied.push(text); } },
+            });"""
+        )
+
+    def copy_the_race(self) -> str:
+        self.page.locator("[data-share=race]").click()
+        menu = self.page.get_by_role("dialog")
+        # Only once the picture is there do the menu's buttons stay where they are.
+        expect(menu.get_by_role("img")).to_be_visible()
+        menu.get_by_role("button", name="Copy link").click()
+        expect(menu.get_by_role("status")).not_to_be_empty()
+        copied: str = self.page.evaluate("window.copied.at(-1)")
+        return copied
+
+    def an_app_reads(self, link: str) -> tuple[str, bytes]:
+        """The canonical address and the picture that an app gets, which runs none of the page's scripts."""
+        html = self.page.request.get(link).text()
+        canonical = re.search(r'<link rel="canonical" href="([^"]*)"', html)
+        picture = re.search(r'<meta property="og:image" content="([^"]*)"', html)
+        assert canonical is not None and picture is not None
+        answer = self.page.request.get(unescape(picture[1]))
+        self.assertEqual(answer.headers["content-type"], "image/jpeg")
+        return unescape(canonical[1]), answer.body()
+
+    def test_links_copied_before_and_after_two_updates(self) -> None:
+        self.follow("")
+        links = [self.copy_the_race()]
+        _, first_picture = self.an_app_reads(links[0])
+        for _ in range(2):  # as on a day with two updates
+            update_with_two_points_off(LEADER)
+            self.page.reload()
+            expect(self.page.locator("#fd.is-ready")).to_be_attached()
+            links.append(self.copy_the_race())
+        updates = [parse_qs(urlsplit(link).query)["v"][0] for link in links]
+        self.assertEqual(len(set(updates)), 3, links)
+        read = [self.an_app_reads(link) for link in links]
+        self.assertEqual([canonical for canonical, _ in read], links)
+        self.assertNotEqual(read[0][1], first_picture)
+        self.assertEqual(read[0][1], read[-1][1])
         self.assertNoBrowserErrors()
