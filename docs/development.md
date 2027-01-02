@@ -51,6 +51,8 @@ uv run pytest -k standings
 
 The tests share one database name, so two runs at once on the same machine break each other.
 
+GitHub runs the tests, and the browser tests, in parts on several computers at once. `TEST_PART=2/3 make test` runs the second of three parts here, as it does ([`tests/parts.py`](../tests/parts.py)).
+
 No test reaches the internet, so your `.env` can hold real keys. A test that tries fails with "This test tried to reach the internet" and the address: give it a made-up answer instead. This covers the tests' own connections, not those of the browser or of other programs that a test starts. If Postgres isn't on `localhost`, give `DB_HOST` as an IP address, because names elsewhere aren't looked up ([`tests/no_internet.py`](../tests/no_internet.py)).
 
 ## Made-up data

@@ -65,11 +65,22 @@ test-site:  ## Test that the site runs without the pipeline's packages (dbt, Sod
 
 .PHONY: coverage
 # Each worker, and each command the tests start, writes its own data file; combine puts them together.
-# Settings are in [tool.coverage] in pyproject.toml. CI runs this target.
+# Settings are in [tool.coverage] in pyproject.toml.
 coverage:  ## Run the tests with a coverage report (fails below the floor in pyproject.toml)
 	uv run coverage erase
+	$(MAKE) coverage-run
+	$(MAKE) coverage-report
+
+# The two halves of make coverage. CI runs the first on several computers, each with a TEST_PART of its
+# own (tests/parts.py), and the second once, on the data of them all (COVERAGE_DATA=the folders).
+COVERAGE_DATA ?=
+.PHONY: coverage-run
+coverage-run:
 	uv run coverage run -m pytest -q -n auto
-	uv run coverage combine -q
+
+.PHONY: coverage-report
+coverage-report:
+	uv run coverage combine -q $(COVERAGE_DATA)
 	uv run coverage report
 
 # --- Linting & pre-commit ---

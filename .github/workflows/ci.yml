@@ -15,9 +15,82 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # main's rule requires checks named `check` and `e2e` (docs/deployment.md), so those two jobs keep their
+  # names and answer for the ones that do the work, which run side by side.
   check:
+    needs: [lint, tests, site]
+    if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # to fetch what the parts of the tests saved
+    steps:
+      # A job that is skipped counts as passed on GitHub, so this one always runs, and looks for itself.
+      - name: All of them passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ]; done
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.14
+
+      # --locked fails if uv.lock is out of step with pyproject.toml, as make deploy's install does.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # Fails below fail_under in pyproject.toml.
+      - name: Coverage of all the parts together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --pattern 'coverage-*' --dir coverage-parts
+          make coverage-report COVERAGE_DATA="$(echo coverage-parts/*)"
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.14
+
+      # --locked fails if uv.lock is out of step with pyproject.toml, as make deploy's install does.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # Runs the pre-commit stage only; make test is a pre-push hook, and the tests run below.
+      - name: Lint
+        run: uv run pre-commit run --all-files
+
+  # The site's tests and the pipeline's (the real dlt, Soda and dbt chain), under coverage. To change the
+  # number of parts, change the list: the total follows it.
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false # show every failure, not only the first
+      matrix:
+        part: [1, 2, 3]
     env:
       DB_HOST: 127.0.0.1
     services:
@@ -51,9 +124,70 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
-      # Runs the pre-commit stage only; make test is a pre-push hook, and the tests run below.
-      - name: Lint
-        run: uv run pre-commit run --all-files
+      - name: Install the Postgres 17 client (pg_dump, for the backup test)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+
+      - name: Tests with coverage
+        env:
+          TZ: UTC
+          SODA_CORE_TELEMETRY_ENABLED: "false"
+          TEST_PART: ${{ matrix.part }}/${{ strategy.job-total }}
+        run: make coverage-run
+
+      - name: Keep the coverage data for the check job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ matrix.part }}
+          path: .coverage.*
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true # when a part is run again
+          retention-days: 1
+
+  # As the web service runs it (.venv-web): without dbt, Soda, dlt or DuckDB.
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DB_HOST: 127.0.0.1
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: beara
+          POSTGRES_PASSWORD: beara # pragma: allowlist secret
+          POSTGRES_DB: beara
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U beara"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.14
+
+      # --locked fails if uv.lock is out of step with pyproject.toml, as make deploy's install does.
+      - name: Install dependencies
+        run: uv sync --locked
 
       - name: Install the Postgres 17 client (pg_dump, for the backup test)
         run: |
@@ -66,15 +200,6 @@ jobs:
           sudo apt-get install -y postgresql-client-17
           echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
 
-      # The site's tests and the pipeline's (the real dlt, Soda and dbt chain), under coverage;
-      # fails below fail_under in pyproject.toml.
-      - name: Tests with coverage
-        env:
-          TZ: UTC
-          SODA_CORE_TELEMETRY_ENABLED: "false"
-        run: make coverage
-
-      # As the web service runs it (.venv-web): without dbt, Soda, dlt or DuckDB.
       - name: Test the site without the pipeline's packages
         run: make test-site
 
@@ -144,8 +269,26 @@ jobs:
         run: make test-js
 
   e2e:
+    needs: browser
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # A job that is skipped counts as passed on GitHub, so this one always runs, and looks for itself.
+      - name: All of them passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ]; done
+
+  browser:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false # show every failure, not only the first
+      matrix:
+        part: [1, 2, 3]
     env:
       DB_HOST: 127.0.0.1
     services:
@@ -185,6 +328,7 @@ jobs:
       - name: Browser smoke tests
         env:
           TZ: UTC
+          TEST_PART: ${{ matrix.part }}/${{ strategy.job-total }}
         run: make test-e2e
 
   lighthouse:

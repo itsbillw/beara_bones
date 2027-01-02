@@ -747,7 +747,7 @@ If uv says it can't read `uv.lock`, update it first with `uv self update`.
 
 The server can do all of this itself ([ADR-0023](adr/0023-self-deploying.md)). Every 15 minutes by day, it looks for a new commit on GitHub's `main`. When every check of that commit has passed, it runs `make deploy`, then asks `/healthz` whether the new version is answering. To set it up:
 
-1. **On GitHub, require the checks.** Merging now puts code live, so in Settings > Rules > Rulesets, edit the rule that protects `main`, turn on **Require status checks to pass**, and add `check`, `dbt`, `js`, `e2e`, `store`, `lighthouse` and the three named `analyse`. Leave out `audit`: it only runs when the packages change, so a pull request without it could never merge.
+1. **On GitHub, require the checks.** Merging now puts code live, so in Settings > Rules > Rulesets, edit the rule that protects `main`, turn on **Require status checks to pass**, and add `check`, `dbt`, `js`, `e2e`, `store`, `lighthouse` and the three named `analyse`. `check` and `e2e` each answer for jobs that run side by side: `check` for `lint`, `tests` and `site`, and `e2e` for `browser`. Leave out `audit`: it only runs when the packages change, so a pull request without it could never merge.
 
 2. **Let the deploy user restart the services without a password.** Run `sudo visudo -f /etc/sudoers.d/beara-deploy` and add this line, with the path that `command -v systemctl` prints:
 
