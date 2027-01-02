@@ -92,6 +92,13 @@
   counter-reset: step;
 }
 
+/* Four to a row would leave the ninth step on its own. */
+@media (min-width: 992px) {
+  .how-steps {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
 .how-step {
   padding-top: 0.75rem;
   border-top: 2px solid var(--color-accent);
