@@ -24,7 +24,7 @@ class PipelineRunnerTests(TestCase):
 
     def test_run_with_pipeline_run_success(self) -> None:
         from data.models import PipelineRun
-        from data.pipeline_runner import latest_successful_run, run_with_pipeline_run
+        from data.pipeline_runner import run_with_pipeline_run
 
         run = run_with_pipeline_run(
             league_id=39,
@@ -34,10 +34,6 @@ class PipelineRunnerTests(TestCase):
         )
         self.assertEqual(run.status, PipelineRun.Status.SUCCESS)
         self.assertIsNotNone(run.finished_at)
-        latest = latest_successful_run(league_id=39, season_year=2025)
-        self.assertIsNotNone(latest)
-        assert latest is not None
-        self.assertEqual(latest.id, run.id)
 
     def test_run_with_pipeline_run_records_failure(self) -> None:
         from data.models import PipelineRun
@@ -155,18 +151,3 @@ class PipelineRunnerTests(TestCase):
         self.assertEqual(orphan.status, PipelineRun.Status.FAILED)
         self.assertEqual(orphan.error_summary, INTERRUPTED_SUMMARY)
         self.assertEqual(done.status, PipelineRun.Status.SUCCESS)
-
-    def test_latest_successful_run_unscoped(self) -> None:
-        from data.models import PipelineRun
-        from data.pipeline_runner import latest_successful_run, run_with_pipeline_run
-
-        run_with_pipeline_run(
-            league_id=None,
-            season_year=None,
-            source="global",
-            execute=lambda run_id: None,
-        )
-        latest = latest_successful_run()
-        self.assertIsNotNone(latest)
-        assert latest is not None
-        self.assertEqual(latest.status, PipelineRun.Status.SUCCESS)

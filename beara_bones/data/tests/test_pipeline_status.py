@@ -382,6 +382,11 @@ class RefusedRunStatusTests(TestCase):
         self.assertNotIn("pipeline-chip", html.split('id="pipeline-status-chip"')[1].split("</div>")[0])
 
 
+NOT_ON_SITE_LINE = (
+    "The newest data isn't on the site: the last step failed. Press Refresh again. If it fails again, ask Claude."
+)
+
+
 class PublishedRunStatusTests(TestCase):
     """A run can succeed and its data still not reach the site: the publish comes after, and can fail."""
 
@@ -489,6 +494,56 @@ class PublishedRunStatusTests(TestCase):
         with connection.cursor() as cursor:
             cursor.execute("UPDATE serving.publish_log SET finished_at = %s", [timezone.now()])
         self.assertEqual(self._status()["last_success_at"], cast(datetime, run.finished_at).isoformat())
+
+    def _last_refresh(self) -> str | None:
+        return cast("str | None", self._status()["last_success_at"])
+
+    def test_the_last_refresh_is_the_newest_run_that_succeeded(self) -> None:
+        self._published_batch(rows=None)
+        newest = self._published_batch()
+        self._run(uuid.uuid4(), rows=None, status=PipelineRun.Status.FAILED)
+        self.assertEqual(self._last_refresh(), cast(datetime, newest.finished_at).isoformat())
+
+    def test_there_is_no_last_refresh_before_a_run_succeeds(self) -> None:
+        self.assertIsNone(self._last_refresh())
+        self._run(uuid.uuid4(), rows=None, status=PipelineRun.Status.FAILED)
+        self.assertIsNone(self._last_refresh())
+
+    def test_a_run_of_no_one_league_counts_as_a_refresh(self) -> None:
+        run = self._run(None, rows=None, league_id=None, season_year=None)
+        self.assertEqual(self._last_refresh(), cast(datetime, run.finished_at).isoformat())
+
+    def test_a_run_that_brought_no_games_is_not_a_refresh(self) -> None:
+        brought = self._published_batch()
+        self._run(uuid.uuid4(), rows=0)
+        self.assertEqual(self._last_refresh(), cast(datetime, brought.finished_at).isoformat())
+
+    def _panel(self) -> str:
+        return self.client.get(reverse("data:pipeline_activity")).content.decode()
+
+    def test_the_panel_says_when_the_newest_data_is_not_on_the_site(self) -> None:
+        self._run(uuid.uuid4())
+        for html in (self._panel(), self.client.get(reverse("data:data")).content.decode()):
+            self.assertIn(NOT_ON_SITE_LINE, html)
+            self.assertLess(html.index(NOT_ON_SITE_LINE), html.index("Recent runs"))
+        self.assertIn("Success", self._panel())
+
+    def test_the_panel_says_nothing_of_it_once_published(self) -> None:
+        self._published_batch()
+        self.assertNotIn(NOT_ON_SITE_LINE, self._panel())
+
+    def test_a_publish_by_hand_takes_the_line_away(self) -> None:
+        self._run(uuid.uuid4())
+        _log_publish("by-hand")
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE serving.publish_log SET finished_at = %s", [timezone.now()])
+        self.assertNotIn(NOT_ON_SITE_LINE, self._panel())
+        self.assertEqual(self._flags(), (False, 0))
+
+    def test_a_publish_from_before_the_run_leaves_the_line(self) -> None:
+        _log_publish("earlier")
+        self._run(uuid.uuid4())
+        self.assertIn(NOT_ON_SITE_LINE, self._panel())
 
     def test_while_a_run_goes_on_it_names_the_batch_before_it(self) -> None:
         before = uuid.uuid4()

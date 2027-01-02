@@ -117,18 +117,3 @@ def alert_text(trigger: str, failed: dict[tuple[int, int], str], total: int) -> 
     for (league, season), message in failed.items():
         lines.extend(f"league={league} season={season}: {line}" for line in message.splitlines()[:3])
     return "\n".join(lines)
-
-
-def latest_successful_run(
-    league_id: int | None = None,
-    season_year: int | None = None,
-) -> PipelineRun | None:
-    """
-    Return the most recent successful PipelineRun for the given scope, or None.
-    """
-    qs = PipelineRun.objects.filter(status=PipelineRun.Status.SUCCESS)
-    if league_id is not None:
-        qs = qs.filter(league_id=league_id)
-    if season_year is not None:
-        qs = qs.filter(season_year=season_year)
-    return qs.order_by("-started_at", "-id").first()

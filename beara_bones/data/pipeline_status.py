@@ -91,15 +91,15 @@ def _earlier_batch(info: dict[str, Any] | None) -> str | None:
 
 def _publish_failed(runs: list[PipelineRun]) -> bool:
     """
-    Whether runs loaded games that were never published. Runs turn SUCCESS first, and the publish comes
-    after. A run with no rows loaded nothing, and one without rows or a batch id (an older one) can't be told.
+    Whether the batch loaded games that haven't reached the site. Runs turn SUCCESS first, and the publish
+    comes after; any later publish, such as one typed by hand, carries them too. A run with no rows loaded
+    nothing, and one without rows or a batch id (an older one) can't be told.
     """
-    loaded = {
-        str(run.batch_id)
-        for run in runs
-        if run.status == PipelineRun.Status.SUCCESS and run.rows and run.batch_id is not None
-    }
-    return bool(loaded) and not refusals.published(list(loaded))
+    loaded = [run for run in runs if run.status == PipelineRun.Status.SUCCESS and run.rows and run.batch_id is not None]
+    if not loaded or refusals.published([str(run.batch_id) for run in loaded]):
+        return False
+    published_at = _last_published_at()
+    return published_at is None or any(run.finished_at is None or run.finished_at > published_at for run in loaded)
 
 
 def _last_batch(runs: list[PipelineRun]) -> dict[str, Any] | None:
@@ -141,12 +141,15 @@ def _last_published_at() -> datetime | None:
 
 
 def _last_refresh() -> PipelineRun | None:
-    """The newest successful run whose games, if it loaded any, have been published since."""
+    """
+    The newest successful run that brought games and has been published since. One whose rows are unknown
+    counts; one with none brought nothing to the site.
+    """
     unpublished = Q(rows__gt=0, batch_id__isnull=False)
     published_at = _last_published_at()
     if published_at is not None:
         unpublished &= Q(finished_at__gt=published_at)
-    runs = PipelineRun.objects.filter(status=PipelineRun.Status.SUCCESS).exclude(unpublished)
+    runs = PipelineRun.objects.filter(status=PipelineRun.Status.SUCCESS).exclude(Q(rows=0) | unpublished)
     return runs.order_by("-started_at", "-id").first()
 
 

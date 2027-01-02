@@ -229,7 +229,7 @@
     btn.disabled = false;
     renderChip({});
     window.Feedback?.toast(
-      "You've been signed out. Sign in again to see how the refresh ended.",
+      "You've been signed out. That doesn't stop the refresh. Sign in again, then look in Pipeline activity.",
       { variant: "warning", duration: 0 },
     );
   }

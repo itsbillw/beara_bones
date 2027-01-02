@@ -382,10 +382,36 @@ class RefreshButtonTests(AxeTestCase):
             published=False,
         )
 
+    def test_the_panel_says_the_newest_data_is_not_on_the_site_until_it_is(self) -> None:
+        self.refresh_does(lambda: self.finished_run(fine=(39,), published=False))
+        self.open()
+        panel = self.open_panel()
+        line = panel.get_by_text(
+            "The newest data isn't on the site: the last step failed. "
+            "Press Refresh again. If it fails again, ask Claude."
+        )
+        expect(line).to_have_count(0)
+        self.button.click()
+        expect(line).to_be_visible()  # as the script draws it
+        self.open()
+        self.open_panel()
+        expect(line).to_be_visible()  # as the server draws it
+        for width in (1280, 390):
+            self.page.set_viewport_size({"width": width, "height": 900})
+            self.check(f"after a failed publish at {width}")
+        publish(uuid.uuid4())  # by hand, with an id that no run has
+        self.open()
+        self.open_panel()
+        expect(panel.locator(".pipeline-activity-recent li")).to_have_count(1)
+        expect(line).to_have_count(0)
+
     def test_nothing_new_for_one_league(self) -> None:
+        self.finished_run(fine=(39,))  # the last refresh that brought games
         self.refresh_does(lambda: self.finished_run(fine=(39,), rows=0))
         self.open()
         reloads = self.reloads()
+        refreshed = self.page.locator("#pipeline-last-refreshed time")
+        before = refreshed.get_attribute("datetime")
         self.button.click()
         expect(self.chip).to_have_text("Nothing new")
         expect(self.toast("Nothing new").locator(".toast-body")).to_have_text(
@@ -393,6 +419,7 @@ class RefreshButtonTests(AxeTestCase):
         )
         expect(self.toast(UPDATED)).to_have_count(0)
         self.assertEqual(reloads, [])
+        expect(refreshed).to_have_attribute("datetime", before)
 
     def test_nothing_new_for_several_leagues(self) -> None:
         self.notice_after_refresh(
@@ -473,7 +500,7 @@ class RefreshButtonTests(AxeTestCase):
         expect(self.chip).to_contain_text("Running")
         self.context.clear_cookies()
         expect(self.toast("signed out").locator(".toast-body")).to_have_text(
-            "You've been signed out. Sign in again to see how the refresh ended."
+            "You've been signed out. That doesn't stop the refresh. Sign in again, then look in Pipeline activity."
         )
         expect(self.chip).to_have_text("")
         expect(self.button).to_be_enabled()

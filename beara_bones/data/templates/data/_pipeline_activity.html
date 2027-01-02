@@ -89,6 +89,13 @@
       </div>
     {% endif %}
 
+    {% if status.last_batch.publish_failed %}
+      <div class="pipeline-activity-alert">
+        {% icon "exclamation-triangle" %}
+        The newest data isn't on the site: the last step failed. Press Refresh again. If it fails again, ask Claude.
+      </div>
+    {% endif %}
+
     {% if status.recent_runs %}
       <h4 class="pipeline-activity-heading">Recent runs</h4>
       <ul class="pipeline-activity-recent">
