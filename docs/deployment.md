@@ -1108,10 +1108,15 @@ Does the site still open, and is the About me page shown? First read [Before you
    ```
 
    - `HAS THE RULE`: go on to the box with `git reset`, below.
-   - `NO RULE`: first keep the old downloads. Such a version deletes every download over 90 days old but the newest of each season. That can include full copies that the rule kept, and they can't be got back. Type this, and **write down what the first line prints,** or "nothing" (if it says 3650, keep what you wrote down before):
+   - `NO RULE`: first keep the old downloads. Such a version deletes every download over 90 days old but the newest of each season. That can include full copies that the rule kept, and they can't be got back. Type this first, and **write down what it prints,** or "nothing" (if it says 3650, keep what you wrote down before):
 
      ```bash
      grep '^FOOTBALL_RAW_RETENTION_DAYS=' .env
+     ```
+
+     Then type this:
+
+     ```bash
      sed -i '/^FOOTBALL_RAW_RETENTION_DAYS=/d' .env && printf '\nFOOTBALL_RAW_RETENTION_DAYS=3650\n' >> .env
      grep '^FOOTBALL_RAW_RETENTION_DAYS=' .env
      make restart-services
