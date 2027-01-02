@@ -53,15 +53,26 @@ The tests share one database name, so two runs at once on the same machine break
 
 No test reaches the internet, so your `.env` can hold real keys. A test that tries fails with "This test tried to reach the internet" and the address: give it a made-up answer instead. This covers the tests' own connections, not those of the browser or of other programs that a test starts. If Postgres isn't on `localhost`, give `DB_HOST` as an IP address, because names elsewhere aren't looked up ([`tests/no_internet.py`](../tests/no_internet.py)).
 
+## Made-up data
+
+Two commands fill an empty site, so that you never need real data to work on it:
+
+```bash
+uv run python beara_bones/manage.py seed_demo_football   # a league, published like a real one
+uv run python beara_bones/manage.py seed_demo_about_me   # the About me page, as Robin Sample
+```
+
+Both refuse where `DEBUG` is off, as on the live site, unless given `--force`. The second also refuses, forced or not, if the About me form holds anybody but Robin, so it can't write over the owner's text. Running it again puts Robin back as new.
+
 ## Browser tests
 
 They need Chromium once: `uv run playwright install chromium`. They load each page, then try the theme toggle, menus, mobile navigation, signing in, and the football page's tables, cards and charts. Any error in the browser's console fails the test.
 
-They also check every page but the admin against the WCAG 2.2 A and AA accessibility rules, in both themes. The tool can't measure contrast where elements overlap, so check the football page's colours by eye.
+They also check every page against the WCAG 2.2 A and AA accessibility rules, in both themes. Of the admin, they check only the form for the About me page. The tool can't measure contrast where elements overlap, so check the football page's colours by eye.
 
 ## Speed budgets
 
-`make lighthouse` serves the site as production does, with the demo league in a database of its own, and loads `/`, `/data` and `/about` as a mid-range phone would. It fails when a page outgrows its budget in `lighthouserc.cjs` ([ADR-0022](adr/0022-speed-budgets.md)). Reports are left in `.lighthouseci/`. If it can't find Chrome, set `CHROME_PATH`.
+`make lighthouse` serves the site as production does, with the demo league and Robin Sample's About me page in a database of its own, and loads `/`, `/data`, `/about` and `/about/me` as a mid-range phone would. It fails when a page outgrows its budget in `lighthouserc.cjs` ([ADR-0022](adr/0022-speed-budgets.md)). Reports are left in `.lighthouseci/`. If it can't find Chrome, set `CHROME_PATH`.
 
 ## Front-end conventions
 

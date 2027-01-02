@@ -1,0 +1,22 @@
+{% extends "home/base.html" %}
+
+{# Shown when the database can't be read, so nothing here may ask it for anything. #}
+{% block title %}About me{% endblock %}
+
+{% block content %}
+<div class="landing error-page">
+  <div class="landing-blobs" aria-hidden="true">
+    <span class="blob blob--one"></span>
+    <span class="blob blob--two"></span>
+    <span class="blob blob--three"></span>
+  </div>
+
+  <section class="error-wrap" aria-labelledby="error-title">
+    <h1 class="error-title" id="error-title">About me</h1>
+    <p class="error-lede">This page is taking a short break. Please try again in a few minutes.</p>
+    <div class="hero-actions error-actions">
+      <a class="pill-btn pill-btn--primary" href="{% url 'home:about' %}">About the site</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

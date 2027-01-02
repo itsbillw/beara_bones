@@ -53,6 +53,7 @@ cp .env.example .env
 make db-up
 uv run python beara_bones/manage.py migrate
 uv run python beara_bones/manage.py seed_demo_football
+uv run python beara_bones/manage.py seed_demo_about_me
 make run-dev
 ```
 
@@ -73,6 +74,7 @@ To sign in, stop the server and make yourself an account with `uv run python bea
 - **[Football](https://itsbillw.eu/data):** the season race, a table you can wind back to any week, a page for each team with its form, fixtures and head-to-heads, and season records.
 - **[How this works](https://itsbillw.eu/data/how-it-works):** the pipeline in public, with its latest runs and what the checks caught.
 - **[Home](https://itsbillw.eu):** what else runs on the Pi, and whether it's up.
+- **[About](https://itsbillw.eu/about):** how the site is built. It can also lead to a page about its owner, which stays hidden until the owner shows it.
 
 ## Find your way around
 

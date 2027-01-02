@@ -12,6 +12,7 @@ ends. The shell is an interactive one, so that a command that stops leaves the n
 
 import gzip
 import itertools
+import json
 import os
 import re
 import shlex
@@ -27,6 +28,8 @@ from pathlib import Path
 import psycopg
 import pytest
 from data.batch_report import BatchReport
+from home.admin import AboutMeForm
+from home.tests.test_about_me_form import HIDDEN, NOT_SAVED_BUT_PUBLIC, SHOWN
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
@@ -35,6 +38,7 @@ from football.serving import ensure_serving_schema
 
 REPO = Path(__file__).resolve().parents[1]
 STAMP = "20261228T033000Z"
+TICK = f'"{AboutMeForm.Meta.labels["shown"]}"'  # the guide must call the box what the form calls it
 
 DUMP = """\
 --
@@ -773,6 +777,213 @@ def test_the_old_users_name_is_read_before_the_new_user_is_made(ready: tuple[Ser
 def test_the_live_databases_size_is_shown(ready: tuple[Server, str]) -> None:
     server, _ = ready
     assert re.search(r"The live database: \d+ [kMG]B", server.type(_box("Step 3.", "pg_database_size")))
+
+
+# --- The About me page: only its owner shows it (ADR-0031) ---
+
+
+ABOUT_ME_SHOWN = "SELECT shown::text || ' ' || saved_form FROM home_aboutme"
+# All that was typed, without the three columns that say whether and when it was shown or saved.
+ABOUT_ME_WORDS = """
+SELECT concat_ws(' ', (SELECT to_jsonb(a) - '{shown,saved_at,saved_form}'::text[] FROM home_aboutme a),
+    (SELECT jsonb_agg(l ORDER BY id) FROM home_rightnowline l), (SELECT jsonb_agg(c ORDER BY id) FROM home_workcard c),
+    (SELECT jsonb_agg(j ORDER BY id) FROM home_job j), (SELECT jsonb_agg(c ORDER BY id) FROM home_course c),
+    (SELECT jsonb_agg(i ORDER BY id) FROM home_interest i))
+"""
+
+
+def _manage(server: Server, *command: str) -> str:
+    """One of the site's own commands, on the server's live database."""
+    env = {**server.env, "DB_NAME": server.db, "DJANGO_SETTINGS_MODULE": "beara_bones.settings.test"}
+    done = subprocess.run(
+        ["uv", "run", "python", "manage.py", *command],
+        cwd=REPO / "beara_bones",
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+def test_a_restore_never_shows_the_about_me_page_by_itself(server: Server) -> None:
+    """The backup holds the words and the tick as they were on its day. The owner may have taken either back."""
+    server.make_database(server.db)
+    _manage(server, "migrate")
+    _manage(server, "seed_demo_about_me", "--force")
+    ensure_serving_schema(server.conninfo(server.db))
+    with server.connect(server.db) as conn:
+        conn.execute("UPDATE home_aboutme SET saved_form = 'the last Save'")
+    _manage(server, "backup_db", "--dir", str(server.root / "backups"))
+    saved = "SELECT extract(epoch FROM saved_at) FROM home_aboutme"
+    before = server.ask(server.db, saved)
+    (made,) = (server.root / "backups").iterdir()
+    server.choose(made.name)
+    server.create_restored()
+    assert server.load() == "LOADED"
+    shown = server.type(_box("Step 4.", " migrate"), _box("Step 4.", "django_session"))
+    assert shown.splitlines()[-1] == "READY"
+
+    assert server.ask(server.restored, ABOUT_ME_SHOWN) == "false "
+    assert server.ask(server.db, ABOUT_ME_SHOWN) == "true the last Save"
+    assert server.ask(server.db, saved) == before
+    words = server.ask(server.restored, ABOUT_ME_WORDS)
+    assert "Robin Sample" in words and words == server.ask(server.db, ABOUT_ME_WORDS)
+    # A form that was opened before the restore counts as an older copy only if this has moved on.
+    assert float(server.ask(server.restored, saved)) > float(before)
+
+    (cost,) = [line for line in _part("Is a restore what you need?").splitlines() if "- The About me" in line]
+    assert "hidden" in cost and "tick" in cost
+    to_do = _part("Step 8.")
+    assert TICK in to_do and "/admin/home/aboutme/" in to_do
+
+
+# Signs in, opens the form, and keeps what a browser would send back, with the box ticked.
+OPEN_THE_FORM = """
+import json, pathlib
+from django.contrib.auth.models import User
+from django.test import Client
+from django.test.utils import setup_test_environment
+from home.tests.test_about_me_form import CHANGE, boxes
+setup_test_environment(debug=False)
+owner = Client()
+owner.force_login(User.objects.create_superuser('owner'))
+sent = boxes(owner.get(CHANGE))
+assert sent['shown'] == 'on'
+pathlib.Path({file!r}).write_text(json.dumps(sent))
+"""
+
+# Sends that form, and then looks as a visitor does.
+SEND_THE_FORM = """
+import json, pathlib
+from django.contrib.auth.models import User
+from django.test import Client
+from django.test.utils import setup_test_environment
+from home.models import AboutMe
+from home.tests.test_about_me_form import CHANGE, STALE
+from html import escape
+setup_test_environment(debug=False)
+owner = Client()
+owner.force_login(User.objects.get(username='owner'))
+answer = owner.post(CHANGE, json.loads(pathlib.Path({file!r}).read_text()))
+visit = Client().get('/about/me')
+print(json.dumps([answer.status_code, escape(STALE) in answer.content.decode(), AboutMe.objects.get().shown,
+                  visit.status_code, {not_found!r} in visit.content.decode()]))
+"""
+
+
+def _words_in(template: str, pattern: str) -> str:
+    """The site's own words, so that the guide can't quote what it no longer says."""
+    (words,) = re.findall(pattern, (REPO / "beara_bones/home/templates" / template).read_text())
+    return words
+
+
+def _not_found() -> str:
+    return _words_in("404.html", r'id="error-title">(.*?)</h1>')
+
+
+def _guide_part(heading: str) -> str:
+    guide = (REPO / "docs/deployment.md").read_text()
+    return guide.split(f"\n### {heading}\n")[1].split("\n### ")[0]
+
+
+def _hiding_guide() -> str:
+    return _guide_part("Hide the About me page in a hurry")
+
+
+def test_the_page_can_be_hidden_without_the_form(server: Server, tmp_path: Path) -> None:
+    """The guide's own box, for when the form doesn't open or won't save."""
+    section = _hiding_guide()
+    (box,) = _boxes_in(section)
+    server.make_database(server.db)
+    server.env["DB_NAME"] = server.db  # on the Pi, `.env` names it
+    server.env["PS2"] = ""  # the box has two lines, and a terminal shows this mark beside the typing
+
+    _manage(server, "migrate")
+    assert server.type(box, first=False).splitlines()[-1] == "0"  # no entry yet
+    _manage(server, "seed_demo_about_me", "--force")
+    file = str(tmp_path / "form.json")
+    _manage(server, "shell", "--no-imports", "-c", OPEN_THE_FORM.format(file=file))
+
+    assert server.type(box, first=False).splitlines()[-1] == "1"
+    assert server.ask(server.db, ABOUT_ME_SHOWN) == "false "
+    # Refused as an older copy, still hidden, and a visitor finds no page.
+    shown = _manage(server, "shell", "--no-imports", "-c", SEND_THE_FORM.format(file=file, not_found=_not_found()))
+    assert json.loads(shown.splitlines()[-1]) == [200, True, False, 404, True]
+
+    # The form comes first, and the reader is told what each way shows when it has worked.
+    assert section.index(TICK) < section.index("```")
+    preview = _words_in("home/about_me.html", r'class="about-preview">(Only you can see this page\.)')
+    for words in (HIDDEN, _not_found(), preview, "private window", "search engines"):
+        assert words.lower() in section.lower(), words
+    (still,) = [line for line in section.splitlines() if SHOWN in line]
+    assert "still ticked" in still
+    # A refused form shows the tick as it was sent, which isn't what visitors live by.
+    (refused,) = [line for line in section.split("```")[0].splitlines() if f'"{NOT_SAVED_BUT_PUBLIC}"' in line]
+    assert "still public" in refused and "change nothing but the tick" in refused
+    # Whoever copies only the first of the box's two lines gets a shell that waits, and says nothing.
+    (waiting,) = [line for line in section.splitlines() if line.startswith("- A line with only `>`")]
+    assert "Ctrl and C" in waiting and "copy the whole box again" in waiting
+    # A reader from the link at the top has not read what the restore guide says about its boxes.
+    before_the_box = section.split("```")[0]
+    assert all(words in before_the_box for words in ("Copy the whole box", "paste it", "press Enter"))
+    undoing = _guide_part("Before you undo the release that added the About me page")
+    assert "the words and the tick stay in the database" in undoing
+
+
+@pytest.mark.parametrize("trouble", ["No such file or directory", "Permission denied"])
+def test_the_box_that_hides_the_page_says_what_to_do_when_it_fails(server: Server, trouble: str) -> None:
+    section = _hiding_guide()
+    (box,) = _boxes_in(section)
+    (answer,) = [line for line in section.splitlines() if line.startswith(f'- "{trouble}"')]
+    server.make_database(server.db)
+    server.env["DB_NAME"] = server.db  # on the Pi, `.env` names it
+    server.env["PS2"] = ""  # the box has two lines, and a terminal shows this mark beside the typing
+    _manage(server, "migrate")
+    _manage(server, "seed_demo_about_me", "--force")
+    if trouble == "Permission denied":  # another user's folder
+        assert "Sign in as that one" in answer and "type the box again" in answer
+        if os.geteuid() == 0:
+            pytest.skip("the administrator account (root) opens a closed folder all the same")
+        server.root.chmod(0)
+    else:  # the project is in another folder than the box looks in
+        (server.stand_ins / "project").write_text(f"{server.home / 'elsewhere'}\n")
+    try:
+        shown = server.type(box, first=False)
+        assert trouble in shown.splitlines()[-1]
+        assert server.ask(server.db, ABOUT_ME_SHOWN).startswith("true")
+    finally:
+        server.root.chmod(0o755)
+    if trouble == "Permission denied":  # signed in as the project's user, the box as it stands
+        again = [box]
+    else:
+        assert all(words in answer for words in ("`cd`", "`/beara_bones`", "the box's second line"))
+        again = [f"cd {shlex.quote(str(server.root))}/beara_bones", box.strip().splitlines()[1]]
+    assert server.type(*again, first=False).splitlines()[-1] == "1"
+    assert server.ask(server.db, ABOUT_ME_SHOWN) == "false "
+
+
+def test_the_reader_of_step_8_passes_the_about_me_page() -> None:
+    """Whoever types the guide in order goes where a line sends them, and reads no further."""
+    step = _part("Step 8.")
+    (right,) = [line for line in step.splitlines() if line.startswith("- All three are right")]
+    assert "About me" in right and "go on to step 10" not in right
+    (wrong,) = [line for line in step.splitlines() if line.startswith("- One of them isn't")]
+    assert "About me" not in wrong and wrong.endswith("go on to step 9.")
+    about = step.split("**The About me page is hidden now.**")[1]
+    assert step.index(wrong) < step.index("**The About me page is hidden now.**")
+    end = about.strip().splitlines()[-1]
+    assert "**Otherwise go on to step 10,**" in end and "leave the page hidden" in end
+    # A new Pi comes here from item 8 of its own list, and its item 9 may leave step 10 out. Its reader comes
+    # first, as whoever meets step 10 first may well go there.
+    assert "item 9" in end and end.index("item 9") < end.index("step 10")
+    for words in (TICK, SHOWN, HIDDEN, "doesn't open or refuses to save", "stays hidden"):
+        assert words in about, words
+    assert "Ask Claude" in about or "asking Claude" in about
+    # A new Pi has a step 8 of its own, which sends the reader here to look.
+    (new_pi,) = [line for line in _part("After losing the Pi").splitlines() if "as step 8 says" in line]
+    assert "About me" in new_pi
 
 
 # --- Steps 6 to 10: the swap, the way back, and the end ---

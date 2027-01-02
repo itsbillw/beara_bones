@@ -4,6 +4,7 @@
 
 Writes, under beara_bones/home/static/home/:
     images/og-card.png             1200x630 preview for links shared on Mastodon, chats, etc.
+    images/og-me.png               the same for /about/me: the portrait, without words
     icons/apple-touch-icon.png     180x180, opaque (iOS rounds the corners itself)
     icons/icon-192.png, icon-512.png
     icons/icon-maskable-512.png    full-bleed background, artwork inside the safe zone
@@ -41,8 +42,8 @@ def data_uri(path: Path) -> str:
     return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
 
 
-def og_card_html(mascot: str, logo: str) -> str:
-    return f"""<!doctype html><html><head><style>
+# What both preview cards share: the dark page with its three glows, and the portrait in a ring.
+CARD_STYLE = f"""
   * {{ box-sizing: border-box; margin: 0; }}
   body {{ width: 1200px; height: 630px; overflow: hidden; font-family: {FONT};
     background: #10191a; color: #e8eeef; position: relative; }}
@@ -50,6 +51,28 @@ def og_card_html(mascot: str, logo: str) -> str:
   .b1 {{ width: 520px; height: 520px; left: -140px; top: -180px; background: {ACCENT}; }}
   .b2 {{ width: 460px; height: 460px; right: -120px; top: -60px; background: {LILAC}; }}
   .b3 {{ width: 380px; height: 380px; left: 420px; bottom: -220px; background: {CORAL}; opacity: .4; }}
+  .art {{ justify-self: center; width: 400px; height: 400px; border-radius: 50%;
+    background: #fff; border: 10px solid {ACCENT}; overflow: hidden; display: grid;
+    place-items: end center; box-shadow: 0 30px 60px rgba(0,0,0,.45); }}
+  .art img {{ width: 112%; margin-bottom: -18px; }}
+"""
+GLOWS = '<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>'
+
+
+def og_me_html(mascot: str) -> str:
+    return f"""<!doctype html><html><head><style>{CARD_STYLE}
+  body {{ display: grid; place-items: center; }}
+  /* Above the glows, and as close up as on the page (about_me.css). */
+  .art {{ position: relative; width: 500px; height: 500px; }}
+  .art img {{ width: 100%; height: 100%; margin: 0; object-fit: cover; transform: scale(1.45) translateY(8%); }}
+</style></head><body>
+  {GLOWS}
+  <div class="art"><img src="{mascot}" alt=""></div>
+</body></html>"""
+
+
+def og_card_html(mascot: str, logo: str) -> str:
+    return f"""<!doctype html><html><head><style>{CARD_STYLE}
   /* The left column's floor places the mascot; without it, it would shift with the chips' width. */
   .card {{ position: absolute; inset: 0; display: grid; grid-template-columns: minmax(579.484375px, 1.35fr) 1fr;
     align-items: center; padding: 0 80px; gap: 40px; }}
@@ -62,14 +85,10 @@ def og_card_html(mascot: str, logo: str) -> str:
     background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); }}
   .chip i {{ display: inline-block; width: 12px; height: 12px; border-radius: 50%;
     margin-right: 10px; vertical-align: 2px; }}
-  .art {{ justify-self: center; width: 400px; height: 400px; border-radius: 50%;
-    background: #fff; border: 10px solid {ACCENT}; overflow: hidden; display: grid;
-    place-items: end center; box-shadow: 0 30px 60px rgba(0,0,0,.45); }}
-  .art img {{ width: 112%; margin-bottom: -18px; }}
   .url {{ position: absolute; right: 80px; bottom: 44px; font-size: 26px; font-weight: 700;
     color: rgba(232,238,239,.7); }}
 </style></head><body>
-  <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+  {GLOWS}
   <div class="card">
     <div>
       <img class="logo" src="{logo}" alt="">
@@ -156,6 +175,7 @@ def main() -> None:
         page = browser.new_page(device_scale_factor=1)
         card = og_card_html(mascot, logo)
         render(page, card, (1200, 630), STATIC / "images" / "og-card.png", transparent=False)
+        render(page, og_me_html(mascot), (1200, 630), STATIC / "images" / "og-me.png", transparent=False)
         # iOS draws its own rounded corners and turns transparency black, so this one is square and opaque.
         apple = icon_html(mascot, 180, radius="0", inset=0.78)
         render(page, apple, (180, 180), icons / "apple-touch-icon.png", transparent=False)

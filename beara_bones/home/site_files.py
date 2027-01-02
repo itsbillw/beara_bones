@@ -4,16 +4,23 @@ They're views rather than static files so absolute URLs follow the request's hos
 scheme, and static references keep their hashed (cache-busting) names.
 """
 
+import logging
 from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.sitemaps import Sitemap
+from django.db import Error
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_GET
+
+from .about_me_access import is_shown
+from .error_alerts import page_failed
+
+logger = logging.getLogger(__name__)
 
 THEME_COLOR = "#306263"
 BACKGROUND_COLOR = "#f0f4f4"
@@ -29,13 +36,23 @@ ROBOTS_DISALLOW = (
 )
 
 
+def _about_me_is_shown() -> bool:
+    try:
+        return is_shown()
+    except Error:
+        logger.exception("Could not look up the About me page, so the sitemap leaves it out")
+        page_failed()
+        return False
+
+
 class PublicPagesSitemap(Sitemap):
     """The public pages worth indexing. The poem stays a homepage secret."""
 
     changefreq = "weekly"
 
     def items(self) -> list[str]:
-        return ["home:index", "home:about", "data:data", "data:how_it_works"]
+        about_me = ["home:about_me"] if _about_me_is_shown() else []
+        return ["home:index", "home:about", *about_me, "data:data", "data:how_it_works"]
 
     def location(self, item: str) -> str:
         return str(reverse(item))
