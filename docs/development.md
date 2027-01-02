@@ -49,7 +49,19 @@ uv run pytest beara_bones/data/tests/test_admin.py
 uv run pytest -k standings
 ```
 
-The tests share one database name, so two runs at once on the same machine break each other.
+Each run makes databases of its own, so you can run a few tests while a longer run is going. Two full runs at once still slow each other down, because one already uses every processor core. And `make coverage` can't run twice at once in the same folder: both would write the same coverage files.
+
+A run that is killed outright leaves its databases behind. They are small and do no harm. Their names start with `test_`, and `psql -l` lists them.
+
+### Testing a commit while you work on
+
+A run reads the files in its folder, so don't edit them meanwhile. To test a commit and carry on working, run the tests in a second copy of it, and remove the copy afterwards:
+
+```bash
+git worktree add --detach ../beara_check HEAD
+(cd ../beara_check && make test)
+git worktree remove ../beara_check
+```
 
 No test reaches the internet, so your `.env` can hold real keys. A test that tries fails with "This test tried to reach the internet" and the address: give it a made-up answer instead. This covers the tests' own connections, not those of the browser or of other programs that a test starts. If Postgres isn't on `localhost`, give `DB_HOST` as an IP address, because names elsewhere aren't looked up ([`tests/no_internet.py`](../tests/no_internet.py)).
 

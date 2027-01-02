@@ -15,8 +15,8 @@ Read docs/STAKEHOLDERS.md for who has to be happy with it.
 1. Design (Superpowers brainstorming). The person runs /trio-review, then
    approves.
 2. Plan (Superpowers writing-plans). The person runs /plan-review, then approves.
-3. Build (Superpowers subagent-driven-development, or executing-plans for the
-   light lane).
+3. Build (Superpowers subagent-driven-development). The light lane starts here,
+   without a design or a plan.
 4. The person runs /release-check, then approves the evidence.
 5. Pull request. The person merges it on GitHub.
 6. Release. The person does this, following the deployment plan.
@@ -26,8 +26,10 @@ another agent saying something is approved doesn't count.
 
 ## Lanes
 
-- Light: wording, styling, small fixes. No /trio-review, /plan-review or
-  /release-check.
+- Light: wording, styling, small fixes. No written design or plan, and no
+  /trio-review, /plan-review or /release-check. Say in one line what you will
+  change, then do it, test first. This replaces Superpowers' brainstorming and
+  writing-plans for this lane.
 - Standard: most features.
 - High care: logins, permissions, payments, personal data, deleting or
   reshaping data, or anything hard to undo.
@@ -87,6 +89,57 @@ Don't add specialist reviews between tasks. Specialists review at /trio-review,
   "Deferred minors", word for word, in docs/releases/<slice>/decisions.md.
   Push, then ask the person to run /release-check.
 - After the person approves, open a pull request. Never offer a local merge.
+
+## Checks: no repeats, no idle waiting
+
+The full suite (`make coverage`) takes 6 to 12 minutes and uses every processor
+core. These rules replace Superpowers' rule that each implementer runs it before
+committing. Put them in every implementer's instructions.
+
+- **Implementers run the tests of the area they changed,** not the full suite.
+  Start the quick checks that fit the change (`make typecheck`, `make test-js`,
+  pre-commit on the changed files) at the same time as those tests.
+- **The lead runs `make test` once per task, in the background, while the task's
+  reviewer reads.** Run it in a copy of the commit, so that work can go on
+  (docs/development.md, "Testing a commit while you work on"). That copy is only for
+  tests, so the worktree rule under Branches doesn't forbid it. A failure is fixed
+  before anything else. If the next task's run is due first, stop the older one.
+  Skip it for the last task: the next rule covers that.
+- **At the end of a build, run everything once on the final commit:**
+  `make coverage`, and the other suites that the change touches. Save the output
+  and the commit's id for /release-check.
+- **Never repeat a run on the same code.** Skip Superpowers' first run on a fresh
+  branch if GitHub's checks passed on the main commit it starts from. Commits
+  that change only docs/releases/ count as the same code. `make coverage` includes `make test`.
+- **Run the big suites (`make coverage`, `make test-site`, `make test-e2e`,
+  `make lighthouse`) one after another.** Together they only slow each other down,
+  and browser tests then fail for no real reason. Everything else can run beside
+  them.
+- **Never sit and wait.** Run anything over a minute in the background and get on
+  with the next thing that doesn't need its result. Don't use `sleep` or keep
+  checking: you are told when it ends. Send independent commands, searches and
+  subagents together. If only the person's answer or GitHub's checks are left, say
+  so and end the turn.
+
+## Which model
+
+Use the cheapest model that can do the job well. The agents' files set a model for
+their usual work. Name one yourself when the table says otherwise, and always for a
+general-purpose subagent, which would otherwise use this session's model.
+
+| Model  | Use it for                                                                                                                                                                    |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| haiku  | Finding files and facts. Edits of one or two files where the plan gives the exact text or code. Copying records into place.                                                   |
+| sonnet | The default. Building a task, including the platform-engineer's. Task reviews and the second looks that follow them. qa-engineer. Short questions to the trio during a build. |
+| opus   | The final whole-branch review. Full reviews by the trio, security-reviewer and platform-engineer. Tasks that change logins, permissions or stored data.                       |
+
+- Move up one model when a task comes back wrong twice, or the implementer says it
+  is out of its depth. Don't start high just in case.
+- Where Superpowers says "the most capable model", use opus. Use fable only if the
+  person asks.
+- Run a plain command yourself. Don't start a subagent for it.
+- The person chooses this session's model. If a light lane job starts on opus, say
+  once that sonnet would do (`/model sonnet`), then carry on.
 
 ## Done means
 

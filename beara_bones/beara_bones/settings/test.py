@@ -2,14 +2,22 @@
 
 pytest runs several worker processes at once. Each loads this file, so each gets its own cache and
 pipeline lock file here, and pytest-django gives each its own database.
+
+Two runs at once on one computer don't meet either: each names its databases after itself.
 """
 
 import os
 import tempfile
+import uuid
 
 from football.locking import LOCK_FILE_ENV
 
 from .dev import *  # noqa: F403
+
+# xdist gives all the workers of a run the same id, and pytest-django adds each worker's name. A run that is
+# killed outright leaves its databases behind (docs/development.md).
+_RUN = os.environ.get("PYTEST_XDIST_TESTRUNUID") or uuid.uuid4().hex
+DATABASES["default"]["TEST"] = {"NAME": f"test_{DATABASES['default']['NAME']}_{_RUN[:8]}"}  # noqa: F405
 
 # Kept in a name for as long as the process: the folder is removed when the object goes.
 _TMP = tempfile.TemporaryDirectory(prefix="beara-bones-tests-", ignore_cleanup_errors=True)

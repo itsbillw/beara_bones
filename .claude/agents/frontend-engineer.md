@@ -26,5 +26,8 @@ Write the failing test first. Test what the user sees and does, not how the code
 is arranged inside. Look at the running screen before you call it finished, if
 the project can be run here.
 
+Run the tests of the area you changed, not the full suite: the lead runs that.
+Start the quick checks that fit your change at the same time.
+
 Report: what you built, the tests with their output, anything you noticed but
 didn't change, and anything you're unsure of.

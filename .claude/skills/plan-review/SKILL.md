@@ -23,8 +23,10 @@ Run this after an implementation plan is written and before any building.
    changes what users get, ask the person first. If you reject a finding, record
    why.
 
-5. Send the revised plan back to only the reviewers who raised a BLOCK. Do this
-   at most twice. If something is still blocked after that, stop and explain it.
+5. Send the revised plan back to only the reviewers who raised a BLOCK, all at the
+   same time. Continue those same subagents, which already know the plan, rather
+   than start new ones. Do this at most twice. If something is still blocked after
+   that, stop and explain it.
 
 6. Save docs/releases/<slice>/plan-review.md with each verdict word for word, what
    changed, and what was rejected and why. Commit it with the updated plan and

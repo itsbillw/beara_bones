@@ -28,6 +28,8 @@ and can be deleted on request.
 Use made-up data in tests. Never real customer data.
 
 Write the failing test first. Test the way back as well as the way forward.
+Run the tests of the area you changed, not the full suite: the lead runs that.
+Start the quick checks that fit your change at the same time.
 
 Report: what you built, the tests with their output, how to undo it, how long it
 may take on live data, and anything you're unsure of.

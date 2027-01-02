@@ -35,6 +35,36 @@ class DatabaseSettingsTests(TestCase):
         )
         self.assertEqual(result.stdout.strip(), "test_mine")
 
+    def test_each_test_run_has_databases_of_its_own(self) -> None:
+        """Two runs at once on one computer don't touch each other's data, and a run's workers agree on the name."""
+
+        def name_in(run: str) -> str:
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    "import django; django.setup(); from django.db import connection; "
+                    "print(connection.creation._get_test_db_name())",
+                ],
+                cwd=Path(__file__).resolve().parents[2],
+                env={
+                    **os.environ,
+                    "DB_NAME": "mine",
+                    "DJANGO_SETTINGS_MODULE": "beara_bones.settings.test",
+                    "PYTEST_XDIST_TESTRUNUID": run,
+                },
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            return result.stdout.strip()
+
+        self.assertTrue(name_in("first").startswith("test_mine_"))
+        self.assertEqual(name_in("first"), name_in("first"))
+        self.assertNotEqual(name_in("first"), name_in("second"))
+        # Without xdist there is no run to name it after: two processes differ.
+        self.assertNotEqual(name_in(""), name_in(""))
+
     def test_prod_refuses_missing_db_credentials(self) -> None:
         project_dir = Path(__file__).resolve().parents[2]
         credentials = {

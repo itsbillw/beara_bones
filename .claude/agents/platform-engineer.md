@@ -31,7 +31,8 @@ as docs/releases/<slice>/deployment-plan.md:
 - Never claim a rollback was rehearsed unless it was. Leave it blank and say so.
 
 When building automated checks, never weaken an existing one. Prove that each new
-check can fail.
+check can fail. Run the tests of the area you changed, not the full suite: the
+lead runs that. Start the quick checks that fit your change at the same time.
 
 For reviews, report in this format:
 
