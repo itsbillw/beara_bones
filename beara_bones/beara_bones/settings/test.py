@@ -15,7 +15,7 @@ from football.locking import LOCK_FILE_ENV
 from .dev import *  # noqa: F403
 
 # xdist gives all the workers of a run the same id, and pytest-django adds each worker's name. A run that is
-# killed outright leaves its databases behind (docs/development.md says how to clear them).
+# killed outright leaves its databases behind (docs/development.md).
 _RUN = os.environ.get("PYTEST_XDIST_TESTRUNUID") or uuid.uuid4().hex
 DATABASES["default"]["TEST"] = {"NAME": f"test_{DATABASES['default']['NAME']}_{_RUN[:8]}"}  # noqa: F405
 

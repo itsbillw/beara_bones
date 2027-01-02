@@ -106,8 +106,8 @@ committing. Put them in every implementer's instructions.
   `make coverage`, and the other suites that the change touches. Save the output
   and the commit's id for /release-check.
 - **Never repeat a run on the same code.** Skip Superpowers' first run on a fresh
-  branch if GitHub's checks passed on the main commit it starts from. Commits that change only
-  docs/releases/ count as the same code. `make coverage` includes `make test`.
+  branch if GitHub's checks passed on the main commit it starts from. Commits
+  that change only docs/releases/ count as the same code. `make coverage` includes `make test`.
 - **Run the big suites (`make coverage`, `make test-site`, `make test-e2e`,
   `make lighthouse`) one after another.** Together they only slow each other down,
   and browser tests then fail for no real reason. Everything else can run beside

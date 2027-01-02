@@ -51,7 +51,7 @@ uv run pytest -k standings
 
 Each run makes databases of its own, so you can run a few tests while a longer run is going. Two full runs at once still slow each other down, because one already uses every processor core. And `make coverage` can't run twice at once in the same folder: both would write the same coverage files.
 
-A run that is killed outright leaves its databases behind. They are small and do no harm. To list them, run `psql -l` and look for names that start with `test_`; `dropdb <name>` removes one.
+A run that is killed outright leaves its databases behind. They are small and do no harm. Their names start with `test_`, and `psql -l` lists them.
 
 ### Testing a commit while you work on
 
