@@ -399,10 +399,14 @@ class RefreshButtonTests(AxeTestCase):
         for width in (1280, 390):
             self.page.set_viewport_size({"width": width, "height": 900})
             self.check(f"after a failed publish at {width}")
+        self.finished_run(fine=(39,), rows=0)  # a later run that brought nothing
+        self.open()
+        self.open_panel()
+        expect(line).to_be_visible()
         publish(uuid.uuid4())  # by hand, with an id that no run has
         self.open()
         self.open_panel()
-        expect(panel.locator(".pipeline-activity-recent li")).to_have_count(1)
+        expect(panel.locator(".pipeline-activity-recent li")).to_have_count(2)
         expect(line).to_have_count(0)
 
     def test_nothing_new_for_one_league(self) -> None:

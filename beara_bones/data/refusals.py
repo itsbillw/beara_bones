@@ -44,13 +44,18 @@ def not_put_back(run: PipelineRun) -> bool:
     return bool(not_put_back_detail(run))
 
 
-def published(batch_ids: list[str]) -> bool:
-    """Whether any of these batches published: the publish log has a row for each that did."""
+def published_among(batch_ids: list[str]) -> set[str]:
+    """Those of these batches that published: the publish log has a row for each that did."""
     if not batch_ids or published_version() is None:  # no log before the first publish
-        return False
+        return set()
     with connection.cursor() as cursor:
-        cursor.execute("SELECT 1 FROM serving.publish_log WHERE run_id = ANY(%s) LIMIT 1", [batch_ids])
-        return cursor.fetchone() is not None
+        cursor.execute("SELECT run_id FROM serving.publish_log WHERE run_id = ANY(%s)", [batch_ids])
+        return {row[0] for row in cursor.fetchall()}
+
+
+def published(batch_ids: list[str]) -> bool:
+    """Whether any of these batches published."""
+    return bool(published_among(batch_ids))
 
 
 def _night(started_at: datetime) -> date:

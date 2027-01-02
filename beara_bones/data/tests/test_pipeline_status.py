@@ -4,17 +4,20 @@ import json
 import unittest
 import uuid
 from datetime import UTC, datetime
+from io import StringIO
 from typing import cast
 from unittest.mock import patch
 
+from django.core.management import CommandError, call_command
 from django.db import connection
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from data.fixture_diff import FixtureDiff
 from data.models import League, PipelineRun, Season
 
-from .helpers import _leave_lock_file_behind, _pipeline_running
+from .helpers import _leave_lock_file_behind, _pipeline_running, _stage_result
 from .test_run_message import _create_publish_log, _log_publish
 
 
@@ -440,6 +443,7 @@ class PublishedRunStatusTests(TestCase):
             cursor.execute("DROP SCHEMA serving CASCADE")  # undone with the test's transaction
         run = self._run(uuid.uuid4())
         self.assertEqual(self._flags(), (True, 0))
+        self._assert_line(True)
         self.assertIsNone(self._status()["last_success_at"])
         self.assertEqual(self.client.get(reverse("data:data")).status_code, 200)
         self.assertEqual(self._status()["recent_runs"][0]["id"], run.pk)
@@ -544,6 +548,46 @@ class PublishedRunStatusTests(TestCase):
         _log_publish("earlier")
         self._run(uuid.uuid4())
         self.assertIn(NOT_ON_SITE_LINE, self._panel())
+
+    def _assert_line(self, shown: bool) -> None:
+        self.assertEqual(self._status()["data_not_on_site"], shown)
+        self.assertEqual(NOT_ON_SITE_LINE in self._panel(), shown)
+
+    def test_the_line_stays_when_a_later_batch_brings_nothing(self) -> None:
+        self._run(uuid.uuid4())
+        self._run(uuid.uuid4(), rows=0)
+        self.assertFalse(self._status()["last_batch"]["publish_failed"])
+        self._assert_line(True)
+
+    def test_the_line_stays_when_a_later_batch_is_refused(self) -> None:
+        self._run(uuid.uuid4())
+        refusal = {"tool": "comparison", "check": "Fewer games than before", "detail": REASON}
+        self._run(uuid.uuid4(), rows=12, status=PipelineRun.Status.FAILED, failures=[refusal])
+        self._assert_line(True)
+
+    def test_a_good_publish_takes_the_line_away_after_later_batches(self) -> None:
+        self._run(uuid.uuid4())
+        self._run(uuid.uuid4(), rows=0)
+        self._published_batch()
+        self._assert_line(False)
+
+    def test_no_line_while_a_run_goes_on(self) -> None:
+        self._run(uuid.uuid4())
+        with _pipeline_running():
+            self._assert_line(False)
+
+    def test_a_check_only_run_cannot_bring_the_line_up(self) -> None:
+        """It leaves no run behind, whether the download passes or not."""
+        checks = [_stage_result(rows_under_test=[]), _stage_result("soda: no_rows: 0 fixtures")]
+        with (
+            patch("football.stages.run_league_season", side_effect=checks),
+            patch("data.fixture_diff.diff_against_db", return_value=FixtureDiff(0, 0, 0, 0, 0)),
+        ):
+            call_command("run_football_pipeline", "--check-only", "--league", "39", stdout=StringIO())
+            with self.assertRaises(CommandError):
+                call_command("run_football_pipeline", "--check-only", "--league", "39", stdout=StringIO())
+        self.assertFalse(PipelineRun.objects.exists())
+        self._assert_line(False)
 
     def test_while_a_run_goes_on_it_names_the_batch_before_it(self) -> None:
         before = uuid.uuid4()

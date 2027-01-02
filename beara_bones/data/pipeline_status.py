@@ -89,20 +89,32 @@ def _earlier_batch(info: dict[str, Any] | None) -> str | None:
     return _batch_key(newest) if newest else None
 
 
-def _publish_failed(runs: list[PipelineRun]) -> bool:
+def _last_published_at() -> datetime | None:
+    if published_version() is None:
+        return None
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT max(finished_at) FROM serving.publish_log")
+        finished: datetime | None = cursor.fetchone()[0]
+        return finished
+
+
+def _not_on_site() -> Q:
     """
-    Whether the batch loaded games that haven't reached the site. Runs turn SUCCESS first, and the publish
-    comes after; any later publish, such as one typed by hand, carries them too. A run with no rows loaded
-    nothing, and one without rows or a batch id (an older one) can't be told.
+    Which successful runs loaded games that haven't reached the site: finished after the last publish, of a
+    batch that didn't publish. Runs turn SUCCESS first, and the publish comes after; any later publish, such
+    as one typed by hand, carries them too. A run with no rows loaded nothing, and one without rows or a
+    batch id (an older one) can't be told. A check-only run leaves no PipelineRun.
     """
-    loaded = [run for run in runs if run.status == PipelineRun.Status.SUCCESS and run.rows and run.batch_id is not None]
-    if not loaded or refusals.published([str(run.batch_id) for run in loaded]):
-        return False
+    unpublished = Q(status=PipelineRun.Status.SUCCESS, rows__gt=0, batch_id__isnull=False)
     published_at = _last_published_at()
-    return published_at is None or any(run.finished_at is None or run.finished_at > published_at for run in loaded)
+    if published_at is not None:
+        unpublished &= Q(finished_at__gt=published_at)
+    batches = set(PipelineRun.objects.filter(unpublished).values_list("batch_id", flat=True))
+    done = refusals.published_among([str(batch) for batch in batches])
+    return unpublished & ~Q(batch_id__in=done)
 
 
-def _last_batch(runs: list[PipelineRun]) -> dict[str, Any] | None:
+def _last_batch(runs: list[PipelineRun], not_on_site: Q) -> dict[str, Any] | None:
     """How a finished batch went. The page knows a new result by its id."""
     if not runs:
         return None
@@ -125,31 +137,18 @@ def _last_batch(runs: list[PipelineRun]) -> dict[str, Any] | None:
             for run, reason in refused
         ],
         "failed": len(runs) - len(succeeded) - len(refused),
-        "publish_failed": _publish_failed(runs),
+        "publish_failed": PipelineRun.objects.filter(not_on_site, pk__in=[run.pk for run in runs]).exists(),
         # The number of leagues, when every one succeeded and the supplier had no games for any.
         "nothing_new": len(runs) if len(succeeded) == len(runs) and all(run.rows == 0 for run in runs) else 0,
     }
 
 
-def _last_published_at() -> datetime | None:
-    if published_version() is None:
-        return None
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT max(finished_at) FROM serving.publish_log")
-        finished: datetime | None = cursor.fetchone()[0]
-        return finished
-
-
-def _last_refresh() -> PipelineRun | None:
+def _last_refresh(not_on_site: Q) -> PipelineRun | None:
     """
-    The newest successful run that brought games and has been published since. One whose rows are unknown
-    counts; one with none brought nothing to the site.
+    The newest successful run that brought games and whose games reached the site. One whose rows are
+    unknown counts; one with none brought nothing.
     """
-    unpublished = Q(rows__gt=0, batch_id__isnull=False)
-    published_at = _last_published_at()
-    if published_at is not None:
-        unpublished &= Q(finished_at__gt=published_at)
-    runs = PipelineRun.objects.filter(status=PipelineRun.Status.SUCCESS).exclude(Q(rows=0) | unpublished)
+    runs = PipelineRun.objects.filter(status=PipelineRun.Status.SUCCESS).exclude(Q(rows=0) | not_on_site)
     return runs.order_by("-started_at", "-id").first()
 
 
@@ -253,15 +252,17 @@ def get_pipeline_status() -> dict[str, Any]:
         if run.status == PipelineRun.Status.FAILED and run.error_summary
     ]
 
-    latest = _last_refresh()
+    not_on_site = _not_on_site()
+    latest = _last_refresh(not_on_site)
     last_success_at = latest.finished_at.isoformat() if latest and latest.finished_at else None
 
     batch = [] if running else _newest_batch()
     recent = _recent_runs(batch)
-    last_batch = _last_batch(batch)
+    last_batch = _last_batch(batch, not_on_site)
+    behind = not running and PipelineRun.objects.filter(not_on_site).exists()
     # Ask once more: a run that started while we read has no result yet.
     if not running and (late := lock_info()) is not None:
-        running, info, last_batch = True, late, None
+        running, info, last_batch, behind = True, late, None, False
 
     recent_runs = [_serialize_run(run, live=running) for run in recent]
 
@@ -278,6 +279,8 @@ def get_pipeline_status() -> dict[str, Any]:
         "last_success_at": last_success_at,
         "errors": errors,
         "last_batch": last_batch,
+        # Whatever the newest batch did: games that an earlier one loaded may still be waiting.
+        "data_not_on_site": behind,
         "earlier_batch": _earlier_batch(info) if running else None,
         "recent_runs": recent_runs,
         "batch_items": batch_items,
