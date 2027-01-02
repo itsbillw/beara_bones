@@ -32,6 +32,33 @@ NOT_ON_SITE = (
 )
 
 
+# The button's text against what is behind it, as a visitor sees it: the colours as the browser works them out,
+# and the whole button faded into the page when it is switched off.
+CONTRAST = """(button) => {
+  const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const paint = (...colours) => {
+    for (const [colour, alpha] of colours) {
+      canvas.globalAlpha = alpha;
+      canvas.fillStyle = colour;
+      canvas.fillRect(0, 0, 1, 1);
+    }
+    return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  };
+  const light = (rgb) => rgb
+    .map((v) => v / 255)
+    .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const style = getComputedStyle(button);
+  const page = getComputedStyle(document.body).backgroundColor;
+  const seen = Number(style.opacity);
+  const under = () => paint(["white", 1], [page, 1], [style.backgroundColor, seen]);
+  const behind = light(under());
+  under();
+  const text = light(paint([style.color, seen]));
+  return (Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05);
+}"""
+
+
 def publish(batch: uuid.UUID) -> None:
     """What a good publish of this batch leaves in the log."""
     with connection.cursor() as cursor:
@@ -298,6 +325,44 @@ class RefreshButtonTests(AxeTestCase):
         expect(self.page.locator("#pipeline-activity-body")).to_contain_text(REASON)
         expect(toggle).to_be_focused()
         expect(toggle).to_have_attribute("aria-expanded", "true")
+
+    # Measured here because axe can't judge this button: it calls it overlapped, and passes it.
+    def assert_label_reads(self, state: str) -> None:
+        # The colours fade from one state to the next.
+        self.page.wait_for_function("() => !document.getAnimations().some(a => a instanceof CSSTransition)")
+        ratio = self.page.locator("#refresh-btn").evaluate(CONTRAST)
+        self.assertGreaterEqual(ratio, 4.5, f"{state}: {ratio:.2f} to 1")
+
+    def test_the_label_reads_in_every_state_of_the_button(self) -> None:
+        self.open()
+        for theme in ("light", "dark"):
+            self.page.evaluate("theme => { document.documentElement.dataset.theme = theme; }", theme)
+            with self.subTest(theme=theme, state="at rest"):
+                self.assert_label_reads("at rest")
+            self.button.hover()
+            with self.subTest(theme=theme, state="pointer on it"):
+                self.assert_label_reads("pointer on it")
+            self.page.mouse.down()
+            with self.subTest(theme=theme, state="pressed"):
+                self.assert_label_reads("pressed")
+            self.page.mouse.move(0, 0)  # let go elsewhere, so that no refresh starts
+            self.page.mouse.up()
+            self.page.evaluate("() => document.activeElement.blur()")
+            # By keyboard: focus from the script alone doesn't show as a keyboard's does.
+            self.button.focus()
+            self.page.keyboard.press("Shift+Tab")
+            self.page.keyboard.press("Tab")
+            expect(self.button).to_be_focused()
+            with self.subTest(theme=theme, state="keyboard focus"):
+                self.assert_label_reads("keyboard focus")
+            self.page.evaluate("() => document.activeElement.blur()")
+            # Switched off, with the pointer still where it was pressed.
+            self.button.hover()
+            self.button.evaluate("button => { button.disabled = true; }")
+            with self.subTest(theme=theme, state="switched off"):
+                self.assert_label_reads("switched off")
+            self.button.evaluate("button => { button.disabled = false; }")
+            self.page.mouse.move(0, 0)
 
     def test_no_accessibility_faults_after_a_refusal(self) -> None:
         def start() -> None:

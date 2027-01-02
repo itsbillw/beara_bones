@@ -87,6 +87,20 @@
   box-shadow: 0 6px 18px -14px var(--color-shadow);
 }
 
+/* The background above beats the shared button's hover colour but not its white text, so say both here. */
+.pipeline-refresh-btn:not(:disabled):is(:hover, :focus-visible, :active) {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+
+/* Switched off: muted text, not the shared fade, which leaves too little contrast on a light page. */
+.pipeline-refresh-btn:disabled {
+  color: var(--color-text-muted);
+  opacity: 1;
+  box-shadow: none;
+}
+
 .pipeline-last-refreshed {
   font-size: 0.85rem;
   color: var(--color-text-muted);
