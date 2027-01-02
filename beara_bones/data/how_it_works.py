@@ -117,14 +117,14 @@ def _outcome(run: PipelineRun) -> str:
     - passed: the gates let the pull through;
     - empty: the API had no fixtures, so there was nothing to check;
     - finished: a success from before row counts were kept, so passed or empty;
-    - blocked: a gate refused the pull;
+    - blocked: a gate or the comparison refused the pull;
     - failed: anything else (the API, storage, a killed process, or the build after the gates).
     """
     if run.status == PipelineRun.Status.SUCCESS:
         if run.rows is None:
             return "finished"
         return "passed" if run.rows else "empty"
-    # A gate's refusal comes with the stage's timings. A failed build after the pull passed
+    # A refusal by a gate or the comparison comes with the stage's timings. A failed build after the pull passed
     # (CurrentBuildFailed) also has failures, but no timings.
     return "blocked" if run.failures and run.timings else "failed"
 

@@ -20,7 +20,7 @@ A few words used throughout:
 ## What happens in a run
 
 1. **Download.** `football/extract.py` saves the API's pages exactly as received, plus a manifest, under `raw/api_football/fixtures/league=<L>/season=<S>/pulled_at=<UTC time>/`. Nothing there is ever rewritten ([ADR-0003](adr/0003-write-once-raw-layer.md)). `football/raw_store.py` is the only module that knows the layout.
-2. **Compare.** A new download is compared with the copy in use, the newest `passed` pull in the file store. It is refused if a game with a result is missing, if it has over 5% fewer games, or if over 5% of the results have gone (at least three). An empty answer is refused when the copy in use has games. So is any download when the copy can't be read. A refused pull gets a `failed` outcome, isn't loaded, and the site keeps the copy in use ([ADR-0033](adr/0033-a-shrunken-download-is-refused.md)). [When a download is refused](#when-a-download-is-refused) says what to do.
+2. **Compare.** A new download is compared with the copy in use, the newest `passed` pull in the file store. It is refused if a game with a result is missing, if it has over 5% fewer games, or if over 5% of the results have gone (at least three). An empty answer is refused when the copy in use has games. So is any download when the copy can't be read. A refused pull gets a `failed` outcome, isn't loaded, and the site keeps the copy in use. If the data file (step 3) has lost that copy, it is loaded again from the file store. With no copy in the store, there is nothing to compare with, and the download goes on ([ADR-0033](adr/0033-a-shrunken-download-is-refused.md)). [When a download is refused](#when-a-download-is-refused) says what to do.
 3. **Load.** dlt adds the pull's fixtures to a DuckDB warehouse, `data/football/football.duckdb`. dbt staging models in `data_modelling/` flatten them.
 4. **Check.** The Soda contract (`football/soda/`) and the dbt tests look at this pull's rows only. Both must pass, and a crash in either counts as a failure ([ADR-0004](adr/0004-fail-closed-gates.md)).
 5. **Record the outcome.** A pull that passes gets a `passed` outcome beside it, team crests are fetched and the warehouse's current view, `fixtures_current`, is rebuilt. If that rebuild fails, the run fails and sends an alert.
@@ -28,9 +28,11 @@ A few words used throughout:
 
 Steps 1 to 5 go through one function, in `football/stages.py`, for each league-season ([ADR-0002](adr/0002-one-stage-function.md)). Only one run happens at a time. It holds a lock that the system releases if the run crashes or is killed, and the next run marks anything it left unfinished as failed.
 
-**When something fails.** The league-season gets a `failed` outcome with the reason, one Telegram alert goes out and the command exits with an error. The pull is kept, and the site goes on serving the last publish. A mart that fails stops the publish, but never a league-season's load.
+**When something fails.** The league-season gets a `failed` outcome with the reason, one Telegram alert goes out and the command exits with an error. The pull is kept, and the site goes on serving the last publish. A mart that fails stops the publish, but never a league-season's load. A refused download gets words of its own in the alert, and one more message says when the league is updating again ([When a download is refused](#when-a-download-is-refused)).
 
-**When there is nothing to load.** If the API has no fixtures yet, and we have no copy with games, the pull gets an `empty` outcome. It isn't checked, loaded or alerted on.
+**If the football data file is lost,** type `make rebuild-football` before the next update, or past seasons leave the site. An update downloads only the current seasons, and publishes what the data file holds. The command builds the file again from the stored copies, without the API. A league whose download fails for another reason on such a night can leave the site too.
+
+**When there is nothing to load.** If the API has no fixtures yet, and we have no copy of the season with games in it, the pull gets an `empty` outcome. There is nothing to check or load, and no message is sent. If we do have games, or our copy can't be read, an empty answer is [refused](#when-a-download-is-refused).
 
 ## What the site reads
 

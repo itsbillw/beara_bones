@@ -867,7 +867,7 @@ You can still [deploy by hand](#3-release-the-new-version-by-hand); put `.deploy
 
 1. Leave the file `.deploy-hold` where it is, if it is there. If the pause is on, set a reminder on your phone.
 2. Change nothing more, on the Pi or on GitHub.
-3. Show Claude a screenshot of the last lines, and the one of the error if you took it. Say which part you were in. Cut out anything personal first, such as a name or an e-mail address. If you can't tell, describe it instead. Delete the screenshots afterwards.
+3. Show Claude a screenshot of the last lines, and the one of the error if you took it. Say which part you were in. Cut out anything personal first, such as a name, an e-mail address, or a long row of letters and signs (a password's stored form, or a key). If you can't tell, describe it instead. Delete the screenshots afterwards.
 
 The site may stay down until then. Waiting makes nothing worse.
 
@@ -1378,7 +1378,7 @@ The site stays up during this step.
    ```
 
    - `CREATED`: **skip the next box,** and go on to item 3.
-   - `NOT CREATED`, with `OLD DATABASE THERE` above it: nothing was made, as there is a `before_restore_` database. **Have you swapped this time?** Go to [Where am I?](#where-am-i) Otherwise an earlier restore left it: do what [step 0](#step-0-sign-in-and-choose-the-backup), item 2, says about it.
+   - `NOT CREATED`, with `OLD DATABASE THERE` above it: nothing was made, as there is a `before_restore_` database. **Have you swapped this time?** Go to [Where am I?](#where-am-i) Otherwise an earlier restore left it: do what [step 0](#step-0-sign-in-and-choose-the-backup), item 2, says about it. Then go on at step 0, item 3: "Give up" has deleted the copy of the backup and taken the pause off.
    - `NOT CREATED`, with "already exists" above it: one is left from an earlier try. Delete it with the box below, then type the box above again.
    - `NOT CREATED`, with anything else above it: type [the first block](#step-0-sign-in-and-choose-the-backup), then this box again. If it says so again: [stop](#what-stop-means).
 
@@ -1801,7 +1801,11 @@ There is no live database to protect then, so the steps are nearly the same. **D
 
 ## Alerts
 
-A failed pipeline run sends one Telegram message per run, and so does a failed backup or deploy. A page of the live site that fails sends one too ([ADR-0025](adr/0025-alerts-for-site-errors.md)). To set it up:
+A failed pipeline run sends one Telegram message per run, and so does a failed backup or deploy. A page of the live site that fails sends one too ([ADR-0025](adr/0025-alerts-for-site-errors.md)).
+
+**A refused download,** one that has lost games or results, is told in words of its own: what was refused, which night it is and what to do. One more message says when the league is updating again. See [When a download is refused](pipeline.md#when-a-download-is-refused).
+
+To set the messages up:
 
 1. Message `@BotFather` on Telegram, send `/newbot`, and copy the bot token.
 2. Send any message to your new bot, then open `https://api.telegram.org/bot<token>/getUpdates` and read `chat.id` from the result.

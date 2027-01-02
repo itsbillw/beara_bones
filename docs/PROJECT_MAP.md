@@ -32,7 +32,7 @@ It is the source of [itsbillw.eu](https://itsbillw.eu), a personal website run f
 | File store      | Club crests and the raw football downloads (Garage)                                                                     | On the Pi                                                  |
 | Outside helpers | API-Football supplies the data; Telegram carries alerts; Uptime Kuma watches for silence                                | API-Football and Telegram are outside; see risk 4 for Kuma |
 
-**How a result reaches the screen.** At 23:45 Spain time the pipeline asks API-Football for each league's current season. It saves the raw answer, checks it, recalculates every table, then swaps the new set in all at once. Visitors see results the next day, not live. If a check fails, the site keeps the previous night's data and the owner gets a Telegram message.
+**How a result reaches the screen.** At 23:45 Spain time the pipeline asks API-Football for each league's current season. It saves the raw answer, checks it, recalculates every table, then swaps the new set in all at once. Visitors see results the next day, not live. If a check fails, or a league's download has lost games or results, the site keeps that league's data from before and the owner gets a Telegram message.
 
 ## 2. Commands to install, run, test and build it
 
@@ -82,7 +82,7 @@ The website has no build step: the files are served as written. The nearest thin
 | `make publish-marts` | The same, then hands them to the website       | Works                      |
 | `make dbt-docs`      | The public guide to the football data          | Works                      |
 
-**Not run, and why:** `make pipeline` and `make pipeline-all` need the paid football data key. `make rebuild-football` and `make prune-raw` stopped because they need a file store. `make deploy`, `make backup-db`, `make offsite-backup` and `make restore-test` are for the live server only. `make install-hooks` changes how git behaves on your machine.
+**Not run, and why:** `make pipeline` and `make pipeline-all` need the paid football data key. `make rebuild-football` and `make prune-raw` stopped because they need a file store. So does `make compare-download`, added in January 2027 to show what a refused download lacks: its tests use a stand-in for the store. `make deploy`, `make backup-db`, `make offsite-backup` and `make restore-test` are for the live server only. `make install-hooks` changes how git behaves on your machine.
 
 ## 3. What happens when something is merged into `main`
 
@@ -162,7 +162,7 @@ It can be done sooner by someone who can sign in to the Pi: follow [part 4 of "W
 
 5. **Football data can go stale or wrong, sometimes without a warning.** _For users:_ old tables, or most of a season missing. Three ways it can happen:
    - Someone has to remember to switch each group of leagues to the new season. If they forget, the update keeps fetching last season, no alert is sent and the public page still says "On schedule" (partly tried, partly read). Leagues that run by calendar year, such as the League of Ireland, are due about now.
-   - A cut-short answer is accepted. When we fed in 12 matches, they replaced a season of 380 (tried).
+   - A cut-short answer can still get in, though less easily. A download that has clearly lost games or results is now refused ([ADR-0033](adr/0033-a-shrunken-download-is-refused.md)); before, 12 matches replaced a season of 380 (tried). But the first download of a season has nothing to be compared with, nor has a season whose copy the file store has lost, and small losses can add up over several downloads. Also, after the Pi's football data file is lost, past seasons leave the site until somebody types `make rebuild-football`, and so can a league whose download that night fails for another reason.
    - One league's bad data can stop the update for every league, and no command rejects the bad download (tried). This one is unlikely, and the owner does get an alert.
 
 **Just outside these:** the league table can still differ from the official one, in two ways.
@@ -241,6 +241,7 @@ None of this is done, and none of it has a date. The list was moved here from th
 **To do to keep the Pi safe and up to date**
 
 - Have the nightly download refuse a key with a stray space or line end, as the comparison command does. Until then, [don't set `LOG_LEVEL` to `DEBUG` on the server](deployment.md#operations).
+- Set up the project's off-site backup. It isn't set up yet, and it is the project's only copy that is meant to outlast a dead disk.
 - Speed up the nightly update. It took 89.6 seconds before the league table's release, which was expected to bring it to between 86 and 94. The guide calls anything under 90 good, so a healthy night can look bad.
 - Have a release open the football page before it counts as a success. Today it only asks whether the site and its database answer.
 - Have the comparison command refuse to start between 23:30 and 05:00. Started then, it can make the nightly update fail. Only the guide says so.
