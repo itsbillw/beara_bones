@@ -32,7 +32,8 @@ export function loadElo() {
       return state.elo;
     })
     .catch(() => {
-      sayInstead("Couldn't load the ratings just now.");
+      if (state.data.league.id === league)
+        sayInstead("Couldn't load the ratings just now.");
       return null;
     });
 }
@@ -116,6 +117,7 @@ function renderElo() {
     return;
   }
   const average = rows.reduce((sum, r) => sum + r.end, 0) / rows.length;
+  // season.css has a copy of the first, to keep its space.
   sub.textContent = shared
     ? `Team strength from every stored result in the ${shared.leagues[0]} and ${shared.leagues[1]}, on one scale. The average club in this league is on ${Math.round(average)}. Change is over this season.`
     : "Team strength from every result in this league since " +

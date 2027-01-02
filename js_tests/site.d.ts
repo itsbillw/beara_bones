@@ -14,6 +14,7 @@ declare const Feedback: {
 
 interface Window {
   Feedback: typeof Feedback;
+  fdVisitor: AbortController; // aborted once the visitor has done something; only on a page opened by a link
 }
 
 interface ParentNode {

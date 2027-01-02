@@ -962,9 +962,17 @@
   text-decoration: none;
 }
 
-/* Rows that only keep the space until an earlier matchweek's, or another view's, have come. */
-.fd-table .is-waiting {
+/* A table that only keeps the space until an earlier matchweek's, or another view's, has come. */
+.fd-table-wrap.is-waiting .fd-table {
   visibility: hidden;
+}
+
+.fd-table-message {
+  position: absolute;
+}
+
+.fd-table-message:not(:has(+ .is-waiting)) {
+  display: none;
 }
 
 .fd-table tbody tr {

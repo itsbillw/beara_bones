@@ -87,7 +87,9 @@ export function renderTable(animate) {
     if (rowNodes.size) return;
     rows = currentTable(); // nobody sees these: they keep the space
   }
-  tbody.classList.toggle("is-waiting", model.tablesWanted);
+  tbody
+    .closest(".fd-table-wrap")
+    .classList.toggle("is-waiting", model.tablesWanted);
   const latest = state.k === lastIndex();
   const overall = state.tableView === "overall";
   const prevPos = new Map();

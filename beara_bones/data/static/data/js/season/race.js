@@ -1,7 +1,7 @@
 import { emit } from "./events.js";
 import { state } from "./state.js";
 import { clear, crest, el, ordinal, pathFor, points, svg } from "./dom.js";
-import { lastIndex } from "./model.js";
+import { currentTable, lastIndex } from "./model.js";
 import { spread } from "./spread.js";
 import { changeText } from "./table_model.js";
 import { hideTip, matchLine, showTip } from "./tooltip.js";
@@ -54,8 +54,18 @@ function raceScales() {
 
 function valueAt(id, k) {
   const s = state.model.series[id];
-  if (state.raceMode === "position") return s.pos[Math.max(k, 1)] || s.pos[1];
-  return s.pts[k];
+  if (state.raceMode !== "position") return s.pts[k];
+  // Before the first matchweek the clubs are in the order of the table below.
+  return (
+    s.pos[Math.max(k, 1)] ||
+    s.pos[1] ||
+    currentTable().find((row) => row.id === id).pos
+  );
+}
+
+/** Where the lines start: nobody has a position before the first matchweek. */
+function firstIndex() {
+  return state.raceMode === "position" ? Math.min(1, lastIndex()) : 0;
 }
 
 /** The place in the table at the last matchweek before `t`, for teams level on points. */
@@ -264,7 +274,7 @@ export function drawRace(t) {
   const sc = race.scales;
   const d = race.dims;
   const positionMode = state.raceMode === "position";
-  const start = positionMode ? 1 : 0;
+  const start = firstIndex();
   const labels = [];
   model.ids.forEach((id) => {
     const pts = [];
@@ -308,8 +318,7 @@ function onRaceHover(event) {
   const px = ((event.clientX - rect.left) / rect.width) * race.dims.width;
   const py = ((event.clientY - rect.top) / rect.height) * race.dims.height;
   let k = Math.round(((px - race.dims.m.left) / sc.innerW) * sc.maxRound);
-  const start = state.raceMode === "position" ? 1 : 0;
-  k = Math.max(start, Math.min(k, Math.floor(state.t)));
+  k = Math.max(firstIndex(), Math.min(k, Math.floor(state.t)));
   let best = null,
     bestDist = Infinity;
   model.ids.forEach((id) => {

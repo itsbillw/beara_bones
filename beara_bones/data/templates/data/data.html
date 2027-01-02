@@ -7,6 +7,19 @@
 {% block header %}
 {% if noindex %}<meta name="robots" content="noindex">{% endif %}
 {% if link_state %}{{ link_state|json_script:"fd-link" }}
+{# Has the visitor done anything yet? landing.js may come late, and then leaves them alone. Its own focus on the title, which no visitor can reach, doesn't count. #}
+<script nonce="{{ csp_nonce }}">
+  window.fdVisitor = new AbortController();
+  ["wheel", "touchstart", "pointerdown", "keydown", "click", "focusin"].forEach((type) => {
+    window.addEventListener(
+      type,
+      (event) => {
+        if (type !== "focusin" || event.target.tabIndex >= 0) window.fdVisitor.abort();
+      },
+      { capture: true, passive: true, signal: window.fdVisitor.signal },
+    );
+  });
+</script>
 <link rel="modulepreload" href="{% static 'data/js/season/landing.js' %}">{% endif %}
 <link rel="stylesheet" href="{% static 'data/css/season.css' %}">
 {% if user.is_staff %}<link rel="stylesheet" href="{% static 'data/css/pipeline.css' %}">{% endif %}
@@ -135,6 +148,7 @@
               <button type="button" class="fd-seg-btn" data-table-view="ht" aria-pressed="false" title="The table if every game had ended at half time" hidden>Half time</button>
             </div>
           </div>
+          <p class="fd-muted fd-table-message">Loading the table…</p>
           <div class="fd-table-wrap">
             <table class="fd-table" id="fd-table">
               <thead>

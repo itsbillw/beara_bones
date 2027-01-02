@@ -12,18 +12,18 @@ export function scheduleProjection(eloReady) {
   const model = state.model;
   const sub = document.getElementById("fd-proj-sub");
   const box = clear(document.getElementById("fd-proj"));
-  if (model.played.length < model.ids.length / 2) {
-    sub.textContent = "";
-    box.className = "fd-proj";
-    box.appendChild(
-      el("p", {
-        class: "fd-muted",
-        text: "Projections start once the first matchweek is played.",
-      }),
-    );
-    return;
-  }
-  state.coming.push(project(model, eloReady));
+  const early = model.played.length < model.ids.length / 2;
+  sub.textContent = "";
+  box.className = "fd-proj";
+  box.appendChild(
+    el("p", {
+      class: "fd-muted",
+      text: early
+        ? "Projections start once the first matchweek is played."
+        : "Simulating the rest of the season…",
+    }),
+  );
+  if (!early) state.coming.push(project(model, eloReady));
 }
 
 /* The space at once. The projection once the Elo history is in (teams start from their pre-season rating), and
@@ -128,23 +128,22 @@ function oddsText(p) {
   return `${Math.round(p * 100)}%`;
 }
 
-/* `waiting` draws one that nobody sees, for the space that the real one will need. */
+/* `waiting` draws one that nobody sees under the message, for the space that the real one will need. */
 /** @param {any} proj @param {boolean} [waiting] */
 function renderProjection(proj, waiting) {
   const model = state.model;
-  const box = clear(document.getElementById("fd-proj"));
+  const box = document.getElementById("fd-proj");
   const sub = document.getElementById("fd-proj-sub");
   const facts = state.data.table_facts;
   const ids = model.ids.slice();
   const prior = waiting || proj.fit.eloPrior;
-  box.className = `fd-proj${waiting ? " is-waiting" : prior ? "" : " is-unrated"}`;
   if (proj.sim) {
     sub.textContent =
       SIM_RUNS.toLocaleString() +
       " simulations of the " +
       proj.remaining +
       " games left, from a goals model of each team's attack and defence" +
-      (prior ? ", starting from pre-season Elo" : "") +
+      (prior ? ", starting from pre-season Elo" : "") + // season.css has a copy
       ". Each run also varies team strength by how sure the model is of it. Bars show the middle 80% of final points.";
     ids.sort(
       (a, b) =>
@@ -261,7 +260,7 @@ function renderProjection(proj, waiting) {
   if (proj.sim)
     notes.push(
       "A model, not a crystal ball: it knows only this season's goals" +
-        (prior ? " and each team's pre-season Elo" : "") +
+        (prior ? " and each team's pre-season Elo" : "") + // and of this
         ", nothing about injuries, transfers or form swings." +
         (facts
           ? " Expected points are compared with the points won on the pitch."
@@ -277,12 +276,9 @@ function renderProjection(proj, waiting) {
   const hint =
     proj.sim &&
     el("p", { class: "fd-proj-scroll", text: "scroll for chances" });
+  if (!waiting) clear(box);
+  box.className = `fd-proj${waiting ? " is-waiting" : prior ? "" : " is-unrated"}`;
   append(box, [
-    waiting &&
-      el("p", {
-        class: "fd-muted",
-        text: "Simulating the rest of the season…",
-      }),
     hint,
     wrap,
     notes.map((text) => text && el("p", { class: "fd-proj-note", text: text })),

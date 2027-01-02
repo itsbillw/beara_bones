@@ -5,6 +5,7 @@ E2E=1 uv run pytest beara_bones/e2e/test_sharing.py
 
 import re
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 from data.headlines import words_for
@@ -38,6 +39,7 @@ LINKS: list[tuple[str, dict[str, str]]] = [  # what the address adds to BASE&sho
     ("grid", {}),
 ]
 CLUB_LINKS = (("", "club"), ("&show=finish", "finish"), ("&show=position", "position"), ("&show=rating", "rating"))
+NOT_STARTED = "/data?league=78&season=2025"
 
 RATINGS = re.compile(r"/data/api/elo\?")
 TABLES = re.compile(r"/data/api/season/tables\?")
@@ -145,7 +147,9 @@ class OpeningALinkTests(StoryTestCase):
                 held.clear()
                 self.follow(adds, width)
                 self.assert_landed(card)
-                expect(self.title(card)).to_contain_text(SEASON)
+                # Nothing else on the screen says whose chart it is.
+                whose = "Arsenal · " if card in ("finish", "position", "rating") else ""
+                expect(self.title(card)).to_have_text(re.compile(f"[a-z] {whose}{SEASON}$"))
                 self.let_in(held)
                 self.assert_landed(card)
                 for control, value in sets.items():
@@ -228,6 +232,35 @@ class OpeningALinkTests(StoryTestCase):
                 self.everything_in()
                 self.assertNoBrowserErrors()
 
+    def test_a_season_not_started_breaks_nothing(self) -> None:
+        for adds in (
+            "show=race&by=position",
+            "show=race&by=position&clubs=top&week=1",
+            "show=table&week=1&table=away",
+            "show=fixtures&week=1",
+            *(f"show={adds}" for adds, _ in LINKS[4:]),
+        ):
+            with self.subTest(adds):
+                self.errors.clear()
+                self.follow(f"&{adds}", base=NOT_STARTED)
+                self.page.wait_for_load_state("networkidle")
+                self.assert_landed(adds.split("&")[0].removeprefix("show="))
+                self.assertNoBrowserErrors()
+
+    def test_the_race_by_position_before_the_season(self) -> None:
+        """The clubs are in the order of the table below, and pointing at one names it."""
+        self.follow("&show=race&by=position", base=NOT_STARTED)
+        names = self.page.locator(".fd-race-label").evaluate_all(
+            """labels => labels.map(label => [label.getBoundingClientRect().top, label.textContent])
+                .sort((a, b) => a[0] - b[0]).map(([, name]) => name)"""
+        )
+        table = self.page.locator("#fd-table tbody .fd-team-full").all_text_contents()
+        self.assertGreater(len(table), 1)
+        self.assertEqual(names, table)
+        self.page.locator(".fd-race-end circle").first.hover(force=True)
+        expect(self.page.locator(".fd-tip-meta").first).to_contain_text("0 pts")
+        self.assertNoBrowserErrors()
+
     # --- Staying there, and letting go -----------------------------------------
 
     def assert_lets_go(self, act: Callable[[], object]) -> None:
@@ -264,15 +297,58 @@ class OpeningALinkTests(StoryTestCase):
         self.hold(RATINGS)
         self.assert_lets_go(lambda: self.page.evaluate("scrollBy(0, -150)"))
 
-    def test_a_visitor_who_scrolled_first_is_left_alone(self) -> None:
-        """The script that goes to the card may come late on a slow connection."""
+    def test_assistive_technology_lets_go(self) -> None:
+        """Some only send a click, or only move the focus."""
+        self.page.add_init_script(NO_HELP)
+        self.hold(RATINGS)
+        for act in ("click()", "focus({ preventScroll: true })"):
+            with self.subTest(act):
+                self.assert_lets_go(partial(self.page.evaluate, f"document.getElementById('fd-scrub').{act}"))
+
+    def test_the_focus_on_the_title_does_not_let_go(self) -> None:
+        """It comes again when the visitor returns to the tab of the link."""
+        self.page.add_init_script(NO_HELP)
+        self.hold(RATINGS)
+        self.follow("&show=attack-defence")
+        self.assert_landed("attack-defence")
+        self.title("attack-defence").evaluate("title => { title.blur(); title.focus({ preventScroll: true }); }")
+        self.push()
+        self.assert_landed("attack-defence")
+
+    def assert_left_alone(self, act: Callable[[], object], label: str = f" {SEASON}") -> None:
+        """Do something before the script that goes to the card has come, as on a slow connection."""
         held = self.hold(LANDING)
         self.follow("&show=grid")
-        self.wheel(300)
-        self.let_in(held)
-        expect(self.title("grid")).to_contain_text(SEASON)  # so the script has run
-        self.assertEqual(self.scrolled(), 300)
+        act()
+        focus = "document.activeElement.outerHTML.slice(0, 80)"
+        before = self.scrolled(), self.page.evaluate(focus)
+        with self.page.expect_response(LANDING):
+            held[0].continue_()
+        self.everything_in()
+        expect(self.title("grid")).to_have_text(f"Results grid{label}")
+        self.assertEqual((self.scrolled(), self.page.evaluate(focus)), before)
         self.assertNoBrowserErrors()
+
+    def test_a_visitor_who_scrolled_first_is_left_alone(self) -> None:
+        self.assert_left_alone(lambda: self.wheel(300))
+
+    def test_a_visitor_who_used_the_keyboard_first_is_left_alone(self) -> None:
+        self.assert_left_alone(lambda: [self.page.keyboard.press("Tab") for _ in range(4)])
+
+    def test_a_visitor_who_clicked_first_is_left_alone(self) -> None:
+        self.assert_left_alone(lambda: self.page.locator("#fd-season").click())
+
+    def test_a_visitor_who_picked_a_season_first_is_left_alone(self) -> None:
+        """The title doesn't name that season either: the link never did."""
+        self.assert_left_alone(lambda: self.pick(39, 2024), label="")
+
+    def test_without_the_script_the_page_opens_at_its_top(self) -> None:
+        self.page.route(LANDING, lambda route: route.abort())
+        self.follow("&show=grid")
+        self.everything_in()
+        self.assertEqual(self.scrolled(), 0)
+        expect(self.title("grid")).to_have_text("Results grid")
+        self.assertEqual([error for error in self.errors if error.startswith("page error")], [])
 
     def test_it_holds_on_until_everything_is_in_and_no_longer(self) -> None:
         self.page.add_init_script(NO_HELP)
@@ -362,12 +438,38 @@ class OpeningALinkTests(StoryTestCase):
                 self.follow("&show=race&week=6", width)
                 self.assert_landed("race")
                 expect(self.page.locator("#fd-table").get_by_role("button", name="Arsenal")).to_have_count(0)
+                card = self.page.locator("[data-card=table]")
+                expect(card.get_by_text("Loading the table…")).to_be_visible()
+                expect(card.get_by_role("table")).to_have_count(0)  # not one without rows
                 self.wheel(60)
                 there = self.title("fixtures").evaluate(PLACE)["gap"]
                 self.let_in(held)
+                expect(card.get_by_text("Loading the table…")).to_be_hidden()
+                expect(card.get_by_role("row")).to_have_count(9)
                 expect(self.page.locator("#fd-table").get_by_role("button", name="Arsenal")).to_be_visible()
                 self.assertAlmostEqual(self.title("fixtures").evaluate(PLACE)["gap"], there, delta=24)
         self.assertNoBrowserErrors()
+
+    def test_an_earlier_table_that_fails_gives_way_to_the_latest(self) -> None:
+        self.page.route(TABLES, lambda route: route.fulfill(status=500))
+        self.follow("&show=table&week=3")
+        expect(self.page.locator("#fd-table-sub")).to_have_text("As it stands")
+        expect(self.page.locator("#fd-table").get_by_role("button", name="Arsenal")).to_be_visible()
+        expect(self.page.get_by_text("Loading the table…")).to_be_hidden()
+
+    def test_ratings_that_fail_late_leave_another_league_alone(self) -> None:
+        held = self.hold(RATINGS)
+        self.follow("")
+        self.pick(40, 2024)
+        held[1].continue_()
+        rows = self.page.locator("#fd-elo .fd-elo-row")
+        expect(rows.first).to_be_visible()
+        before = rows.count()
+        with self.page.expect_response(RATINGS):
+            held[0].fulfill(status=500)
+        self.page.evaluate(FRAMES)
+        expect(rows).to_have_count(before)
+        expect(self.page.get_by_text("Couldn't load the ratings just now.")).to_have_count(0)
 
     def test_the_space_is_empty_for_screen_readers(self) -> None:
         held = self.hold(RATINGS)
@@ -386,7 +488,7 @@ class OpeningALinkTests(StoryTestCase):
     def test_a_season_not_started_keeps_no_space(self) -> None:
         self.hold(RATINGS)
         for width in WIDTHS:
-            self.follow("", width, base="/data?league=78&season=2025")
+            self.follow("", width, base=NOT_STARTED)
             expect(self.page.locator("#fd-elo")).to_have_text("Loading ratings…")
             expect(self.page.locator("#fd-proj")).to_contain_text("Projections start once")
             for card, height in self.heights().items():
@@ -400,21 +502,40 @@ class OpeningALinkTests(StoryTestCase):
             script = route.fetch().text()
             start = "export function fitStrengths("
             self.assertIn(start, script)
-            fault = "export function fitStrengths() { throw new Error('made up'); }\nfunction unused("
+            fault = """export function fitStrengths(...given) {
+                if (window.broken) throw new Error("made up");
+                return fitted(...given);
+            }
+            function fitted("""
             route.fulfill(content_type="text/javascript", body=script.replace(start, fault))
 
+        def only_its_message() -> None:
+            self.page.wait_for_load_state("networkidle")
+            expect(self.page.locator("#fd-proj")).to_have_text("Simulating the rest of the season…")
+            expect(self.page.locator("#fd-proj p")).to_be_visible()
+            expect(self.page.locator("#fd-proj-sub")).to_have_text("")
+            self.assertTrue(self.errors and all("made up" in error for error in self.errors), self.errors)
+
         self.page.route("**/goals_model*.js", broken)
+        self.page.add_init_script("window.broken = true;")
         self.follow("&show=grid")
         expect(self.page.locator("#fd-elo").get_by_role("button", name="Arsenal")).to_be_visible()
         expect(self.page.locator("#fd-table tbody tr")).to_have_count(8)
-        self.page.wait_for_load_state("networkidle")
+        only_its_message()
         self.assert_landed("grid")
-        self.assertTrue(self.errors and all("made up" in error for error in self.errors), self.errors)
+        # Nor does the card keep the words of a season that went well.
+        self.page.evaluate("window.broken = false")
+        self.pick(39, 2024)
+        expect(self.page.locator("#fd-proj-sub")).to_contain_text("Season complete")
+        self.errors.clear()
+        self.page.evaluate("window.broken = true")
+        self.pick(39, 2025)
+        only_its_message()
 
     def test_no_space_is_left_over_from_another_season(self) -> None:
         """Neither from one whose ratings never came, nor from one still waiting for them."""
         held = self.hold(RATINGS)
-        self.follow("", base="/data?league=78&season=2025")
+        self.follow("", base=NOT_STARTED)
         height = self.heights()["projection"]
         for answer in ("none", "late"):
             with self.subTest(answer):

@@ -56,10 +56,11 @@ const initial = document.getElementById("fd-season-data");
 const named = document.getElementById("fd-link");
 const link = named ? JSON.parse(named.textContent) : undefined;
 
-const loaded = init(
-  initial
-    ? JSON.parse(initial.textContent)
-    : { matches: [], teams: [], league: {}, season: {} },
-  link,
-);
-if (link) import("./landing.js").then(({ land }) => land(link.show, loaded));
+const data = initial
+  ? JSON.parse(initial.textContent)
+  : { matches: [], teams: [], league: {}, season: {} };
+const loaded = init(data, link);
+if (link)
+  import("./landing.js")
+    .then(({ land }) => land(link.show, loaded, data))
+    .catch(console.error); // the page then opens at its top
