@@ -14,8 +14,8 @@ A1 to A3 are the three tasks of [the plan](../../superpowers/plans/2026-12-29-no
 - **Ruling 6:** after losing the Pi, the new Pi's database user must have the old one's name. The plan had missed that.
 - **Rulings 15 and 17:** the release plan recommends switching on the snapshots of Garage, the store of the football files, but gives no steps. That is for the owner to decide.
 - **Ruling 18:** the final review ran on the same model as the earlier reviews. The stronger one needs paid credits.
-- **Ruling 21 (a):** a backup file that somebody has tampered with could run commands on the Pi as the site's own user, though not as its administrator. The guide says to use only a file that has always been in your own hands. The security reviewer asks for the owner's yes to this one.
-- **Rulings 32 and 33:** the last small faults that the release check found wait for pull request 2. One of them could mislead somebody who takes two wrong steps after a swap.
+- **Ruling 21 (a):** a backup file that somebody has tampered with could run commands on the Pi as the site's own user, though not as its administrator. The guide says to use only a file that has always been in your own hands. The security reviewer asked for the owner's yes to this one, and the owner gave it on 30 December 2026.
+- **Rulings 32 and 33:** the last small faults that the release check found waited for pull request 2, which mends them. One of them could mislead somebody who takes two wrong steps after a swap.
 
 ### Rulings I made
 
@@ -70,18 +70,7 @@ Word for word. Line numbers are those of the day on which each was written.
 - Final review: minor (deferred): the guide's "An AI tester has followed these steps" speaks of the boxes before three of them changed.
 - Final review: minor (deferred): parts "Start here" and 3 of "When the site is down" also look for `deploys.log`; on a new Pi before its first release "Start here" ends in "stop" (older text, not from this work).
 - Release check: minor (deferred): step 3's box that deletes stands between "make" and "load".
-- Release check: minor (deferred): "Requirements" names no lowest version of the database tools.
-- Release check: minor (deferred): "Where am I?" typed in another folder, with the first block typed earlier, says "Pause: off" also when it is on.
-- Release check: minor (deferred): a backup's own file name, copied from a drive and typed after `F=`, could act as a command.
 - Release check: minor (deferred): the first error line of a failed load can still show one bad value of a row.
-- Release check: minor (deferred): "Is a restore what you need?" has two answers that fit somebody who doesn't know how the accounts were lost: "yes" first, "not yet" second. The "not yet" line should come first.
-- Release check: minor (deferred): step 2's "only use a file that has always been in your own hands" belongs in step 0, item 3, where a file from somewhere else comes in.
-- Release check: minor (deferred): step 5's box for closing an account also closes the reader's own (the guide says "not yours"), `CLOSED` doesn't name the account, and a second `NOT CLOSED` has no way on.
-- Release check: minor (deferred): `(administrator)` in step 5 isn't explained.
-- Release check: minor (deferred): an account's name with an apostrophe, typed in step 5, could act as a command. The site refuses such names.
-- Release check: minor (deferred): after a theft, "Object storage" still says to copy the file store's old keys, the saved rclone configuration holds the old key of the off-site storage, and the list doesn't say to tell Claude what else ran on the Pi.
-- Release check: minor (deferred): after a swap, somebody who types step 3's box again by mistake makes a new `restored_…`, and "Give up" then says GIVEN UP although the first swap still stands (see ruling 31).
-- Release check: minor (deferred): the advice to cut out anything personal from a failed load's lines names only a name and an e-mail address, not a long row of letters and signs.
 
 #### Mended since
 
@@ -95,19 +84,37 @@ Word for word. Line numbers are those of the day on which each was written.
 - Final review: minor (deferred): "Give up" typed from another folder after the first block would say GIVEN UP and leave the pause on (from reading, not tried). Step 10 guards against that with `ls`, "Give up" doesn't.
 - Final review: minor (deferred): the trial's record doesn't say that three boxes changed after the trial; the deployment plan does.
 - Final review: minor (deferred): step 1's new answer doesn't say that the first block must have printed a name before `touch deploys.log`. Proposed: "If the first block printed a name, and this box still says so: this Pi has never released anything by itself yet."
+- Release check: minor (deferred): "Requirements" names no lowest version of the database tools.
+- Release check: minor (deferred): "Where am I?" typed in another folder, with the first block typed earlier, says "Pause: off" also when it is on.
+- Release check: minor (deferred): a backup's own file name, copied from a drive and typed after `F=`, could act as a command.
+- Release check: minor (deferred): "Is a restore what you need?" has two answers that fit somebody who doesn't know how the accounts were lost: "yes" first, "not yet" second. The "not yet" line should come first.
+- Release check: minor (deferred): step 2's "only use a file that has always been in your own hands" belongs in step 0, item 3, where a file from somewhere else comes in.
+- Release check: minor (deferred): step 5's box for closing an account also closes the reader's own (the guide says "not yours"), `CLOSED` doesn't name the account, and a second `NOT CLOSED` has no way on.
+- Release check: minor (deferred): `(administrator)` in step 5 isn't explained.
+- Release check: minor (deferred): an account's name with an apostrophe, typed in step 5, could act as a command. The site refuses such names.
+- Release check: minor (deferred): after a theft, "Object storage" still says to copy the file store's old keys, the saved rclone configuration holds the old key of the off-site storage, and the list doesn't say to tell Claude what else ran on the Pi.
+- Release check: minor (deferred): after a swap, somebody who types step 3's box again by mistake makes a new `restored_…`, and "Give up" then says GIVEN UP although the first swap still stands (see ruling 31).
+- Release check: minor (deferred): the advice to cut out anything personal from a failed load's lines names only a name and an e-mail address, not a long row of letters and signs.
 
 ## Pull request 2: the download rule
 
 The same kind of record for the second half: refusing a football download that has lost games or results. B1 to B8 are the plan's tasks, and B7b is the one for the restore guide's small faults, added by ruling 37.
 
-**This part grows until the build ends.** It was first saved on 1 January 2027, after tasks B1 to B5.
+### What the owner decided
 
-**The ones most worth a look:**
+The owner's four decisions on the plan are in [the plan itself](../../superpowers/plans/2026-12-29-no-lost-data.md#the-owners-decisions). On 30 December 2026, after the restore guide went live, the owner added:
 
+- **A backup file that somebody has changed could run commands as the site's user** (ruling 21 (a) above): the owner accepts this small risk. The guide says to load only a file that has always been in your own hands.
+- **Nobody but the owner has an account on the site.** So the guide's advice on other people's closed accounts is only for later.
+
+### The ones most worth a look
+
+- **Ruling 71:** the release plan has one more sign to go back than the design spoke of: every league fails for another reason than a refusal, in the first Refresh and again that night, and Claude has found no other cause.
+- **The limit of the rule:** a download is compared with the copy in the file store. If the store has lost its copy of a season, a short download of it would be let in. The same goes for the first download of a season.
 - **Rulings 43 and 56:** there is a rare case in which the message does ask the owner to act: the Pi's football data file has lost a league and no stored copy could be loaded into it. Then the league may be missing from the site.
 - **Ruling 45:** the nightly clean-up counts the games in the stored files themselves and not in the notes beside them. The plan said the opposite. It costs a few seconds a night, and a damaged copy can no longer push out the only full one.
 - **Rulings 49 and 52:** before the line that accepts a smaller download, the look-first command says what it sees. If every club has lost games, it says "DON'T ACCEPT THIS".
-- **Ruling 57:** when several leagues are refused in one night, one message covers all of them. Its words were written during the build, so the owner hasn't approved them one by one.
+- **Rulings 57 and 68:** the message for several leagues in one night, and the Refresh button's words for four rare cases, were written during the build. So the owner hasn't approved them one by one.
 
 ### Rulings made for the download rule
 
@@ -136,6 +143,26 @@ Word for word, in the order they were made.
 - Ruling 56: a damaged copy of ours comes before "Our copy couldn't be put back" in the last paragraph: with a damaged copy every later download is refused too, so neither `make rebuild-football` nor a later night helps; only "ask Claude" is true. The middle still says that the league may be missing.
 - Ruling 57 (ux-expert, asked; task-B5-ux-2.md): the words of the message for several refused leagues, and for several whose data file has no copy. The plan had only "one message, a paragraph for each, at most five, then And 3 more., the web address once" — a bad night at the supplier hits all leagues, so this may be the message that comes most — cost if wrong: words. Where the refused ones are seasons of one league, "seasons" stands in place of "leagues", as in the plan's "The other 101 seasons are fine.". For one league whose data file has no copy, the night stands before "When you can, …" from the second night on (criterion 11); for one past season, ux's words for past seasons.
 - Ruling 58 (replaces the plan's "one implementer at a time" and its order B5, B6, B7, B7b, B8): the tasks that touch different files are built at the same time, each on its own files in this same checkout; the lead runs the full suite after each commit. Whatever touches the same files still goes one after the other — the owner asked for work side by side wherever it can't clash, and finds one at a time too slow — cost if wrong: a clash in a file, which shows in git before anything is pushed.
+- Ruling 59: B6's panel shows both failures of a refused run when the data file is left without the league, each in the stage's own words; the notice by the button shows the refusal's reason only — a league that may be missing from the site is worth a second sentence in the panel, and a notice must stay short — cost if wrong: one sentence in a rare case. B7's public page counts such a run once and names the refusal only.
+- Ruling 60: B7b also names 17.6 as the lowest version of the database tools (changes ruling 29's second half): one sentence, and the guide changes anyway — cost if wrong: none.
+- Ruling 61: round 1 of B5 takes Important 1 and Minors 1, 2 and 4. The sentence about the other leagues is left out unless this run published and every other league-season loaded: saying nothing is never untrue. Minor 4 (tell the owner before the closing note) is one line moved. Minors 3, 5 and 6 are deferred — cost if wrong: a sentence missing in a rare message.
+- Ruling 62 (ux-expert, asked; task-B5-ux-3.md): in a message where only some refused leagues lack a copy in the data file, the last paragraph names them, and the others end with "It tries again tomorrow." A refused accept run for a season that we have no copy of says "Nothing on the site has changed." and sends the owner back to check the league's number and the year, since a mistyped year is the likely cause — cost if wrong: words in two rare messages.
+- Ruling 63: the public page's nine steps stand three in a row on wide screens (how.css), as proposed with a screenshot: the ninth step would otherwise stand alone — cost if wrong: one line of style.
+- Ruling 64: B5's fix may add `StageResult.have_copy` in football/stages.py: only the stage knows whether we have a copy — cost if wrong: one more field.
+- Ruling 65: a batch whose publish failed must not read as "Dashboard updated" on the page: mended in B6's fix round, from the publish log, with the words that the page has already ("Pipeline finished with errors.") — untrue before this work too, but this task makes it show more often — cost if wrong: one more small query when the status is read.
+- Ruling 66: B6's mends of colour contrast in pipeline.css stay, also on older lines: they are the same words that this task shows, and the accessibility test asks for it — cost if wrong: slightly other shades.
+- Ruling 67: round 1 of B6 takes Important 1 to 3 and Minors 1, 2, 3, 5 and 7. `last_batch` gains `failed`, and the status gains what Important 1 needs: the brief's shape couldn't say either — cost if wrong: two more keys in an answer that only this page reads. B6 may change refusals.py and run_message.py for the shared pieces; B5's next round, if any, waits for it.
+- Ruling 68 (ux-expert, asked; task-B6-ux.md): the words by the Refresh button for four rare cases: refused and otherwise failed together; the last step failed ("The new data couldn't be put on the site, which still shows the data from before. Press Refresh again. If it fails again, ask Claude.", label "Site not updated"); both; nothing sent for any league ("Nothing new: …"). This replaces ruling 65's "Pipeline finished with errors." — cost if wrong: words that only the owner sees.
+- Ruling 69: "Give up" gets no lock of its own: step 3 now refuses, so no box of the guide can make the state that would need it, and the lock would turn round a test that holds the opposite on purpose — cost if wrong: somebody who types step 3 from the old guide after a swap is told GIVEN UP; the original is still there.
+- Ruling 70: two small wordings from B7b's review go to B8, which changes that file anyway: the long row of letters and signs also under "What 'stop' means", and "then go on from step 0, item 3" in the older-spare way back.
+- Ruling 71: round 1 of B8 takes all nine. M1 adds a sign to go back: every league fails for another reason in the Refresh and again in the next nightly update, and Claude has found no other cause. The owner sees it when they approve the release plan — cost if wrong: a way back taken for a fault of the supplier, which loses no data if the setting stands.
+- Ruling 72: the added keys in the status answer stand (failed, publish_failed, nothing_new, earlier_batch); a failed publish with other failures also gets the sentence about those — cost if wrong: an answer that only this page reads.
+- Ruling 73: N1 to N3 are mended now, although Minors don't start a round: N1 would have the owner write down the wrong old value while the site is down, and each is one line — cost if wrong: one short round more.
+- Ruling 74: evidence.md of pull request 1 stays as it is: it names no drive, size or place, only that one exists, and the owner approved and published it — cost if wrong: none seen.
+- Ruling 75: a short second round of B6, although only Minors are left: "Last refreshed just now" beside "The site hasn't changed" contradicts itself, and after a failed publish nothing on the page says so once it is loaded again. Both are a line or two. `latest_successful_run` goes with its tests, as this task took away its last use — cost if wrong: one short round more.
+- Ruling 76 (ux-expert, asked; task-B6-ux-2.md): signed out during a refresh: "You've been signed out. That doesn't stop the refresh. Sign in again, then look in Pipeline activity."; the panel's line after a failed last step: "The newest data isn't on the site: the last step failed. Press Refresh again. If it fails again, ask Claude." — cost if wrong: words that only the owner sees.
+- Ruling 77: the panel's line about a failed last step must also outlast a later batch that loads nothing, since the data still isn't on the site: it follows any loaded run since the last publish, not only the newest batch. One more small commit, then the re-review of both — cost if wrong: one short step more.
+- Ruling 78: the one fix wave takes all five Minors and the missing test of B6. Minor 1 touches football/stages.py: if the file store can't take the note about a refusal, our copy is still loaded again — a league could else leave the site after two faults in one night, which is what this work is there to prevent — cost if wrong: a few lines and one test.
 
 ### Minors deferred from the download rule
 
@@ -148,3 +175,23 @@ Word for word.
 - Task B4: minor (deferred): `compare_download._client()` nearly repeats `_client()` in beara_bones/home/file_store.py.
 - Task B4: minor (deferred): log the traceback of an unreadable copy, not only the error's text.
 - Task B4: minor (deferred): a refused page that is valid JSON of another shape reads as "The new download is empty". Harmless.
+- Task B5: minor (deferred): with no copy in the data file and an empty answer, the message doesn't say that an empty answer can't be accepted; the guide does.
+- Task B5: minor (deferred): a pull that passed its checks, but whose last building step failed, doesn't restart the count of nights; the number can be too high. Rare.
+- Task B5: minor (deferred): if the process dies between the publish and the end of the run, "is updating again" is never sent. Rare.
+- Task B7: minor (deferred): on a phone, the Result column of the runs table starts off screen, and the table scrolls sideways. Older than this work.
+- Task B7: minor (deferred): if the owner's own accept run is refused and is that league's newest run, the public page says "Fewer than you accepted", where "you" isn't the visitor. Rare and harmless.
+- Task B7: minor (deferred): "blocked by the comparison with our copy" also counts a pull refused because our copy couldn't be read.
+- Task B6: minor (deferred): a run that ends without writing any run leaves the page silent.
+- Task B6: minor (deferred): a slow, older answer could overwrite the panel's last state. Rare.
+- Task B6: minor (deferred): closing a notice drops the keyboard focus to the page, and a notice that stays may be read out again with the next one (shared feedback.js, older than this work).
+- Task B5: minor (deferred): if every refused league lacks a copy in the data file and one of them is also damaged, the command at the foot doesn't name the league it is for. Very rare; the command is safe.
+- Task B5: minor (deferred): "We have no copy of this season" speaks of the file store only. If the store lost its copy while the site still holds the season, the words would be untrue, and their advice would let a short download in. Needs that loss and an accept run together.
+- Task B7b: minor (deferred): step 4's `changepassword NAME` still puts a typed name into a command. The admin's own rules for names allow no harmful signs.
+- Task B7b: minor (deferred): the sentence about 17.6 can read as if that version made any backup file safe. Step 0 and step 2 say otherwise.
+- Task B7b: minor (deferred): no test covers the typed answers in a true terminal; tried by hand.
+- Task B6: minor (deferred): no test would notice if the publish log were read after the last look at the lock in place of before it.
+- Task B6: minor (deferred): a click in the fraction of a second in which another run ends can show that run's result as one's own. Older than this work.
+- Task B6: minor (deferred): a leading dot ("· 2026/27 only") shows when there has been no refresh. Looks only.
+- Task B6: minor (deferred): no test notices if the panel's line stays on when a lock is taken while the status is being read. The code is right; only the test is missing.
+- Whole branch B: minor (deferred): if a refusal can't be written down and our copy can't be put back either, the owner gets only the plain failure alert, which doesn't say that the league may be missing. Three faults in one night; the log says it.
+- Whole branch B: minor (deferred): "fullest" counts results first, so a short copy that was accepted by mistake in mid-season can later hold more results than the old full one, which then goes after 90 days. By design; a prompt repair works.
