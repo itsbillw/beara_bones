@@ -11,9 +11,20 @@
   // The last finished batch that isn't news to this page; undefined until the page has looked.
   // last_batch stays filled for ever, so only another id is a result to show.
   let seenBatch;
+  // The notice about the last result, so that the next refresh can close it.
+  let resultNotice;
 
+  const NOT_ON_SITE =
+    "The new data couldn't be put on the site, which still shows the data from before. Press Refresh again. If it fails again, ask Claude.";
+
+  // The newest batch that had finished, or while something holds the lock, the one before it.
   function batchId(status) {
-    return status.last_batch?.id ?? null;
+    const id = status.running ? status.earlier_batch : status.last_batch?.id;
+    return id ?? null;
+  }
+
+  function leagues(count) {
+    return count === 1 ? "league" : "leagues";
   }
 
   // The batch that finished since the last one this page knew of, or null.
@@ -68,10 +79,6 @@
     time.textContent = formatRelativeTime(isoString);
   }
 
-  function notUpdatedText(count) {
-    return `${count} ${count === 1 ? "league" : "leagues"} not updated`;
-  }
-
   function span(className, text) {
     const el = document.createElement("span");
     el.className = className;
@@ -91,6 +98,24 @@
     return pill;
   }
 
+  function resultChip(batch) {
+    if (batch.publish_failed) {
+      return chipContent("warning", "Site not updated");
+    }
+    if (batch.refused.length) {
+      const count = batch.refused.length + batch.failed;
+      return chipContent("warning", `${count} ${leagues(count)} not updated`);
+    }
+    if (batch.nothing_new) return chipContent("success", "Nothing new");
+    if (batch.outcome === "success") {
+      return chipContent("success", "Updated just now");
+    }
+    if (batch.outcome === "partial") {
+      return chipContent("warning", "Completed with errors");
+    }
+    return chipContent("error", "Refresh failed");
+  }
+
   // `batch` is a result to report: one that finished while this page watched.
   function chipFor(status, batch) {
     if (status.queued) return chipContent("running", "Starting…");
@@ -105,18 +130,7 @@
       const detail = league ? [league, season].filter(Boolean).join(" ") : "";
       return chipContent("running", progress, detail);
     }
-    if (batch?.refused.length) {
-      return chipContent("warning", notUpdatedText(batch.refused.length));
-    }
-    if (batch?.outcome === "success") {
-      return chipContent("success", "Updated just now");
-    }
-    if (batch?.outcome === "partial") {
-      return chipContent("warning", "Completed with errors");
-    }
-    if (batch?.outcome === "failed") {
-      return chipContent("error", "Refresh failed");
-    }
+    if (batch) return resultChip(batch);
     if (status.stale_lock) return chipContent("warning", "Run may be stuck");
     return null;
   }
@@ -159,26 +173,65 @@
     document.dispatchEvent(new CustomEvent("football:refresh"));
   }
 
-  function reportResult(batch) {
-    const { outcome, refused } = batch;
-    if (refused.length) {
+  // The words about a finished batch, and whether they stay until they are closed.
+  /** @returns {{ message: string, variant?: ToastOptions["variant"], stays?: boolean }} */
+  function noticeFor(batch) {
+    const { outcome, refused, failed, publish_failed, nothing_new } = batch;
+    const others = failed
+      ? ` ${failed} other ${leagues(failed)} failed for another reason.`
+      : "";
+    const count = refused.length;
+    if (publish_failed) {
+      const also = count
+        ? ` ${count} ${count === 1 ? "league was" : "leagues were"} also refused. Pipeline activity says why.`
+        : "";
+      return { message: `${NOT_ON_SITE}${also}${others}`, stays: true };
+    }
+    if (count) {
       const [first] = refused;
       const message =
-        refused.length === 1
+        count === 1
           ? `${first.league_name} ${first.season_label} wasn't updated. ${first.reason}`
-          : `${refused.length} leagues weren't updated. Pipeline activity says why.`;
-      window.Feedback?.toast(message, { variant: "warning", duration: 0 });
-    } else if (outcome === "success") {
-      window.Feedback?.toast("Pipeline refresh complete. Dashboard updated.", {
-        variant: "success",
-      });
-    } else {
-      window.Feedback?.toast("Pipeline finished with errors.", {
-        variant: "warning",
-      });
+          : `${count} leagues weren't updated. Pipeline activity says why.`;
+      return { message: `${message}${others}`, stays: true };
     }
+    if (nothing_new) {
+      const which = nothing_new === 1 ? "this league" : "these leagues";
+      return {
+        message: `Nothing new: the supplier has no games for ${which} yet. The site hasn't changed.`,
+        variant: "info",
+      };
+    }
+    if (outcome === "success") {
+      return {
+        message: "Pipeline refresh complete. Dashboard updated.",
+        variant: "success",
+      };
+    }
+    return { message: "Pipeline finished with errors." };
+  }
+
+  function reportResult(batch) {
+    const { message, variant = "warning", stays } = noticeFor(batch);
+    const options = stays ? { variant, duration: 0 } : { variant };
+    resultNotice = window.Feedback?.toast(message, options);
     // Some leagues may have updated, even when others didn't.
-    if (outcome !== "failed") refreshDashboardPanel();
+    const { outcome, publish_failed, nothing_new } = batch;
+    if (outcome !== "failed" && !publish_failed && !nothing_new) {
+      refreshDashboardPanel();
+    }
+  }
+
+  // The server no longer knows who is asking, so there is nothing more to wait for.
+  function signedOut(btn) {
+    pollTimer = null;
+    wasRunning = false;
+    btn.disabled = false;
+    renderChip({});
+    window.Feedback?.toast(
+      "You've been signed out. Sign in again to see how the refresh ended.",
+      { variant: "warning", duration: 0 },
+    );
   }
 
   function handleStatusTransition(status, batch, btn) {
@@ -193,15 +246,15 @@
   }
 
   function pollStatus(btn) {
-    const statusUrl = btn.dataset.statusUrl;
-    if (!statusUrl) return;
-    fetch(statusUrl, { headers: { Accept: "application/json" } })
-      .then((r) => r.json())
+    if (!btn.dataset.statusUrl) return;
+    fetchStatus(btn)
       .then((status) => {
         const batch = status.running ? null : newBatch(status);
         if (status.running || batch) {
           // A run seen going: whatever finishes after it is news.
-          if (status.running && seenBatch === undefined) seenBatch = null;
+          if (status.running && seenBatch === undefined) {
+            seenBatch = batchId(status);
+          }
           awaitingStart = 0;
         } else if (awaitingStart > 0) {
           // Not started yet: show it as starting and look again shortly.
@@ -235,7 +288,11 @@
           pollTimer = null;
         }
       })
-      .catch(() => {
+      .catch((error) => {
+        if (error === 403) {
+          signedOut(btn);
+          return;
+        }
         pollTimer = setTimeout(() => {
           pollStatus(btn);
         }, POLL_INTERVAL_MS * 2);
@@ -294,18 +351,29 @@
 
     let clicked = false;
 
-    fetchStatus(btn)
-      .then((status) => {
-        // After a click, the click's own look is the one that counts.
-        if (clicked) return;
-        seenBatch = batchId(status);
-        wasRunning = status.running;
-        if (status.running) {
-          btn.disabled = true;
-          startPolling(btn);
-        }
-      })
-      .catch(() => {});
+    // A page drawn while something held the lock says so in its label. Whatever has finished since
+    // the batch that the label names is news, even if it was over before the first look.
+    const drawn = document.querySelector(
+      "#pipeline-status-chip [data-earlier-batch]",
+    );
+    if (drawn) {
+      seenBatch = drawn.getAttribute("data-earlier-batch") || null;
+      btn.disabled = true;
+      startPolling(btn);
+    } else {
+      fetchStatus(btn)
+        .then((status) => {
+          // After a click, the click's own look is the one that counts.
+          if (clicked) return;
+          seenBatch = batchId(status);
+          wasRunning = status.running;
+          if (status.running) {
+            btn.disabled = true;
+            startPolling(btn);
+          }
+        })
+        .catch(() => {});
+    }
 
     function startRefresh() {
       fetch(btn.dataset.url, {
@@ -351,10 +419,11 @@
       clicked = true;
       btn.disabled = true;
       renderChip({ queued: true });
+      resultNotice?.querySelector(".btn-close").click();
       // Look first: a run may have come and gone since the page was opened.
       fetchStatus(btn)
         .then((status) => {
-          if (!status.running) seenBatch = batchId(status);
+          seenBatch = batchId(status);
         })
         .catch(() => {})
         .then(startRefresh);

@@ -1,6 +1,6 @@
 {# How a refresh ended is drawn by pipeline_status.js, and only for one that the page saw happen. #}
 {% if status.running %}
-  <span class="pipeline-chip pipeline-chip-running">
+  <span class="pipeline-chip pipeline-chip-running" data-earlier-batch="{{ status.earlier_batch|default:'' }}">
     <span class="pipeline-chip-spinner" aria-hidden="true"></span>
     {% if status.total_pairs %}
       Running {{ status.completed|add:status.failed }}/{{ status.total_pairs }}

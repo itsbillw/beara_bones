@@ -8,8 +8,10 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
+from django.db import connection
 
 from data.models import League, PipelineRun, Season, season_label_for
+from data.serving_payload import published_version
 from football import comparison
 
 
@@ -24,12 +26,30 @@ def reason(run: PipelineRun) -> str:
     return found["detail"] if found else ""
 
 
+def not_put_back_detail(run: PipelineRun) -> str:
+    """What the run said after its refusal when our copy couldn't be put back; "" otherwise."""
+    return next(
+        (
+            failure["detail"]
+            for failure in run.failures
+            if failure.get("tool") == comparison.TOOL and failure.get("check") == comparison.NOT_PUT_BACK
+        ),
+        "",
+    )
+
+
 def not_put_back(run: PipelineRun) -> bool:
     """Whether the refused run left the data file without a copy of the league-season."""
-    return any(
-        failure.get("tool") == comparison.TOOL and failure.get("check") == comparison.NOT_PUT_BACK
-        for failure in run.failures
-    )
+    return bool(not_put_back_detail(run))
+
+
+def published(batch_ids: list[str]) -> bool:
+    """Whether any of these batches published: the publish log has a row for each that did."""
+    if not batch_ids or published_version() is None:  # no log before the first publish
+        return False
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1 FROM serving.publish_log WHERE run_id = ANY(%s) LIMIT 1", [batch_ids])
+        return cursor.fetchone() is not None
 
 
 def _night(started_at: datetime) -> date:

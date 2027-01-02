@@ -3,16 +3,19 @@
 import json
 import unittest
 import uuid
-from datetime import UTC
+from datetime import UTC, datetime
 from typing import cast
 from unittest.mock import patch
 
+from django.db import connection
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from data.models import League, PipelineRun, Season
 
 from .helpers import _leave_lock_file_behind, _pipeline_running
+from .test_run_message import _create_publish_log, _log_publish
 
 
 class PipelineStatusApiTests(TestCase):
@@ -245,7 +248,17 @@ class RefusedRunStatusTests(TestCase):
         batch = uuid.uuid4()
         self._run(batch)
         self._run(batch)
-        self.assertEqual(self._status()["last_batch"], {"id": str(batch), "outcome": "success", "refused": []})
+        self.assertEqual(
+            self._status()["last_batch"],
+            {
+                "id": str(batch),
+                "outcome": "success",
+                "refused": [],
+                "failed": 0,
+                "publish_failed": False,
+                "nothing_new": 0,
+            },
+        )
 
     def test_last_batch_with_one_refusal_among_others(self) -> None:
         batch = uuid.uuid4()
@@ -257,6 +270,9 @@ class RefusedRunStatusTests(TestCase):
                 "id": str(batch),
                 "outcome": "partial",
                 "refused": [{"league_name": "Premier League", "season_label": "2025/26", "reason": REASON}],
+                "failed": 0,
+                "publish_failed": False,
+                "nothing_new": 0,
             },
         )
 
@@ -295,12 +311,32 @@ class RefusedRunStatusTests(TestCase):
         self._run(batch)
         self._run(batch, PipelineRun.Status.RUNNING)
         _leave_lock_file_behind()
-        self.assertEqual(self._status()["last_batch"], {"id": str(batch), "outcome": "partial", "refused": []})
+        self.assertEqual(
+            self._status()["last_batch"],
+            {
+                "id": str(batch),
+                "outcome": "partial",
+                "refused": [],
+                "failed": 1,
+                "publish_failed": False,
+                "nothing_new": 0,
+            },
+        )
 
     def test_a_run_without_a_batch_id_is_a_batch_of_its_own(self) -> None:
         self._refused(None)
         newest = self._run(None)
-        self.assertEqual(self._status()["last_batch"], {"id": f"run-{newest.pk}", "outcome": "success", "refused": []})
+        self.assertEqual(
+            self._status()["last_batch"],
+            {
+                "id": f"run-{newest.pk}",
+                "outcome": "success",
+                "refused": [],
+                "failed": 0,
+                "publish_failed": False,
+                "nothing_new": 0,
+            },
+        )
 
     def test_a_refused_run_of_the_last_batch_comes_first(self) -> None:
         old = uuid.uuid4()
@@ -344,6 +380,141 @@ class RefusedRunStatusTests(TestCase):
         html = self.client.get(reverse("data:data")).content.decode()
         self.assertIn('id="pipeline-status-chip"', html)
         self.assertNotIn("pipeline-chip", html.split('id="pipeline-status-chip"')[1].split("</div>")[0])
+
+
+class PublishedRunStatusTests(TestCase):
+    """A run can succeed and its data still not reach the site: the publish comes after, and can fail."""
+
+    def setUp(self) -> None:
+        from django.contrib.auth import get_user_model
+
+        League.objects.get_or_create(id=39, defaults={"name": "Premier League", "order": 0})
+        Season.objects.get_or_create(api_year=2025, defaults={"display": "2025/26", "order": 0})
+        self.client.force_login(get_user_model().objects.create_superuser("staff", "s@b.com", "pass"))
+        _create_publish_log()
+
+    def _run(self, batch: uuid.UUID | None, rows: int | None = 380, **fields) -> PipelineRun:
+        values = {
+            "league_id": 39,
+            "season_year": 2025,
+            "source": "test",
+            "status": PipelineRun.Status.SUCCESS,
+            "finished_at": timezone.now(),
+            **fields,
+        }
+        return PipelineRun.objects.create(batch_id=batch, rows=rows, **values)
+
+    def _published_batch(self, rows: int | None = 380) -> PipelineRun:
+        batch = uuid.uuid4()
+        run = self._run(batch, rows)
+        _log_publish(str(batch))
+        # now() stands still inside a test's transaction: say that the publish came after the run.
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE serving.publish_log SET finished_at = %s WHERE run_id = %s", [timezone.now(), str(batch)]
+            )
+        return run
+
+    def _status(self) -> dict:
+        return cast(dict, self.client.get(reverse("data:pipeline_status")).json())
+
+    def _flags(self) -> tuple[bool, int]:
+        batch = self._status()["last_batch"]
+        return batch["publish_failed"], batch["nothing_new"]
+
+    def test_loaded_and_published(self) -> None:
+        self._published_batch()
+        self.assertEqual(self._flags(), (False, 0))
+
+    def test_loaded_and_never_published(self) -> None:
+        self._run(uuid.uuid4())
+        self.assertEqual(self._flags(), (True, 0))
+
+    def test_no_publish_log_yet(self) -> None:
+        with connection.cursor() as cursor:
+            cursor.execute("DROP SCHEMA serving CASCADE")  # undone with the test's transaction
+        run = self._run(uuid.uuid4())
+        self.assertEqual(self._flags(), (True, 0))
+        self.assertIsNone(self._status()["last_success_at"])
+        self.assertEqual(self.client.get(reverse("data:data")).status_code, 200)
+        self.assertEqual(self._status()["recent_runs"][0]["id"], run.pk)
+
+    def test_nothing_loaded_so_nothing_to_publish(self) -> None:
+        batch = uuid.uuid4()
+        self._run(batch, rows=0)
+        self._run(batch, rows=0)
+        self.assertEqual(self._flags(), (False, 2))
+
+    def test_some_loaded_and_some_empty_is_not_nothing_new(self) -> None:
+        batch = uuid.uuid4()
+        self._run(batch, rows=0)
+        self._run(batch)
+        _log_publish(str(batch))
+        self.assertEqual(self._flags(), (False, 0))
+
+    def test_unknown_rows_or_no_batch_id_are_neither(self) -> None:
+        self._run(uuid.uuid4(), rows=None)
+        self.assertEqual(self._flags(), (False, 0))
+        self._run(None)
+        self.assertEqual(self._flags(), (False, 0))
+
+    def test_an_empty_answer_beside_a_failure_is_not_nothing_new(self) -> None:
+        batch = uuid.uuid4()
+        self._run(batch, rows=0)
+        self._run(batch, rows=None, status=PipelineRun.Status.FAILED)
+        data = self._status()["last_batch"]
+        self.assertEqual((data["failed"], data["nothing_new"]), (1, 0))
+
+    def test_failed_counts_the_runs_that_were_not_refused(self) -> None:
+        batch = uuid.uuid4()
+        refusal = {"tool": "comparison", "check": "Fewer games than before", "detail": REASON}
+        self._run(batch, rows=None, status=PipelineRun.Status.FAILED, failures=[refusal])
+        self._run(batch, rows=None, status=PipelineRun.Status.FAILED)
+        self._run(batch, rows=None, status=PipelineRun.Status.FAILED)
+        data = self._status()["last_batch"]
+        self.assertEqual((len(data["refused"]), data["failed"]), (1, 2))
+
+    def test_the_last_refresh_is_not_one_that_never_reached_the_site(self) -> None:
+        published = self._published_batch()
+        self._run(uuid.uuid4())
+        shown = cast(datetime, published.finished_at).isoformat()
+        self.assertEqual(self._status()["last_success_at"], shown)
+        panel = self.client.get(reverse("data:pipeline_activity")).content.decode()
+        self.assertIn(f'datetime="{shown}"', panel)
+
+    def test_a_publish_made_since_counts(self) -> None:
+        """As after `make publish-marts`, which logs an id that no run has."""
+        run = self._run(uuid.uuid4())
+        _log_publish("by-hand")
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE serving.publish_log SET finished_at = %s", [timezone.now()])
+        self.assertEqual(self._status()["last_success_at"], cast(datetime, run.finished_at).isoformat())
+
+    def test_while_a_run_goes_on_it_names_the_batch_before_it(self) -> None:
+        before = uuid.uuid4()
+        self._run(before)
+        going = uuid.uuid4()
+        with _pipeline_running(batch_id=str(going)):
+            self._run(going)
+            data = self._status()
+        self.assertEqual((data["earlier_batch"], data["last_batch"]), (str(before), None))
+
+    def test_a_lock_with_no_runs_of_its_own_leaves_the_newest_batch_earlier(self) -> None:
+        """A deploy, a prune or a publish by hand holds the lock and writes no run."""
+        newest = self._run(None)
+        with _pipeline_running():
+            self.assertEqual(self._status()["earlier_batch"], f"run-{newest.pk}")
+
+    def test_no_earlier_batch_when_nothing_runs(self) -> None:
+        self._run(uuid.uuid4())
+        self.assertIsNone(self._status()["earlier_batch"])
+
+    def test_the_page_drawn_during_a_run_carries_the_earlier_batch(self) -> None:
+        before = uuid.uuid4()
+        self._run(before)
+        with _pipeline_running():
+            html = self.client.get(reverse("data:data")).content.decode()
+        self.assertIn(f'data-earlier-batch="{before}"', html)
 
 
 class PipelineTimeFilterTests(unittest.TestCase):

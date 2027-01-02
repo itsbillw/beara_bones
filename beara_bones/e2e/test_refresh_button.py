@@ -5,15 +5,17 @@ Starting the pipeline is replaced by a function that writes the runs it would le
 E2E=1 uv run pytest beara_bones/e2e/test_refresh_button.py
 """
 
+import itertools
 import unittest
 import uuid
 from collections.abc import Callable
 from typing import Any
 from unittest import mock
 
+from django.db import connection
 from django.test import override_settings, tag
 from django.utils import timezone
-from playwright.sync_api import Locator, expect
+from playwright.sync_api import Locator, Route, expect
 
 from football.locking import PipelineLock
 
@@ -24,12 +26,26 @@ REASON = "The new download has 12 games, and ours has 380. 158 games with a resu
 NO_COPY = "The Pi's football data file has no copy of this league, and no stored copy could be loaded into it."
 LEAGUES = {39: "Premier League", 40: "Championship", 78: "Bundesliga"}
 UPDATED = "Pipeline refresh complete. Dashboard updated."
+NOT_ON_SITE = (
+    "The new data couldn't be put on the site, which still shows the data from before. "
+    "Press Refresh again. If it fails again, ask Claude."
+)
 
 
-def write_run(batch: uuid.UUID, league: int = 39, *, refused: bool = False, status: str = "") -> None:
+def publish(batch: uuid.UUID) -> None:
+    """What a good publish of this batch leaves in the log."""
+    with connection.cursor() as cursor:
+        cursor.execute("INSERT INTO serving.publish_log (run_id, rows, seconds) VALUES (%s, '{}', 1)", [str(batch)])
+
+
+def write_run(
+    batch: uuid.UUID, league: int = 39, *, refused: bool = False, status: str = "", rows: int | None = 380
+) -> None:
     from data.models import PipelineRun
 
     fields: dict[str, Any] = {"status": status or ("FAILED" if refused else "SUCCESS")}
+    if fields["status"] == "SUCCESS":
+        fields["rows"] = rows
     if refused:
         fields["failures"] = [{"tool": "comparison", "check": "Fewer games than before", "detail": REASON}]
         fields["error_summary"] = f"comparison: Fewer games than before: {REASON}"
@@ -87,12 +103,52 @@ class RefreshButtonTests(AxeTestCase):
         self.addCleanup(lock.release)
         return lock
 
-    def finished_run(self, *refused: int, fine: tuple[int, ...] = (40,)) -> None:
+    @staticmethod
+    def start_holding(lock: PipelineLock) -> Callable[[], None]:
+        def start() -> None:
+            lock.acquire()
+
+        return start
+
+    def finished_run(
+        self,
+        *refused: int,
+        fine: tuple[int, ...] = (40,),
+        failed: tuple[int, ...] = (),
+        published: bool = True,
+        rows: int = 380,
+    ) -> None:
         batch = uuid.uuid4()
         for league in refused:
             write_run(batch, league, refused=True)
+        for league in failed:
+            write_run(batch, league, status="FAILED")
         for league in fine:
-            write_run(batch, league)
+            write_run(batch, league, rows=rows)
+        if published and fine and rows:
+            publish(batch)
+
+    def notice_after_refresh(self, label: str, notice: str, **runs: Any) -> Locator:
+        """Press the button, with these runs behind it; check the whole label and notice."""
+        refused = runs.pop("refused", ())
+        self.refresh_does(lambda: self.finished_run(*refused, **runs))
+        self.open()
+        self.button.click()
+        expect(self.chip).to_have_text(label)
+        toast = self.page.locator(".toast", has_text=notice[:20])
+        expect(toast.locator(".toast-body")).to_have_text(notice)
+        expect(self.button).to_be_enabled()
+        return toast
+
+    def assert_stays(self, toast: Locator) -> None:
+        self.page.wait_for_timeout(5500)
+        expect(toast).to_be_visible()
+
+    def reloads(self) -> list[str]:
+        """The season's tables asked for again, as they are fetched from now on."""
+        found: list[str] = []
+        self.page.on("request", lambda r: "/data/api/season?" in r.url and found.append(r.url))
+        return found
 
     def open_panel(self) -> Locator:
         toggle = self.page.get_by_role("button", name="Pipeline activity")
@@ -146,6 +202,7 @@ class RefreshButtonTests(AxeTestCase):
         PipelineRun.objects.filter(batch_id=batch).delete()
         write_run(batch, 39, refused=True)
         write_run(batch, 40)
+        publish(batch)
         lock.release()
         expect(self.chip).to_have_text("1 league not updated")
         expect(self.toast("wasn't updated")).to_be_visible()
@@ -247,6 +304,7 @@ class RefreshButtonTests(AxeTestCase):
             batch = uuid.uuid4()
             write_run(batch, 39, refused=True)
             write_run(batch, 40)
+            publish(batch)
             write_run(batch, 78, status="FAILED")
 
         self.refresh_does(start)
@@ -254,9 +312,198 @@ class RefreshButtonTests(AxeTestCase):
             self.page.set_viewport_size({"width": width, "height": 900})
             self.open()
             self.button.click()
-            expect(self.chip).to_have_text("1 league not updated")
+            expect(self.chip).to_have_text("2 leagues not updated")
             expect(self.page.locator(".pipeline-activity-recent")).to_contain_text(REASON)
             self.open_panel()
             expect(self.toast("wasn't updated")).to_be_visible()
             self.page.wait_for_load_state("networkidle")
             self.check(f"after a refusal at {width}")
+
+    # --- Refused and failed together, a failed publish, nothing new -------------
+
+    def test_refused_and_failed_for_another_reason(self) -> None:
+        toast = self.notice_after_refresh(
+            "2 leagues not updated",
+            f"Premier League 2026/27 wasn't updated. {REASON} 1 other league failed for another reason.",
+            refused=(39,),
+            failed=(40,),
+            fine=(78,),
+        )
+        self.assert_stays(toast)
+
+    def test_several_refused_and_several_failed(self) -> None:
+        from data.models import League
+
+        League.objects.get_or_create(id=61, defaults={"name": "Ligue 1", "order": 3})
+        self.notice_after_refresh(
+            "4 leagues not updated",
+            "2 leagues weren't updated. Pipeline activity says why. 2 other leagues failed for another reason.",
+            refused=(39, 40),
+            failed=(78, 61),
+            fine=(),
+        )
+
+    def test_the_publish_failed(self) -> None:
+        self.page.clock.install()
+        self.refresh_does(lambda: self.finished_run(fine=(39, 40), published=False))
+        self.open()
+        reloads = self.reloads()
+        before = self.page.locator("#pipeline-last-refreshed").inner_text()
+        self.button.click()
+        toast = self.toast("couldn't be put on the site")
+        expect(toast.locator(".toast-body")).to_have_text(NOT_ON_SITE)
+        expect(self.chip).to_have_text("Site not updated")
+        self.page.clock.run_for(6000)
+        expect(toast).to_be_visible()
+        expect(self.toast(UPDATED)).to_have_count(0)
+        self.assertEqual(reloads, [])
+        self.assertEqual(self.page.locator("#pipeline-last-refreshed").inner_text(), before)
+
+    def test_the_publish_failed_and_a_league_was_refused(self) -> None:
+        toast = self.notice_after_refresh(
+            "Site not updated",
+            f"{NOT_ON_SITE} 1 league was also refused. Pipeline activity says why.",
+            refused=(39,),
+            published=False,
+        )
+        self.assert_stays(toast)
+
+    def test_the_publish_failed_with_leagues_refused_and_failed(self) -> None:
+        from data.models import League
+
+        League.objects.get_or_create(id=61, defaults={"name": "Ligue 1", "order": 3})
+        self.notice_after_refresh(
+            "Site not updated",
+            f"{NOT_ON_SITE} 2 leagues were also refused. Pipeline activity says why. "
+            "1 other league failed for another reason.",
+            refused=(39, 40),
+            failed=(78,),
+            fine=(61,),
+            published=False,
+        )
+
+    def test_nothing_new_for_one_league(self) -> None:
+        self.refresh_does(lambda: self.finished_run(fine=(39,), rows=0))
+        self.open()
+        reloads = self.reloads()
+        self.button.click()
+        expect(self.chip).to_have_text("Nothing new")
+        expect(self.toast("Nothing new").locator(".toast-body")).to_have_text(
+            "Nothing new: the supplier has no games for this league yet. The site hasn't changed."
+        )
+        expect(self.toast(UPDATED)).to_have_count(0)
+        self.assertEqual(reloads, [])
+
+    def test_nothing_new_for_several_leagues(self) -> None:
+        self.notice_after_refresh(
+            "Nothing new",
+            "Nothing new: the supplier has no games for these leagues yet. The site hasn't changed.",
+            fine=(39, 40),
+            rows=0,
+        )
+
+    # --- Runs that the page did not start ---------------------------------------
+
+    def assert_no_old_result(self) -> None:
+        expect(self.button).to_be_enabled(timeout=10_000)
+        expect(self.chip).to_have_text("")
+        expect(self.toast("wasn't updated")).to_have_count(0)
+
+    def test_a_lock_without_runs_brings_back_no_old_refusal(self) -> None:
+        """A deploy, say, holds the lock as the page opens."""
+        self.finished_run(39)
+        lock = self.pipeline_lock()
+        lock.acquire()
+        self.open()
+        expect(self.button).to_be_disabled()
+        lock.release()
+        self.assert_no_old_result()
+
+    def test_a_lock_taken_after_the_page_was_drawn_brings_back_no_old_refusal(self) -> None:
+        self.finished_run(39)
+        lock = self.pipeline_lock()
+
+        def take(route: Route) -> None:
+            lock.acquire()
+            route.continue_()
+
+        self.page.route("**/data/pipeline/status", take, times=1)
+        self.open()
+        expect(self.button).to_be_disabled()
+        lock.release()
+        self.assert_no_old_result()
+
+    def test_a_run_that_ends_before_the_first_look(self) -> None:
+        lock = self.pipeline_lock()
+        batch = uuid.uuid4()
+        lock.acquire()
+        lock.update_info(total_pairs=2, batch_id=str(batch))
+        write_run(batch, 39, status="RUNNING")
+
+        def finish(route: Route) -> None:
+            from data.models import PipelineRun
+
+            PipelineRun.objects.filter(batch_id=batch).delete()
+            write_run(batch, 39, refused=True)
+            lock.release()
+            route.continue_()
+
+        self.page.route("**/data/pipeline/status", finish, times=1)
+        self.open()
+        expect(self.chip).to_have_text("1 league not updated")
+        expect(self.toast("wasn't updated")).to_be_visible()
+        expect(self.button).to_be_enabled()
+        expect(self.page.locator(".pipeline-activity-badge")).to_have_count(0)
+
+    def test_the_next_refresh_closes_the_old_notice(self) -> None:
+        results = iter([(39,), ()])
+        self.refresh_does(lambda: self.finished_run(*next(results)))
+        self.open()
+        self.button.click()
+        expect(self.toast("wasn't updated")).to_be_visible()
+        self.button.click()
+        expect(self.toast(UPDATED)).to_be_visible()
+        expect(self.toast("wasn't updated")).to_have_count(0)
+
+    def test_signed_out_while_a_run_goes_on(self) -> None:
+        lock = self.pipeline_lock()
+        self.refresh_does(self.start_holding(lock))
+        self.open()
+        self.button.click()
+        expect(self.chip).to_contain_text("Running")
+        self.context.clear_cookies()
+        expect(self.toast("signed out").locator(".toast-body")).to_have_text(
+            "You've been signed out. Sign in again to see how the refresh ended."
+        )
+        expect(self.chip).to_have_text("")
+        expect(self.button).to_be_enabled()
+
+    def test_a_refresh_already_waiting_in_the_queue(self) -> None:
+        """The request is answered "already running", then the run appears, then it ends."""
+        lock = self.pipeline_lock()
+        batch = uuid.uuid4()
+        looks = itertools.count()
+
+        def enqueue(**_kwargs: Any) -> dict[str, str]:
+            return {"status": "already_running", "message": "Pipeline already in progress or waiting to start"}
+
+        def look(route: Route) -> None:
+            seen = next(looks)
+            if seen == 3:  # the page's first look, the click's, and one more that finds it still queued
+                lock.acquire()
+                lock.update_info(total_pairs=1, batch_id=str(batch))
+            elif seen == 4:
+                write_run(batch, 39, refused=True)
+                lock.release()
+            route.continue_()
+
+        patcher = mock.patch("data.views.enqueue_pipeline_refresh", enqueue)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.page.route("**/data/pipeline/status", look)
+        self.open()
+        self.button.click()
+        expect(self.toast("already running")).to_be_visible()
+        expect(self.chip).to_have_text("1 league not updated", timeout=15_000)
+        expect(self.toast("wasn't updated")).to_be_visible()
+        expect(self.button).to_be_enabled()

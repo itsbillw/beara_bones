@@ -3,12 +3,14 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from django.db import connection
+from django.db.models import Q
 from django.utils import timezone
 
 from data import refusals
 from data.models import League, PipelineRun, Season, season_label_for
-from data.pipeline_runner import INTERRUPTED_SUMMARY, latest_successful_run
-from football import comparison
+from data.pipeline_runner import INTERRUPTED_SUMMARY
+from data.serving_payload import published_version
 from football.locking import lock_info
 
 RECENT_RUNS = 5
@@ -38,18 +40,6 @@ def _timings_text(timings: dict[str, float]) -> str:
     return " · ".join(f"{step} {timings[step]:.1f}s" for step in steps)
 
 
-def _not_put_back(run: PipelineRun) -> str:
-    """What the run said after its refusal when our copy couldn't be put back; "" otherwise."""
-    return next(
-        (
-            failure["detail"]
-            for failure in run.failures
-            if failure.get("tool") == comparison.TOOL and failure.get("check") == comparison.NOT_PUT_BACK
-        ),
-        "",
-    )
-
-
 def _serialize_run(run: PipelineRun, *, live: bool) -> dict[str, Any]:
     """``live`` is False when no run holds the lock: a RUNNING row then belongs to a dead process."""
     interrupted = run.status == PipelineRun.Status.RUNNING and not live
@@ -63,7 +53,7 @@ def _serialize_run(run: PipelineRun, *, live: bool) -> dict[str, Any]:
         "status": PipelineRun.Status.FAILED if interrupted else run.status,
         "error_summary": INTERRUPTED_SUMMARY if interrupted else run.error_summary,
         "refused": refusals.reason(run),
-        "not_put_back": _not_put_back(run),
+        "not_put_back": refusals.not_put_back_detail(run),
         "started_at": run.started_at.isoformat() if run.started_at else None,
         "finished_at": run.finished_at.isoformat() if run.finished_at else None,
         "batch_id": str(run.batch_id) if run.batch_id else None,
@@ -74,8 +64,13 @@ def _serialize_run(run: PipelineRun, *, live: bool) -> dict[str, Any]:
     }
 
 
+def _batch_key(run: PipelineRun) -> str:
+    """What the page knows a batch by. A run without a batch id is a batch of its own."""
+    return str(run.batch_id) if run.batch_id else f"run-{run.pk}"
+
+
 def _newest_batch() -> list[PipelineRun]:
-    """The runs of the newest batch, newest first. A run without a batch id is a batch of its own."""
+    """The runs of the newest batch, newest first."""
     newest = PipelineRun.objects.order_by("-started_at", "-id").first()
     if newest is None:
         return []
@@ -84,18 +79,42 @@ def _newest_batch() -> list[PipelineRun]:
     return list(PipelineRun.objects.filter(batch_id=newest.batch_id).order_by("-started_at", "-id"))
 
 
+def _earlier_batch(info: dict[str, Any] | None) -> str | None:
+    """The newest batch that isn't the lock holder's own: one that the page mustn't take for news."""
+    runs = PipelineRun.objects.order_by("-started_at", "-id")
+    own = (info or {}).get("batch_id")
+    if own:
+        runs = runs.exclude(batch_id=own)
+    newest = runs.first()
+    return _batch_key(newest) if newest else None
+
+
+def _publish_failed(runs: list[PipelineRun]) -> bool:
+    """
+    Whether runs loaded games that were never published. Runs turn SUCCESS first, and the publish comes
+    after. A run with no rows loaded nothing, and one without rows or a batch id (an older one) can't be told.
+    """
+    loaded = {
+        str(run.batch_id)
+        for run in runs
+        if run.status == PipelineRun.Status.SUCCESS and run.rows and run.batch_id is not None
+    }
+    return bool(loaded) and not refusals.published(list(loaded))
+
+
 def _last_batch(runs: list[PipelineRun]) -> dict[str, Any] | None:
     """How a finished batch went. The page knows a new result by its id."""
     if not runs:
         return None
     # Nothing holds the lock, so a run still marked RUNNING was interrupted: it didn't succeed.
-    succeeded = sum(1 for run in runs if run.status == PipelineRun.Status.SUCCESS)
-    if succeeded == len(runs):
+    succeeded = [run for run in runs if run.status == PipelineRun.Status.SUCCESS]
+    if len(succeeded) == len(runs):
         outcome = "success"
     else:
         outcome = "partial" if succeeded else "failed"
+    refused = [(run, reason) for run in runs if (reason := refusals.reason(run))]
     return {
-        "id": str(runs[0].batch_id) if runs[0].batch_id else f"run-{runs[0].pk}",
+        "id": _batch_key(runs[0]),
         "outcome": outcome,
         "refused": [
             {
@@ -103,10 +122,32 @@ def _last_batch(runs: list[PipelineRun]) -> dict[str, Any] | None:
                 "season_label": _season_label(run.league_id, run.season_year),
                 "reason": reason,
             }
-            for run in runs
-            if (reason := refusals.reason(run))
+            for run, reason in refused
         ],
+        "failed": len(runs) - len(succeeded) - len(refused),
+        "publish_failed": _publish_failed(runs),
+        # The number of leagues, when every one succeeded and the supplier had no games for any.
+        "nothing_new": len(runs) if len(succeeded) == len(runs) and all(run.rows == 0 for run in runs) else 0,
     }
+
+
+def _last_published_at() -> datetime | None:
+    if published_version() is None:
+        return None
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT max(finished_at) FROM serving.publish_log")
+        finished: datetime | None = cursor.fetchone()[0]
+        return finished
+
+
+def _last_refresh() -> PipelineRun | None:
+    """The newest successful run whose games, if it loaded any, have been published since."""
+    unpublished = Q(rows__gt=0, batch_id__isnull=False)
+    published_at = _last_published_at()
+    if published_at is not None:
+        unpublished &= Q(finished_at__gt=published_at)
+    runs = PipelineRun.objects.filter(status=PipelineRun.Status.SUCCESS).exclude(unpublished)
+    return runs.order_by("-started_at", "-id").first()
 
 
 def _recent_runs(batch: list[PipelineRun]) -> list[PipelineRun]:
@@ -209,14 +250,15 @@ def get_pipeline_status() -> dict[str, Any]:
         if run.status == PipelineRun.Status.FAILED and run.error_summary
     ]
 
-    latest = latest_successful_run()
+    latest = _last_refresh()
     last_success_at = latest.finished_at.isoformat() if latest and latest.finished_at else None
 
     batch = [] if running else _newest_batch()
     recent = _recent_runs(batch)
+    last_batch = _last_batch(batch)
     # Ask once more: a run that started while we read has no result yet.
-    if not running and lock_info() is not None:
-        running, batch = True, []
+    if not running and (late := lock_info()) is not None:
+        running, info, last_batch = True, late, None
 
     recent_runs = [_serialize_run(run, live=running) for run in recent]
 
@@ -232,7 +274,8 @@ def get_pipeline_status() -> dict[str, Any]:
         "current": current,
         "last_success_at": last_success_at,
         "errors": errors,
-        "last_batch": _last_batch(batch),
+        "last_batch": last_batch,
+        "earlier_batch": _earlier_batch(info) if running else None,
         "recent_runs": recent_runs,
         "batch_items": batch_items,
         "now": timezone.now().isoformat(),

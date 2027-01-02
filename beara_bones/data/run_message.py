@@ -6,11 +6,9 @@ it is over (ADR-0033). The words are read on a phone, in Telegram; docs/pipeline
 import uuid
 from dataclasses import dataclass
 
-from django.db import connection
-
 from data.models import PipelineRun
 from data.pipeline_runner import alert_text
-from data.refusals import is_past, nights_refused, not_put_back, reason, refusal, season_name
+from data.refusals import is_past, nights_refused, not_put_back, published, reason, refusal, season_name
 from football import comparison
 from football.object_store import DAMAGED
 
@@ -257,15 +255,6 @@ def failure_message(
     return message
 
 
-def _published(batch_ids: list[str]) -> bool:
-    """Whether any of these batches published: the publish log has a row for each that did."""
-    if not batch_ids:
-        return False
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT 1 FROM serving.publish_log WHERE run_id = ANY(%s) LIMIT 1", [batch_ids])
-        return cursor.fetchone() is not None
-
-
 def is_over(league: int, season: int, pull_id: str) -> bool:
     """
     Whether the download `pull_id`, now loaded and published, is the first such one since a refusal.
@@ -284,7 +273,7 @@ def is_over(league: int, season: int, pull_id: str) -> bool:
         for run in downloads.values()
         if run.status == PipelineRun.Status.SUCCESS and run.rows and run.batch_id
     ]
-    return not _published(loaded)
+    return not published(loaded)
 
 
 def over_pairs(batch_id: uuid.UUID) -> list[tuple[int, int]]:
