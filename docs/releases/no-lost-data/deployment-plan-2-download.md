@@ -244,7 +244,7 @@ No data. But:
 
 ## What was tried of the way back, and what wasn't
 
-On 2 January 2027 an AI tried the tidy-up part on a private copy on another computer, with **a stand-in for the file store** (the one the automatic tests use), not a real one. The store held two accepted copies of one season: a full one 100 days old, and a smaller one 3 days old. The old version's `make prune-raw DRY_RUN=1` counts what it would delete, and deletes nothing:
+On 2 January 2027 an AI tried the tidy-up part on a private copy on another computer, with a real file store: a throwaway Garage, the program that the Pi uses too. The store held two accepted copies of one season: a full one 100 days old, and a smaller one 3 days old. The old version's `make prune-raw DRY_RUN=1` counts what it would delete, and deletes nothing:
 
 | Version        | Without the setting | With `FOOTBALL_RAW_RETENTION_DAYS=3650` |
 | -------------- | ------------------- | --------------------------------------- |
@@ -253,7 +253,9 @@ On 2 January 2027 an AI tried the tidy-up part on a private copy on another comp
 
 An empty store said 0 every time, which proves nothing either way. The lines that set the setting were run on that copy's own `.env`. The line in the guide that asks for the rule said `NO RULE` for `4d4cbc9` and `HAS THE RULE` for the new version.
 
-**Not tried:** anything on the Pi or with a real file store, `make restart-services` with the new setting, both ways of going back for this release, the buttons on GitHub, and the new rule with a real download.
+Then it ran for real, without `DRY_RUN=1`. The new version deleted nothing, and nor did the old one with the setting. The old version without the setting deleted the full copy, and only the smaller one was left.
+
+**Not tried:** anything on the Pi, `make restart-services` with the new setting, both ways of going back for this release, the buttons on GitHub, and the new rule with a real download.
 
 ## Afterwards
 
