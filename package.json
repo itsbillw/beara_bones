@@ -12,7 +12,7 @@
     "test": "node --test js_tests/*.test.js"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
+    "@biomejs/biome": "^2.6.12",
     "@lhci/cli": "^0.18.0",
     "typescript": "^7.1.2"
   }
