@@ -19,7 +19,7 @@ import urllib3
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.utils import timezone
 
-from data.refusals import season_name
+from data.refusals import is_past, season_name
 from football import object_store
 from football.comparison import Contents, contents, missing_by_club, refuse, unreadable
 from football.gates import GateFailure
@@ -91,12 +91,23 @@ def _missing(clubs: list[tuple[str, int, int]], held: Contents, new: Contents) -
     return lines
 
 
-def _advice(why: str | None, clubs: list[tuple[str, int, int]], gone: int, our_clubs: int) -> str:
-    """What the answer looks like, so that the owner needn't have the guide open. `gone` counts our missing games."""
+def _advice(why: str | None, past: bool, clubs: list[tuple[str, int, int]], gone: int, our_clubs: int) -> str:
+    """
+    What the answer looks like, so that the owner needn't have the guide open. `past` says that a routine
+    refresh leaves this season alone, and `gone` counts our missing games.
+    """
     if why == DAMAGED:
         return "We couldn't compare, so don't accept this yet. Ask Claude."
+    if why is not None and past:
+        return (
+            "We couldn't compare, so don't accept this yet. A past season isn't tried again by itself: "
+            "download it again, without the ACCEPT_ words. If it still says so, ask Claude."
+        )
     if why is not None:
-        return "We couldn't compare, so don't accept this yet. Wait a night. If it says so again, ask Claude."
+        return (
+            "We couldn't compare, so don't accept this yet. Wait up to three nights: the nightly update tries again. "
+            "If it still says so, ask Claude."
+        )
     in_every_one = [club for club, missing, _ in clubs if missing == gone]
     if len(in_every_one) == 1:
         return (
@@ -201,5 +212,5 @@ class Command(BaseCommand):
                 clubs = missing_by_club(pages, our_pages)
                 gone, our_clubs = len(held.games - new.games), len(missing_by_club([], our_pages))
                 answer += _missing(clubs, held, new)
-            answer += _ending(league, season, new, _advice(why, clubs, gone, our_clubs))
+            answer += _ending(league, season, new, _advice(why, is_past(league, season), clubs, gone, our_clubs))
         self.stdout.write("\n".join(answer))

@@ -256,16 +256,16 @@ This part is for somebody who has had a message about a refused download, and ma
 
 **What the message's words mean:**
 
-| The message says                                  | It means                                                                                                   |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| "The new download has 12 games, and ours has 380" | Games are missing. It may add "games with a result are missing"                                            |
-| "had a result no longer have one"                 | The games are there, but some scores have gone                                                             |
-| "The new download is empty"                       | No games at all. [It can't be accepted](#an-empty-answer)                                                  |
-| "(a stored file is missing or damaged)"           | Our copy couldn't be read, so nothing was compared. Ask Claude                                             |
-| "(the file store didn't answer)"                  | Our copy couldn't be read, so nothing was compared. Wait a night. If it says so again, ask Claude          |
-| "(the log says why)"                              | Our copy couldn't be read, so nothing was compared. Wait a night. If it says so again, ask Claude          |
-| "you accepted no fewer than"                      | You tried to accept, and the supplier sent less than you typed. [Look](#look-first) again                  |
-| "To accept that, add ACCEPT_RESULTS=80"           | You typed the number of games only, and results have gone too. [Look](#look-first), and use the line there |
+| The message says                                  | It means                                                                                                                                                                         |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "The new download has 12 games, and ours has 380" | Games are missing. It may add "games with a result are missing"                                                                                                                  |
+| "had a result no longer have one"                 | The games are there, but some scores have gone                                                                                                                                   |
+| "The new download is empty"                       | No games at all. [It can't be accepted](#an-empty-answer)                                                                                                                        |
+| "(a stored file is missing or damaged)"           | Our copy couldn't be read, so nothing was compared. Ask Claude                                                                                                                   |
+| "(the file store didn't answer)"                  | Our copy couldn't be read, so nothing was compared. Season being played: wait up to three nights. Past season: [download it again](#wait-first). If it still says so, ask Claude |
+| "(the log says why)"                              | Our copy couldn't be read, so nothing was compared. Season being played: wait up to three nights. Past season: [download it again](#wait-first). If it still says so, ask Claude |
+| "you accepted no fewer than"                      | You tried to accept, and the supplier sent less than you typed. [Look](#look-first) again                                                                                        |
+| "To accept that, add ACCEPT_RESULTS=80"           | You typed the number of games only, and results have gone too. [Look](#look-first), and use the line there                                                                       |
 
 ### Wait first
 

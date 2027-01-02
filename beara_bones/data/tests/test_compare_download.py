@@ -10,7 +10,7 @@ from unittest.mock import patch
 from django.core.management import CommandError, call_command
 from django.test import TestCase
 
-from data.models import League, PipelineRun
+from data.models import League, PipelineRun, Season
 from football import raw_store
 from football.comparison import Accept, contents, refuse, unreadable
 from tests.fakes import FakeMinio
@@ -92,6 +92,8 @@ SEASON_GAMES = [
 class CompareDownloadTestCase(TestCase):
     def setUp(self) -> None:
         League.objects.create(id=LEAGUE, name="League of Ireland", order=0, calendar=League.Calendar.CALENDAR)
+        Season.objects.all().delete()  # the migrations' own seasons don't reach the one being played
+        Season.objects.create(api_year=SEASON, display="2026/27", is_current_calendar=True)
         self.store = FakeMinio()
         self.limits: list[Any] = []
 
@@ -297,9 +299,33 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
                 self.assertIn(f"Our copy couldn't be read ({reason}).", said)
                 self.assertIn(
                     "Nothing has been changed.\nWe couldn't compare, so don't accept this yet. "
-                    f"Wait a night. If it says so again, ask Claude.\n{SURE}\n",
+                    "Wait up to three nights: the nightly update tries again. If it still says so, ask Claude.\n"
+                    f"{SURE}\n",
                     said,
                 )
+
+    def test_our_copy_of_a_past_season_that_the_store_does_not_hand_over(self) -> None:
+        # A past season isn't tried again by itself, so waiting would do nothing.
+        Season.objects.update(is_current_calendar=False)
+        Season.objects.create(api_year=SEASON + 1, display="2027/28", is_current_calendar=True)
+        self.ours_and_refused(FULL, NO_DUNDALK)
+        ours = raw_store.page_key(raw_store.make_pull_id(LEAGUE, SEASON, OURS_AT), 1)
+        real = self.store.get_object
+
+        def get(bucket: str, key: str, *args: Any, **kwargs: Any) -> Any:
+            if key == ours:
+                raise ConnectionError("timed out")
+            return real(bucket, key, *args, **kwargs)
+
+        with patch.object(self.store, "get_object", get), self.assertLogs(COMMAND, "WARNING"):
+            said = self.compare()
+        self.assertIn(
+            "Nothing has been changed.\nWe couldn't compare, so don't accept this yet. A past season isn't tried "
+            "again by itself: download it again, without the ACCEPT_ words. If it still says so, ask Claude.\n"
+            f"{SURE}\n",
+            said,
+        )
+        self.assertNotIn("nights", said)
 
     def test_a_record_of_our_copy_that_cannot_be_read(self) -> None:
         self.ours_and_refused(FULL, NO_DUNDALK)
