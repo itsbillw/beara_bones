@@ -15,14 +15,16 @@ Without the first guard, still nothing is drawn: a league with no games has no l
 
 ## The rush
 
-Not run yet. "Middle" and "slowest" are the times of 30 loads of the football page.
+Run on 2 January 2027 on the builder's computer, not on the Pi, with the site served as in production. "Middle" and "slowest" are the times of 30 loads of the football page, in seconds. Every limit was met.
 
-| While                                                                                    | Middle | Slowest | Pass or fail |
-| ---------------------------------------------------------------------------------------- | ------ | ------- | ------------ |
-| Nothing else                                                                             |        |         |              |
-| 40 at a time ask for `/about`, which draws nothing                                       |        |         |              |
-| 40 at a time ask for different new pictures                                              |        |         |              |
-| The same, with each drawing slowed by 5 seconds                                          |        |         |              |
-| The same, with each drawing failing                                                      |        |         |              |
-| The same, with a file store that takes questions and never answers, and badges asked for |        |         |              |
-| Extra: new pictures just after the cache version has changed                             |        |         |              |
+The load of `/about` is the heaviest, because that page comes back at once and each asker then asks again: 18,350 answers, against about 3,000 in the row with new pictures. So "at most 1.2 times the one with `/about`" is easy to meet. The limit that says something is the other one: no page took a second.
+
+| While                                                                                    | Middle | Slowest | Pass or fail                                                 |
+| ---------------------------------------------------------------------------------------- | ------ | ------- | ------------------------------------------------------------ |
+| Nothing else                                                                             | 0.018  | 0.022   | For comparison                                               |
+| 40 at a time ask for `/about`, which draws nothing                                       | 1.063  | 2.132   | For comparison                                               |
+| 40 at a time ask for different new pictures                                              | 0.214  | 0.361   | Pass: 353 pictures were drawn, and the others got the mascot |
+| The same, with each drawing slowed by 5 seconds                                          | 0.088  | 0.257   | Pass                                                         |
+| The same, with each drawing failing                                                      | 0.183  | 0.445   | Pass                                                         |
+| The same, with a file store that takes questions and never answers, and badges asked for | 0.188  | 0.894   | Pass: 0.4 seconds longer than with the badges alone          |
+| Extra: new pictures just after the cache version has changed                             | 0.190  | 0.277   | Pass                                                         |
