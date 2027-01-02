@@ -559,7 +559,7 @@ root.addEventListener("click", (event) => {
 
 function h2hPanel(id, stats) {
   const model = state.model;
-  if (state.h2hOpponent === null) {
+  if (!model.teams.has(state.h2hOpponent)) {
     const next = stats.upcoming[0];
     state.h2hPicked = false;
     state.h2hOpponent = next

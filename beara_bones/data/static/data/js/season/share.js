@@ -14,9 +14,13 @@ const matchweek = /** @type {HTMLSelectElement} */ (
   document.getElementById("fd-fixtures-pick")
 );
 
+// The browser keeps the menu by its button, also while the page scrolls.
+const FOLLOWS = CSS.supports("position-area: bottom");
+
 let opener = null; // the button whose menu is open, or was last
 let openedAt = 0;
 let closing = false; // the press under way closes the menu: the browser does that before the click comes
+let placedAt = 0; // how far down the screen the button was, where the menu can't follow it
 let shared = null; // what the open menu shares, from linkOf()
 let sending = false; // the device's own menu is open
 
@@ -74,12 +78,6 @@ function linkOf(button) {
 // ---------------------------------------------------------------- the menu
 
 const frame = el("div", { class: "fd-share-picture" });
-const look = el(
-  "div",
-  null,
-  el("p", { class: "fd-share-head", text: "How your link will look" }),
-  frame,
-);
 const copy = item("Copy link", copyLink);
 const apps = item("Share link with an app…", shareWithApp);
 const address = /** @type {HTMLInputElement} */ (
@@ -99,7 +97,8 @@ const menu = el(
     role: "dialog",
     popover: true,
   },
-  look,
+  el("p", { class: "fd-share-head", text: "How your link will look" }),
+  frame,
   copy,
   navigator.share ? apps : null,
   box,
@@ -133,14 +132,22 @@ export function openShare(button) {
   box.hidden = true;
   showPicture();
   button.focus({ preventScroll: true }); // the browser gives the focus back to where it was
+  // For season.css. The charts' buttons are copies of another, so the name may have been copied too.
+  root.querySelectorAll("[data-share]").forEach((other) => {
+    /** @type {HTMLElement} */ (other).style.setProperty(
+      "anchor-name",
+      other === button ? "--fd-share" : "",
+    );
+  });
   menu.showPopover({ source: button });
-  if (!CSS.supports("position-area: bottom")) placeBy(button);
-  copy.focus();
+  if (!FOLLOWS) placeByButton();
+  copy.focus({ preventScroll: !FOLLOWS });
 }
 
-/* For a browser that can't place the menu by its button, as in home/js/ui.js. Above it if there is no room below. */
-function placeBy(button) {
-  const { top, bottom, right } = button.getBoundingClientRect();
+/* For a browser that can't tie the menu to its button, as in home/js/ui.js. Above it if there is no room below. */
+function placeByButton() {
+  const { top, bottom, right } = opener.getBoundingClientRect();
+  placedAt = top;
   const { offsetHeight: height, offsetWidth: width } = menu;
   const fits = bottom + 4 + height <= window.innerHeight;
   Object.assign(menu.style, {
@@ -155,12 +162,11 @@ function placeBy(button) {
    will look later, so it isn't shown: it is a PNG, and ours are JPEGs. */
 async function showPicture() {
   const mine = shared;
-  const wait = el("p", { text: "Drawing the preview…" });
+  const words = el("p", { text: "Drawing the preview…" });
   const image = /** @type {HTMLImageElement} */ (
     el("img", { alt: `Preview of ${mine.title}` })
   );
-  look.hidden = false;
-  frame.replaceChildren(wait);
+  frame.replaceChildren(words);
   let drawn = false;
   try {
     const answer = await fetch(mine.picture);
@@ -174,8 +180,11 @@ async function showPicture() {
     console.error("The preview could not be shown:", error);
   }
   if (mine !== shared) return; // the menu is another card's by now
-  look.hidden = !drawn;
   if (drawn) frame.replaceChildren(image);
+  // In the same space, so that no button moves under somebody's finger.
+  else
+    words.textContent =
+      "Couldn't draw the preview just now. Your link will still work.";
 }
 
 async function copyLink() {
@@ -188,7 +197,8 @@ async function copyLink() {
     // Not allowed, or the site isn't on https.
     box.hidden = false;
     address.value = shared.address;
-    address.focus();
+    if (!FOLLOWS) placeByButton(); // the menu is taller now
+    address.focus({ preventScroll: !FOLLOWS });
     address.select();
   }
 }
@@ -232,6 +242,26 @@ document.addEventListener(
   },
   true,
 );
+
+// Enter, Space and a screen reader press without a pointer, perhaps after a press that slid off the button.
+document.addEventListener(
+  "click",
+  (event) => {
+    if (!event.detail) closing = false;
+  },
+  true,
+);
+
+// Word of a scroll from before the menu opened may come late, so this asks whether the button has moved.
+if (!FOLLOWS)
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (isOpen() && opener.getBoundingClientRect().top !== placedAt)
+        menu.hidePopover();
+    },
+    { passive: true },
+  );
 
 // The keyboard stays in the menu until Esc or the end.
 menu.addEventListener("keydown", (event) => {

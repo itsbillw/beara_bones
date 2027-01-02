@@ -592,6 +592,8 @@
 /* ---------- The Share menu (season/share.js) ---------- */
 
 .fd-share-menu {
+  /* The button that opened it, named by share.js: not every browser learns that from showPopover. */
+  position-anchor: --fd-share;
   width: min(20rem, calc(100vw - 2.75rem));
   padding: 0.5rem;
   border-radius: 14px;
@@ -623,6 +625,8 @@
 
 .fd-share-picture p {
   margin: 0;
+  padding: 0 1rem;
+  text-align: center;
 }
 
 .fd-share-picture img {

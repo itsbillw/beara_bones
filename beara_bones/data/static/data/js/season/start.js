@@ -48,10 +48,6 @@ export function init(data, link = {}) {
   if (link.by) setRaceMode(link.by);
   if (link.clubs) setRaceGroup(link.clubs);
   if (link.table) setTableView(link.table);
-  if (link.against) {
-    state.h2hOpponent = link.against;
-    state.h2hPicked = true;
-  }
   const htButton = document.querySelector('[data-table-view="ht"]');
   htButton.hidden = !state.model.hasHt;
   if (!state.model.hasHt && state.tableView === "ht") {
@@ -60,6 +56,7 @@ export function init(data, link = {}) {
   clearTable();
   state.k = link.k ?? lastIndex();
   state.t = state.k;
+  const club = state.team;
   const wanted = Number(
     root.dataset.team || new URL(window.location.href).searchParams.get("team"),
   );
@@ -77,6 +74,11 @@ export function init(data, link = {}) {
     state.team = currentTable()[0].id;
     // The server couldn't name it.
     if (currentView() === "team") describe();
+  }
+  if (state.team !== club) state.h2hOpponent = null;
+  if (link.against) {
+    state.h2hOpponent = link.against;
+    state.h2hPicked = true;
   }
   state.teamSeen = currentView() === "team";
 

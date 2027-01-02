@@ -93,7 +93,7 @@ The season race     [Points|Position] [All|Top six|Bottom six]     (Enlarge) (Sh
 +----------------------------------+
 ```
 
-- **The preview shows what the other person will get** (my call). It also means that the picture is already drawn when the chat app asks for it. While it is being drawn, its space says "Drawing the preview…". If it can't be drawn, the menu works without it.
+- **The preview shows what the other person will get** (my call). It also means that the picture is already drawn when the chat app asks for it. While it is being drawn, its space says "Drawing the preview…". If it can't be drawn, the heading and the space stay as they are, so that no button moves under somebody's finger. The space then says "Couldn't draw the preview just now. Your link will still work."
 - **Copy link says which kind of link it is:** "Link copied. It will show the latest figures", or "Link copied. It opens at matchweek 12". If the browser refuses to copy, the address shows in a box, already selected.
 - Nothing from another company loads on the page.
 

@@ -10,7 +10,7 @@ from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from data.serving_payload import published_version
-from playwright.sync_api import Locator, Route, expect
+from playwright.sync_api import FloatRect, Locator, Route, expect
 
 from .test_sharing import NOT_STARTED, RATINGS, LinkTestCase
 
@@ -33,11 +33,12 @@ CLUB_CARDS = {
 }
 CLUB = "&view=team&team=1"
 LATEST = "Link copied. It will show the latest figures"
+NO_PREVIEW = "Couldn't draw the preview just now. Your link will still work."
 
 SCRIPT = re.compile(r"/season/share\b")
 PREVIEW = re.compile(r"/data/preview\.jpg\?")
 # A whole picture, so that only its type can give it away.
-MASCOT = {
+MASCOT: dict[str, Any] = {
     "content_type": "image/png",
     "body": b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC"),
 }
@@ -65,6 +66,17 @@ APPS = """
             window.answer = (name) => (name ? fail(new DOMException("made up", name)) : done());
         });
     };
+"""
+# A browser from before menus could be placed by their button. Each test also takes away the style that does it.
+NO_PLACING = """
+    const supports = CSS.supports.bind(CSS);
+    CSS.supports = (...given) => !String(given[0]).includes("position-area") && supports(...given);
+"""
+NOT_PLACED = ".dropdown-menu { position-area: none !important; }"
+# One that can, but doesn't take showPopover's word for which button it is.
+NO_SOURCE = """
+    const show = HTMLElement.prototype.showPopover;
+    HTMLElement.prototype.showPopover = function () { show.call(this); };
 """
 NO_APPS = "delete Navigator.prototype.share;"
 
@@ -97,11 +109,8 @@ class ShareMenuTests(LinkTestCase):
         return self.menu.get_by_role("button", name=name, exact=True)
 
     def no_preview(self) -> None:
-        """For tests that aren't about the picture: the site draws only so many in a minute.
-
-        It is never answered, as the buttons move up when a picture doesn't come.
-        """
-        self.page.route(PREVIEW, lambda route: None)
+        """For tests that aren't about the picture: the site draws only so many in a minute."""
+        self.page.route(PREVIEW, lambda route: route.fulfill(**MASCOT))
 
     def open_menu(self, card: str) -> None:
         self.button(card).click()
@@ -109,13 +118,20 @@ class ShareMenuTests(LinkTestCase):
         expect(self.button(card)).to_have_attribute("aria-expanded", "true")
         expect(self.menu).to_be_visible()
 
-    def press(self, name: str) -> None:
-        """A press with the mouse. Playwright's own click may scroll the page first, and with it the menu."""
+    def still(self, name: str) -> FloatRect:
+        """Where a button of the menu is, once the menu has slid in."""
         expect(self.item(name)).to_be_in_viewport(ratio=1)
         self.page.wait_for_function("() => !document.querySelector('.fd-share-menu').getAnimations().length")
         box = self.item(name).bounding_box()
         assert box is not None
+        return box
+
+    def press_at(self, box: FloatRect) -> None:
         self.page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+
+    def press(self, name: str) -> None:
+        """A press with the mouse. Playwright's own click may scroll the page first, and with it the menu."""
+        self.press_at(self.still(name))
 
     def copy(self, card: str) -> tuple[str, str]:
         """Press Share and Copy link. Returns the address, and what the menu says."""
@@ -239,6 +255,30 @@ class ShareMenuTests(LinkTestCase):
         self.assert_copies("club", "view=team&team=1&against=3")
         self.assertNoBrowserErrors()
 
+    def test_an_opponent_stays_with_its_club_and_season(self) -> None:
+        """Clubs 1 to 5 are in both of the Premier League's seasons here, 11 to 13 only in this one."""
+        self.no_preview()
+        opponent = self.page.locator("#fd-h2h-select")
+        cases = (
+            # the club, the opponent, the season that is picked next, whether both are in it
+            (1, 3, (39, 2024), True),
+            (1, 12, (39, 2024), False),
+            (11, 3, (39, 2024), False),  # the leader takes the club's place
+            (11, 1, (39, 2024), False),  # and is the opponent
+            (1, 3, (78, 2024), False),
+        )
+        for club, against, (league, season), both in cases:
+            with self.subTest(club=club, against=against, season=(league, season)):
+                self.follow(f"&view=team&team={club}&against={against}")
+                expect(opponent).to_have_value(str(against))
+                self.pick(league, season)
+                expect(opponent).to_have_value(re.compile(r"^\d+$"))  # never blank
+                shown = self.page.locator("#fd-team-select").input_value()
+                self.assertEqual(shown == "1", league == 39)
+                self.assertNotEqual(opponent.input_value(), shown)
+                self.assert_copies("club", f"view=team&team={shown}{f'&against={against}' if both else ''}")
+        self.assertNoBrowserErrors()
+
     # --- Copying is refused, and the device's own menu -----------------------------
 
     def test_the_address_shows_when_copying_is_refused(self) -> None:
@@ -329,9 +369,7 @@ class ShareMenuTests(LinkTestCase):
                 self.open_menu("attack-defence")
                 expect(self.menu).to_contain_text("How your link will look")
                 expect(self.menu.get_by_text("Drawing the preview…")).to_be_visible()
-                # The menu slides in.
-                self.page.wait_for_function("() => !document.querySelector('.fd-share-menu').getAnimations().length")
-                before = self.item("Copy link").bounding_box()
+                before = self.still("Copy link")
                 query = f"league=39&season=2025&show=attack-defence&v={published_version()}"
                 self.assertEqual([route.request.url for route in held], [self.url(f"/data/preview.jpg?{query}")])
                 held[0].continue_()
@@ -348,25 +386,36 @@ class ShareMenuTests(LinkTestCase):
                 self.page.route(PREVIEW, held.append)
         self.assertNoBrowserErrors()
 
-    def test_without_a_preview_the_menu_still_works(self) -> None:
+    def test_without_a_preview_nothing_moves(self) -> None:
         answers: dict[str, dict[str, Any]] = {
             "refused": {"status": 500},
             "not found": {"status": 404, "content_type": "text/plain", "body": "There is no such picture."},
             "the mascot": MASCOT,
             "broken": {"content_type": "image/jpeg", "body": b"not a picture"},
         }
-        for why, answer in answers.items():
-            with self.subTest(why):
-                self.fresh_page()
-                self.page.route(PREVIEW, partial(Route.fulfill, **answer))
-                self.follow("")
-                self.open_menu("race")
-                expect(self.menu.get_by_text("How your link will look")).to_be_hidden()
-                expect(self.menu.get_by_text("Drawing the preview…")).to_be_hidden()
-                expect(self.menu.get_by_role("img")).to_have_count(0)
-                expect(self.item("Copy link")).to_be_focused()
-                self.page.keyboard.press("Enter")
-                expect(self.menu.get_by_role("status")).to_have_text(LATEST)
+        for width in (1280, 320):
+            for why, answer in answers.items():
+                with self.subTest(why, width=width):
+                    self.fresh_page()
+                    held = self.hold(PREVIEW)
+                    self.follow("", width)
+                    self.everything_in()
+                    self.open_menu("race")
+                    before, menu = self.still("Copy link"), self.menu.bounding_box()
+                    self.page.route(PREVIEW, partial(Route.fulfill, **answer))  # for a second request
+                    held[0].fulfill(**answer)
+                    instead = self.menu.get_by_text(NO_PREVIEW)
+                    expect(instead).to_be_visible()
+                    expect(self.menu.get_by_text("How your link will look")).to_be_visible()
+                    expect(self.menu.get_by_text("Drawing the preview…")).to_have_count(0)
+                    expect(self.menu.get_by_role("img")).to_have_count(0)
+                    self.assertEqual((self.still("Copy link"), self.menu.bounding_box()), (before, menu))
+                    self.assertTrue(
+                        instead.evaluate("p => p.parentElement.scrollWidth <= p.parentElement.clientWidth"), "cut off"
+                    )
+                    expect(self.item("Copy link")).to_be_focused()
+                    self.press_at(before)
+                    expect(self.menu.get_by_role("status")).to_have_text(LATEST)
 
     def test_a_late_preview_stays_out_of_another_card_s_menu(self) -> None:
         held = self.hold(PREVIEW)
@@ -557,6 +606,23 @@ class ShareMenuTests(LinkTestCase):
         expect(self.menu).to_have_count(0)
         self.assertNoBrowserErrors()
 
+    def test_a_press_that_slides_off_the_button_is_forgotten(self) -> None:
+        self.no_preview()
+        self.follow("")
+        button = self.button("race")
+        self.open_menu("race")
+        self.page.wait_for_timeout(600)  # longer than a double click
+        button.hover()
+        self.page.mouse.down()
+        self.page.mouse.move(5, 300)
+        self.page.mouse.up()
+        expect(self.menu).to_have_count(0)
+        button.focus()
+        self.page.keyboard.press("Enter")
+        expect(self.menu).to_be_visible()
+        expect(self.item("Copy link")).to_be_focused()
+        self.assertNoBrowserErrors()
+
     def test_a_double_click_opens_the_menu(self) -> None:
         self.no_preview()
         self.follow("")
@@ -641,18 +707,100 @@ class ShareMenuTests(LinkTestCase):
         self.assertNoBrowserErrors()
 
     def test_a_browser_that_cannot_place_menus(self) -> None:
-        self.page.add_init_script("""
-            const supports = CSS.supports.bind(CSS);
-            CSS.supports = (...given) => !String(given[0]).includes("position-area") && supports(...given);
-        """)
+        self.page.add_init_script(NO_PLACING)
         self.no_preview()
         for width in (1280, 390):
             self.follow("", width)
             self.everything_in()
-            self.page.add_style_tag(content=".dropdown-menu { position-area: none !important; }")
+            self.page.add_style_tag(content=NOT_PLACED)
             for card in ("race", "ratings"):
                 with self.subTest(card, width=width):
                     self.open_menu(card)
+                    self.assert_menu_by(card, width)
+                    self.page.keyboard.press("Escape")
+        self.assertNoBrowserErrors()
+
+    def test_scrolling_closes_a_menu_that_cannot_follow_its_button(self) -> None:
+        self.page.add_init_script(NO_PLACING)
+        self.no_preview()
+        for width in (1280, 390):
+            with self.subTest(width=width):
+                self.follow("", width)
+                self.everything_in()
+                self.page.add_style_tag(content=NOT_PLACED)
+                for card in ("race", "records"):  # the second is far down: the page scrolls to it, then opens it
+                    self.open_menu(card)
+                    # Word of the page's move to the button may come this late.
+                    self.page.evaluate("dispatchEvent(new Event('scroll'))")
+                    self.page.wait_for_timeout(300)
+                    expect(self.menu).to_be_visible()
+                    self.assert_menu_by(card, width)
+                    self.page.mouse.move(200, 400)
+                    self.page.mouse.wheel(0, 120)
+                    expect(self.menu).to_have_count(0)
+                    expect(self.button(card)).to_have_attribute("aria-expanded", "false")
+        self.assertNoBrowserErrors()
+
+    def test_the_address_box_stays_open_where_scrolling_closes_the_menu(self) -> None:
+        self.page.add_init_script(NO_PLACING)
+        self.page.add_init_script(REFUSE_COPIES["refused"])
+        self.no_preview()
+        box = self.menu.get_by_role("textbox")
+        # Room below the button for the menu, but not with the box too; and a screen that is too short for both.
+        for height, bottom in ((900, 620), (300, 120)):
+            with self.subTest(height=height):
+                self.follow("", 390)
+                self.page.set_viewport_size({"width": 390, "height": height})
+                self.everything_in()
+                self.page.add_style_tag(content=NOT_PLACED)
+                self.button("records").evaluate(
+                    """(button, bottom) => scrollBy({
+                        top: button.getBoundingClientRect().bottom - bottom, behavior: "instant",
+                    })""",
+                    bottom,
+                )
+                self.open_menu("records")
+                before = self.scrolled()
+                self.page.keyboard.press("Enter")
+                expect(box).to_be_focused()
+                self.page.wait_for_timeout(300)
+                expect(box).to_be_visible()
+                self.assertEqual(self.scrolled(), before)
+                if height == 900:
+                    expect(box).to_be_in_viewport(ratio=1)
+                    self.assert_menu_by("records", 390)
+        self.assertNoBrowserErrors()
+
+    def test_a_menu_that_follows_its_button_stays_open(self) -> None:
+        self.no_preview()
+        self.follow("")
+        self.everything_in()
+        self.open_menu("race")
+        self.wheel(120)
+        expect(self.menu).to_be_visible()
+        self.still("Copy link")
+        self.assert_menu_by("race", 1280)
+        self.assertNoBrowserErrors()
+
+    def test_a_browser_that_ignores_which_button_opened_the_menu(self) -> None:
+        self.page.add_init_script(NO_SOURCE)
+        self.no_preview()
+        for width in (1280, 390):
+            self.follow("", width)
+            self.everything_in()
+            for card in ("ratings", "race"):
+                with self.subTest(card, width=width):
+                    self.open_menu(card)
+                    self.still("Copy link")
+                    self.assert_menu_by(card, width)
+                    self.page.keyboard.press("Escape")
+            # The charts' buttons are copies of the race's, which was the last to be open.
+            self.page.get_by_role("tab", name="Team").click()
+            self.page.locator("#fd-team-select").select_option("4")
+            for card in CLUB_CARDS:
+                with self.subTest(card, width=width):
+                    self.open_menu(card)
+                    self.still("Copy link")
                     self.assert_menu_by(card, width)
                     self.page.keyboard.press("Escape")
         self.assertNoBrowserErrors()
