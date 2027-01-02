@@ -223,7 +223,7 @@ class Server:
 
     def choose(self, name: str | None = None) -> str:
         """Step 0, from the name of the file on."""
-        named = _box("Step 0.", "F=FILE").replace("FILE", name or self.backup.name)
+        named = self.answered(_box("Step 0.", "File name"), name or self.backup.name)
         return self.type(named, _box("Step 0.", "cp "))
 
     def create_restored(self) -> str:
@@ -284,6 +284,12 @@ class Server:
 
     def calls(self) -> str:
         return (self.stand_ins / "calls").read_text()
+
+    def answered(self, box: str, answer: str) -> str:
+        """A box that asks for something, and what the reader types. From a file: a shell that is fed through a
+        pipe reads ahead, and would take the answer for its next command."""
+        (self.home / "typed").write_text(f"{answer}\n")
+        return f"{box.strip()} < ~/typed"
 
 
 @contextmanager
@@ -399,11 +405,25 @@ def test_the_copy_of_the_backup_is_private(server: Server) -> None:
     assert server.copy.stat().st_mode & 0o777 == 0o700
 
 
+@pytest.mark.parametrize(
+    "name",
+    ["$(touch harm).sql.gz", "x;touch harm;.sql.gz", "`touch harm`.sql.gz", "it's mine.sql.gz", '"; touch harm; ".gz'],
+)
+def test_a_backups_own_name_is_never_a_command(server: Server, name: str) -> None:
+    """A file copied from a drive has whatever name somebody gave it, and the reader types it."""
+    server.write_backup()
+    server.backup.rename(server.root / "backups" / name)
+    server.choose(name)
+    assert not (server.root / "harm").exists()
+    assert (server.copy / "name").read_text() == f"{name}\n"
+    assert server.type(*_boxes("Step 2.")).splitlines()[-1] == f"WHOLE: {name}"
+
+
 def test_an_older_spare_is_found_before_anything_begins(server: Server) -> None:
     """It would stop step 7, when the site is down already. The site's own user can see it."""
     box = _box("Step 0.", "; left")
     assert "sudo" not in box
-    assert _part("Step 0.").index(box.strip()) < _part("Step 0.").index("F=FILE")
+    assert _part("Step 0.").index(box.strip()) < _part("Step 0.").index("File name")
     server.make_database(server.db)
     assert server.type(box).splitlines()[-1] == "NOTHING LEFT"
     server.make_database(server.before)
@@ -709,21 +729,35 @@ def test_an_account_can_be_closed_again_before_the_swap(ready: tuple[Server, str
     live, before = server.ask(server.db, question), server.ask(server.restored, question)
 
     def close(name: str) -> str:
-        return server.type(chosen.replace("NAME", name), closing).splitlines()[-1]
+        shown = server.type(server.answered(chosen, name), closing)
+        assert not (server.root / "harm").exists()
+        return shown.splitlines()[-1]
 
     # With other capitals, as the box stands, of the live database alone, and one that would rather be a command.
-    for name in ("Leaver+old@example.com", "NAME", "newcomer", '" OR true; $(touch harm) --'):
+    harmful = ('" OR true; $(touch harm) --', "x';touch harm;'")
+    for name in ("Leaver+old@example.com", "NAME", "newcomer", *harmful):
         assert close(name) == "NOT CLOSED"
     assert server.type(closing).splitlines()[-1] == "NOT CLOSED"  # without the box before it
     assert server.ask(server.restored, question) == before
     for _ in range(2):  # the second time, it says the same
-        assert close(LEAVER) == "CLOSED"
+        assert close(LEAVER) == f"CLOSED: {LEAVER}"
     (was,) = [account for account in before.split(", ") if account.startswith(LEAVER)]
     assert was == f"{LEAVER} t t t"
     now = set(server.ask(server.restored, question).split(", "))
     assert now == {*before.split(", "), f"{LEAVER} f f f"} - {was}
     assert server.ask(server.db, question) == live
     assert f"{LEAVER} (closed)" in server.type(_box("Step 5.", "AS accounts"))
+    with server.connect(server.restored) as conn:  # a name that the admin would not take, but a shell would
+        conn.execute("UPDATE auth_user SET username = 'o''brien' WHERE username = %s", [LEAVER])
+        assert close("o'brien") == "CLOSED: o'brien"
+        conn.execute("UPDATE auth_user SET username = %s WHERE username = 'o''brien'", [LEAVER])
+
+
+def test_closing_an_account_never_ends_without_a_way_on() -> None:
+    """A second refusal, or the reader's own name: before the swap nothing is lost by beginning again."""
+    closed, refused = re.findall(r"^  - `(?:NOT )?CLOSED.*$", _part("Step 5."), flags=re.MULTILINE)
+    assert "your own" in closed and "(#give-up-before-the-swap)" in closed
+    assert "again" in refused and "(#give-up-before-the-swap)" in refused
 
 
 def test_whoever_has_the_only_account_goes_straight_on() -> None:
@@ -733,7 +767,7 @@ def test_whoever_has_the_only_account_goes_straight_on() -> None:
     assert "only your own: go on to step 6" in first and "step 8" in first  # `leagues` is only a number
     assert "below this list" in second
     assert "(#step-4-make-the-restored-database-ready), item 3" in others  # for a password that has changed
-    assert "not yours, in place of NAME" in others  # step 4 asks for the reader's own name, with the same word
+    assert "its name, not yours" in others  # step 4 asks for the reader's own name
 
 
 def test_the_password_can_be_changed_before_the_swap(ready: tuple[Server, str]) -> None:
@@ -1300,6 +1334,49 @@ def test_where_am_i_has_an_answer_for_every_state() -> None:
     assert "isn't `active`" in before_the_table and "(#give-up-before-the-swap)" in before_the_table
 
 
+def test_step_3_typed_after_the_swap_makes_nothing(loaded: Server) -> None:
+    """By mistake. A new `restored_` database beside the old one had "Give up" say GIVEN UP, and take the pause
+    off, although the swap was not finished."""
+    server = loaded
+    server.type(_box(*SWAP))
+    swapped = {server.db: "the backup", server.before: "the live one"}
+    shown = server.create_restored().splitlines()
+    assert shown[-2:] == ["OLD DATABASE THERE", "NOT CREATED"]
+    (answer,) = [line for line in _part("Step 3.").splitlines() if "`OLD DATABASE THERE`" in line]
+    assert "(#where-am-i)" in answer and "(#step-0-sign-in-and-choose-the-backup), item 2" in answer
+    # The rest of step 3, and then the way out.
+    server.type(_box("Step 3.", "dropdb"), _box("Step 3.", "nohup"), "wait")
+    assert server.type(_box("Give up", "dropdb")).splitlines()[-1] == "NOT GIVEN UP"
+    assert server.holds() == swapped
+    assert server.paused() and (server.copy / "backup.sql.gz").exists()
+    assert STEP_8 in _look(server)[1]
+    assert server.type(_box(*SWAP_BACK)).splitlines()[-1] == "SWAPPED BACK"
+    assert server.holds() == {server.db: "the live one", server.restored: "the backup"}
+
+
+def test_a_new_restore_can_begin_once_the_older_one_is_cleared(server: Server) -> None:
+    server.make_database(server.db, "the live one")
+    server.make_database(server.before, "an older one")
+    assert server.create_restored().splitlines()[-1] == "NOT CREATED"
+    assert server.holds() == {server.db: "the live one", server.before: "an older one"}
+    server.type(_box("Later:", "dropdb"))
+    assert server.create_restored().splitlines()[-1] == "CREATED"
+
+
+@pytest.mark.parametrize("there", [True, False], ids=["the pause on", "no pause"])
+def test_where_am_i_never_guesses_at_the_pause(loaded: Server, there: bool) -> None:
+    """In another folder, with the first block typed earlier, it can't see the pause at all."""
+    server = loaded
+    if not there:
+        (server.root / ".deploy-hold").unlink()
+    shown = server.type("cd ~", *_boxes("Where am I?"))
+    (said,) = [line for line in shown.splitlines() if line.startswith("Pause:")]
+    assert said == "Pause: can't tell, type the first block again"
+    assert f"Pause: {'ON' if there else 'off'}" in server.type(*_boxes("Where am I?"))
+    before_the_table = _part("Where am I?").split("| What it shows")[0].split("```")[-1]
+    assert "`Pause: can't tell" in before_the_table
+
+
 def test_where_am_i_never_calls_an_unfinished_restore_done(loaded: Server) -> None:
     """Swapped and not started yet, with the pause off or with the word of the load gone: step 8 is still to do."""
     server = loaded
@@ -1322,8 +1399,8 @@ def test_an_older_spare_is_not_taken_for_a_swap(server: Server) -> None:
     server.type(_boxes("Step 1.")[0])
     site, advice = _look(server)
     assert site == "active" and "You have swapped" not in advice and LATER in advice
-    # Nor after a load whose new database has been deleted again.
-    server.create_restored()
+    # Nor after a load whose new database has been deleted again. Step 3 makes none beside the older one.
+    server.make_database(server.restored)
     assert server.load() == "LOADED"
     assert server.type(_box("Step 3.", "dropdb")).splitlines()[-1] == "DELETED"
     assert "You have swapped" not in _look(server)[1]
