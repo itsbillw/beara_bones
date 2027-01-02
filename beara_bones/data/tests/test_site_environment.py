@@ -5,6 +5,7 @@ DuckDB. `make test` runs them too: the test of the imports works anywhere.
 """
 
 import ast
+import io
 import os
 import sys
 import unittest
@@ -17,9 +18,13 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from PIL import Image
 
+from data.headlines import Words
 from data.models import League, Season
 from data.pipeline_service import enqueue_football_rebuild, enqueue_pipeline_refresh
+from data.preview_facts import Club, Row, Table
+from data.preview_picture import draw
 
 SITE_ONLY = os.environ.get("SITE_ONLY") == "1"  # set by make test-site
 PIPELINE_ONLY = ("dagster", "dbt", "dlt", "duckdb", "httpx", "soda_core")
@@ -107,6 +112,12 @@ class SiteEnvironmentTests(TestCase):
             with self.subTest(name):
                 self.assertLess(self.client.get(reverse(name), query).status_code, 500)
         self.assertLess(self.client.get(reverse("data:crest", args=[42])).status_code, 500)
+
+    def test_the_picture_of_a_link_is_drawn(self) -> None:
+        words = Words("", "K\u00f6ln lead by 3 points", "As of 1 January 2027", "", "", "Bundesliga 2026/27")
+        picture = draw(words, Table((Row(1, Club("K\u00f6ln", "K\u00d6L", (166, 48, 148)), 1, 2, 3),)))
+        with Image.open(io.BytesIO(picture)) as image:
+            self.assertEqual((image.format, image.size), ("JPEG", (1200, 630)))
 
     @override_settings(TASK_WORKER=False)
     def test_the_buttons_start_the_pipeline_where_its_packages_are(self) -> None:

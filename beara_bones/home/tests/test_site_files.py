@@ -25,10 +25,11 @@ class SiteFilesTests(TestCase):
         self.assertIn("home/css/site.css", html)
 
     def test_pages_have_title_description_and_link_preview(self) -> None:
-        response = self.client.get(reverse("data:data") + "?league=39")
+        # A season without games, whatever figures another test has published.
+        response = self.client.get(reverse("data:data") + "?league=39&season=1950")
         self.assertContains(response, "<title>itsbillw - Football data</title>")
         self.assertContains(response, 'name="description"', count=1)
-        # Canonical and og:url drop the query string.
+        # Without games there is nothing to link to, so canonical and og:url drop the query string.
         self.assertContains(response, '<link rel="canonical" href="http://testserver/data" />')
         self.assertContains(response, '<meta property="og:url" content="http://testserver/data" />')
         self.assertContains(response, 'content="http://testserver/static/home/images/og-card.png"')

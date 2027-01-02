@@ -1,43 +1,81 @@
 import { state } from "./state.js";
-import { pressed, root } from "./dom.js";
+import {
+  plain,
+  root,
+  setRaceGroup,
+  setRaceMode,
+  setTableView,
+  settle,
+} from "./dom.js";
 import { lastIndex } from "./model.js";
 import { applyRaceHighlight, buildRace } from "./race.js";
 import { renderTable } from "./table.js";
-import { pause, setupPlayer } from "./player.js";
+import { pause, setupPlayer, showLatest } from "./player.js";
 import { init } from "./start.js";
 
 document.querySelectorAll("[data-race-mode]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    state.raceMode = btn.dataset.raceMode;
-    pressed("[data-race-mode]", btn);
-    document.getElementById("fd-race-title").nextElementSibling.textContent =
-      state.raceMode === "position"
-        ? "League position after every matchweek, with the table zones behind. Hover a line for the result behind each step."
-        : "Every team's points, matchweek by matchweek. Hover a line for the result behind each step.";
+    setRaceMode(btn.dataset.raceMode);
     if (state.raceMode === "position" && state.k < 1) {
       state.k = Math.min(1, lastIndex());
       state.t = state.k;
     }
     setupPlayer();
     buildRace();
+    settle();
   });
 });
 
 document.querySelectorAll("[data-race-group]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    state.raceGroup = btn.dataset.raceGroup;
-    pressed("[data-race-group]", btn);
+    setRaceGroup(btn.dataset.raceGroup);
     applyRaceHighlight();
+    settle();
   });
 });
 
 document.querySelectorAll("[data-table-view]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    state.tableView = btn.dataset.tableView;
-    pressed("[data-table-view]", btn);
+    setTableView(btn.dataset.tableView);
     renderTable(true);
+    settle();
   });
 });
+
+document.querySelectorAll("[data-show-latest]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    showLatest();
+    btn.closest(".fd-card").querySelector(".fd-card-title").focus(); // the button has gone
+  });
+});
+
+let failures = 0; // in a row
+
+// Captured: the fixtures card stops the second click of a double click.
+root.addEventListener(
+  "click",
+  async (event) => {
+    const button = /** @type {Element} */ (event.target).closest(
+      "[data-share]:not([aria-busy])",
+    );
+    if (!button) return;
+    button.setAttribute("aria-busy", "true");
+    try {
+      (await import("./share.js")).openShare(button);
+      failures = 0;
+    } catch (error) {
+      console.error(error);
+      window.Feedback?.toast(
+        failures++
+          ? "Still couldn't open that. Check your connection, then reload the page."
+          : "Couldn't open that just now. Please try again.",
+        { variant: "warning" },
+      );
+    }
+    button.removeAttribute("aria-busy");
+  },
+  true,
+);
 
 const picker = /** @type {HTMLFormElement} */ (
   document.getElementById("fd-picker")
@@ -85,16 +123,25 @@ function loadSeason(params) {
   fetch(`${root.dataset.seasonUrl}?${params.toString()}`, {
     headers: { Accept: "application/json" },
   })
-    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-    .then((data) => {
-      const url = new URL(window.location.href);
+    .then(async (r) => {
+      if (!r.ok) throw r.status;
+      const data = await r.json();
+      // The update: api_etag in data/http_cache.py.
+      const tag = /^(W\/)?"([1-9]\d*)-/.exec(r.headers.get("ETag"));
+      if (tag) root.dataset.update = tag[2];
+      const url = plain(window.location.href);
       params.forEach((value, key) => {
         url.searchParams.set(key, value);
       });
-      if (state.team !== null && !data.teams.some((t) => t.id === state.team))
+      if (
+        data.teams.length &&
+        state.team !== null &&
+        !data.teams.some((t) => t.id === state.team)
+      )
         url.searchParams.delete("team");
       history.replaceState(null, "", url);
       init(data);
+      settle();
     })
     .catch(() => {
       if (window.Feedback)

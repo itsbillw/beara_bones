@@ -16,6 +16,8 @@ export const state = {
   focus: null,
   playing: false,
   h2hOpponent: null,
+  h2hPicked: false,
+  coming: [], // a promise for each thing that this season still waits for
   projection: null, // computeProjection's output for this season, filled after first paint
   elo: null, // {league, data} from the Elo API
   clubElo: {}, // by "league/team": a club's line through both leagues, "loading" or "failed"

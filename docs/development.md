@@ -82,6 +82,37 @@ They also check every page against the WCAG 2.2 A and AA accessibility rules, in
 - **Content Security Policy:** no inline event handlers or `eval`. An inline `<script>` needs `nonce="{{ csp_nonce }}"`.
 - **Themes:** light and dark are set on `<html data-theme>` before the page first paints. Use the CSS variables, and styles and charts follow the theme by themselves.
 
+## Adding a card to the football page
+
+A card can be shared: its link opens on it, and apps show a headline and a picture ([ADR-0032](adr/0032-the-site-draws-its-own-link-previews.md)). A new card needs these, each with a test first. Names are files in `beara_bones/data/` unless they say otherwise.
+
+1. **Its word.** Add it and the card's title to `CARDS` in `share_link.py`, or to `CLUB_CHARTS` for a chart on the Team tab. The word goes in the link, so never change or remove it: links that people have sent must go on working.
+2. **The card itself.** Give its `<section>` in `templates/data/data.html` a `data-card` attribute with that word, and the Share button from `templates/data/_share_button.html`. A chart on the Team tab gets its button from `chartHead` in `static/data/js/season/team.js` instead, and goes in `CLUB_CARDS` in `static/data/js/season/share.js`. A card with settings of its own, such as a view, adds them to `wordsOf` there. If there may be nothing to show, its script hides the button with `shareable(card, on)` from `static/data/js/season/dom.js`.
+3. **Its headline.** Add a rule to `words_for` in `headlines.py`. Without one, a card has its own title, and borrows a headline and picture: the league table's, or the club's for a chart on the Team tab. A headline may sort and subtract the published figures, and no more ([ADR-0006](adr/0006-football-logic-in-dbt-marts.md), and ADR-0032 for the one exception).
+4. **Its picture.** In `preview_facts.py`, say what it shows in `facts_for`. If it is a new kind of picture, add a function to draw it in `preview_picture.py` and name it in `paint()`. A new card on the Overview with a picture of its own gets its own place in the store of drawn pictures by itself. A new chart on the Team tab doesn't: `kind_of` in `previews.py` gives `club` for every link to a club, so they all share the club's stored picture, and a chart with a picture of its own needs a line there. Only a card that borrows the league table's picture and headline must be listed, in `_BORROW_THE_TABLE` in `previews.py`, so that it shares the table's.
+
+The tests are `test_share_link.py`, `test_headlines.py`, `test_preview_pictures.py` and `test_previews.py` in `tests/`, and `test_sharing.py` (links) and `test_share_menu.py` (the Share button) in `beara_bones/e2e/` for the browser. Then look at the picture shrunk to 400 pixels wide, as a phone shows it.
+
+To read headlines before releasing a change to a rule, run this. It applies the rules in your copy of the code to a running site's figures. For each league and season it prints four: the race, the bottom of the race, attack vs defence and the ratings.
+
+```bash
+uv run python beara_bones/manage.py list_headlines https://itsbillw.eu
+```
+
+It only reads the site.
+
+### The pictures' font
+
+The pictures use Inter, in `beara_bones/data/fonts/`, under the licence in `OFL.txt` there. Each file is cut to the letters of European names, because the repo refuses files over 500 KB. A letter outside that range draws as nothing.
+
+To cut it again, for example to add letters: download [Inter-4.1.zip](https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip), check that `sha256sum Inter-4.1.zip` prints `9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e`, and unzip it in a folder of its own. From the repo root, run this for `Inter-Bold.otf` and again for `Inter-Medium.otf`, with the path to your unzipped copy:
+
+```bash
+uvx --from fonttools==4.69.1 pyftsubset path/to/extras/otf/Inter-Bold.otf \
+  --output-file=beara_bones/data/fonts/Inter-Bold.otf --layout-features= \
+  --unicodes="U+0020-024F,U+1E00-1EFF,U+2013,U+2014,U+2018,U+2019,U+201C,U+201D,U+2026,U+2212"
+```
+
 ## The README's moving picture
 
 `docs/images/season-race.svg` is drawn from the site's own race chart. After changing the chart, load the demo league, start the site and run `uv run python scripts/build_readme_race.py`.

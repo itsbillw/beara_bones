@@ -166,6 +166,15 @@ CACHES = {
         "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
         "LOCATION": BASE_DIR / "cache" / "file_store_notes",
     },
+    # Link previews (data/previews.py), apart for the same reason as the crests. They are the largest files here:
+    # the limit keeps them under 150 MB (ADR-0032). An old one is drawn again in its own place, so the week only
+    # clears away the links that nobody asks for any more.
+    "previews": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": BASE_DIR / "cache" / "previews",
+        "OPTIONS": {"MAX_ENTRIES": 1000},
+        "TIMEOUT": 60 * 60 * 24 * 7,
+    },
 }
 # Off-site backups (home/offsite.py): an rclone remote path such as "offsite:beara", and the scratch
 # database the twice-monthly restore test loads the newest dump into (default: <DB_NAME>_restore_test).

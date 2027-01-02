@@ -459,6 +459,25 @@
   font-weight: 800;
 }
 
+/* A link to a card stops at its title; keep it clear of the sticky site header. */
+.fd-card-title,
+.fd-subhead[data-card] {
+  scroll-margin-top: calc(var(--header-h, 64px) + 1rem);
+}
+
+/* In the title that a link opens on: it stays in one piece, on a line of its own if need be. */
+.fd-card-season {
+  display: inline-block;
+  color: var(--color-text-muted);
+  font-weight: 600;
+  text-transform: none; /* a chart's heading on the Team tab is in capitals */
+  letter-spacing: normal;
+}
+
+.fd-card-title .fd-card-season {
+  font-size: 0.95rem;
+}
+
 .fd-card-sub {
   margin: 0.2rem 0 0;
   font-size: 0.9rem;
@@ -469,6 +488,242 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.fd-share {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 5.25rem;
+  height: 2.35rem;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--fd-card);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  touch-action: manipulation; /* a double tap doesn't zoom */
+  /* With reduced motion everything fades for an instant (base_style.css), and Tab passed this by meanwhile. */
+  transition: none;
+}
+
+.fd-share:hover,
+.fd-share[aria-expanded="true"] {
+  background: var(--color-hover-bg-strong);
+}
+
+/* The menu is on its way. */
+.fd-share[aria-busy="true"] {
+  cursor: progress;
+}
+
+.fd-share[aria-busy="true"] .bi {
+  animation: fd-pulse 1.4s infinite;
+}
+
+/* It does nothing before the script is there. */
+.fd:not(.is-ready) .fd-share,
+/* Before the first game these cards have nothing to show. */
+.is-unplayed
+  :is(
+    [data-share="race"],
+    [data-share="position"],
+    [data-share="attack-defence"],
+    [data-share="grid"]
+  ) {
+  visibility: hidden;
+}
+
+/* On a computer it is in the card's corner, after the other buttons. The keyboard comes to it first. */
+@media (min-width: 721px) {
+  .fd-card-head {
+    display: grid;
+    grid-template-columns: minmax(12rem, 1fr) auto auto;
+    row-gap: 0;
+  }
+
+  .fd-card-head > div:first-child {
+    display: contents;
+  }
+
+  .fd-card-head > div:first-child > * {
+    grid-column: 1;
+  }
+
+  .fd-card-head > :nth-child(2) {
+    grid-area: 1 / 2 / span 2;
+    justify-content: flex-end;
+  }
+
+  .fd-card-head > div:first-child > .fd-share {
+    grid-area: 1 / 3 / span 2;
+  }
+}
+
+/* Phones: a square with the icon, at the end of the title's row, and the card's words under both. */
+@media (max-width: 720px) {
+  .fd-card-head > div:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+    align-items: center;
+    flex-basis: 100%;
+  }
+
+  .fd-card-head > div:first-child > :not(.fd-card-title, .fd-share) {
+    grid-column: 1 / -1;
+  }
+
+  .fd-share {
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.05rem;
+  }
+
+  .fd-share-word {
+    display: none;
+  }
+}
+
+/* ---------- The Share menu (season/share.js) ---------- */
+
+.fd-share-menu {
+  /* The button that opened it, named by share.js: not every browser learns that from showPopover. */
+  position-anchor: --fd-share;
+  width: min(20rem, calc(100vw - 2.75rem));
+  padding: 0.5rem;
+  border-radius: 14px;
+}
+
+.fd-share-menu [hidden] {
+  display: none;
+}
+
+/* On a low screen the menu may fit neither under its button nor above it. It then goes beside it, and where there
+   is no room there either, it gets a smaller picture. */
+@media (max-height: 48rem) {
+  .fd-share-menu {
+    max-height: calc(100dvh - 1rem);
+    overflow: hidden auto;
+    position-try-fallbacks:
+      flip-block,
+      left span-all,
+      --fd-share-small,
+      flip-block --fd-share-small;
+  }
+
+  .fd-share-menu:popover-open {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fd-share-menu > :not(.fd-share-picture) {
+    flex: none;
+  }
+
+  .fd-share-menu > .fd-share-picture {
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  /* The message's room is there from the start, so that the buttons stay where they are when it comes. */
+  .fd-share-box[hidden] + .fd-share-said {
+    min-height: calc(2lh + 0.7rem);
+  }
+}
+
+/* As high as the room that it has. A menu too low for a picture to be of use doesn't fit. */
+@position-try --fd-share-small {
+  min-height: 15.5rem;
+  max-height: calc(100% - 0.3rem); /* the gap to the button */
+}
+
+.fd-share-head {
+  margin: 0.25rem 0.5rem 0.4rem;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* As big as the picture from the start, so that the buttons below stay where they are. */
+.fd-share-picture {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1200 / 630;
+  margin-bottom: 0.4rem;
+  border-radius: var(--radius-md);
+  background: var(--color-hover-bg);
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+  overflow: hidden;
+}
+
+.fd-share-picture p {
+  margin: 0;
+  padding: 0 1rem;
+  text-align: center;
+}
+
+.fd-share-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.fd-share-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+
+.fd-share-item:hover {
+  background: var(--color-hover-bg);
+}
+
+.fd-share-item:focus-visible {
+  outline-offset: -2px;
+}
+
+.fd-share-box {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.fd-share-box input {
+  min-width: 0;
+  height: 2.75rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.fd-share-said {
+  margin: 0;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.fd-share-said:empty {
+  padding: 0;
 }
 
 .fd-seg {
@@ -860,7 +1115,49 @@
   background: var(--fd-ucl);
 }
 
+/* The button hangs below the matchweek, so that the slider and the table stay put when it shows. */
+.fd-mw-box {
+  position: relative;
+}
+
+.fd-mw-box .fd-latest {
+  position: absolute;
+  top: 100%;
+  right: 0;
+}
+
+.fd-latest {
+  min-height: 1.5rem;
+  white-space: nowrap;
+}
+
+/* Buttons that look like links. */
+.fd-latest,
+.fd-fix-jump {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.fd.is-playing .fd-latest {
+  display: none;
+}
+
+.fd-table-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.75rem;
+}
+
 .fd-mw {
+  display: block;
   min-width: 9.5rem;
   font-family: var(--fd-font-display);
   font-weight: 800;
@@ -899,6 +1196,20 @@
 
 .fd-table abbr {
   text-decoration: none;
+}
+
+/* A table that only keeps the space until an earlier matchweek's, or another view's, has come. */
+.fd-table-wrap.is-waiting .fd-table {
+  visibility: hidden;
+}
+
+.fd-table-message {
+  display: none;
+  position: absolute;
+}
+
+.fd-table-message:has(+ .is-waiting) {
+  display: block;
 }
 
 .fd-table tbody tr {
@@ -1107,6 +1418,14 @@ tr.fd-zone--rel .fd-col-pos {
     min-width: 6.5rem;
     font-size: 0.9rem;
   }
+
+  .fd-latest {
+    min-height: 2.75rem;
+  }
+
+  .fd-mw-box .fd-latest {
+    margin-top: -0.5rem; /* its words stay clear of the card's edge */
+  }
 }
 
 /* Phones: the three-letter code, no Played column, tighter columns and smaller form
@@ -1207,7 +1526,7 @@ tr.fd-zone--rel .fd-col-pos {
   }
 
   /* This table scrolls sideways on a phone anyway; keep room for the crest and code. */
-  .fd-proj-table .fd-col-team {
+  .fd-proj .fd-col-team {
     min-width: 4.75rem;
   }
 
@@ -1263,9 +1582,9 @@ tr.fd-zone--rel .fd-col-pos {
 .fd-fix-head {
   display: grid;
   grid-template:
-    "title tag nav" auto
-    "sub sub jump" minmax(2.75rem, auto)
-    / auto minmax(5.5rem, 1fr) minmax(0, 30rem);
+    "title tag nav share" auto
+    "sub sub jump jump" minmax(2.75rem, auto)
+    / auto minmax(5.5rem, 1fr) minmax(0, 30rem) auto;
   column-gap: 0.75rem;
   align-items: center;
   margin-bottom: 0.25rem;
@@ -1273,6 +1592,10 @@ tr.fd-zone--rel .fd-col-pos {
 
 .fd-fix-head .fd-card-title {
   grid-area: title;
+}
+
+.fd-fix-head .fd-share {
+  grid-area: share;
 }
 
 .fd-fix-head .fd-card-sub {
@@ -1345,15 +1668,6 @@ tr.fd-zone--rel .fd-col-pos {
   grid-area: jump;
   justify-self: end;
   min-height: 2.75rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-accent);
-  font: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .fd-fix-list {
@@ -1475,14 +1789,19 @@ tr.fd-zone--rel .fd-col-pos {
 @media (max-width: 719px) {
   .fd-fix-head {
     grid-template:
-      "title title" auto
-      "nav nav" auto
-      "tag sub" auto
-      "jump jump" auto
-      / auto minmax(0, 1fr);
+      "title title share" auto
+      "nav nav nav" auto
+      "tag sub sub" auto
+      "jump jump jump" auto
+      / auto minmax(0, 1fr) auto;
     column-gap: 0;
     align-items: baseline;
     margin-bottom: 0.5rem;
+  }
+
+  .fd-fix-head .fd-card-title,
+  .fd-fix-head .fd-share {
+    align-self: center;
   }
 
   .fd-fix-nav {
@@ -1711,7 +2030,39 @@ tr.fd-zone--rel .fd-col-pos {
   color: var(--color-text-muted);
 }
 
-.fd-team-col > .fd-subhead:first-child {
+.fd-team-body {
+  container-type: inline-size;
+}
+
+/* A chart's heading and its Share button, which doesn't make the row any higher than its neighbours. On the
+   narrowest phones the column is wider than the card, and the row isn't. */
+.fd-subhead-row {
+  display: flex;
+  max-width: 100cqw;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.fd-subhead-row .fd-subhead {
+  margin: 0;
+}
+
+.fd-subhead-row .fd-share {
+  margin-block: -0.5rem;
+}
+
+@media (min-width: 721px) {
+  .fd-subhead-row .fd-share {
+    width: 4.75rem;
+    height: 1.75rem;
+    font-size: 0.8rem;
+  }
+}
+
+.fd-team-col > .fd-subhead:first-child,
+.fd-team-col > .fd-subhead-row:first-child {
   margin-top: 0;
 }
 
@@ -2411,8 +2762,29 @@ tr.fd-zone--rel .fd-col-pos {
 }
 
 /* Team names truncate (as in the league table); on narrow screens the table scrolls. */
-.fd-proj-table {
+.fd-proj .fd-table {
   min-width: 620px;
+}
+
+/* A table that nobody sees keeps the space until the projection is in, and the message is over it. */
+.fd-proj.is-waiting > * {
+  visibility: hidden;
+}
+
+.fd-proj.is-waiting > .fd-muted {
+  position: absolute;
+  visibility: visible;
+}
+
+/* Without ratings a projection says nothing about them, but the words leave their room. */
+.fd-card:has(.fd-proj.is-unrated .fd-proj-note) .fd-card-sub::after {
+  content: ", starting from pre-season Elo";
+  visibility: hidden;
+}
+
+.fd-proj.is-unrated .fd-proj-note:last-child::after {
+  content: " and each team's pre-season Elo";
+  visibility: hidden;
 }
 
 /* Above the columns that start off a narrow screen; hidden where the whole table fits. */
@@ -2423,13 +2795,13 @@ tr.fd-zone--rel .fd-col-pos {
   text-align: right;
 }
 
-.fd-proj-table .fd-col-team {
+.fd-proj .fd-col-team {
   width: 28%;
   max-width: 0;
   text-align: left;
 }
 
-.fd-proj-table .fd-team-link {
+.fd-proj .fd-team-link {
   max-width: 100%;
 }
 
@@ -2578,7 +2950,8 @@ tr.fd-zone--rel .fd-col-pos {
 
 /* ------------------------------------------------------------ Elo */
 
-.fd-elo-row {
+.fd-elo-row,
+.fd-elo-waiting {
   display: grid;
   grid-template-columns: 1.6rem minmax(0, 1fr) minmax(3rem, 30%) 2.8rem 2.6rem;
   align-items: center;
@@ -2586,6 +2959,21 @@ tr.fd-zone--rel .fd-col-pos {
   padding: 0.3rem 0.4rem;
   border-radius: 8px;
   font-size: 0.88rem;
+}
+
+/* A message stands over empty rows, as many as there will be ratings, if there are to be any. */
+.fd-elo-waiting {
+  visibility: hidden;
+}
+
+.fd-elo-list .fd-muted:not(:only-child) {
+  position: absolute;
+}
+
+/* The ratings' own caption is longer. About this much goes after the one that waits for it. */
+.fd-card:has(.fd-elo-waiting) .fd-card-sub::after {
+  content: " in the Premier League and Championship, on one scale. The average club in this league is on 1500. Change is over this season.";
+  visibility: hidden;
 }
 
 .fd-elo-row:nth-child(odd) {
@@ -2725,7 +3113,8 @@ tr.fd-zone--rel .fd-col-pos {
   margin-bottom: 0.5rem;
 }
 
-.fd-team-insight > .fd-subhead:first-child {
+.fd-team-insight > .fd-subhead:first-child,
+.fd-team-insight > .fd-subhead-row:first-child {
   margin-top: 0;
 }
 

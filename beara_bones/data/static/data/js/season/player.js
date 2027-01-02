@@ -1,6 +1,6 @@
 import { on } from "./events.js";
 import { state } from "./state.js";
-import { REDUCED_MOTION, pressed, root } from "./dom.js";
+import { REDUCED_MOTION, root, setTableView, settle } from "./dom.js";
 import { lastIndex } from "./model.js";
 import { drawRace } from "./race.js";
 import { renderTable } from "./table.js";
@@ -10,11 +10,7 @@ const MS_PER_ROUND = REDUCED_MOTION ? 700 : 420;
 /* Back to the overall table at the last matchweek, the one the payload carries. */
 function tablesFallback() {
   pause();
-  state.tableView = "overall";
-  pressed(
-    "[data-table-view]",
-    document.querySelector('[data-table-view="overall"]'),
-  );
+  setTableView("overall");
   if (state.k !== lastIndex()) goTo(lastIndex(), false);
   else renderTable(false);
   if (window.Feedback)
@@ -22,6 +18,7 @@ function tablesFallback() {
       "Couldn't load the earlier tables; showing the table as it stands.",
       { variant: "warning" },
     );
+  settle();
 }
 
 const scrub = /** @type {HTMLInputElement} */ (
@@ -33,6 +30,8 @@ const playBtn = /** @type {HTMLButtonElement} */ (
 );
 
 const mwOut = document.getElementById("fd-mw");
+
+const latestBtns = document.querySelectorAll("[data-show-latest]");
 
 let anim = null;
 
@@ -55,6 +54,9 @@ function updateMw() {
       : compact
         ? snap.short || snap.label
         : snap.label + (state.k === lastIndex() ? " · latest" : "");
+  latestBtns.forEach((btn) => {
+    btn.hidden = state.k === lastIndex();
+  });
   const first = Number(scrub.min);
   const last = Number(scrub.max);
   scrub.style.setProperty(
@@ -81,6 +83,12 @@ function goTo(k, animate) {
   tweenTo(k, 380);
 }
 
+export function showLatest() {
+  pause();
+  goTo(lastIndex(), true);
+  settle();
+}
+
 function tweenTo(target, duration) {
   cancelAnimationFrame(anim);
   const from = state.t;
@@ -102,6 +110,7 @@ function play() {
     state.k = Number(scrub.min);
     state.t = state.k;
     scrub.value = String(state.k);
+    updateMw();
     renderTable(false);
   }
   state.playing = true;
@@ -132,6 +141,7 @@ function play() {
     anim = requestAnimationFrame(frame);
   }
   anim = requestAnimationFrame(frame);
+  settle();
 }
 
 export function pause() {
@@ -149,6 +159,7 @@ playBtn.addEventListener("click", () => {
 scrub.addEventListener("input", () => {
   pause();
   goTo(Number(scrub.value), true);
+  settle();
 });
 
 on("tables:failed", tablesFallback);

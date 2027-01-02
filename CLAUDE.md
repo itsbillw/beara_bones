@@ -68,8 +68,21 @@ implementer instructions:
 - Database structure, data changes, reporting: data-engineer
 - Automated checks, hosting, deployment: platform-engineer
 
-If a task spans two areas, choose the one with more risk. One implementer works
-at a time.
+If a task spans two areas, choose the one with more risk.
+
+Build tasks side by side whenever you can. The person wants speed, without lower
+standards. This replaces Superpowers' rule of one implementer at a time.
+
+- Before a build starts, and again whenever a task finishes, work out which tasks
+  can run now: the ones that change different files and don't need each other's
+  result.
+- Tasks that would change the same files, or that build on each other, go one
+  after another.
+- Give each task built side by side its own implementer, its own copy of the code
+  (a git worktree) and its own test database (`DB_NAME`).
+- Each task still gets its own review. After joining them on the working branch,
+  run the full test suite on the result.
+- Do the same with reviews, checks and research that don't depend on each other.
 
 Superpowers' own task reviews and final whole-branch review stay as they are.
 Don't add specialist reviews between tasks. Specialists review at /trio-review,
@@ -77,8 +90,9 @@ Don't add specialist reviews between tasks. Specialists review at /trio-review,
 
 ## Branches
 
-- Browser sessions are already isolated. Work in the current checkout and don't
-  create a worktree.
+- Browser sessions are already isolated. Work in the current checkout. Create a
+  worktree only for tasks built side by side. Keep its branch local, bring its
+  commits onto the working branch, then remove it.
 - Never commit to, push to or merge into main.
 - Push the working branch after every completed task. You have standing
   permission for the working branch only.

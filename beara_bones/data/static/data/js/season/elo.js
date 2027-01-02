@@ -1,7 +1,16 @@
 import { on } from "./events.js";
 import { state } from "./state.js";
-import { clear, el, pathFor, svg, teamButton, yearDateFmt } from "./dom.js";
-import { currentView } from "./tabs.js";
+import {
+  clear,
+  currentView,
+  el,
+  pathFor,
+  shareable,
+  svg,
+  teamButton,
+  yearDateFmt,
+} from "./dom.js";
+import { currentTable } from "./model.js";
 import { hideTip, showTip } from "./tooltip.js";
 
 /* Fetch (or reuse) the league's Elo history. Resolves to it, or null if unavailable. */
@@ -31,15 +40,22 @@ export function loadElo() {
       return state.elo;
     })
     .catch(() => {
-      const list = clear(document.getElementById("fd-elo"));
-      list.appendChild(
-        el("li", {
-          class: "fd-muted",
-          text: "Couldn't load the ratings just now.",
-        }),
-      );
+      if (state.data.league.id === league)
+        sayInstead("Couldn't load the ratings just now.");
       return null;
     });
+}
+
+/* A message in place of the ratings, over an empty row for each club that will have one, so that the cards below
+   stay put when they come. Nobody is rated before a game. */
+function sayInstead(text) {
+  shareable("ratings", false);
+  clear(document.getElementById("fd-elo")).append(
+    el("li", { class: "fd-muted", text }),
+    ...currentTable()
+      .filter((row) => row.p)
+      .map(() => el("li", { class: "fd-elo-waiting", text: "\u00a0" })),
+  );
 }
 
 const EPOCH_DAY = 86400000;
@@ -90,7 +106,7 @@ function renderElo() {
   const sub = document.getElementById("fd-elo-sub");
   sub.textContent = "Team strength from every stored result.";
   if (!state.elo) {
-    list.appendChild(el("li", { class: "fd-muted", text: "Loading ratings…" }));
+    sayInstead("Loading ratings…");
     return;
   }
   const data = state.elo.data;
@@ -106,20 +122,17 @@ function renderElo() {
     if (!shared)
       sub.textContent =
         "Team strength from every stored result in this league. 1500 is average.";
-    list.appendChild(
-      el("li", {
-        class: "fd-muted",
-        text: "No ratings for this season yet.",
-      }),
-    );
+    sayInstead("No ratings for this season yet.");
     return;
   }
   const average = rows.reduce((sum, r) => sum + r.end, 0) / rows.length;
+  // season.css has a copy of the first, to keep its space.
   sub.textContent = shared
     ? `Team strength from every stored result in the ${shared.leagues[0]} and ${shared.leagues[1]}, on one scale. The average club in this league is on ${Math.round(average)}. Change is over this season.`
     : "Team strength from every result in this league since " +
       data.seasons[0].label +
       ", weighted by margin and opponent. 1500 is average; change is over this season.";
+  shareable("ratings", true);
   rows.sort((a, b) => b.end - a.end);
   const hi = rows[0].end,
     lo = rows[rows.length - 1].end;
@@ -160,21 +173,23 @@ function loadClubElo(url) {
   const known = state.clubElo[key];
   if (known && known !== "failed") return;
   state.clubElo[key] = "loading";
-  fetch(`${url}?league=${state.data.league.id}&team=${state.team}`, {
-    headers: { Accept: "application/json" },
-  })
-    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-    .then((raw) => checkedClubElo(raw) ?? Promise.reject(raw))
-    .catch((error) => {
-      console.error("A club's rating line could not be loaded:", error);
-      return "failed";
+  state.coming.push(
+    fetch(`${url}?league=${state.data.league.id}&team=${state.team}`, {
+      headers: { Accept: "application/json" },
     })
-    .then((found) => {
-      state.clubElo[key] = found;
-      if (key !== clubKey()) return; // another club or league by now
-      hideTip(); // it may be about the chart that this replaces
-      drawTeamElo();
-    });
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((raw) => checkedClubElo(raw) ?? Promise.reject(raw))
+      .catch((error) => {
+        console.error("A club's rating line could not be loaded:", error);
+        return "failed";
+      })
+      .then((found) => {
+        state.clubElo[key] = found;
+        if (key !== clubKey()) return; // another club or league by now
+        hideTip(); // it may be about the chart that this replaces
+        drawTeamElo();
+      }),
+  );
 }
 
 /* Team tab: the team's rating across every stored season, of both leagues if they share a scale. */
@@ -204,6 +219,7 @@ function drawTeamElo() {
   clear(box);
   const data = ratingsHere();
   const t = data?.teams[String(state.team)];
+  shareable("rating", t?.series.length);
   if (!t?.series.length) {
     saySeasons("", false);
     box.appendChild(

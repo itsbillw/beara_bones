@@ -181,8 +181,89 @@ export function pct(part, whole) {
   return whole ? `${Math.round((part / whole) * 100)}%` : "–";
 }
 
-export function pressed(selector, active) {
-  document.querySelectorAll(selector).forEach((b) => {
-    b.setAttribute("aria-pressed", String(b === active));
+/* A card with nothing to show has no Share button, only its space. */
+export function shareable(card, on) {
+  root.querySelector(`[data-share="${card}"]`).style.visibility = on
+    ? ""
+    : "hidden";
+}
+
+/* Press one button of a group. */
+function press(group, value) {
+  document.querySelectorAll(`[${group}]`).forEach((b) => {
+    b.setAttribute("aria-pressed", String(b.getAttribute(group) === value));
   });
+}
+
+export function setRaceMode(mode) {
+  state.raceMode = mode;
+  press("data-race-mode", mode);
+  document.getElementById("fd-race-sub").textContent =
+    mode === "position"
+      ? "League position after every matchweek, with the table zones behind. Hover a line for the result behind each step."
+      : "Every team's points, matchweek by matchweek. Hover a line for the result behind each step.";
+}
+
+export function setRaceGroup(group) {
+  state.raceGroup = group;
+  press("data-race-group", group);
+}
+
+export function setTableView(view) {
+  state.tableView = view;
+  press("data-table-view", view);
+}
+
+export function currentView() {
+  return root.querySelector('.fd-tab[aria-selected="true"]').dataset.view;
+}
+
+// As in data/share_link.py.
+export const LINK_WORDS = "show week by clubs table against v".split(" ");
+
+/* An address without a link's words. */
+export function plain(href) {
+  const url = new URL(href);
+  // searchParams.delete would rewrite the rest.
+  url.search = url.search
+    .slice(1)
+    .split("&")
+    .filter((part) => !LINK_WORDS.includes(part.split("=")[0]))
+    .join("&");
+  return url;
+}
+
+// The address that the title and the tags are for.
+export let described = window.location.search;
+
+/* The page is no longer as its link says. */
+export function settle() {
+  const { href } = window.location;
+  const url = plain(href);
+  // Safari refuses to do this as often as the slider moves.
+  if (url.href !== href) history.replaceState(null, "", url);
+  described = url.search;
+  describe();
+}
+
+/* The title and the page's own address for what is on the screen, as the server writes them. */
+export function describe() {
+  const { data, team } = state;
+  const canonical = document.querySelector("[rel=canonical]");
+  let address = canonical.getAttribute("href").split("?")[0];
+  let title = "itsbillw - Football data";
+  if (data.matches?.length) {
+    title = "Football data";
+    address += `?league=${data.league.id}&season=${data.season.year}`;
+    if (currentView() === "team") {
+      title = state.model.teams.get(team).name;
+      address += `&view=team&team=${team}`;
+    }
+    title += `: ${data.league.name} ${data.season.label}`;
+  }
+  document.title = title;
+  canonical.setAttribute("href", address);
+  document
+    .querySelector("[property='og:url']")
+    .setAttribute("content", address);
 }

@@ -1,16 +1,32 @@
 {% extends "home/base.html" %}
 {% load static %}
 
-{% block title %}itsbillw - Football data{% endblock %}
-{% block description %}An animated season race, league table, team form, head-to-heads and season records, from my football data pipeline.{% endblock %}
+{% block title %}{% if words %}{{ words.title }}{% else %}itsbillw - Football data{% endif %}{% endblock %}
+{% block description %}{% if words %}{{ words.description }}{% else %}An animated season race, league table, team form, head-to-heads and season records, from my football data pipeline.{% endif %}{% endblock %}
 
 {% block header %}
+{% if noindex %}<meta name="robots" content="noindex">{% endif %}
+{% if link_state %}{{ link_state|json_script:"fd-link" }}
+{# Has the visitor done anything yet? landing.js may come late, and then leaves them alone. Its own focus on the title, which no visitor can reach, doesn't count. #}
+<script nonce="{{ csp_nonce }}">
+  window.fdVisitor = new AbortController();
+  ["wheel", "touchstart", "pointerdown", "keydown", "click", "focusin"].forEach((type) => {
+    window.addEventListener(
+      type,
+      (event) => {
+        if (type !== "focusin" || event.target.tabIndex >= 0) window.fdVisitor.abort();
+      },
+      { capture: true, passive: true, signal: window.fdVisitor.signal },
+    );
+  });
+</script>
+<link rel="modulepreload" href="{% static 'data/js/season/landing.js' %}">{% endif %}
 <link rel="stylesheet" href="{% static 'data/css/season.css' %}">
 {% if user.is_staff %}<link rel="stylesheet" href="{% static 'data/css/pipeline.css' %}">{% endif %}
 {% endblock %}
 
 {% block content %}
-<div class="fd" id="fd" data-season-url="{% url 'data:season_api' %}" data-tables-url="{% url 'data:season_tables_api' %}" data-team="{{ selected_team|default_if_none:'' }}">
+<div class="fd" id="fd" data-season-url="{% url 'data:season_api' %}" data-tables-url="{% url 'data:season_tables_api' %}" data-page-url="{% url 'data:data' %}" data-preview-url="{% url 'data:preview' %}" data-update="{{ update|default_if_none:'' }}" data-team="{{ selected_team|default_if_none:'' }}">
   <div class="fd-glow" aria-hidden="true"><span></span><span></span></div>
 
   <div class="container fd-container">
@@ -80,11 +96,12 @@
           {% for _ in kpi_boxes %}<li class="fd-kpi fd-kpi--waiting" aria-hidden="true"><span class="fd-kpi-label">&nbsp;</span><span class="fd-kpi-value">&nbsp;</span><span class="fd-kpi-note">&nbsp;</span>{% if forloop.counter == 3 %}<span class="fd-split"></span>{% endif %}</li>{% endfor %}
         </ul>
 
-        <section class="fd-card fd-race" aria-labelledby="fd-race-title">
+        <section class="fd-card fd-race" data-card="race" aria-labelledby="fd-race-title">
           <div class="fd-card-head">
             <div>
-              <h2 class="fd-card-title" id="fd-race-title">The season race</h2>
-              <p class="fd-card-sub">Every team's points, matchweek by matchweek. Hover a line for the result behind each step.</p>
+              <h2 class="fd-card-title" id="fd-race-title" tabindex="-1">The season race</h2>
+              {% include "data/_share_button.html" with card="race" title="The season race" %}
+              <p class="fd-card-sub" id="fd-race-sub">Every team's points, matchweek by matchweek. Hover a line for the result behind each step.</p>
             </div>
             <div class="fd-card-tools">
               <div class="fd-seg" role="group" aria-label="Chart shows">
@@ -108,15 +125,22 @@
               <span class="visually-hidden">Matchweek</span>
               <input type="range" id="fd-scrub" min="0" max="1" step="1" value="1" />
             </label>
-            <output class="fd-mw" id="fd-mw" for="fd-scrub" aria-live="polite"></output>
+            <div class="fd-mw-box">
+              <output class="fd-mw" id="fd-mw" for="fd-scrub" aria-live="polite"></output>
+              <button type="button" class="fd-latest" data-show-latest hidden>Show the latest</button>
+            </div>
           </div>
         </section>
 
-        <section class="fd-card fd-table-card" aria-labelledby="fd-table-title">
+        <section class="fd-card fd-table-card" data-card="table" aria-labelledby="fd-table-title">
           <div class="fd-card-head">
             <div>
-              <h2 class="fd-card-title" id="fd-table-title">League table</h2>
-              <p class="fd-card-sub" id="fd-table-sub"></p>
+              <h2 class="fd-card-title" id="fd-table-title" tabindex="-1">League table</h2>
+              {% include "data/_share_button.html" with card="table" title="League table" %}
+              <div class="fd-table-when">
+                <p class="fd-card-sub" id="fd-table-sub"></p>
+                <button type="button" class="fd-latest" data-show-latest hidden>Show the latest</button>
+              </div>
             </div>
             <div class="fd-seg" role="group" aria-label="Table view">
               <button type="button" class="fd-seg-btn" data-table-view="overall" aria-pressed="true">Overall</button>
@@ -126,6 +150,7 @@
               <button type="button" class="fd-seg-btn" data-table-view="ht" aria-pressed="false" title="The table if every game had ended at half time" hidden>Half time</button>
             </div>
           </div>
+          <p class="fd-muted fd-table-message">Loading the table…</p>
           <div class="fd-table-wrap">
             <table class="fd-table" id="fd-table">
               <thead>
@@ -151,9 +176,10 @@
           <div class="fd-table-notes" id="fd-table-notes" data-sources-url="https://github.com/itsbillw/beara_bones/blob/main/data_modelling/seeds/points_deductions.csv" hidden></div>
         </section>
 
-        <section class="fd-card fd-fix" id="fd-fixtures" aria-labelledby="fd-fixtures-title"{% if not season_data.fixtures %} hidden{% endif %}>
+        <section class="fd-card fd-fix" data-card="fixtures" id="fd-fixtures" aria-labelledby="fd-fixtures-title"{% if not season_data.fixtures %} hidden{% endif %}>
           <div class="fd-fix-head">
             <h2 class="fd-card-title" id="fd-fixtures-title">Fixtures and results</h2>
+            {% include "data/_share_button.html" with card="fixtures" title="Fixtures and results" %}
             <span class="fd-fix-tag" id="fd-fixtures-tag" hidden></span>
             <div class="fd-fix-nav">
               <button type="button" class="fd-fix-turn" id="fd-fixtures-prev" aria-label="Previous matchweek">{% icon "chevron-left" %}<span aria-hidden="true"></span></button>
@@ -173,10 +199,11 @@
           <p class="visually-hidden" id="fd-fixtures-live" aria-live="polite"></p>
         </section>
 
-        <section class="fd-card" aria-labelledby="fd-proj-title">
+        <section class="fd-card" data-card="projection" aria-labelledby="fd-proj-title">
           <div class="fd-card-head">
             <div>
               <h2 class="fd-card-title" id="fd-proj-title">Projected finish</h2>
+              {% include "data/_share_button.html" with card="projection" title="Projected finish" %}
               <p class="fd-card-sub" id="fd-proj-sub"></p>
             </div>
           </div>
@@ -184,20 +211,22 @@
         </section>
 
         <div class="fd-duo fd-duo--even">
-          <section class="fd-card" aria-labelledby="fd-gs-title">
+          <section class="fd-card" data-card="game-state" aria-labelledby="fd-gs-title">
             <div class="fd-card-head">
               <div>
                 <h2 class="fd-card-title" id="fd-gs-title">Game state</h2>
+                {% include "data/_share_button.html" with card="game-state" title="Game state" %}
                 <p class="fd-card-sub">What happened after half time: leads held, leads lost and comebacks.</p>
               </div>
             </div>
             <div id="fd-gamestate"></div>
           </section>
 
-          <section class="fd-card" aria-labelledby="fd-elo-title">
+          <section class="fd-card" data-card="ratings" aria-labelledby="fd-elo-title">
             <div class="fd-card-head">
               <div>
                 <h2 class="fd-card-title" id="fd-elo-title">Elo ratings</h2>
+                {% include "data/_share_button.html" with card="ratings" title="Elo ratings" %}
                 <p class="fd-card-sub" id="fd-elo-sub">Team strength from every stored result.</p>
               </div>
             </div>
@@ -206,20 +235,22 @@
         </div>
 
         <div class="fd-duo">
-          <section class="fd-card" aria-labelledby="fd-scatter-title">
+          <section class="fd-card" data-card="attack-defence" aria-labelledby="fd-scatter-title">
             <div class="fd-card-head">
               <div>
                 <h2 class="fd-card-title" id="fd-scatter-title">Attack vs defence</h2>
+                {% include "data/_share_button.html" with card="attack-defence" title="Attack vs defence" %}
                 <p class="fd-card-sub">Goals scored and conceded per game. Up and right is where you want to be.</p>
               </div>
             </div>
             <div class="fd-scatter" id="fd-scatter"></div>
           </section>
 
-          <section class="fd-card" aria-labelledby="fd-records-title">
+          <section class="fd-card" data-card="records" aria-labelledby="fd-records-title">
             <div class="fd-card-head">
               <div>
                 <h2 class="fd-card-title" id="fd-records-title">Season records</h2>
+                {% include "data/_share_button.html" with card="records" title="Season records" %}
                 <p class="fd-card-sub">The standouts so far.</p>
               </div>
             </div>
@@ -227,10 +258,11 @@
           </section>
         </div>
 
-        <section class="fd-card" aria-labelledby="fd-grid-title">
+        <section class="fd-card" data-card="grid" aria-labelledby="fd-grid-title">
           <div class="fd-card-head">
             <div>
               <h2 class="fd-card-title" id="fd-grid-title">Results grid</h2>
+              {% include "data/_share_button.html" with card="grid" title="Results grid" %}
               <p class="fd-card-sub">Home team down the side, away team across the top. Hover to line them up.</p>
             </div>
           </div>
@@ -241,10 +273,11 @@
       </div>
 
       <div class="fd-panel" role="tabpanel" id="fd-panel-team" aria-labelledby="fd-tab-team"{% if view != 'team' %} hidden{% endif %}>
-        <section class="fd-card fd-team" id="team" aria-labelledby="fd-team-title">
+        <section class="fd-card fd-team" data-card="club" id="team" aria-labelledby="fd-team-title">
           <div class="fd-card-head">
             <div>
               <h2 class="fd-card-title" id="fd-team-title">Team spotlight</h2>
+              {% include "data/_share_button.html" with card="club" title="Team spotlight" %}
               <p class="fd-card-sub">Form, fixtures and rivalries. Pick a team here, or click any team in the Overview.</p>
             </div>
             <label class="fd-select">

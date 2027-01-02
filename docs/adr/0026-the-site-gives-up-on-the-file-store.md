@@ -48,3 +48,4 @@ The second. Every question the website asks goes through `home/file_store.py`. T
 - While the store is away, a vault folder shows the browser's broken-picture mark for each PDF that has a preview. After a refused delete, a document can also have lost its preview, and then has a plain icon.
 - An upload begins with a short question under the usual limits. So a store that takes over three seconds before every answer refuses it in seconds. The longer limits help a store that is slow with the pieces of a file.
 - If `--blocking-threads` changes, `AT_ONCE` in `home/file_store.py` must change with it.
+- **Since 1 January 2027, the pictures for links have a limit like this one** ([ADR-0032](0032-the-site-draws-its-own-link-previews.md)), and the two add up. While the store is slow, badges can hold two of a process's four threads, and pictures the other two. Pages then wait a few seconds, until one of them gives up or is done.

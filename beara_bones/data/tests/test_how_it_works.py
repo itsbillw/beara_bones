@@ -290,6 +290,11 @@ class HowItWorksTests(TestCase):
         self.assertEqual((publish["seconds"], publish["dbt_seconds"], publish["copy_seconds"]), (61, None, None))
         self._page()
 
+    def test_says_why_there_is_no_data_download(self) -> None:
+        page = self._page()
+        steps = page[page.index('id="steps-heading"') : page.index('id="runs-heading"')]
+        self.assertIn("There is no data download, because the football data isn't ours to pass on.", steps)
+
     def test_links_to_the_dbt_docs(self) -> None:
         self.assertIn('href="https://itsbillw.github.io/beara_bones/"', self._page())
 

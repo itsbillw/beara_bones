@@ -458,7 +458,7 @@ class PageTests(TestCase):
             ("/about/me", "og-me.png", "Cartoon portrait of Robin Sample"),
             ("/", "og-card.png", general),
             ("/about", "og-card.png", general),
-            ("/data", "og-card.png", general),
+            ("/data/how-it-works", "og-card.png", general),
         ):
             with self.subTest(path=path):
                 response = self.client.get(path)

@@ -1,11 +1,12 @@
 import { state } from "./state.js";
-import { clear, el, pct, teamButton } from "./dom.js";
+import { clear, el, pct, shareable, teamButton } from "./dom.js";
 import { gameStateOf } from "./model.js";
 
 export function renderGameState() {
   const box = clear(document.getElementById("fd-gamestate"));
   const model = state.model;
   const league = model.leagueGameState;
+  shareable("game-state", model.hasHt && league);
   if (!model.hasHt || !league) {
     box.appendChild(
       el("p", {

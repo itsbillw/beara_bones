@@ -10,6 +10,7 @@ from django.templatetags.static import static
 from .services import SELF_HOSTED_SERVICES, Service
 
 OG_IMAGE = "home/images/og-card.png"
+OG_IMAGE_ALT = "itsbillw: a Django playground on a Raspberry Pi"
 
 
 def self_hosted_services(request: HttpRequest) -> dict[str, tuple[Service, ...]]:
@@ -24,10 +25,12 @@ def release(request: HttpRequest) -> dict[str, str]:
 
 
 def site_meta(request: HttpRequest) -> dict[str, str]:
-    """Absolute URLs for the canonical link and link previews (query strings dropped)."""
+    """Absolute URLs for the canonical link and link previews, and the picture in words. Query strings are
+    dropped; the football page has its own of all three (data/views.py link_tags)."""
     return {
         "canonical_url": request.build_absolute_uri(request.path),
         "og_image_url": request.build_absolute_uri(static(OG_IMAGE)),
+        "og_image_alt": OG_IMAGE_ALT,
     }
 
 

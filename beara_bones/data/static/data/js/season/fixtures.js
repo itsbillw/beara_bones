@@ -3,7 +3,15 @@
  * works out what each page and game says; this draws it and turns the pages.
  */
 import { state } from "./state.js";
-import { clear, dateFmt, el, longDateFmt, teamButton, timeFmt } from "./dom.js";
+import {
+  clear,
+  dateFmt,
+  el,
+  longDateFmt,
+  settle,
+  teamButton,
+  timeFmt,
+} from "./dom.js";
 import {
   alsoComing,
   buildFixtures,
@@ -39,8 +47,9 @@ let fixtures = null;
 let shown = 0; // the page on show, an index into fixtures.pages
 let clubs = new Map(); // the season's teams, and play-off clubs from other divisions
 
-/* Draw the season's card on the page that opens, or hide it when the season has none. */
-export function renderFixtures() {
+/* Draw the season's card on the page with this key, or else the usual one. Hide it when the season has none. */
+/** @param {number | "playoffs" | null} [key] */
+export function renderFixtures(key) {
   const facts = state.data.fixtures;
   fixtures = buildFixtures(state.model, facts);
   card.hidden = !fixtures;
@@ -58,7 +67,8 @@ export function renderFixtures() {
     ),
   );
   part("live").textContent = "";
-  show(fixtures.open);
+  const wanted = fixtures.pages.findIndex((page) => page.key === String(key));
+  show(wanted < 0 ? fixtures.open : wanted);
 }
 
 /* A fault in the card hides the card, never the page. */
@@ -233,6 +243,7 @@ function turn(index) {
   } catch (error) {
     hideFixtures(error);
   }
+  settle();
 }
 
 function step(by) {

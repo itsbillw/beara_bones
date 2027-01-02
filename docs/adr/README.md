@@ -37,6 +37,7 @@ Format: `NNNN-short-title.md` with **Status** (Accepted, Superseded by ADR-NNNN)
 | [0029](0029-one-rating-scale-for-two-leagues.md)        | The Premier League and the Championship share one rating scale         |
 | [0030](0030-the-learning-vault-is-removed.md)           | The learning vault is removed, and the owner signs in at the admin     |
 | [0031](0031-the-owners-details-live-in-the-database.md) | The owner's details live in the database                               |
+| [0032](0032-the-site-draws-its-own-link-previews.md)    | The site draws its own link previews, two requests at a time           |
 
 ## The R-rulings
 
