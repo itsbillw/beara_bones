@@ -257,7 +257,8 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
         del self.store.objects[page]
         with self.assertLogs(COMMAND, "WARNING") as logs:
             said = self.compare()
-        self.assertIn(page, logs.output[0])  # the whole error is logged
+        self.assertTrue(logs.output[0].endswith(": S3Error NoSuchKey"), logs.output[0])
+        self.assertNotIn(page, logs.output[0])  # the store's words can hold an address or a file's name
         self.assertIn(
             "Why it was refused: Our copy couldn't be read (a stored file is missing or damaged). "
             "The new download has 4 games, 3 of them with a result.",
@@ -388,7 +389,8 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
                     "The file store couldn't be read, so nothing can be compared (the file store didn't answer). "
                     "Try again in a few minutes.",
                 )
-                self.assertIn("no route\nand a long trace", logs.output[0])
+                self.assertTrue(logs.output[0].endswith(": ConnectionError"), logs.output[0])
+                self.assertNotIn("no route", "".join(logs.output))
 
     def test_a_store_that_is_not_set_up(self) -> None:
         from football.object_store import ObjectStoreNotConfigured

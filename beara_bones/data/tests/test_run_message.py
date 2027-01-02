@@ -946,10 +946,13 @@ class CommandMessageTests(TestCase):
     def test_trouble_telling_that_it_is_over_is_said(self) -> None:
         with (
             patch("data.run_message.over_pairs", side_effect=RuntimeError("odd")),
-            self.assertLogs("data.batch_runner", "ERROR"),
+            self.assertLogs("data.batch_runner", "ERROR") as logs,
         ):
             (message,) = self.night(1)
-        self.assertEqual(message, "Football pipeline: couldn't tell whether a refused league is updating again: odd")
+        self.assertEqual(
+            message, "Football pipeline: couldn't tell whether a refused league is updating again. The log says why."
+        )
+        self.assertIn("RuntimeError: odd", logs.output[0])  # the error stays in the log
 
 
 def _one_of_two(ending: str) -> str:

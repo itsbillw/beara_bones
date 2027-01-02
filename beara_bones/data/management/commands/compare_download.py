@@ -23,7 +23,7 @@ from data.refusals import season_name
 from football import object_store
 from football.comparison import Contents, contents, missing_by_club, refuse, unreadable
 from football.gates import GateFailure
-from football.object_store import DAMAGED, NO_ANSWER, plain_reason
+from football.object_store import DAMAGED, NO_ANSWER, error_kind, plain_reason
 from football.raw_store import PullInfo, contents_of, decided_pulls_newest_first, stored_pages
 
 logger = logging.getLogger(__name__)
@@ -61,8 +61,8 @@ def _store_failed(why: str) -> CommandError:
 
 
 def _failed(what: str, error: Exception) -> str:
-    """Log the whole error; the plain reason for it."""
-    logger.warning("Could not read %s: %s: %s", what, type(error).__name__, error)
+    """Log the error's kind; the plain reason for it."""
+    logger.warning("Could not read %s: %s", what, error_kind(error))
     return plain_reason(error)
 
 

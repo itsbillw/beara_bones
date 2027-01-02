@@ -7,7 +7,14 @@ import pytest
 import urllib3
 from minio.error import InvalidResponseError, S3Error, ServerError
 
-from football.object_store import DAMAGED, LOG_SAYS_WHY, NO_ANSWER, ObjectStoreNotConfigured, plain_reason
+from football.object_store import (
+    DAMAGED,
+    LOG_SAYS_WHY,
+    NO_ANSWER,
+    ObjectStoreNotConfigured,
+    error_kind,
+    plain_reason,
+)
 
 
 def _s3(code: str, status: int | None = None) -> S3Error:
@@ -88,3 +95,19 @@ def test_a_store_that_did_not_answer(error):
 )
 def test_anything_else(error):
     assert plain_reason(error) == LOG_SAYS_WHY
+
+
+@pytest.mark.parametrize(
+    ("error", "kind"),
+    [
+        (_s3("AccessDenied", 403), "S3Error AccessDenied"),
+        (ServerError("the store at 10.0.0.1 is down", 503), "ServerError 503"),
+        (
+            urllib3.exceptions.MaxRetryError(POOL, "/football/a-key", ConnectionError("x")),
+            "MaxRetryError ConnectionError",
+        ),
+        (RuntimeError("the address and the name"), "RuntimeError"),
+    ],
+)
+def test_what_is_logged_of_an_error_has_none_of_its_words(error, kind):
+    assert error_kind(error) == kind

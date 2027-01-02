@@ -22,7 +22,7 @@ from football.crests import sync_crests_from_response
 from football.extract import pages_response, pull_fixtures
 from football.fixtures_table import Rows
 from football.gates import POST_LOAD_SELECT, GateFailure, run_dbt, run_soda
-from football.object_store import ensure_bucket, football_bucket, get_s3_client, plain_reason
+from football.object_store import ensure_bucket, error_kind, football_bucket, get_s3_client, plain_reason
 from football.raw_store import (
     PullInfo,
     latest_passed_pull,
@@ -109,9 +109,7 @@ def _compare(
         info = latest_passed_pull(client, bucket, league, season)
         ours = None if info is None else stored_contents(client, bucket, info)
     except Exception as exc:  # whatever went wrong, we can't tell what the download would lose
-        logger.warning(
-            "Could not read our copy of league=%s season=%s: %s: %s", league, season, type(exc).__name__, exc
-        )
+        logger.warning("Could not read our copy of league=%s season=%s: %s", league, season, error_kind(exc))
         return unreadable(new, plain_reason(exc), accept), info, True
     return refuse(new, ours, accept), info, info is not None
 

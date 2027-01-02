@@ -405,7 +405,7 @@ def test_a_file_store_that_goes_away_after_the_download_refuses_it(monkeypatch, 
     assert "dlt" not in h.calls
 
 
-def test_the_whole_error_is_logged_and_the_message_gives_a_plain_reason(monkeypatch, tmp_path, caplog):
+def test_the_errors_kind_is_logged_and_the_message_gives_a_plain_reason(monkeypatch, tmp_path, caplog):
     h = _comparing(monkeypatch, tmp_path, comes=_games(12, 3), have=_games(380, 161))
     error = "x" * 6000 + "\nsecond line"
 
@@ -419,7 +419,9 @@ def test_the_whole_error_is_logged_and_the_message_gives_a_plain_reason(monkeypa
         "comparison: Our copy couldn't be read: Our copy couldn't be read (the log says why). "
         "The new download has 12 games, 3 of them with a result."
     )
-    assert f"RuntimeError: {error}" in caplog.text
+    [said] = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Could not read our copy")]
+    assert said == "Could not read our copy of league=39 season=2025: RuntimeError"
+    assert "second line" not in caplog.text  # the store's words can hold an address or a file's name
 
 
 def test_a_rebuild_is_never_compared(monkeypatch, tmp_path):

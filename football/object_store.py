@@ -37,7 +37,7 @@ _TRUTHY = ("true", "1", "yes", "on")
 # The only codes that answer "no such file". Any other error leaves the question open.
 _MISSING_CODES = ("NoSuchKey", "NoSuchBucket")
 
-# Why a stored copy couldn't be read, in words that the owner can act on. The log has the error itself.
+# Why a stored copy couldn't be read, in words that the owner can act on. The log has the error's kind.
 DAMAGED = "a stored file is missing or damaged"
 NO_ANSWER = "the file store didn't answer"
 LOG_SAYS_WHY = "the log says why"
@@ -74,6 +74,18 @@ def status_of(error: BaseException) -> int | None:
         status: int | None = getattr(error, "_code", None)
         return status
     return None
+
+
+def error_kind(error: BaseException) -> str:
+    """What may be logged of an error: its text can hold an address or a file's name."""
+    kind = type(error).__name__
+    if isinstance(error, S3Error):
+        return f"{kind} {error.code}"
+    if isinstance(error, (ServerError, InvalidResponseError)):  # these have no code, only the status
+        return f"{kind} {status_of(error)}"
+    if isinstance(error, urllib3.exceptions.MaxRetryError):  # the reason tells stuck from switched off
+        return f"{kind} {type(error.reason).__name__}"
+    return kind
 
 
 def plain_reason(error: BaseException) -> str:

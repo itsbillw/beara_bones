@@ -247,9 +247,11 @@ class BatchRunner:
             over = run_message.over_pairs(self._batch_id)
             if over:
                 notify.notify(run_message.over_message(over))
-        except Exception as exc:
+        except Exception:  # the error can name the database's address and user, so it goes to the log only
             logger.exception("Could not tell whether a refused download is over")
-            notify.notify(f"Football pipeline: couldn't tell whether a refused league is updating again: {exc}")
+            notify.notify(
+                "Football pipeline: couldn't tell whether a refused league is updating again. The log says why."
+            )
 
     @property
     def _verbose(self) -> bool:

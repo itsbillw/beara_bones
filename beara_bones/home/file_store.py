@@ -35,11 +35,11 @@ from django.conf import settings
 from django.core.cache import caches
 from django.core.cache.backends.base import BaseCache
 from minio import Minio
-from minio.error import InvalidResponseError, MinioException, S3Error, ServerError
-from urllib3.exceptions import HTTPError, MaxRetryError, ProtocolError
+from minio.error import MinioException, S3Error
+from urllib3.exceptions import HTTPError, ProtocolError
 
 from football import object_store
-from football.object_store import StoreTrouble
+from football.object_store import StoreTrouble, error_kind
 from home import error_alerts
 
 logger = logging.getLogger(__name__)
@@ -237,18 +237,6 @@ def _client() -> Minio:
     return object_store.get_s3_client(http_client=pool)
 
 
-def _kind(error: Exception) -> str:
-    """What may be logged of an error: its text can hold an address or a file's name."""
-    kind = type(error).__name__
-    if isinstance(error, S3Error):
-        return f"{kind} {error.code}"
-    if isinstance(error, (ServerError, InvalidResponseError)):  # these have no code, only the status
-        return f"{kind} {object_store.status_of(error)}"
-    if isinstance(error, MaxRetryError):  # says only that it gave up; the reason tells stuck from switched off
-        return f"{kind} {type(error.reason).__name__}"
-    return kind
-
-
 def _shared() -> BaseCache:
     return caches[_NOTES]
 
@@ -259,7 +247,7 @@ def _ask_cache[T](question: Callable[[], T], otherwise: T) -> T:
         return question()
     except Exception as error:
         # No traceback: it would show the store's error as well, and that can name the file.
-        logger.warning("Could not use the notes on the file store: %s", _kind(error))
+        logger.warning("Could not use the notes on the file store: %s", error_kind(error))
         return otherwise
 
 
@@ -271,7 +259,7 @@ def _note_told(gate: _Gate, told: bool) -> None:
             _shared().delete(_TOLD)
         gate.own.told = None
     except Exception as error:
-        logger.warning("Could not note what the owner was told: %s", _kind(error))
+        logger.warning("Could not note what the owner was told: %s", error_kind(error))
         gate.own.told = told
 
 
@@ -401,9 +389,9 @@ def badge_store() -> Iterator[Minio]:
         broke_off = isinstance(error, ProtocolError)
         if not (bad_request or broke_off):
             answered = False
-        logger.warning("The file store gave no usable answer: %s", _kind(error))
+        logger.warning("The file store gave no usable answer: %s", error_kind(error))
         # Those two are no trouble to the gate, so it tells nobody.
-        text = f"The file store gave no usable answer: {_kind(error)}"
+        text = f"The file store gave no usable answer: {error_kind(error)}"
         raise StoreTrouble(text, untold=bad_request or broke_off) from error
     finally:
         # The owner is told once the place is free, as the notes and the message can take a while.
