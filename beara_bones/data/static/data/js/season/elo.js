@@ -1,8 +1,15 @@
 import { on } from "./events.js";
 import { state } from "./state.js";
-import { clear, el, pathFor, svg, teamButton, yearDateFmt } from "./dom.js";
+import {
+  clear,
+  currentView,
+  el,
+  pathFor,
+  svg,
+  teamButton,
+  yearDateFmt,
+} from "./dom.js";
 import { currentTable } from "./model.js";
-import { currentView } from "./tabs.js";
 import { hideTip, showTip } from "./tooltip.js";
 
 /* Fetch (or reuse) the league's Elo history. Resolves to it, or null if unavailable. */

@@ -1,5 +1,12 @@
 import { state } from "./state.js";
-import { root, setRaceGroup, setRaceMode, setTableView } from "./dom.js";
+import {
+  currentView,
+  describe,
+  root,
+  setRaceGroup,
+  setRaceMode,
+  setTableView,
+} from "./dom.js";
 import { buildModel, currentTable, lastIndex } from "./model.js";
 import { hideFixtures, renderFixtures } from "./fixtures.js";
 import { renderKpis } from "./kpis.js";
@@ -7,7 +14,6 @@ import { buildRace } from "./race.js";
 import { clearTable, loadTables, renderTable, renderZones } from "./table.js";
 import { checkedFacts } from "./table_model.js";
 import { setupPlayer } from "./player.js";
-import { currentView } from "./tabs.js";
 import { renderTeam, renderTeamPicker, updateTeamTab } from "./team.js";
 import { renderScatter } from "./scatter.js";
 import { renderRecords } from "./records.js";
@@ -63,7 +69,11 @@ export function init(data, link = {}) {
     state.picked = true;
   }
   root.dataset.team = "";
-  if (state.team === null) state.team = currentTable()[0].id;
+  if (state.team === null) {
+    state.team = currentTable()[0].id;
+    // The server couldn't name it.
+    if (currentView() === "team") describe();
+  }
   state.teamSeen = currentView() === "team";
 
   // First, so that the key figures can tell whether the card shows.

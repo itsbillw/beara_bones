@@ -1,5 +1,12 @@
 import { state } from "./state.js";
-import { root, setRaceGroup, setRaceMode, setTableView } from "./dom.js";
+import {
+  plain,
+  root,
+  setRaceGroup,
+  setRaceMode,
+  setTableView,
+  settle,
+} from "./dom.js";
 import { lastIndex } from "./model.js";
 import { applyRaceHighlight, buildRace } from "./race.js";
 import { renderTable } from "./table.js";
@@ -15,6 +22,7 @@ document.querySelectorAll("[data-race-mode]").forEach((btn) => {
     }
     setupPlayer();
     buildRace();
+    settle();
   });
 });
 
@@ -22,6 +30,7 @@ document.querySelectorAll("[data-race-group]").forEach((btn) => {
   btn.addEventListener("click", () => {
     setRaceGroup(btn.dataset.raceGroup);
     applyRaceHighlight();
+    settle();
   });
 });
 
@@ -29,6 +38,7 @@ document.querySelectorAll("[data-table-view]").forEach((btn) => {
   btn.addEventListener("click", () => {
     setTableView(btn.dataset.tableView);
     renderTable(true);
+    settle();
   });
 });
 
@@ -87,7 +97,7 @@ function loadSeason(params) {
   })
     .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
     .then((data) => {
-      const url = new URL(window.location.href);
+      const url = plain(window.location.href);
       params.forEach((value, key) => {
         url.searchParams.set(key, value);
       });
@@ -95,6 +105,7 @@ function loadSeason(params) {
         url.searchParams.delete("team");
       history.replaceState(null, "", url);
       init(data);
+      settle();
     })
     .catch(() => {
       if (window.Feedback)

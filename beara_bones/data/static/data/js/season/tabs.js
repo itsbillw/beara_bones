@@ -1,6 +1,6 @@
 import { emit } from "./events.js";
 import { state } from "./state.js";
-import { root } from "./dom.js";
+import { currentView, root, settle } from "./dom.js";
 import { rebuildRaceIfResized } from "./race.js";
 import { pause } from "./player.js";
 
@@ -8,13 +8,6 @@ import { pause } from "./player.js";
 // in the URL (?view=team) so it survives reloads, links and the Back button.
 
 const tabs = Array.from(root.querySelectorAll(".fd-tab"));
-
-export function currentView() {
-  const active = tabs.find(
-    (tab) => tab.getAttribute("aria-selected") === "true",
-  );
-  return active ? active.dataset.view : "overview";
-}
 
 function showView(view) {
   tabs.forEach((tab) => {
@@ -36,12 +29,14 @@ function showView(view) {
 export function setView(view, push) {
   if (view === currentView()) return;
   state.opened = null;
+  settle(); // so that Back never brings a link's words back
   showView(view);
   const url = new URL(window.location.href);
   if (view === "team") url.searchParams.set("view", "team");
   else url.searchParams.delete("view");
   if (push) history.pushState(null, "", url);
   else history.replaceState(null, "", url);
+  settle();
 }
 
 tabs.forEach((tab, i) => {
@@ -75,4 +70,5 @@ window.addEventListener("popstate", () => {
     emit("team:pick", team, false);
   if (back) emit("overview:back");
   else showView(view);
+  settle();
 });

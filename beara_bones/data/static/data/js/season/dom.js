@@ -206,3 +206,51 @@ export function setTableView(view) {
   state.tableView = view;
   press("data-table-view", view);
 }
+
+export function currentView() {
+  return root.querySelector('.fd-tab[aria-selected="true"]').dataset.view;
+}
+
+// As in data/share_link.py.
+export const LINK_WORDS = "show week by clubs table against v".split(" ");
+
+/* An address without a link's words. */
+export function plain(href) {
+  const url = new URL(href);
+  LINK_WORDS.forEach((word) => {
+    // Deleting nothing would still rewrite the rest.
+    if (url.searchParams.has(word)) url.searchParams.delete(word);
+  });
+  return url;
+}
+
+/* The page is no longer as its link says. */
+export function settle() {
+  const { href } = window.location;
+  const url = plain(href);
+  // Safari refuses to do this as often as the slider moves.
+  if (url.href !== href) history.replaceState(null, "", url);
+  describe();
+}
+
+/* The title and the page's own address for what is on the screen, as the server writes them. */
+export function describe() {
+  const { data, team } = state;
+  const canonical = document.querySelector("[rel=canonical]");
+  let address = canonical.getAttribute("href").split("?")[0];
+  let title = "itsbillw - Football data";
+  if (data.matches?.length) {
+    title = "Football data";
+    address += `?league=${data.league.id}&season=${data.season.year}`;
+    if (currentView() === "team") {
+      title = state.model.teams.get(team).name;
+      address += `&view=team&team=${team}`;
+    }
+    title += `: ${data.league.name} ${data.season.label}`;
+  }
+  document.title = title;
+  canonical.setAttribute("href", address);
+  document
+    .querySelector("[property='og:url']")
+    .setAttribute("content", address);
+}

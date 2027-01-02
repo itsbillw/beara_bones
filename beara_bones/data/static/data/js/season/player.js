@@ -1,6 +1,6 @@
 import { on } from "./events.js";
 import { state } from "./state.js";
-import { REDUCED_MOTION, root, setTableView } from "./dom.js";
+import { REDUCED_MOTION, root, setTableView, settle } from "./dom.js";
 import { lastIndex } from "./model.js";
 import { drawRace } from "./race.js";
 import { renderTable } from "./table.js";
@@ -13,6 +13,7 @@ function tablesFallback() {
   setTableView("overall");
   if (state.k !== lastIndex()) goTo(lastIndex(), false);
   else renderTable(false);
+  settle();
   if (window.Feedback)
     window.Feedback.toast(
       "Couldn't load the earlier tables; showing the table as it stands.",
@@ -85,6 +86,7 @@ function goTo(k, animate) {
 export function showLatest() {
   pause();
   goTo(lastIndex(), true);
+  settle();
 }
 
 function tweenTo(target, duration) {
@@ -114,6 +116,7 @@ function play() {
   state.playing = true;
   root.classList.add("is-playing");
   playBtn.setAttribute("aria-label", "Pause");
+  settle();
   let lastTick = performance.now();
   cancelAnimationFrame(anim);
   function frame(now) {
@@ -156,6 +159,7 @@ playBtn.addEventListener("click", () => {
 scrub.addEventListener("input", () => {
   pause();
   goTo(Number(scrub.value), true);
+  settle();
 });
 
 on("tables:failed", tablesFallback);

@@ -4,6 +4,7 @@ import {
   REDUCED_MOTION,
   clear,
   crest,
+  currentView,
   dateFmt,
   el,
   fmt,
@@ -14,6 +15,7 @@ import {
   points,
   relativeDays,
   root,
+  settle,
   signed,
   svg,
   timeFmt,
@@ -21,7 +23,7 @@ import {
 } from "./dom.js";
 import { currentTable, lastIndex, teamSeason } from "./model.js";
 import { applyRaceHighlight } from "./race.js";
-import { currentView, setView } from "./tabs.js";
+import { setView } from "./tabs.js";
 import { halfTimePanel } from "./game_state.js";
 import { renderTeamElo } from "./elo.js";
 import { renderTeamProjection } from "./projection.js";
@@ -49,6 +51,7 @@ export function selectTeam(id, open, link) {
   const url = new URL(window.location.href);
   url.searchParams.set("team", id);
   history.replaceState(null, "", url);
+  settle();
   renderTeam();
   updateTeamTab();
   applyRaceHighlight();
@@ -544,6 +547,7 @@ root.addEventListener("click", (event) => {
   if (select) {
     select.value = String(state.h2hOpponent);
     loadH2h();
+    settle();
     select.closest(".fd-h2h").scrollIntoView({
       behavior: REDUCED_MOTION ? "auto" : "smooth",
       block: "nearest",
@@ -574,6 +578,7 @@ function h2hPanel(id, stats) {
   select.addEventListener("change", () => {
     state.h2hOpponent = Number(select.value);
     loadH2h();
+    settle();
   });
   const wrap = el(
     "div",

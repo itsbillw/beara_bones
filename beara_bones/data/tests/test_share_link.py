@@ -1,5 +1,7 @@
 """Tests of the data app: what a link to the football page shows (data/share_link.py)."""
 
+import re
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -68,6 +70,13 @@ class ReadLinkTests(SimpleTestCase):
         )
         self.assertEqual(list(CLUB_CHARTS), ["finish", "position", "rating"])
         self.assertEqual(LINK_WORDS, ("show", "week", "by", "clubs", "table", "against", "v"))
+
+    def test_the_page_s_scripts_know_the_same_words(self) -> None:
+        """They take them out of the address bar once the visitor has changed something."""
+        script = Path(__file__).parents[1] / "static" / "data" / "js" / "season" / "dom.js"
+        found = re.search(r'LINK_WORDS = "(.*?)"', script.read_text())
+        assert found is not None
+        self.assertEqual(tuple(found[1].split(" ")), LINK_WORDS)
 
     def test_names_a_part(self) -> None:
         for address, names in (

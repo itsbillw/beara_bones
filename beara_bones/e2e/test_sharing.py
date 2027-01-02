@@ -7,13 +7,14 @@ import re
 from collections.abc import Callable
 from functools import partial
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from data.headlines import words_for
 from data.preview_facts import Games, facts_for
 from data.serving_payload import season_payload
-from data.share_link import read_link
+from data.share_link import LINK_WORDS, read_link
 from data.tests.test_share_link import ADDRESSES
-from playwright.sync_api import Locator, Route, expect
+from playwright.sync_api import Locator, Page, Route, expect
 from playwright.sync_api import TimeoutError as TooLate
 
 from .test_fixtures_card import NOW, StoryTestCase
@@ -40,6 +41,7 @@ LINKS: list[tuple[str, dict[str, str]]] = [  # what the address adds to BASE&sho
 ]
 CLUB_LINKS = (("", "club"), ("&show=finish", "finish"), ("&show=position", "position"), ("&show=rating", "rating"))
 NOT_STARTED = "/data?league=78&season=2025"
+LEADER = "Brighton & Hove Albion"  # of BASE; the Team tab shows the leader until somebody picks a club
 
 RATINGS = re.compile(r"/data/api/elo\?")
 TABLES = re.compile(r"/data/api/season/tables\?")
@@ -595,6 +597,194 @@ class OpeningALinkTests(StoryTestCase):
         expect(self.page.locator("#fd.is-ready")).to_be_attached()
         expect(self.page.locator("#fd-scrub")).to_have_value("6")
         expect(self.page.locator("[data-race-mode=position]")).to_have_attribute("aria-pressed", "true")
+        self.assertNoBrowserErrors()
+
+    # --- An address that stays true ------------------------------------------------
+
+    RACE = "&show=race&week=6&by=position&v=1"
+
+    def told(self, page: Page) -> dict[str, str]:
+        """What the browser's tab and other apps are told that the page is."""
+        tags: dict[str, str] = page.evaluate(
+            """() => ({
+                title: document.title,
+                canonical: document.querySelector("link[rel=canonical]").href,
+                url: document.querySelector("meta[property='og:url']").content,
+            })"""
+        )
+        return tags
+
+    def assert_address(self, adds: str, base: str = BASE) -> None:
+        self.assertEqual(self.page.url, self.url(f"{base}{adds}"))
+
+    def assert_true(self, title: str, canonical: str, opened: str | None = None) -> None:
+        """No word of a link is left in the address. The tags are these, and the ones that a second tab has for
+        the canonical address, or for `opened`."""
+        self.assertEqual(set(parse_qs(urlsplit(self.page.url).query)) & set(LINK_WORDS), set(), self.page.url)
+        address = self.url(canonical)
+        shown = self.told(self.page)
+        self.assertEqual(shown, {"title": title, "canonical": address, "url": address})
+        second = self._new_page(self.page.context)
+        second.goto(self.url(opened or canonical))
+        expect(second.locator("#fd")).to_be_attached()
+        self.assertEqual(self.told(second), shown)
+        second.close()
+
+    def test_what_a_visitor_changes_leaves_the_address(self) -> None:
+        def press(name: str) -> Callable[[], None]:
+            return lambda: self.page.locator("#fd-panel-overview").get_by_role("button", name=name, exact=True).click()
+
+        def show_the_latest() -> None:
+            self.latest("race").click()
+
+        league = f"Football data: {SEASON}"
+        acts: list[tuple[str, Callable[[], object], str, str]] = [
+            ("a season", lambda: self.pick(39, 2024), "Football data: Premier League 2024/25", "&season=2024"),
+            ("a league", lambda: self.pick(40, 2025), "Football data: Championship 2025/26", "&league=40"),
+            ("the Team tab", self.page.locator("#fd-tab-team").click, f"{LEADER}: {SEASON}", "&view=team&team=2"),
+            (
+                "a club",
+                self.page.locator("#fd-table").get_by_role("button", name="Leeds").click,
+                f"Leeds: {SEASON}",
+                "&view=team&team=11",
+            ),
+            ("the slider", lambda: self.page.locator("#fd-scrub").fill("3"), league, ""),
+            ("Play", press("Play the season"), league, ""),
+            ("Show the latest", show_the_latest, league, ""),
+            ("Points", press("Points"), league, ""),
+            ("Top six", press("Top six"), league, ""),
+            ("a table view", press("Away"), league, ""),
+            ("the next matchweek", self.page.locator("#fd-fixtures-next").click, league, ""),
+            ("a matchweek", lambda: self.page.locator("#fd-fixtures-pick").select_option("3"), league, ""),
+        ]
+        for name, act, title, adds in acts:
+            with self.subTest(name):
+                self.follow(self.RACE)
+                act()
+                canonical = {"&season=2024": "/data?league=39&season=2024", "&league=40": "/data?league=40&season=2025"}
+                self.assert_true(title, canonical.get(adds, f"{BASE}{adds}"))
+        self.assertNoBrowserErrors()
+
+    def test_another_opponent_leaves_the_address(self) -> None:
+        for name, act in (
+            ("the list", lambda: self.page.locator("#fd-h2h-select").select_option("11")),
+            ("a game", self.page.locator("#fd-team-body [data-h2h='11']").first.click),
+        ):
+            with self.subTest(name):
+                self.follow("&view=team&team=1&against=3")
+                act()
+                expect(self.page.locator("#fd-h2h-select")).to_have_value("11")
+                self.assert_address("&view=team&team=1")
+                self.assert_true(f"Arsenal: {SEASON}", f"{BASE}&view=team&team=1")
+        self.assertNoBrowserErrors()
+
+    def test_another_club_on_the_team_tab_leaves_the_address(self) -> None:
+        self.follow("&view=team&team=1&show=rating&v=1")
+        expect(self.title("rating")).to_contain_text("Arsenal")
+        self.page.locator("#fd-team-select").select_option("3")
+        self.assert_address("&view=team&team=3")
+        self.assert_true(f"Chelsea: {SEASON}", f"{BASE}&view=team&team=3")
+        expect(self.title("rating")).not_to_contain_text("Arsenal")
+        self.assertNoBrowserErrors()
+
+    def test_back_from_a_club_brings_no_old_words_back(self) -> None:
+        self.follow("&show=race&week=6")
+        self.page.locator("#fd-table").get_by_role("button", name="Leeds").click()
+        self.assert_true(f"Leeds: {SEASON}", f"{BASE}&view=team&team=11")
+        self.page.go_back()
+        expect(self.page.locator("#fd-panel-overview")).to_be_visible()
+        self.assert_true(f"Football data: {SEASON}", BASE)
+        self.page.go_forward()
+        expect(self.page.locator("#fd-panel-team")).to_be_visible()
+        self.assert_true(f"Leeds: {SEASON}", f"{BASE}&view=team&team=11")
+        # The same once the scripts have started afresh, and know nothing of what came before.
+        self.page.reload()
+        expect(self.page.locator("#fd.is-ready")).to_be_attached()
+        self.page.go_back()
+        expect(self.page.locator("#fd-panel-overview")).to_be_visible()
+        self.assert_true(f"Football data: {SEASON}", BASE)
+        self.assertNoBrowserErrors()
+
+    def test_back_over_two_pages_brings_no_old_words_back(self) -> None:
+        """Then the server opens the page again, as the address says."""
+        self.follow("&show=race&week=6")
+        self.page.locator("#fd-tab-team").click()
+        with self.page.expect_navigation(url="**/data/how-it-works"):
+            self.page.get_by_role("link", name="How this works").click()
+        with self.page.expect_navigation(url=self.url(BASE)):
+            self.page.evaluate("history.go(-2)")
+        self.assert_true(f"Football data: {SEASON}", BASE)
+        self.assertNoBrowserErrors()
+
+    def test_a_jump_within_the_overview_leaves_the_address(self) -> None:
+        """The visitor has gone to another card. Back from there brings no old words back either."""
+        self.follow("&show=race&week=6")
+        self.page.locator("#fd-kpis").get_by_role("link").click()
+        expect(self.page).to_have_url(re.compile("&season=2025#fd-fixtures$"))
+        self.assert_true(f"Football data: {SEASON}", BASE)
+        self.page.locator("#fd-scrub").fill("3")
+        self.page.go_back()
+        expect(self.page).not_to_have_url(re.compile("#"))
+        self.assert_true(f"Football data: {SEASON}", BASE)
+        self.assertNoBrowserErrors()
+
+    def test_a_season_without_games_has_the_plain_page_s_address(self) -> None:
+        self.follow(self.RACE)
+        self.pick(40, 2023)
+        expect(self.page.locator("#fd-empty")).to_be_visible()
+        # By itself, /data opens on a season that has games.
+        self.assert_true("itsbillw - Football data", "/data", opened="/data?league=40&season=2023")
+        self.pick(40, 2024)
+        self.assert_true("Football data: Championship 2024/25", "/data?league=40&season=2024")
+        self.assertNoBrowserErrors()
+
+    def test_the_slider_leaves_a_plain_address_as_it_was(self) -> None:
+        for adds in ("", "&from=a%20friend"):
+            with self.subTest(adds):
+                self.follow(adds)
+                # Nor is it written again each time: Safari soon refuses that, with an error.
+                self.page.evaluate("() => { history.replaceState = () => { throw new Error('written again'); }; }")
+                for k in ("3", "4"):
+                    self.page.locator("#fd-scrub").fill(k)
+                self.assert_address(adds)
+        self.assertNoBrowserErrors()
+
+    def test_a_table_that_fails_leaves_the_address(self) -> None:
+        self.page.route(TABLES, lambda route: route.fulfill(status=500))
+        self.follow("&show=table&table=away")
+        expect(self.page.locator("[data-table-view=overall]")).to_have_attribute("aria-pressed", "true")
+        self.assert_address("")
+        self.assertEqual(self.told(self.page)["title"], f"Football data: {SEASON}")
+
+    def test_a_season_that_fails_to_load_changes_nothing(self) -> None:
+        self.page.route("**/data/api/season?*", lambda route: route.fulfill(status=500))
+        self.follow(self.RACE)
+        opened = self.told(self.page)
+        self.assertEqual(opened["title"], f"The season race: {SEASON}")
+        self.page.locator("#fd-season").select_option("2024")
+        expect(self.page.get_by_text("Couldn't load that season.")).to_be_visible()
+        self.assert_address(self.RACE)
+        self.assertEqual(self.told(self.page), opened)
+
+    def test_a_link_that_was_only_opened_keeps_what_the_server_wrote(self) -> None:
+        links = [f"&show={adds}" for adds, _ in LINKS] + [f"&view=team&team=1{adds}" for adds, _ in CLUB_LINKS]
+        for adds in links:
+            with self.subTest(adds):
+                self.follow(f"{adds}&v=1")
+                self.everything_in()
+                address = self.url(f"{BASE}{adds}&v=1")
+                shown = self.told(self.page)
+                self.assertEqual((shown["canonical"], shown["url"]), (address, address))
+                self.assertIn(f"<title>{shown['title']}</title>", self.page.request.get(address).text())
+                self.assert_address(f"{adds}&v=1")
+        self.assertNoBrowserErrors()
+
+    def test_the_team_tab_without_a_club_names_the_one_it_shows(self) -> None:
+        for base, adds in (("/data?view=team", ""), (BASE, "&view=team&team=99")):
+            with self.subTest(adds):
+                self.follow(adds, base=base)
+                self.assert_address(adds, base)
+                self.assert_true(f"{LEADER}: {SEASON}", f"{BASE}&view=team&team=2")
         self.assertNoBrowserErrors()
 
     # --- "Show the latest" ---------------------------------------------------------

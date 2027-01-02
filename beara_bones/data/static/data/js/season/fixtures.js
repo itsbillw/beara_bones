@@ -3,7 +3,15 @@
  * works out what each page and game says; this draws it and turns the pages.
  */
 import { state } from "./state.js";
-import { clear, dateFmt, el, longDateFmt, teamButton, timeFmt } from "./dom.js";
+import {
+  clear,
+  dateFmt,
+  el,
+  longDateFmt,
+  settle,
+  teamButton,
+  timeFmt,
+} from "./dom.js";
 import {
   alsoComing,
   buildFixtures,
@@ -235,6 +243,7 @@ function turn(index) {
   } catch (error) {
     hideFixtures(error);
   }
+  settle();
 }
 
 function step(by) {

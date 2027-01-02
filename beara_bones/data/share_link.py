@@ -1,8 +1,9 @@
 """What a link to one part of the football page says: the words in its address.
 
-The words are read here and nowhere else, so the page's tags, its preview picture and its scripts agree. A word
-that doesn't fit the season is left out, and the page opens as if it weren't there. The words are permanent:
-links that people have sent must go on working.
+The words are read here and nowhere else, so the page's tags, its preview picture and its scripts agree. Only
+`view` and `team` are read elsewhere too: for the tab the page opens on, and by its scripts after the Back button,
+which doesn't ask the server. A word that doesn't fit the season is left out, and the page opens as if it weren't
+there. The words are permanent: links that people have sent must go on working.
 """
 
 import re
