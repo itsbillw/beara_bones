@@ -252,7 +252,7 @@ A check-only run compares what it would load with the site. It prints a line for
 
 This part is for somebody who has had a message about a refused download, and may be reading it on a phone.
 
-**What happened.** A download is one league's season, fetched from the supplier, API-Football. The new one had lost games or results, so it wasn't used. **Visitors see nothing of this:** the site goes on showing the copy it already had, which this page calls our copy. The one exception is the message about [the data file](#if-the-message-says-the-data-file-has-no-copy).
+**What happened.** A download is one league's season, fetched from the supplier, API-Football. The new one had lost games or results, so it wasn't used. **Visitors still see the league as it was,** but new results don't show, and the "How this works" page says that the download was blocked. The site goes on showing the copy it already had, which this page calls our copy. The one exception is the message about [the data file](#if-the-message-says-the-data-file-has-no-copy).
 
 **What the message's words mean:**
 
@@ -271,7 +271,7 @@ This part is for somebody who has had a message about a refused download, and ma
 
 **For the season being played, wait up to three nights.** The nightly update tries it again. If the supplier only sent a short answer, a later night brings the full one, and you need do nothing. The league stands still until then: new results don't show. After three nights, [look](#look-first).
 
-Each night's message says which night it is. A night runs from noon to noon in Spain, so pressing Refresh again doesn't add one. When the league loads again, one more message says so: "Premier League 2026/27 is updating again."
+From the second night on, the nightly message says which night it is. A night runs from noon to noon in Spain, so pressing Refresh again doesn't add one. When the league loads again, one more message says so: "Premier League 2026/27 is updating again."
 
 **A past season isn't tried again by itself.** To try it once more:
 

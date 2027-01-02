@@ -27,7 +27,7 @@ Made-up numbers:
 
 > Premier League 2026/27 wasn't updated. The other 6 leagues are fine.
 >
-> The new download has 12 games, and ours has 380. 178 games with a result are missing. The site still shows ours.
+> The new download has 12 games, and ours has 380. 158 games with a result are missing. The site still shows ours.
 >
 > Nothing to do tonight: it tries again tomorrow. If a club has really left the league, or this goes on for three nights: (a link to the guide)
 

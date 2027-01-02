@@ -553,6 +553,14 @@ class PublishedRunStatusTests(TestCase):
         self.assertEqual(self._status()["data_not_on_site"], shown)
         self.assertEqual(NOT_ON_SITE_LINE in self._panel(), shown)
 
+    def test_a_run_that_takes_the_lock_while_the_status_is_read_says_nothing_of_the_site(self) -> None:
+        self._run(uuid.uuid4())
+        self.assertTrue(self._status()["data_not_on_site"])
+        with patch("data.pipeline_status.lock_info", side_effect=[None, None, {"total_pairs": 1}]):
+            data = self._status()
+        self.assertTrue(data["running"])
+        self.assertFalse(data["data_not_on_site"])
+
     def test_the_line_stays_when_a_later_batch_brings_nothing(self) -> None:
         self._run(uuid.uuid4())
         self._run(uuid.uuid4(), rows=0)
