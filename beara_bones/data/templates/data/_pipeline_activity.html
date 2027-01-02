@@ -95,7 +95,7 @@
         {% for run in status.recent_runs %}
           <li{% if run.timings_text %} title="{{ run.timings_text }}"{% endif %}>
             <span class="pipeline-activity-recent-status pipeline-activity-recent-{{ run.status|lower }}">
-              {{ run.status|title }}
+              {% if run.refused %}Not updated{% else %}{{ run.status|title }}{% endif %}
             </span>
             <span class="pipeline-activity-recent-scope">
               {% if run.league_name %}{{ run.league_name }}{% elif run.league_id %}League {{ run.league_id }}{% else %}All{% endif %}
@@ -106,6 +106,10 @@
               <span class="pipeline-activity-recent-time">
                 {% with took=run|duration %}{% if took %}<span class="pipeline-activity-recent-took">took {{ took }} · </span>{% endif %}{% endwith %}{{ run.started_at|when }}
               </span>
+            {% endif %}
+            {% if run.refused %}
+              <span class="pipeline-activity-step-error">{{ run.refused }}</span>
+              {% if run.not_put_back %}<span class="pipeline-activity-step-error">{{ run.not_put_back }}</span>{% endif %}
             {% endif %}
           </li>
         {% endfor %}

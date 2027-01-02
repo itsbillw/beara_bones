@@ -2,8 +2,10 @@
 
 import json
 import unittest
+import uuid
 from datetime import UTC
 from typing import cast
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
@@ -196,6 +198,152 @@ class PipelineStatusApiTests(TestCase):
         response = self.client.get(reverse("data:pipeline_activity"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "pipeline-activity")
+
+
+REASON = "The new download has 12 games, and ours has 380."
+NOT_PUT_BACK_DETAIL = "The Pi's football data file has no copy of this league."
+
+
+class RefusedRunStatusTests(TestCase):
+    """What the status and the panel say about the newest batch, and about refused downloads."""
+
+    def setUp(self) -> None:
+        from django.contrib.auth import get_user_model
+
+        League.objects.get_or_create(id=39, defaults={"name": "Premier League", "order": 0})
+        Season.objects.get_or_create(api_year=2025, defaults={"display": "2025/26", "order": 0})
+        self.client.force_login(get_user_model().objects.create_superuser("staff", "s@b.com", "pass"))
+
+    def _run(self, batch: uuid.UUID | None, status: str = PipelineRun.Status.SUCCESS, **fields) -> PipelineRun:
+        """A run, newer than the one before (the model stamps when it started)."""
+        values = {"league_id": 39, "season_year": 2025, "source": "test", **fields}
+        return PipelineRun.objects.create(batch_id=batch, status=status, **values)
+
+    def _refused(self, batch: uuid.UUID | None, *, no_copy: bool = False, **fields) -> PipelineRun:
+        failures = [{"tool": "comparison", "check": "Fewer games than before", "detail": REASON}]
+        if no_copy:
+            failures.append(
+                {"tool": "comparison", "check": "Our copy couldn't be put back", "detail": NOT_PUT_BACK_DETAIL}
+            )
+        return self._run(
+            batch, PipelineRun.Status.FAILED, failures=failures, error_summary=f"comparison: {REASON}", **fields
+        )
+
+    def _status(self) -> dict:
+        return cast(dict, self.client.get(reverse("data:pipeline_status")).json())
+
+    def _panel(self) -> str:
+        return self.client.get(reverse("data:pipeline_activity")).content.decode()
+
+    def test_no_last_batch_before_any_run(self) -> None:
+        data = self._status()
+        self.assertIsNone(data["last_batch"])
+        self.assertNotIn("batch_outcome", data)
+
+    def test_last_batch_of_a_run_without_trouble(self) -> None:
+        self._refused(uuid.uuid4())  # an earlier night
+        batch = uuid.uuid4()
+        self._run(batch)
+        self._run(batch)
+        self.assertEqual(self._status()["last_batch"], {"id": str(batch), "outcome": "success", "refused": []})
+
+    def test_last_batch_with_one_refusal_among_others(self) -> None:
+        batch = uuid.uuid4()
+        self._run(batch)
+        self._refused(batch)
+        self.assertEqual(
+            self._status()["last_batch"],
+            {
+                "id": str(batch),
+                "outcome": "partial",
+                "refused": [{"league_name": "Premier League", "season_label": "2025/26", "reason": REASON}],
+            },
+        )
+
+    def test_last_batch_in_which_every_run_failed(self) -> None:
+        batch = uuid.uuid4()
+        self._run(batch, PipelineRun.Status.FAILED, error_summary="The supplier is down.")
+        data = self._status()["last_batch"]
+        self.assertEqual((data["outcome"], data["refused"]), ("failed", []))
+
+    def test_the_reason_is_the_refusal_not_what_followed_it(self) -> None:
+        self._refused(uuid.uuid4(), no_copy=True)
+        data = self._status()
+        self.assertEqual(data["last_batch"]["refused"][0]["reason"], REASON)
+        self.assertEqual(data["recent_runs"][0]["refused"], REASON)
+        self.assertEqual(data["recent_runs"][0]["not_put_back"], NOT_PUT_BACK_DETAIL)
+
+    def test_other_runs_are_not_refused(self) -> None:
+        self._run(uuid.uuid4(), PipelineRun.Status.FAILED, failures=[{"tool": "soda", "check": "c", "detail": "d"}])
+        run = self._status()["recent_runs"][0]
+        self.assertEqual((run["refused"], run["not_put_back"]), ("", ""))
+
+    def test_no_last_batch_while_a_run_goes_on(self) -> None:
+        self._refused(uuid.uuid4())
+        with _pipeline_running():
+            self.assertIsNone(self._status()["last_batch"])
+
+    def test_a_run_that_takes_the_lock_while_the_status_is_read_has_no_result_yet(self) -> None:
+        self._run(uuid.uuid4(), PipelineRun.Status.RUNNING)
+        with patch("data.pipeline_status.lock_info", side_effect=[None, None, {"total_pairs": 1}]):
+            data = self._status()
+        self.assertTrue(data["running"])
+        self.assertIsNone(data["last_batch"])
+
+    def test_an_interrupted_run_counts_as_failed(self) -> None:
+        batch = uuid.uuid4()
+        self._run(batch)
+        self._run(batch, PipelineRun.Status.RUNNING)
+        _leave_lock_file_behind()
+        self.assertEqual(self._status()["last_batch"], {"id": str(batch), "outcome": "partial", "refused": []})
+
+    def test_a_run_without_a_batch_id_is_a_batch_of_its_own(self) -> None:
+        self._refused(None)
+        newest = self._run(None)
+        self.assertEqual(self._status()["last_batch"], {"id": f"run-{newest.pk}", "outcome": "success", "refused": []})
+
+    def test_a_refused_run_of_the_last_batch_comes_first(self) -> None:
+        old = uuid.uuid4()
+        self._run(old)
+        batch = uuid.uuid4()
+        refused = self._refused(batch)
+        others = [self._run(batch) for _ in range(5)]
+        recent = self._status()["recent_runs"]
+        self.assertEqual([run["id"] for run in recent], [refused.pk, *[run.pk for run in others[::-1][:4]]])
+
+    def test_every_refused_run_of_the_last_batch_is_listed(self) -> None:
+        batch = uuid.uuid4()
+        refused = [self._refused(batch) for _ in range(6)]
+        self._run(batch)
+        data = self._status()
+        self.assertEqual([run["id"] for run in data["recent_runs"]], [run.pk for run in refused[::-1]])
+        self.assertEqual(len(data["last_batch"]["refused"]), 6)
+
+    def test_an_earlier_refusal_keeps_its_place(self) -> None:
+        self._refused(uuid.uuid4())
+        batch = uuid.uuid4()
+        newest = [self._run(batch) for _ in range(5)]
+        self.assertEqual([run["id"] for run in self._status()["recent_runs"]], [run.pk for run in newest[::-1]])
+
+    def test_the_panel_says_not_updated_and_why(self) -> None:
+        self._refused(uuid.uuid4())
+        html = self._panel()
+        self.assertIn("Not updated", html)
+        self.assertIn("The new download has 12 games, and ours has 380.", html)
+        self.assertNotIn("comparison:", html)
+        self.assertNotIn(NOT_PUT_BACK_DETAIL.split("'")[0] + "&#x27;", html)
+
+    def test_the_panel_adds_that_our_copy_could_not_be_put_back(self) -> None:
+        self._refused(uuid.uuid4(), no_copy=True)
+        html = self._panel()
+        self.assertLess(html.index("ours has 380."), html.index("football data file has no copy of this league."))
+        self.assertNotIn("still shows", html)
+
+    def test_the_page_says_nothing_of_an_earlier_result_by_the_button(self) -> None:
+        self._refused(uuid.uuid4())
+        html = self.client.get(reverse("data:data")).content.decode()
+        self.assertIn('id="pipeline-status-chip"', html)
+        self.assertNotIn("pipeline-chip", html.split('id="pipeline-status-chip"')[1].split("</div>")[0])
 
 
 class PipelineTimeFilterTests(unittest.TestCase):

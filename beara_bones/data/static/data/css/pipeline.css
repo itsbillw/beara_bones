@@ -1,5 +1,15 @@
 /* Staff-only pipeline controls on the football page. */
 
+/* Good, warning and bad as text. The tints and icons' bright colours are too faint to read on a light
+   page; good and bad are the football page's win and loss colours (season.css). */
+[data-theme="light"] .fd {
+  --pipeline-warn-text: #92400e;
+}
+
+[data-theme="dark"] .fd {
+  --pipeline-warn-text: #f39c12;
+}
+
 .pipeline-header-actions {
   display: flex;
   flex-wrap: wrap;
@@ -30,17 +40,17 @@
 
 .pipeline-chip-success {
   background: color-mix(in srgb, #2ecc71 20%, transparent);
-  color: #2ecc71;
+  color: var(--fd-win-text);
 }
 
 .pipeline-chip-warning {
   background: color-mix(in srgb, #f39c12 20%, transparent);
-  color: #f39c12;
+  color: var(--pipeline-warn-text);
 }
 
 .pipeline-chip-error {
   background: color-mix(in srgb, #e74c3c 20%, transparent);
-  color: #e74c3c;
+  color: var(--fd-loss-text);
 }
 
 .pipeline-chip-detail {
@@ -144,7 +154,7 @@
   padding: 0.55rem 0.65rem;
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, #f39c12 12%, transparent);
-  color: #f39c12;
+  color: var(--pipeline-warn-text);
   font-size: 0.85rem;
 }
 
@@ -200,7 +210,7 @@
 .pipeline-activity-step-error {
   grid-column: 2 / -1;
   font-size: 0.78rem;
-  color: #e74c3c;
+  color: var(--fd-loss-text);
 }
 
 .pipeline-activity-step-icon {
@@ -210,11 +220,11 @@
 }
 
 .pipeline-activity-step-success .pipeline-activity-step-icon {
-  color: #2ecc71;
+  color: var(--fd-win-text);
 }
 
 .pipeline-activity-step-failed .pipeline-activity-step-icon {
-  color: #e74c3c;
+  color: var(--fd-loss-text);
 }
 
 .pipeline-activity-step-running .pipeline-activity-step-icon {
@@ -249,6 +259,11 @@
   border-bottom: 1px solid var(--color-border);
 }
 
+/* A refused run's reason, on a line of its own. */
+.pipeline-activity-recent .pipeline-activity-step-error {
+  flex-basis: 100%;
+}
+
 .pipeline-activity-recent-time {
   margin-left: auto;
   color: var(--color-text-muted);
@@ -266,11 +281,11 @@
 }
 
 .pipeline-activity-recent-success {
-  color: #2ecc71;
+  color: var(--fd-win-text);
 }
 
 .pipeline-activity-recent-failed {
-  color: #e74c3c;
+  color: var(--fd-loss-text);
 }
 
 .pipeline-activity-recent-running {

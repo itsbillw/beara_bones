@@ -1,3 +1,4 @@
+{# How a refresh ended is drawn by pipeline_status.js, and only for one that the page saw happen. #}
 {% if status.running %}
   <span class="pipeline-chip pipeline-chip-running">
     <span class="pipeline-chip-spinner" aria-hidden="true"></span>
@@ -10,12 +11,6 @@
       <span class="pipeline-chip-detail">{{ status.current.league_name }}{% if status.current.season_label %} {{ status.current.season_label }}{% endif %}</span>
     {% endif %}
   </span>
-{% elif status.batch_outcome == "success" %}
-  <span class="pipeline-chip pipeline-chip-success">Updated just now</span>
-{% elif status.batch_outcome == "partial" %}
-  <span class="pipeline-chip pipeline-chip-warning">Completed with errors</span>
-{% elif status.batch_outcome == "failed" %}
-  <span class="pipeline-chip pipeline-chip-error">Refresh failed</span>
 {% elif status.stale_lock %}
   <span class="pipeline-chip pipeline-chip-warning">Run may be stuck</span>
 {% endif %}

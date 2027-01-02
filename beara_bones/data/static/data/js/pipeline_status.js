@@ -8,21 +8,20 @@
   let pollTimer = null;
   let wasRunning = false;
   let awaitingStart = 0;
-  let lastRunId = 0;
+  // The last finished batch that isn't news to this page; undefined until the page has looked.
+  // last_batch stays filled for ever, so only another id is a result to show.
+  let seenBatch;
 
-  function newestRunId(status) {
-    const runs = status?.recent_runs || [];
-    return runs.length ? runs[0].id : 0;
+  function batchId(status) {
+    return status.last_batch?.id ?? null;
   }
 
-  // A short run can start and finish between two polls; new runs show it happened.
-  function outcomeSince(status, runId) {
-    const runs = (status.recent_runs || []).filter((r) => r.id > runId);
-    if (!runs.length) return null;
-    const failed = runs.some((r) => r.status === "FAILED");
-    const succeeded = runs.some((r) => r.status === "SUCCESS");
-    if (failed && succeeded) return "partial";
-    return failed ? "failed" : "success";
+  // The batch that finished since the last one this page knew of, or null.
+  function newBatch(status) {
+    const id = batchId(status);
+    return seenBatch !== undefined && id !== null && id !== seenBatch
+      ? status.last_batch
+      : null;
   }
 
   function getCsrfToken() {
@@ -69,52 +68,64 @@
     time.textContent = formatRelativeTime(isoString);
   }
 
-  function renderChip(status) {
-    const chip = document.getElementById("pipeline-status-chip");
-    if (!chip) return;
+  function notUpdatedText(count) {
+    return `${count} ${count === 1 ? "league" : "leagues"} not updated`;
+  }
 
-    let html = "";
-    if (status.queued) {
-      html =
-        '<span class="pipeline-chip pipeline-chip-running">' +
-        '<span class="pipeline-chip-spinner" aria-hidden="true"></span>' +
-        "Starting…</span>";
-    } else if (status.running) {
+  function span(className, text) {
+    const el = document.createElement("span");
+    el.className = className;
+    el.textContent = text;
+    return el;
+  }
+
+  function chipContent(kind, text, detail) {
+    const pill = span(`pipeline-chip pipeline-chip-${kind}`, "");
+    if (kind === "running") {
+      const spinner = span("pipeline-chip-spinner", "");
+      spinner.setAttribute("aria-hidden", "true");
+      pill.append(spinner);
+    }
+    pill.append(text);
+    if (detail) pill.append(span("pipeline-chip-detail", detail));
+    return pill;
+  }
+
+  // `batch` is a result to report: one that finished while this page watched.
+  function chipFor(status, batch) {
+    if (status.queued) return chipContent("running", "Starting…");
+    if (status.running) {
+      const done = status.completed + status.failed;
       const progress =
         status.total_pairs > 0
-          ? "Running " +
-            (status.completed + status.failed) +
-            "/" +
-            status.total_pairs
+          ? `Running ${done}/${status.total_pairs}`
           : "Running…";
-      let detail = "";
-      if (status.current?.league_name) {
-        detail = `<span class="pipeline-chip-detail">${status.current.league_name}`;
-        if (status.current.season_label) {
-          detail += ` ${status.current.season_label}`;
-        }
-        detail += "</span>";
-      }
-      html =
-        '<span class="pipeline-chip pipeline-chip-running">' +
-        '<span class="pipeline-chip-spinner" aria-hidden="true"></span>' +
-        progress +
-        detail +
-        "</span>";
-    } else if (status.batch_outcome === "success") {
-      html =
-        '<span class="pipeline-chip pipeline-chip-success">Updated just now</span>';
-    } else if (status.batch_outcome === "partial") {
-      html =
-        '<span class="pipeline-chip pipeline-chip-warning">Completed with errors</span>';
-    } else if (status.batch_outcome === "failed") {
-      html =
-        '<span class="pipeline-chip pipeline-chip-error">Refresh failed</span>';
-    } else if (status.stale_lock) {
-      html =
-        '<span class="pipeline-chip pipeline-chip-warning">Run may be stuck</span>';
+      const { league_name: league, season_label: season } =
+        status.current || {};
+      const detail = league ? [league, season].filter(Boolean).join(" ") : "";
+      return chipContent("running", progress, detail);
     }
-    chip.innerHTML = html;
+    if (batch?.refused.length) {
+      return chipContent("warning", notUpdatedText(batch.refused.length));
+    }
+    if (batch?.outcome === "success") {
+      return chipContent("success", "Updated just now");
+    }
+    if (batch?.outcome === "partial") {
+      return chipContent("warning", "Completed with errors");
+    }
+    if (batch?.outcome === "failed") {
+      return chipContent("error", "Refresh failed");
+    }
+    if (status.stale_lock) return chipContent("warning", "Run may be stuck");
+    return null;
+  }
+
+  function renderChip(status, batch) {
+    const chip = document.getElementById("pipeline-status-chip");
+    if (!chip) return;
+    const content = chipFor(status, batch);
+    chip.replaceChildren(...(content ? [content] : []));
   }
 
   function refreshActivityPanel(url) {
@@ -130,12 +141,15 @@
         const toggle = document.getElementById("pipeline-activity-toggle");
         const wasOpen =
           toggle && toggle.getAttribute("aria-expanded") === "true";
-        panel.outerHTML = html;
+        const hadFocus = toggle && document.activeElement === toggle;
+        // An older answer may have replaced the panel already.
+        const current = document.getElementById("pipeline-activity-panel");
+        if (!current) return;
+        current.outerHTML = html;
         bindActivityToggle();
-        if (wasOpen) {
-          const fresh = document.getElementById("pipeline-activity-toggle");
-          if (fresh) fresh.click();
-        }
+        const fresh = document.getElementById("pipeline-activity-toggle");
+        if (wasOpen) fresh?.click();
+        if (hadFocus) fresh?.focus();
       })
       .catch(() => {});
   }
@@ -145,26 +159,32 @@
     document.dispatchEvent(new CustomEvent("football:refresh"));
   }
 
-  function handleStatusTransition(status, btn) {
+  function reportResult(batch) {
+    const { outcome, refused } = batch;
+    if (refused.length) {
+      const [first] = refused;
+      const message =
+        refused.length === 1
+          ? `${first.league_name} ${first.season_label} wasn't updated. ${first.reason}`
+          : `${refused.length} leagues weren't updated. Pipeline activity says why.`;
+      window.Feedback?.toast(message, { variant: "warning", duration: 0 });
+    } else if (outcome === "success") {
+      window.Feedback?.toast("Pipeline refresh complete. Dashboard updated.", {
+        variant: "success",
+      });
+    } else {
+      window.Feedback?.toast("Pipeline finished with errors.", {
+        variant: "warning",
+      });
+    }
+    // Some leagues may have updated, even when others didn't.
+    if (outcome !== "failed") refreshDashboardPanel();
+  }
+
+  function handleStatusTransition(status, batch, btn) {
     if (wasRunning && !status.running) {
-      if (status.batch_outcome === "success") {
-        if (window.Feedback) {
-          Feedback.toast("Pipeline refresh complete. Dashboard updated.", {
-            variant: "success",
-          });
-        }
-        refreshDashboardPanel();
-      } else if (
-        status.batch_outcome === "failed" ||
-        status.batch_outcome === "partial"
-      ) {
-        if (window.Feedback) {
-          Feedback.toast("Pipeline finished with errors.", {
-            variant: "warning",
-          });
-        }
-      }
-      if (btn) btn.disabled = false;
+      if (batch) reportResult(batch);
+      btn.disabled = false;
     }
     wasRunning = status.running;
     if (status.last_success_at) {
@@ -178,28 +198,23 @@
     fetch(statusUrl, { headers: { Accept: "application/json" } })
       .then((r) => r.json())
       .then((status) => {
-        const quickOutcome =
-          !status.running && awaitingStart > 0
-            ? outcomeSince(status, lastRunId)
-            : null;
-        if (status.running || quickOutcome) {
+        const batch = status.running ? null : newBatch(status);
+        if (status.running || batch) {
+          // A run seen going: whatever finishes after it is news.
+          if (status.running && seenBatch === undefined) seenBatch = null;
           awaitingStart = 0;
-          if (quickOutcome && !status.batch_outcome) {
-            status.batch_outcome = quickOutcome;
-          }
         } else if (awaitingStart > 0) {
           // Not started yet: show it as starting and look again shortly.
+          if (seenBatch === undefined) seenBatch = batchId(status);
           awaitingStart -= 1;
           if (awaitingStart === 0) {
             wasRunning = false;
             btn.disabled = false;
             renderChip(status);
-            if (window.Feedback) {
-              Feedback.toast(
-                "The refresh hasn't started. Check the task worker is running.",
-                { variant: "warning" },
-              );
-            }
+            window.Feedback?.toast(
+              "The refresh hasn't started. Check the task worker is running.",
+              { variant: "warning" },
+            );
             return;
           }
           renderChip({ queued: true });
@@ -208,10 +223,10 @@
           }, POLL_INTERVAL_MS);
           return;
         }
-        renderChip(status);
+        renderChip(status, batch);
         refreshActivityPanel(btn.dataset.activityUrl);
-        handleStatusTransition(status, btn);
-        lastRunId = Math.max(lastRunId, newestRunId(status));
+        handleStatusTransition(status, batch, btn);
+        if (batch) seenBatch = batch.id;
         if (status.running) {
           pollTimer = setTimeout(() => {
             pollStatus(btn);
@@ -235,10 +250,15 @@
     pollStatus(btn);
   }
 
+  function fetchStatus(btn) {
+    return fetch(btn.dataset.statusUrl, {
+      headers: { Accept: "application/json" },
+    }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+  }
+
   function resetChipFromServer(btn) {
-    fetch(btn.dataset.statusUrl, { headers: { Accept: "application/json" } })
-      .then((r) => r.json())
-      .then(renderChip)
+    fetchStatus(btn)
+      .then((status) => renderChip(status))
       .catch(() => {
         renderChip({ running: false });
       });
@@ -272,11 +292,14 @@
       updateLastRefreshed(lastRefreshed.getAttribute("datetime"));
     }
 
-    fetch(btn.dataset.statusUrl, { headers: { Accept: "application/json" } })
-      .then((r) => r.json())
+    let clicked = false;
+
+    fetchStatus(btn)
       .then((status) => {
+        // After a click, the click's own look is the one that counts.
+        if (clicked) return;
+        seenBatch = batchId(status);
         wasRunning = status.running;
-        lastRunId = newestRunId(status);
         if (status.running) {
           btn.disabled = true;
           startPolling(btn);
@@ -284,9 +307,7 @@
       })
       .catch(() => {});
 
-    btn.addEventListener("click", () => {
-      btn.disabled = true;
-
+    function startRefresh() {
       fetch(btn.dataset.url, {
         method: "POST",
         headers: {
@@ -296,36 +317,47 @@
       })
         .then((r) => {
           if (r.status === 202) {
-            if (window.Feedback) {
-              Feedback.toast("Pipeline refresh started.", { variant: "info" });
-            }
+            window.Feedback?.toast("Pipeline refresh started.", {
+              variant: "info",
+            });
             startPolling(btn, true);
             return;
           }
           if (r.status === 409) {
-            if (window.Feedback) {
-              Feedback.toast("Pipeline is already running.", {
-                variant: "warning",
-              });
-            }
-            startPolling(btn);
+            window.Feedback?.toast("Pipeline is already running.", {
+              variant: "warning",
+            });
+            // It may still be waiting in the queue.
+            startPolling(btn, true);
             return;
           }
           btn.disabled = false;
           resetChipFromServer(btn);
-          if (window.Feedback) {
-            Feedback.toast(`Could not start refresh (HTTP ${r.status}).`, {
+          window.Feedback?.toast(
+            `Could not start refresh (HTTP ${r.status}).`,
+            {
               variant: "error",
-            });
-          }
+            },
+          );
         })
         .catch(() => {
           btn.disabled = false;
           resetChipFromServer(btn);
-          if (window.Feedback) {
-            Feedback.toast("Request failed.", { variant: "error" });
-          }
+          window.Feedback?.toast("Request failed.", { variant: "error" });
         });
+    }
+
+    btn.addEventListener("click", () => {
+      clicked = true;
+      btn.disabled = true;
+      renderChip({ queued: true });
+      // Look first: a run may have come and gone since the page was opened.
+      fetchStatus(btn)
+        .then((status) => {
+          if (!status.running) seenBatch = batchId(status);
+        })
+        .catch(() => {})
+        .then(startRefresh);
     });
   }
 
