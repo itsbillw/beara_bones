@@ -32,7 +32,7 @@ No stored data changes. No new settings, keys, services or costs. Nothing change
 - [ ] Backup taken and restore tested (if data changes): not needed, no data changes
 - [ ] New settings and keys added to live: there are none
 - [ ] Anyone affected has been told, using stakeholder-summary.md
-- [ ] Claude has listed the headlines of the live site's seasons, and you have read the odd ones
+- [ ] Claude has listed the headlines of the live site's seasons, and you have read the odd ones. Claude's half is done (2 January 2027, 08:05 UTC: 119 lines, 10 without games, as expected). Yours isn't yet
 
 ## Release steps
 
@@ -64,7 +64,7 @@ https://itsbillw.eu/data/preview.jpg?league=39&season=2026&show=race
 - **If you still don't see a football picture:** skip steps 9 and 10, so that nothing is posted. Still do step 8. Without step 9 there is no kept link, so leave out step 12. Do step 11 and tell Claude. The mascot twice means that the site can't draw: **don't go back for that.**
 - "This page wandered off" means that the new version isn't live: check step 6 again. "There is no such picture" means that the site has no figures for that league and season: tell Claude.
 
-**Step 8.** On your phone, open the football page. Press the Share button on a card (on a phone it may be only an icon). Wait for the picture in the menu, as the buttons move up if none comes. Then press **Copy link**, and paste the link into a new tab. Do this for "The season race", for "Attack vs defence", and, on the Team tab, for the club's own card. Each must open with that card's title just under the top bar.
+**Step 8.** On your phone, open the football page. Press the Share button on a card (on a phone it may be only an icon). Then press **Copy link**, and paste the link into a new tab. Do this for "The season race", for "Attack vs defence", and, on the Team tab, for the club's own card. Each must open with that card's title just under the top bar.
 
 **If you don't see that:** press Share and try once more. A wrong card twice: do "Rollback". Anything else, such as no Share button or a title in the wrong place: tell Claude, and skip steps 9 and 10. Step 12 then has no link to use, so leave it out too.
 
@@ -83,7 +83,7 @@ sudo journalctl -u beara-web --since today | grep "Link preview"
 ```
 
 - Healthy: lines such as `Link preview: drew race in 1.8 s`, each under 3 seconds.
-- A line with `stand-in` means that an app got the mascot. Ending in `(busy)`, `(slow)` or `(limit)`, it is normal when many pictures are asked for at once. Ending in `(failed)`, the site couldn't draw: tell Claude.
+- A line with `stand-in` means that whoever asked, an app or the Share menu, got the mascot. Ending in `(busy)`, `(slow)` or `(limit)`, it is normal when many pictures are asked for at once. Ending in `(failed)`, the site couldn't draw: tell Claude.
 - `Link preview: could not make the picture for league …` comes before each `(failed)` line, and belongs to it.
 - `Link preview: could not read a stored picture` means that a stored file is damaged. The site draws the picture again: nothing to do.
 - A slower drawing, or no lines at all: tell Claude.

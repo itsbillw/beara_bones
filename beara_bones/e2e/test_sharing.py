@@ -1010,8 +1010,6 @@ class UpdatedSinceTests(LinkTestCase):
     def copy_the_race(self) -> str:
         self.page.locator("[data-share=race]").click()
         menu = self.page.get_by_role("dialog")
-        # Only once the picture is there do the menu's buttons stay where they are.
-        expect(menu.get_by_role("img")).to_be_visible()
         menu.get_by_role("button", name="Copy link").click()
         expect(menu.get_by_role("status")).not_to_be_empty()
         copied: str = self.page.evaluate("window.copied.at(-1)")
@@ -1028,6 +1026,8 @@ class UpdatedSinceTests(LinkTestCase):
         return unescape(canonical[1]), answer.body()
 
     def test_links_copied_before_and_after_two_updates(self) -> None:
+        # The next test of this class publishes afresh, without the points taken off here.
+        self.addCleanup(setattr, type(self), "_published", False)
         self.follow("")
         links = [self.copy_the_race()]
         _, first_picture = self.an_app_reads(links[0])

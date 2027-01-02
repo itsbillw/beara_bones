@@ -26,7 +26,7 @@ These are later releases:
 
 We haven't seen how WhatsApp or Mastodon show the pictures, or how quickly the small computer that runs the site draws one. Only the Chrome kind of browser was tried.
 
-A picture already in somebody's chat can't be taken back, and shows the figures of the day it was made.
+A picture already in somebody's chat can't be taken back, and shows the figures as they were when it was made.
 
 ## If something looks wrong
 
