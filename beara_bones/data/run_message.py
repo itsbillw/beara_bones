@@ -19,6 +19,11 @@ GUIDE = "https://github.com/itsbillw/beara_bones/blob/main/docs/pipeline.md#when
 MOST_PARAGRAPHS = 5
 
 SHOWS_OURS = "The site still shows ours."
+UNCHANGED = "Nothing on the site has changed."
+NO_SEASON = (
+    "Nothing was accepted. We have no copy of this season, so it needs no ACCEPT_ words. "
+    "Check the league's number and the year, then type the line again without them."
+)
 WAITING = "Waiting won't mend this. Please ask Claude."
 NO_ACCEPT = "An empty answer can't be accepted."
 
@@ -33,6 +38,7 @@ class Refused:
     sentences: str
     night: int
     no_copy: bool = False  # the data file is left without the league-season
+    have_copy: bool = True  # False only when the file store is known to hold no copy of ours
 
     @property
     def damaged(self) -> bool:
@@ -44,6 +50,7 @@ class _Ending:
     row: int  # in the table of last paragraphs; the lowest is the most urgent
     alone: str  # the last paragraph of a message about one league
     short: str  # the same without the sentence that holds the web address
+    beside: str  # the short one, in a message whose command is for other leagues
 
 
 def _no_copy_sentence(many: bool, noun: str) -> str:
@@ -65,9 +72,12 @@ def _ending(refused: Refused, past: bool, nightly: bool) -> _Ending:
     """The first row of the table that fits."""
     night, empty = refused.night, refused.check == comparison.EMPTY
 
-    def row(number: int, alone: str, short: str | None = None) -> _Ending:
-        return _Ending(number, alone, alone if short is None else short)
+    def row(number: int, alone: str, short: str | None = None, beside: str | None = None) -> _Ending:
+        short = alone if short is None else short
+        return _Ending(number, alone, short, short if beside is None else beside)
 
+    if not refused.have_copy:  # only an accept run gets here: nothing else is refused without a copy
+        return row(2, NO_SEASON)
     if refused.damaged:
         # Every later download is refused too, so no night and no command can help.
         return row(0, f"{'' if past else _night_words(night)}{WAITING}")
@@ -86,26 +96,40 @@ def _ending(refused: Refused, past: bool, nightly: bool) -> _Ending:
         look = f"{start} Please look at what is missing"
         return row(4, f"{look}: {GUIDE}", f"{look}.")
     if not nightly:
-        short = "Nothing to do: tonight's update tries again."
+        short, beside = "Nothing to do: tonight's update tries again.", "Tonight's update tries again."
         if empty:
-            return row(5, f"{short} {NO_ACCEPT} After three nights, ask Claude.")
-        return row(5, f"{short} If a club has really left the league: {GUIDE}", short)
+            return row(5, f"{short} {NO_ACCEPT} After three nights, ask Claude.", beside=beside)
+        return row(5, f"{short} If a club has really left the league: {GUIDE}", short, beside)
     if night == 2:
         short = "This is the second night. It tries again tomorrow."
         if empty:
-            return row(6, f"{short} {NO_ACCEPT} If it goes on tomorrow, ask Claude.")
+            return row(6, f"{short} {NO_ACCEPT} If it goes on tomorrow, ask Claude.", beside=short)
         return row(6, f"{short} If a club has really left the league, or it goes on tomorrow: {GUIDE}", short)
-    short = "Nothing to do tonight: it tries again tomorrow."
+    short, beside = "Nothing to do tonight: it tries again tomorrow.", "It tries again tomorrow."
     if empty:
-        return row(7, f"{short} {NO_ACCEPT} After three nights, ask Claude.")
-    return row(7, f"{short} If a club has really left the league, or this goes on for three nights: {GUIDE}", short)
+        return row(7, f"{short} {NO_ACCEPT} After three nights, ask Claude.", beside=beside)
+    alone = f"{short} If a club has really left the league, or this goes on for three nights: {GUIDE}"
+    return row(7, alone, short, beside)
 
 
-def _rebuild(pasts: list[bool], noun: str) -> str:
-    """What to type, for the league-seasons without a copy. `pasts` says of each whether it is a past season."""
-    theirs = f"the {noun}" if len(pasts) > 1 else "the league"
+def _command_for(names: list[str], noun: str) -> str:
+    """The start of the command's paragraph where only some refused leagues lack a copy: whom it is for."""
+    if len(names) >= 5:
+        return f"For the {len(names)} {noun} with no copy in the data file: "
+    if len(names) == 1:
+        return f"For {names[0]}: "
+    return f"For {', '.join(names[:-1])} and {names[-1]}: "
+
+
+def _rebuild(pasts: list[bool], noun: str, names: list[str] | None = None) -> str:
+    """
+    What to type, for the league-seasons without a copy. `pasts` says of each whether it is a past season.
+    `names` holds theirs where other refused leagues have a copy, so that the command says whom it is for.
+    """
+    start = "When you can" if names is None else f"{_command_for(names, noun)}when you can"
+    theirs = "the league" if len(pasts) == 1 else f"the {noun}" if names is None else "them"
     text = (
-        "When you can, type this on the Pi: make rebuild-football. "
+        f"{start}, type this on the Pi: make rebuild-football. "
         f"It loads our stored copies again, and may bring {theirs} back. "
     )
     steps = "The steps, and what to do if a club has really left"
@@ -129,8 +153,8 @@ def refused_message(
     refused: list[Refused], *, others: int, fine: bool, nightly: bool, several_seasons: bool = False
 ) -> str:
     """
-    One message for all that a run refused. `others` counts the rest of the run, and `fine` says that none of
-    them failed and nothing failed to publish. `several_seasons` says the run had several seasons of a league.
+    One message for all that a run refused. `others` counts the rest of the run, and `fine` says that the run
+    published and that every one of them loaded. `several_seasons` says it had several seasons of a league.
     """
     pasts = {(one.league, one.season): is_past(one.league, one.season) for one in refused}
     found = [(one, _ending(one, pasts[one.league, one.season], nightly)) for one in refused]
@@ -142,11 +166,13 @@ def refused_message(
     # "seasons" where several of the refused ones are of one league.
     noun = "seasons" if len({one.league for one in refused}) < len(refused) else "leagues"
     rest = _others(others, several_seasons, any_no_copy) if fine and others else ""
-    rebuild = _rebuild([pasts[one.league, one.season] for one in to_rebuild], noun) if to_rebuild else ""
+    only_some = any_no_copy and not all_no_copy
+    names = [season_name(one.league, one.season) for one in to_rebuild] if only_some else None
+    rebuild = _rebuild([pasts[one.league, one.season] for one in to_rebuild], noun, names) if to_rebuild else ""
 
     if len(found) == 1:
         one, ending = found[0]
-        middle = _no_copy_sentence(False, noun) if one.no_copy else SHOWS_OURS
+        middle = _no_copy_sentence(False, noun) if one.no_copy else SHOWS_OURS if one.have_copy else UNCHANGED
         last = ending.alone
         if rebuild:
             last = f"{'' if pasts[one.league, one.season] else _night_words(one.night)}{rebuild}"
@@ -161,14 +187,14 @@ def refused_message(
     shared = len({ending.alone for _, ending in found}) == 1
     for one, ending in found[:MOST_PARAGRAPHS]:
         text = f"{season_name(one.league, one.season)}: {one.sentences}"
-        if any_no_copy and not all_no_copy:
+        if only_some:
             text += f" {_no_copy_sentence(False, noun) if one.no_copy else SHOWS_OURS}"
         if rebuild and one in to_rebuild:
             # No ending of its own but the night: the command at the foot says what to do.
             night = "" if pasts[one.league, one.season] else _night_words(one.night)
             text += f" {night}".rstrip()
         elif rebuild or not shared:
-            text += f" {ending.short}"
+            text += f" {ending.beside if rebuild else ending.short}"
         paragraphs.append(text)
     if len(found) > MOST_PARAGRAPHS:
         paragraphs.append(f"And {len(found) - MOST_PARAGRAPHS} more.")
@@ -188,12 +214,15 @@ def failure_message(
     trigger: str,
     failed: dict[tuple[int, int], str],
     pairs: list[tuple[int, int]],
-    publish_failed: bool,
+    loaded: int,
+    published: bool,
+    without_copy: set[tuple[int, int]],
     nightly: bool,
 ) -> str:
     """
     The one message about what failed in a run: what was refused in its own words, then the plain alert
-    for any other failure.
+    for any other failure. `loaded` counts the league-seasons that loaded, and `published` says that this
+    run published them. `without_copy` holds those that the file store is known to have no copy of.
     """
     refused: list[Refused] = []
     for run in PipelineRun.objects.filter(batch_id=batch_id, status=PipelineRun.Status.FAILED).order_by("id"):
@@ -208,6 +237,7 @@ def failure_message(
                 reason(run),
                 nights_refused(run.league_id, run.season_year, run.pull_id),
                 not_put_back(run),
+                (run.league_id, run.season_year) not in without_copy,
             )
         )
     if not refused:
@@ -217,7 +247,8 @@ def failure_message(
     message = refused_message(
         refused,
         others=len(pairs) - len(refused),
-        fine=not other and not publish_failed,
+        # Fine or updated only if the site has their new download: all of them loaded, and this run published.
+        fine=published and loaded == len(pairs) - len(refused),
         nightly=nightly,
         several_seasons=len({league for league, _ in pairs}) < len(pairs),
     )

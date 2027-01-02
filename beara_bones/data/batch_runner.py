@@ -69,6 +69,7 @@ class BatchRunner:
     # This run's results so far; run() starts them again.
     _report: BatchReport = field(default_factory=BatchReport, init=False)
     _failed: dict[Pair, str] = field(default_factory=dict, init=False)
+    _without_copy: set[Pair] = field(default_factory=set, init=False)  # refused, and we are known to have none
     _pairs: list[Pair] = field(default_factory=list, init=False)  # all of them, skipped ones too
     _to_run: list[Pair] = field(default_factory=list, init=False)
     _batch_id: uuid.UUID = field(default_factory=uuid.uuid4, init=False)
@@ -109,7 +110,7 @@ class BatchRunner:
             if not pairs:
                 raise NothingToRun
             self._pairs, self._batch_id = pairs, uuid.uuid4()
-            self._report, self._failed = BatchReport(), {}
+            self._report, self._failed, self._without_copy = BatchReport(), {}, set()
             self.published, self._publish_failed = None, False
             # The status panel reads the batch size and id from the lock; 0 until the pulls are found.
             batch_id = str(self._batch_id)
@@ -149,7 +150,10 @@ class BatchRunner:
             self._failed[pair] = str(exc)
             self._report.failed.append(pair)
             self.stdout.write(self.style.ERROR(f"{self.name} failed for {label}:\n{exc}"))
-            return Attempt(pair, "failed", str(exc), exc.result if isinstance(exc, stages.GatesFailed) else None)
+            result = exc.result if isinstance(exc, stages.GatesFailed) else None
+            if result is not None and not result.have_copy:
+                self._without_copy.add(pair)
+            return Attempt(pair, "failed", str(exc), result)
         self._report.count(*pair, outcome)
         if self._verbose or outcome == "differ":
             self.stdout.write(f"{label}: {detail}")
@@ -198,6 +202,11 @@ class BatchRunner:
 
     def finish(self) -> str:
         """The last step: print the report and tell; the summary line, or CommandError if anything failed."""
+        if not self.check_only:
+            # First, so that no trouble below, in the closing note or elsewhere, can swallow it.
+            if self._failed:
+                self._tell_what_failed()
+            self._tell_what_is_over()
         for heading, lines in self._report.grouped():
             self._warn(heading)
             for line in lines:
@@ -206,10 +215,6 @@ class BatchRunner:
         if self.closing_note:
             summary += f"; {self.closing_note()}"
         self.stdout.write(summary)
-        if not self.check_only:
-            if self._failed:
-                self._tell_what_failed()
-            self._tell_what_is_over()  # before any error below, so that other trouble doesn't swallow it
         if self._failed:
             raise CommandError(f"{len(self._failed)} league-season(s) failed")
         if self._publish_failed:
@@ -224,7 +229,9 @@ class BatchRunner:
                 trigger=self.trigger,
                 failed=self._failed,
                 pairs=self._pairs,
-                publish_failed=self._publish_failed,
+                loaded=self._report.loaded,
+                published=self.published is not None and self.published.published,
+                without_copy=self._without_copy,
                 nightly=self.nightly,
             )
         except Exception:  # the alert matters more than its words

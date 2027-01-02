@@ -61,6 +61,9 @@ class StageResult:
     pull_id: str | None = None
     rows_under_test: Rows = field(default_factory=list, repr=False)
     empty: bool = False  # the API returned no fixtures (and no errors): nothing to check or load
+    # False only for a refused pull when the file store is known to hold no copy of ours, which can happen
+    # when the owner types numbers to accept. True also when we couldn't look.
+    have_copy: bool = True
 
     @property
     def passed(self) -> bool:
@@ -229,7 +232,9 @@ def run_league_season(
             _load_our_copy(league, season, ours, db_path, run_id)
             if missing := _not_put_back(league, season, db_path):
                 refused.append(missing)
-        return StageResult(league, season, source, games, False, refused, timings, pull_id=pull.pull_id)
+        return StageResult(
+            league, season, source, games, False, refused, timings, pull_id=pull.pull_id, have_copy=have_copy
+        )
 
     if not any(page.get("response") for page in pull.pages):
         # No fixtures and no API errors (the extractor fails on those): the API has no data for this

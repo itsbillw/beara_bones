@@ -512,6 +512,22 @@ def test_a_season_that_we_never_had_is_never_said_to_be_missing(monkeypatch, tmp
     assert sources == []
 
 
+@pytest.mark.parametrize(("have", "have_copy"), [(None, False), (_games(380, 161), True)])
+def test_a_refused_accept_says_whether_we_have_a_copy(monkeypatch, tmp_path, have, have_copy):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12, 3), have=have)
+    assert h.run(accept=Accept(13)).have_copy is have_copy
+
+
+def test_a_copy_that_could_not_be_looked_up_is_not_said_to_be_missing(monkeypatch, tmp_path):
+    h = _comparing(monkeypatch, tmp_path, comes=_games(12, 3), have=_games(380, 161))
+
+    def away(*args, **kwargs):
+        raise ConnectionError("no answer")
+
+    monkeypatch.setattr(h.client, "list_objects", away)
+    assert h.run(accept=Accept(13)).have_copy is True
+
+
 def test_a_data_file_that_cannot_be_asked_counts_as_lacking_our_copy(monkeypatch, tmp_path, caplog):
     h = _comparing(monkeypatch, tmp_path, comes=_games(12), have=_games(380))
 

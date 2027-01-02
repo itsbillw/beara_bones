@@ -35,6 +35,11 @@ BROKEN = f"Our copy couldn't be read ({DAMAGED}). The new download has 12 games,
 BROKEN_EMPTY = f"The new download is empty, and our copy couldn't be read ({DAMAGED})."
 UNDER = "The new download has 12 games, and you accepted no fewer than 171."
 SHOWS = "The site still shows ours."
+UNCHANGED = "Nothing on the site has changed."
+NO_SEASON = (
+    "Nothing was accepted. We have no copy of this season, so it needs no ACCEPT_ words. "
+    "Check the league's number and the year, then type the line again without them."
+)
 NO_COPY = (
     "The Pi's football data file has no copy of this league, and none could be loaded into it. "
     "This league may be missing from the site, now or after the next update."
@@ -78,8 +83,9 @@ def _refused(
     sentences: str = FEWER,
     night: int = 1,
     no_copy: bool = False,
+    have_copy: bool = True,
 ) -> Refused:
-    return Refused(league, season, check, sentences, night, no_copy)
+    return Refused(league, season, check, sentences, night, no_copy, have_copy)
 
 
 def _empty(**kwargs: Any) -> Refused:
@@ -231,6 +237,15 @@ class OneLeagueTests(TestCase):
             _message(refused, nightly=False), _one(sentences, "Waiting won't mend this. Please ask Claude.")
         )
 
+    def test_an_accept_run_for_a_season_without_a_copy(self) -> None:
+        for check, sentences in (
+            (comparison.UNDER_ACCEPTED, UNDER),
+            (comparison.EMPTY, "The new download is empty."),
+        ):
+            with self.subTest(check):
+                refused = _refused(check=check, sentences=sentences, have_copy=False)
+                self.assertEqual(_message(refused, nightly=False), _one(sentences, NO_SEASON, middle=UNCHANGED))
+
     def test_the_league_of_ireland_has_a_season_of_one_year(self) -> None:
         self.assertEqual(_message(_refused(357)), _one(FEWER, FIRST, name="League of Ireland 2026"))
 
@@ -304,6 +319,11 @@ class NoCopyTests(TestCase):
         quote = " ".join(line.lstrip("> ") for line in part.splitlines() if line.startswith(">"))
         self.assertTrue(quote)
         self.assertIn(quote, _message(_refused(no_copy=True)).replace("\n\n", " "))
+
+
+def _after_name(sentence: str) -> str:
+    """The sentence as it reads after "For <league>: "."""
+    return sentence[0].lower() + sentence[1:]
 
 
 class SeveralTests(TestCase):
@@ -420,8 +440,64 @@ class SeveralTests(TestCase):
             _message(*refused, others=1),
             "2 leagues weren't updated. The other league was updated.\n\n"
             f"Championship 2026/27: {FEWER} {NO_COPY} This is night 3.\n\n"
-            f"Premier League 2026/27: {FEWER} {SHOWS} Nothing to do tonight: it tries again tomorrow.\n\n"
-            f"{REBUILD} the league back. {LATER} {STEPS}",
+            f"Premier League 2026/27: {FEWER} {SHOWS} It tries again tomorrow.\n\n"
+            f"For Championship 2026/27: {_after_name(REBUILD)} the league back. {LATER} {STEPS}",
+        )
+
+    def test_by_hand_the_others_wait_for_tonight(self) -> None:
+        self.assertEqual(
+            _message(_refused(39), _refused(40, no_copy=True), nightly=False),
+            "2 leagues weren't updated.\n\n"
+            f"Championship 2026/27: {FEWER} {NO_COPY}\n\n"
+            f"Premier League 2026/27: {FEWER} {SHOWS} Tonight's update tries again.\n\n"
+            f"For Championship 2026/27: {_after_name(REBUILD)} the league back. {LATER} {STEPS}",
+        )
+
+    def test_an_empty_answer_among_others_without_a_copy(self) -> None:
+        self.assertEqual(
+            _message(_empty(league=39), _refused(40, no_copy=True)),
+            "2 leagues weren't updated.\n\n"
+            f"Championship 2026/27: {FEWER} {NO_COPY}\n\n"
+            f"Premier League 2026/27: {EMPTY} {SHOWS} It tries again tomorrow.\n\n"
+            f"For Championship 2026/27: {_after_name(REBUILD)} the league back. {LATER} {STEPS}",
+        )
+
+    def test_the_night_stays_with_the_others(self) -> None:
+        message = _message(_refused(39, night=2), _refused(40, no_copy=True)).split("\n\n")
+        self.assertEqual(
+            message[2], f"Premier League 2026/27: {FEWER} {SHOWS} This is the second night. It tries again tomorrow."
+        )
+
+    def test_two_to_four_without_a_copy_are_named(self) -> None:
+        for leagues, names in (
+            ((40, 61), "Championship 2026/27 and Ligue 1 2026/27"),
+            ((40, 61, 135), "Championship 2026/27, Ligue 1 2026/27 and Serie A 2026/27"),
+            ((40, 61, 78, 135), "Championship 2026/27, Ligue 1 2026/27, Bundesliga 2026/27 and Serie A 2026/27"),
+        ):
+            with self.subTest(leagues):
+                refused = [_refused(39)] + [_refused(league, no_copy=True) for league in leagues]
+                self.assertEqual(
+                    _message(*refused).split("\n\n")[-1],
+                    f"For {names}: {_after_name(REBUILD)} them back. {LATER} {STEPS}",
+                )
+
+    def test_five_or_more_without_a_copy_are_counted(self) -> None:
+        refused = [_refused(39)] + [_refused(league, no_copy=True) for league in (40, 61, 78, 135, 140, 357)]
+        message = _message(*refused).split("\n\n")
+        self.assertIn("And 2 more.", message)
+        self.assertEqual(
+            message[-1],
+            f"For the 6 leagues with no copy in the data file: {_after_name(REBUILD)} them back. {LATER} {STEPS}",
+        )
+
+    def test_seasons_of_one_league_without_a_copy(self) -> None:
+        years = (2010, 2011, 2012, 2013, 2014)
+        refused = [_refused(39)] + [_refused(39, year, no_copy=True) for year in years]
+        self.assertEqual(
+            _message(*refused).split("\n\n")[-1],
+            f"For the 5 seasons with no copy in the data file: {_after_name(REBUILD)} them back. "
+            "If not, please ask Claude: a past season isn't tried again by itself. "
+            f"The steps, and what to do if a club has really left: {G}",
         )
 
     def test_current_and_past_without_a_copy(self) -> None:
@@ -680,6 +756,10 @@ class CommandMessageTests(TestCase):
             failures = [GateFailure(comparison.TOOL, comparison.FEWER_GAMES, FEWER)]
         if answer == "no copy":
             failures.append(GateFailure(comparison.TOOL, comparison.NOT_PUT_BACK, "No copy."))
+        if answer == "empty":
+            return StageResult(
+                league, season, Source.API, 0, False, pull_id=_pull(self.now, league, season), empty=True
+            )
         result = StageResult(
             league, season, Source.API, 380, not failures, failures, pull_id=_pull(self.now, league, season)
         )
@@ -736,6 +816,56 @@ class CommandMessageTests(TestCase):
         self.publishes = False
         (message,) = self.night(1, l39="refused")
         self.assertEqual(message, _one(FEWER, FIRST))
+
+    def test_an_accept_run_for_a_season_without_a_copy(self) -> None:
+        look = f"Nothing was accepted. Before you try again, please look at what is missing: {G}"
+        for check, sentences, have_copy, middle, ending in (
+            (comparison.UNDER_ACCEPTED, UNDER, False, UNCHANGED, NO_SEASON),
+            (comparison.EMPTY, "The new download is empty.", False, UNCHANGED, NO_SEASON),
+            (comparison.UNDER_ACCEPTED, UNDER, True, SHOWS, look),
+        ):
+            with self.subTest(check, have_copy=have_copy):
+                failures = [GateFailure(comparison.TOOL, check, sentences)]
+                result = StageResult(39, 2026, Source.API, 12, False, failures, have_copy=have_copy)
+                self.stage.side_effect = GatesFailed(result)
+                self.sent.clear()
+                options = ["--league", "39", "--season", "2026", "--accept-games", "171"]
+                with self.assertRaises(CommandError):
+                    call_command("run_football_pipeline", *options, stdout=StringIO())
+                self.assertEqual(self.sent, [_one(sentences, ending, middle=middle)])
+
+    def test_no_league_is_called_fine_or_updated_when_nothing_was_published(self) -> None:
+        head = "Premier League 2026/27 wasn't updated."
+        for answer, middle in (("refused", SHOWS), ("no copy", NO_COPY)):
+            with self.subTest(answer):
+                PipelineRun.objects.all().delete()
+                (message,) = self.night(1, l39=answer, l140="empty")
+                self.assertEqual(message.split("\n\n")[:2], [head, f"{FEWER} {middle}"])
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT count(*) FROM serving.publish_log")
+            self.assertEqual(cursor.fetchone(), (0,))
+
+    def test_no_league_is_called_fine_or_updated_when_one_had_no_data(self) -> None:
+        head = "Premier League 2026/27 wasn't updated."
+        for answer, middle in (("refused", SHOWS), ("no copy", NO_COPY)):
+            with self.subTest(answer):
+                PipelineRun.objects.all().delete()
+                (message,) = self.night(1, leagues=(39, 140, 40), l39=answer, l40="empty")
+                self.assertEqual(message.split("\n\n")[:2], [head, f"{FEWER} {middle}"])
+
+    def test_the_owner_is_told_before_the_closing_note(self) -> None:
+        self.night(1, l39="refused")
+        with patch("football.gates.run_freshness", side_effect=RuntimeError("no data file")):
+            for day, answers, start in (
+                (2, {39: "refused"}, "Premier League 2026/27 wasn't updated."),
+                (3, {}, "Premier League 2026/27 is updating again."),
+            ):
+                self.now, self.answers = _at(day, 23, 45), answers
+                self.sent.clear()
+                with self.assertRaisesMessage(RuntimeError, "no data file"):
+                    call_command("run_football_pipeline", "--scheduled", "--league", "39", stdout=StringIO())
+                self.assertEqual(len(self.sent), 1)
+                self.assertTrue(self.sent[0].startswith(start), self.sent[0])
 
     def test_a_run_of_several_seasons(self) -> None:
         (message,) = self.night(1, "--season", "2026", "--season", "2019", leagues=(39,), l39="refused")

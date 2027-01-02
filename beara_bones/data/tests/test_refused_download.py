@@ -182,6 +182,27 @@ class RefusedDownloadTests(TransactionTestCase):
         self.download({39: self.full(39), 140: changed})
         self.assertEqual(self.sent, ["Premier League 2025/26 is updating again."])
 
+    def test_an_accept_line_for_a_season_without_a_copy(self) -> None:
+        for comes, sentences in (
+            (12, "The new download has 12 games, and you accepted no fewer than 171."),
+            (0, "The new download is empty."),
+        ):
+            with self.subTest(comes=comes):
+                self.answers = {39: self.full(39)[:comes]}
+                self.sent.clear()
+                options = ["--league", "39", "--season", str(SEASON), "--accept-games", "171"]
+                with self.assertRaisesMessage(CommandError, "1 league-season(s) failed"):
+                    call_command("run_football_pipeline", *options, stdout=StringIO())
+                self.assertEqual(
+                    self.sent,
+                    [
+                        "Premier League 2025/26 wasn't updated.\n\n"
+                        f"{sentences} Nothing on the site has changed.\n\n"
+                        "Nothing was accepted. We have no copy of this season, so it needs no ACCEPT_ words. "
+                        "Check the league's number and the year, then type the line again without them."
+                    ],
+                )
+
     def test_the_line_that_compare_download_gives_is_accepted(self) -> None:
         self.download({39: self.full(39), 140: self.full(140)})
         smaller = self.full(39)[:300]
