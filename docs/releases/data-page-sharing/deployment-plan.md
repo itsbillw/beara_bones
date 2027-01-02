@@ -88,16 +88,16 @@ sudo journalctl -u beara-web --since today | grep "Link preview"
 - `Link preview: could not read a stored picture` means that a stored file is damaged. The site draws the picture again: nothing to do.
 - A slower drawing, or no lines at all: tell Claude.
 
-**Step 12, the next morning.** Take the link you kept in step 9. Change `/data?` in it to `/data/preview.jpg?` and open it. The date on the picture should be newer than the one from step 7. If it isn't, tell Claude. It is no reason to go back, and nothing else waits for this.
+**Step 12, the next morning.** Take the link you kept in step 9. Change `/data?` in it to `/data/preview.jpg?`. Open it, then reload the page: your phone may have kept yesterday's picture, as it does for 24 hours. The date on the picture should then be newer than the one from step 7. If it isn't, tell Claude. It is no reason to go back, and nothing else waits for this.
 
-| Check                  | Healthy                                       | Actual |
-| ---------------------- | --------------------------------------------- | ------ |
-| 7. The picture address | A football picture, not the mascot            |        |
-| 8. Three copied links  | Each opens on its card                        |        |
-| 9. WhatsApp            | The right card, and today's leader            |        |
-| 10. Mastodon           | The right card, and today's leader            |        |
-| 11. Drawing time       | Under 3 seconds                               |        |
-| 12. Next morning       | Yesterday's link, a picture with a newer date |        |
+| Check                  | Healthy                                     | Actual |
+| ---------------------- | ------------------------------------------- | ------ |
+| 7. The picture address | A football picture, not the mascot          |        |
+| 8. Three copied links  | Each opens on its card                      |        |
+| 9. WhatsApp            | The right card, and today's leader          |        |
+| 10. Mastodon           | The right card, and today's leader          |        |
+| 11. Drawing time       | Under 3 seconds                             |        |
+| 12. Next morning       | After a reload, a picture with a newer date |        |
 
 ## Watch for
 
@@ -154,6 +154,8 @@ It takes about 20 to 40 minutes, and then the Pi's own time. After 22:45 Spain t
 **How you know the rollback worked:** the football page opens, the code at the bottom is no longer NEW, the cards have no Share button, and the address in step 7 says "This page wandered off". Your phone may keep the old picture for five minutes: wait, then reload.
 
 **What is lost by rolling back:** the Share buttons, opening on a card, and the pictures. No stored data. Links already sent still open the football page on the right league and season. A picture that is already in somebody's chat can't be taken back.
+
+Going back also takes out the rule in `CLAUDE.md` that lets Claude's helpers build several tasks side by side, as it came with this release. Tell Claude: "Put back the rule about building side by side in CLAUDE.md."
 
 ## Afterwards
 

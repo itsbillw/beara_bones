@@ -603,6 +603,45 @@
   display: none;
 }
 
+/* On a low screen the menu may fit neither under its button nor above it. It then goes beside it, and where there
+   is no room there either, it gets a smaller picture. */
+@media (max-height: 48rem) {
+  .fd-share-menu {
+    max-height: calc(100dvh - 1rem);
+    overflow: hidden auto;
+    position-try-fallbacks:
+      flip-block,
+      left span-all,
+      --fd-share-small,
+      flip-block --fd-share-small;
+  }
+
+  .fd-share-menu:popover-open {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fd-share-menu > :not(.fd-share-picture) {
+    flex: none;
+  }
+
+  .fd-share-menu > .fd-share-picture {
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  /* The message's room is there from the start, so that the buttons stay where they are when it comes. */
+  .fd-share-box[hidden] + .fd-share-said {
+    min-height: calc(2lh + 0.7rem);
+  }
+}
+
+/* As high as the room that it has. A menu too low for a picture to be of use doesn't fit. */
+@position-try --fd-share-small {
+  min-height: 15.5rem;
+  max-height: calc(100% - 0.3rem); /* the gap to the button */
+}
+
 .fd-share-head {
   margin: 0.25rem 0.5rem 0.4rem;
   color: var(--color-text-muted);
@@ -633,6 +672,7 @@
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: contain;
 }
 
 .fd-share-item {

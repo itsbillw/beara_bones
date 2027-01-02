@@ -12,7 +12,7 @@ from urllib.parse import parse_qsl, urlsplit
 from data.serving_payload import published_version
 from playwright.sync_api import FloatRect, Locator, Route, expect
 
-from .test_sharing import NOT_STARTED, RATINGS, LinkTestCase
+from .test_sharing import FRAMES, NOT_STARTED, RATINGS, LinkTestCase
 
 CARDS = {
     "race": "The season race",
@@ -704,6 +704,91 @@ class ShareMenuTests(LinkTestCase):
                             self.assertGreaterEqual(box["height"], 44)
                             expect(self.item(name)).to_be_in_viewport(ratio=1)
                         self.page.keyboard.press("Escape")
+        self.assertNoBrowserErrors()
+
+    def assert_whole(self, card: str, part: str) -> FloatRect:
+        """All of the menu is on the screen, and no part of it is cut off. Returns where its picture is."""
+        self.page.evaluate(FRAMES)
+        self.still("Copy link")
+        menu, size = self.menu.bounding_box(), self.page.viewport_size
+        assert menu is not None and size is not None
+        with self.subTest(card, part=part, size=size):
+            self.assertGreaterEqual(min(menu["x"], menu["y"]), 0)
+            self.assertLessEqual(menu["x"] + menu["width"], size["width"])
+            self.assertLessEqual(menu["y"] + menu["height"], size["height"])
+            self.assertTrue(self.menu.evaluate("menu => menu.scrollHeight <= menu.clientHeight"), "cut off")
+        picture = self.menu.locator(".fd-share-picture").bounding_box()
+        assert picture is not None
+        return picture
+
+    def test_all_of_the_menu_shows_on_a_low_screen(self) -> None:
+        """A phone held sideways, a small laptop and a phone held upright; wherever on the screen the button is."""
+        self.page.add_init_script(APPS)
+        self.no_preview()
+        # The least height of the picture. It is 158 pixels high where there is room.
+        for width, height, least in ((568, 320, 100), (844, 390, 158), (1366, 650, 158), (390, 664, 80)):
+            self.follow("", width)
+            self.page.set_viewport_size({"width": width, "height": height})
+            self.everything_in()
+            for card in ("race", "game-state", "records"):
+                for place in (100, height // 2, height - 50):
+                    self.button(card).evaluate(
+                        """(button, place) => scrollBy({
+                            top: button.getBoundingClientRect().top - place, behavior: "instant",
+                        })""",
+                        place,
+                    )
+                    self.open_menu(card)
+                    expect(self.menu.get_by_text("How your link will look")).to_be_visible()
+                    self.assertGreaterEqual(self.assert_whole(card, "open")["height"], least - 1)
+                    before = self.still("Copy link")
+                    self.press_at(before)
+                    expect(self.menu.get_by_role("status")).to_have_text(LATEST)
+                    self.assert_whole(card, "copied")
+                    after = self.still("Copy link")  # in its place, so that a double click can't press another
+                    self.assertAlmostEqual(after["y"], before["y"], delta=1)
+                    self.page.keyboard.press("Escape")
+                    expect(self.menu).to_have_count(0)
+        self.assertNoBrowserErrors()
+
+    def test_on_a_computer_s_screen_the_menu_keeps_its_size_and_place(self) -> None:
+        self.no_preview()
+        self.follow("", 1280)
+        self.page.set_viewport_size({"width": 1280, "height": 800})
+        self.everything_in()
+        for card in ("race", "game-state", "records"):
+            self.open_menu(card)
+            picture = self.assert_whole(card, "open")
+            self.assert_menu_by(card, 1280)
+            self.assertAlmostEqual(picture["width"], 302, delta=1)
+            self.assertAlmostEqual(picture["height"], 302 * 630 / 1200, delta=1)
+            expect(self.page.locator(".fd-share-said")).to_have_css("height", "0px")
+            self.page.keyboard.press("Escape")
+            expect(self.menu).to_have_count(0)
+        self.assertNoBrowserErrors()
+
+    def test_the_picture_and_the_address_box_on_a_low_screen(self) -> None:
+        self.page.add_init_script(APPS)
+        self.page.add_init_script(REFUSE_COPIES["refused"])
+        for placed in (True, False):
+            for width, height in ((568, 320), (844, 390)):
+                if not placed:
+                    self.page.add_init_script(NO_PLACING)
+                self.follow("", width)
+                self.page.set_viewport_size({"width": width, "height": height})
+                self.everything_in()
+                if not placed:
+                    self.page.add_style_tag(content=NOT_PLACED)
+                self.open_menu("race")
+                picture = self.menu.get_by_role("img")
+                expect(picture).to_be_visible()
+                expect(picture).to_have_css("object-fit", "contain")  # all of it, and never squeezed
+                room, shown = self.assert_whole("race", "open"), picture.bounding_box()
+                self.assertEqual(shown, room)
+                self.press("Copy link")
+                expect(self.menu.get_by_role("textbox")).to_be_focused()
+                room, shown = self.assert_whole("race", "with the box"), picture.bounding_box()
+                self.assertEqual(shown, room)
         self.assertNoBrowserErrors()
 
     def test_a_browser_that_cannot_place_menus(self) -> None:

@@ -1,5 +1,6 @@
 """Tests of the data app: api caching."""
 
+import re
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -8,6 +9,7 @@ from django.urls import reverse
 from data.models import League
 
 from .helpers import _page, _publish, _row
+from .test_previews import another_publish
 
 
 class ApiCachingTests(TestCase):
@@ -63,6 +65,20 @@ class ApiCachingTests(TestCase):
         before = self.client.get(url, params)["ETag"]
         with patch("data.http_cache.published_version", return_value=10**9):
             self.assertNotEqual(self.client.get(url, params)["ETag"], before)
+
+    def test_the_season_s_etag_begins_with_the_page_s_update(self) -> None:
+        """The scripts take the update's number from it when they load a season (season/controls.js)."""
+        url, params = self._urls()[0]
+        for updates in range(2):
+            with self.subTest(updates=updates):
+                if updates:
+                    another_publish()
+                update = re.search(r'data-update="(\d+)"', self.client.get("/data").content.decode())
+                assert update is not None
+                etag = self.client.get(url, params)["ETag"]
+                self.assertRegex(etag, rf'^"{update[1]}-')
+                unchanged = self.client.get(url, params, HTTP_IF_NONE_MATCH=etag)
+                self.assertEqual((unchanged.status_code, unchanged["ETag"]), (304, etag))
 
     def test_a_deploy_changes_the_etag(self) -> None:
         url, params = self._urls()[0]

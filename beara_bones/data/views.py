@@ -76,9 +76,13 @@ def _int_param(request: HttpRequest, name: str, default: int | None) -> int | No
 
 
 def _league_season(request: HttpRequest) -> tuple[int | None, int | None]:
+    """The league and season to show, read as in a link, so that the page and its tags agree."""
     default_league, default_season = league_season_defaults()
-    league_id = _int_param(request, "league", default_league)
-    season = _int_param(request, "season", default_season if league_id == default_league else None)
+    league_id, season = (plain_number(request.GET.get(word)) for word in ("league", "season"))
+    if league_id is None:
+        league_id = default_league
+    if season is None and league_id == default_league:
+        season = default_season
     if season is None and league_id is not None:
         season = latest_season(league_id) or default_season
     return league_id, season

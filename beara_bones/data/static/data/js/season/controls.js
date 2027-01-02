@@ -123,8 +123,12 @@ function loadSeason(params) {
   fetch(`${root.dataset.seasonUrl}?${params.toString()}`, {
     headers: { Accept: "application/json" },
   })
-    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-    .then((data) => {
+    .then(async (r) => {
+      if (!r.ok) throw r.status;
+      const data = await r.json();
+      // The update: api_etag in data/http_cache.py.
+      const tag = /^(W\/)?"([1-9]\d*)-/.exec(r.headers.get("ETag"));
+      if (tag) root.dataset.update = tag[2];
       const url = plain(window.location.href);
       params.forEach((value, key) => {
         url.searchParams.set(key, value);

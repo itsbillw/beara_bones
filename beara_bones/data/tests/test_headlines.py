@@ -21,7 +21,7 @@ from data import how_it_works
 from data.headlines import Words, words_for
 from data.management.commands.list_headlines import headlines_of
 from data.models import PipelineRun
-from data.serving_payload import elo_history, season_payload
+from data.serving_payload import elo_history, published_version, season_payload
 from data.share_link import CARDS, read_link
 from football.testing import FIXED_LISTS, story_pages
 
@@ -480,6 +480,9 @@ class PublishedWordsTests(TestCase):
 
     # ------------------------------------------------------------- the page
 
+    def assert_picture(self, html: str, address: str) -> None:
+        self.assertIn(f'<meta property="og:image" content="http://testserver{escape(address)}" />', html)
+
     def assert_words(self, html: str, title: str, description: str, alt: str) -> None:
         self.assertIn(f"<title>{escape(title)}</title>", html)
         self.assertIn(f'content="{escape(description)}"', html)
@@ -492,12 +495,14 @@ class PublishedWordsTests(TestCase):
         found = words("league=39&season=2025&show=race", season_payload(39, 2025), updated=updated)
         self.assertEqual(found.title, "The season race: Premier League 2025/26")
         self.assert_words(html, found.title, found.description, found.alt)
+        self.assert_picture(html, f"/data/preview.jpg?league=39&season=2025&show=race&v={published_version()}")
 
     def test_a_season_without_games_and_the_home_page_keep_their_own(self) -> None:
         empty = self.client.get("/data?league=39&season=1999&show=race").content.decode()
         self.assertIn("<title>itsbillw - Football data</title>", empty)
         self.assertIn('content="An animated season race,', empty)
         self.assertIn(f'<meta property="og:image:alt" content="{MASCOT_ALT}" />', empty)
+        self.assert_picture(empty, "/static/home/images/og-card.png")
         home = self.client.get("/").content.decode()
         self.assertIn(f'<meta property="og:image:alt" content="{MASCOT_ALT}" />', home)
         self.assertNotIn("Football data:", home)

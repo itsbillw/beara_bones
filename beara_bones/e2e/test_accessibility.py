@@ -14,7 +14,7 @@ from axe_playwright_python.sync_playwright import Axe
 from playwright.sync_api import expect
 
 from .test_fixtures_card import StoryTestCase
-from .test_share_menu import APPS, REFUSE_COPIES
+from .test_share_menu import APPS, MASCOT, NO_PREVIEW, PREVIEW, REFUSE_COPIES
 from .test_smoke import GOLDEN_LEAGUE, GOLDEN_SEASON, BrowserTestCase
 from .test_table import dock
 
@@ -129,3 +129,33 @@ class ShareMenuAccessibilityTests(StoryTestCase, AxeTestCase):
             menu.get_by_role("button", name="Copy link", exact=True).click()
             expect(menu.get_by_role("textbox")).to_be_visible()
             self.check(f"the Share menu with its box at {width}")
+
+    def test_the_share_menu_without_a_picture(self) -> None:
+        self._seed_season()
+        self.context.add_init_script(APPS)
+        self.context.route(PREVIEW, lambda route: route.fulfill(**MASCOT))
+        for width, height in ((1280, 900), (390, 900), (568, 320)):  # the last is a phone held sideways
+            self.page.set_viewport_size({"width": width, "height": height})
+            self.visit("/data?league=39&season=2025")
+            self.page.locator("[data-share=race]").click()
+            expect(self.page.get_by_role("dialog").get_by_text(NO_PREVIEW)).to_be_visible()
+            self.check(f"the Share menu without a picture at {width}")
+
+
+class LinkAccessibilityTests(StoryTestCase, AxeTestCase):
+    def test_a_page_opened_by_a_link(self) -> None:
+        """At an earlier matchweek, on the race and on the table; and on a card of the Team tab."""
+        self._seed_season()
+        for width in (1280, 390):
+            self.page.set_viewport_size({"width": width, "height": 900})
+            for card, words, latest in (
+                ("race", "show=race&week=6&by=position&clubs=top", 2),
+                ("table", "show=table&week=3&table=away", 2),
+                ("rating", "view=team&team=1&show=rating", 0),
+            ):
+                self.visit(f"/data?league=39&season=2025&{words}")
+                title = self.page.locator(f"section[data-card={card}] h2, h4[data-card={card}]")
+                expect(title).to_be_focused()
+                expect(title).to_contain_text("Premier League 2025/26")
+                expect(self.page.locator("[data-show-latest]:visible")).to_have_count(latest)
+                self.check(f"a link to {card} at {width}")

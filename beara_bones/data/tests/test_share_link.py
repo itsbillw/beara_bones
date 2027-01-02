@@ -175,9 +175,22 @@ class LinkPageTests(TestCase):
             ("/data?show=race", f"/data?{BASE}&show=race"),
             ("/data?utm_source=x", "/data"),
             ("/data?show=nonsense&view=team&team=999", "/data"),
+            ("/data?league=40", "/data?league=40&season=2025"),
         ):
             with self.subTest(path):
                 self.assert_address(path, canonical)
+
+    def test_a_league_and_season_are_read_as_in_a_link(self) -> None:
+        """What isn't a plain number isn't there, for the page and for its canonical address alike."""
+        for odd in ("%2040", "40%20", "%2B40", "4_0", "\u0664\u0660", "9" * 19, "forty", ""):
+            with self.subTest(league=odd):
+                self.assert_address(f"/data?league={odd}", "/data")
+                self.assertEqual(self.client.get(f"/data?league={odd}").context["league_id"], 39)
+                self.assertEqual(self.client.get(f"/data/api/season?league={odd}").json()["league"]["id"], 39)
+        for odd in ("%202024", "2_024", "9" * 19):
+            with self.subTest(season=odd):
+                self.assert_address(f"/data?league=40&season={odd}", "/data?league=40&season=2025")
+                self.assertEqual(self.client.get(f"/data?league=40&season={odd}").context["season"], 2025)
 
     def test_the_page_tells_its_scripts_what_a_link_needs(self) -> None:
         """The update's number, also when a season without games is open: another may be picked from it."""
@@ -242,6 +255,9 @@ class LinkPageTests(TestCase):
         for query in (
             "league=999999999999999999999",
             "league=39&season=999999999999999999999",
+            f"league={'9' * 18}&season={'9' * 18}",
+            "league=-999999999999&season=-1",
+            "league=%2039&season=%202025",
             "team=abc",
             "view=team&team=abc",
             "week[]=1",

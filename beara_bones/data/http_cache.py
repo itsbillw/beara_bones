@@ -21,6 +21,7 @@ from .serving_payload import published_version
 
 
 def api_etag(request: HttpRequest, *args: Any, **kwargs: Any) -> str:
+    """The publish's number comes first: the page's script reads it there (static/data/js/season/controls.js)."""
     path = zlib.crc32(request.get_full_path().encode())
     return f"{published_version() or 0}-{football_dashboard_cache_version()}-{release_id()}-{path:08x}"
 

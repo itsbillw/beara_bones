@@ -8,12 +8,13 @@ from collections.abc import Callable
 from functools import partial
 from html import unescape
 from typing import Any
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from data.cache_utils import invalidate_football_dashboard_cache
 from data.headlines import words_for
 from data.preview_facts import Games, facts_for
-from data.serving_payload import season_payload
+from data.serving_payload import published_version, season_payload
 from data.share_link import LINK_WORDS, read_link
 from data.tests.test_share_link import ADDRESSES
 from django.db import connection
@@ -46,6 +47,7 @@ CLUB_LINKS = (("", "club"), ("&show=finish", "finish"), ("&show=position", "posi
 NOT_STARTED = "/data?league=78&season=2025"
 LEADER = "Brighton & Hove Albion"  # of BASE; the Team tab shows the leader until somebody picks a club
 
+SEASONS = re.compile(r"/data/api/season\?")
 RATINGS = re.compile(r"/data/api/elo\?")
 TABLES = re.compile(r"/data/api/season/tables\?")
 HEAD_TO_HEAD = re.compile(r"/data/api/h2h\?")
@@ -1024,6 +1026,119 @@ class UpdatedSinceTests(LinkTestCase):
         answer = self.page.request.get(unescape(picture[1]))
         self.assertEqual(answer.headers["content-type"], "image/jpeg")
         return unescape(canonical[1]), answer.body()
+
+    def press_share(self) -> tuple[str, bytes]:
+        """Press the race's Share button. Returns the link's update, and the picture the menu then shows."""
+        with self.page.expect_response(re.compile(r"/data/preview\.jpg\?")) as answer:
+            self.page.locator("[data-share=race]").click()
+        address, picture = answer.value.url, answer.value.body()
+        shown = self.page.get_by_role("dialog").get_by_role("img")
+        expect(shown).to_be_visible()
+        expect(shown).to_have_attribute("src", address.removeprefix(self.live_server_url))
+        self.page.keyboard.press("Escape")
+        update = parse_qs(urlsplit(self.copy_the_race()).query)["v"]
+        self.page.keyboard.press("Escape")
+        self.assertEqual(parse_qs(urlsplit(address).query)["v"], update)
+        return update[0], picture
+
+    def refresh(self) -> None:
+        """What the page is told when the owner's own pipeline run has finished (data/js/pipeline_status.js)."""
+        with self.page.expect_response(SEASONS):
+            self.page.evaluate("document.dispatchEvent(new CustomEvent('football:refresh'))")
+        expect(self.page.locator("#fd.is-loading")).to_have_count(0)
+
+    def points(self) -> str:
+        row = self.page.locator("#fd-table tbody tr", has_text=LEADER)
+        return row.locator(".fd-col-pts").inner_text()
+
+    def test_a_page_that_stays_open_shares_the_latest_update(self) -> None:
+        """After the owner's own run, and after picking a season."""
+        for why in ("a refresh", "a season"):
+            with self.subTest(why):
+                type(self)._published = False  # afresh, without the points taken off by the last test
+                self.addCleanup(setattr, type(self), "_published", False)
+                self.follow("")
+                points, (update, picture) = self.points(), self.press_share()
+                self.assertEqual(update, str(published_version()))
+                update_with_two_points_off(LEADER)
+                if why == "a refresh":
+                    self.refresh()
+                else:
+                    self.pick(40, 2024)
+                    self.pick(39, 2025)
+                self.assertNotEqual(self.points(), points)
+                now, redrawn = self.press_share()
+                self.assertEqual(now, str(published_version()))
+                self.assertNotEqual(now, update)
+                self.assertNotEqual(redrawn, picture)
+        self.assertNoBrowserErrors()
+
+    def test_a_season_that_the_browser_kept_still_names_its_update(self) -> None:
+        """The server then only says that nothing changed, and the browser takes the season from its own store."""
+        self.addCleanup(setattr, type(self), "_published", False)
+        self.follow("")
+        update_with_two_points_off(LEADER)
+        self.pick(40, 2024)
+        self.pick(39, 2025)
+        self.page.evaluate("document.getElementById('fd').dataset.update = '1'")
+        with patch("data.views.season_payload", wraps=season_payload) as built:
+            self.pick(40, 2024)
+            built.assert_not_called()
+            link = self.copy_the_race()
+            self.pick(78, 2023)  # which the browser doesn't have
+            built.assert_called()
+        self.assertIn(f"league=40&season=2024&show=race&v={published_version()}", link)
+        self.assertNoBrowserErrors()
+
+    def test_an_answer_that_names_no_update_keeps_the_number(self) -> None:
+        """The web server writes W/ before the tag of an answer that it compresses (docs/deployment.md)."""
+        self.follow("")
+        number = self.page.locator("#fd").get_attribute("data-update")
+        answer: dict[str, Any] = {}
+
+        def changed(route: Route) -> None:
+            response = route.fetch()
+            headers = {name: value for name, value in response.headers.items() if name != "etag"}
+            route.fulfill(response=response, headers=headers | answer["headers"], body=answer.get("body"))
+
+        self.page.route(SEASONS, changed)
+        for tag, expected in (
+            ('W/"712-5-abc-1"', "712"),
+            (None, "712"),
+            ('"712"', "712"),
+            ('"0-5-abc-1"', "712"),
+            ('"abc-713-5"', "712"),
+            ('"714-5-abc-1"', "714"),
+        ):
+            with self.subTest(tag):
+                answer["headers"] = {} if tag is None else {"etag": tag}
+                self.refresh()
+                self.assertIn(f"&v={expected}", self.copy_the_race())
+                self.page.keyboard.press("Escape")
+        self.assertNotEqual(number, "714")
+        self.assertNoBrowserErrors()
+        # A season that isn't taken into use leaves the number of the one on the screen.
+        answer.update(headers={"etag": '"715-5-abc-1"'}, body="half a sea")
+        self.refresh()
+        self.assertIn("&v=714", self.copy_the_race())
+
+    def test_a_late_answer_brings_its_own_number(self) -> None:
+        """The link's update is always that of the figures on the screen, also when two seasons cross on the way."""
+        self.follow("")
+        held = self.hold(SEASONS)
+        for league in ("40", "39"):
+            with self.page.expect_request(SEASONS):
+                self.page.locator("#fd-league").select_option(league)
+            self.page.evaluate(FRAMES)  # the request is held a moment later
+        for place, tag in ((1, "801"), (0, "800")):
+            with self.page.expect_response(SEASONS):
+                answer = held[place].fetch()
+                held[place].fulfill(response=answer, headers=answer.headers | {"etag": f'"{tag}-5-abc-1"'})
+            self.page.evaluate(FRAMES)
+        self.everything_in()
+        words = parse_qs(urlsplit(self.copy_the_race()).query)
+        self.assertIn((words["league"], words["v"]), ((["40"], ["800"]), (["39"], ["801"])))
+        self.assertNoBrowserErrors()
 
     def test_links_copied_before_and_after_two_updates(self) -> None:
         # The next test of this class publishes afresh, without the points taken off here.

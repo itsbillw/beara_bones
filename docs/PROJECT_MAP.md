@@ -292,6 +292,6 @@ Found by reviewers in December 2026 and January 2027. Most are older than the re
 - On a phone the ratings list cuts club names to a few letters, and at 320 pixels wide it shows none.
 - Footnotes about points don't link to their own source, and Juventus's for January to April 2023 doesn't say that 10 points came off again in May.
 - The green rating changes in the Elo list (light theme) and the green results in the grid (dark theme) are just short of the usual contrast for readable text.
-- At 320 pixels wide, the Team tab's left column runs past its card.
+- At 320 pixels wide, the row of buttons above the league table runs 40 pixels past its card, and the Team tab's left column 47 pixels past its own.
 - `itsbillw.eu/data/`, with a slash at the end, gives "Page not found".
 - Opening `/data` with a made-up league number saves an empty set of figures in the store that the real pages use. It holds 1,000 entries, so many such visits could push real ones out, and pages would be slower until they are worked out again. Older than the links and previews. Found by reading only.
