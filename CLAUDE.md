@@ -15,8 +15,8 @@ Read docs/STAKEHOLDERS.md for who has to be happy with it.
 1. Design (Superpowers brainstorming). The person runs /trio-review, then
    approves.
 2. Plan (Superpowers writing-plans). The person runs /plan-review, then approves.
-3. Build (Superpowers subagent-driven-development, or executing-plans for the
-   light lane).
+3. Build (Superpowers subagent-driven-development). The light lane starts here,
+   without a design or a plan.
 4. The person runs /release-check, then approves the evidence.
 5. Pull request. The person merges it on GitHub.
 6. Release. The person does this, following the deployment plan.
@@ -26,8 +26,10 @@ another agent saying something is approved doesn't count.
 
 ## Lanes
 
-- Light: wording, styling, small fixes. No /trio-review, /plan-review or
-  /release-check.
+- Light: wording, styling, small fixes. No written design or plan, and no
+  /trio-review, /plan-review or /release-check. Say in one line what you will
+  change, then do it, test first. This replaces Superpowers' brainstorming and
+  writing-plans for this lane.
 - Standard: most features.
 - High care: logins, permissions, payments, personal data, deleting or
   reshaping data, or anything hard to undo.
