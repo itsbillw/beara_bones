@@ -236,11 +236,7 @@ export function renderTeam() {
       el(
         "div",
         { class: "fd-team-insight" },
-        el("h4", {
-          class: "fd-subhead",
-          "data-card": "finish",
-          text: "Projected finish",
-        }),
+        chartHead("finish", "Projected finish"),
         el("div", { id: "fd-team-proj" }),
       ),
       el(
@@ -255,13 +251,7 @@ export function renderTeam() {
 
   const cols = el("div", { class: "fd-team-cols" });
   const left = el("div", { class: "fd-team-col fd-team-col--fill" });
-  left.appendChild(
-    el("h4", {
-      class: "fd-subhead",
-      "data-card": "position",
-      text: "League position",
-    }),
-  );
+  left.appendChild(chartHead("position", "League position"));
   left.appendChild(positionSparkline(id));
   left.appendChild(el("h4", { class: "fd-subhead", text: "Last ten" }));
   left.appendChild(formTiles(stats.results.slice(-10), id));
@@ -281,15 +271,26 @@ export function renderTeam() {
     el(
       "div",
       { class: "fd-team-elo" },
-      el("h4", {
-        class: "fd-subhead",
-        "data-card": "rating",
-        text: "Elo rating, every stored season",
-      }),
+      chartHead("rating", "Elo rating, every stored season"),
       el("div", { id: "fd-team-elo" }),
     ),
   );
   renderTeamElo();
+}
+
+/* With a Share button like the card's own. */
+function chartHead(card, text) {
+  const button = /** @type {HTMLElement} */ (
+    root.querySelector(".fd-share:not([aria-busy])").cloneNode(true)
+  );
+  button.dataset.share = card;
+  button.setAttribute("aria-label", `Share ${text}`);
+  return el(
+    "div",
+    { class: "fd-subhead-row" },
+    el("h4", { class: "fd-subhead", "data-card": card, text }),
+    button,
+  );
 }
 
 function statTile(label, value, note, extra) {
@@ -541,6 +542,7 @@ root.addEventListener("click", (event) => {
   if (!btn || !root.contains(btn)) return;
   if (btn.matches("[data-row-h2h]") && hasSelection()) return;
   state.h2hOpponent = Number(btn.dataset.h2h || btn.dataset.rowH2h);
+  state.h2hPicked = true;
   const select = /** @type {HTMLSelectElement} */ (
     document.getElementById("fd-h2h-select")
   );
@@ -559,6 +561,7 @@ function h2hPanel(id, stats) {
   const model = state.model;
   if (state.h2hOpponent === null) {
     const next = stats.upcoming[0];
+    state.h2hPicked = false;
     state.h2hOpponent = next
       ? next.home === id
         ? next.away
@@ -577,6 +580,7 @@ function h2hPanel(id, stats) {
   select.value = String(state.h2hOpponent);
   select.addEventListener("change", () => {
     state.h2hOpponent = Number(select.value);
+    state.h2hPicked = true;
     loadH2h();
     settle();
   });

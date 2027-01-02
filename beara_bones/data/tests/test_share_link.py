@@ -179,6 +179,19 @@ class LinkPageTests(TestCase):
             with self.subTest(path):
                 self.assert_address(path, canonical)
 
+    def test_the_page_tells_its_scripts_what_a_link_needs(self) -> None:
+        """The update's number, also when a season without games is open: another may be picked from it."""
+        for query in ("", f"?{BASE}&show=race&v=1", "?league=39&season=1999"):
+            with self.subTest(query):
+                response = self.client.get(f"/data{query}")
+                self.assertContains(response, f'data-update="{published_version()}"')
+                self.assertContains(response, 'data-page-url="/data"')
+                self.assertContains(response, 'data-preview-url="/data/preview.jpg"')
+
+    def test_a_fault_costs_the_link_its_update_and_not_the_page(self) -> None:
+        with patch("data.views.published_version", side_effect=ValueError("made up")), self.assertLogs("data.views"):
+            self.assertContains(self.client.get("/data"), 'data-update=""')
+
     def test_noindex_only_for_a_part_of_the_page(self) -> None:
         club = season_payload(39, 2025)["teams"][0]["id"]
         tag = '<meta name="robots" content="noindex">'

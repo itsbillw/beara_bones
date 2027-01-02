@@ -49,6 +49,34 @@ document.querySelectorAll("[data-show-latest]").forEach((btn) => {
   });
 });
 
+let failures = 0; // in a row
+
+// Captured: the fixtures card stops the second click of a double click.
+root.addEventListener(
+  "click",
+  async (event) => {
+    const button = /** @type {Element} */ (event.target).closest(
+      "[data-share]:not([aria-busy])",
+    );
+    if (!button) return;
+    button.setAttribute("aria-busy", "true");
+    try {
+      (await import("./share.js")).openShare(button);
+      failures = 0;
+    } catch (error) {
+      console.error(error);
+      window.Feedback?.toast(
+        failures++
+          ? "Still couldn't open that. Check your connection, then reload the page."
+          : "Couldn't open that just now. Please try again.",
+        { variant: "warning" },
+      );
+    }
+    button.removeAttribute("aria-busy");
+  },
+  true,
+);
+
 const picker = /** @type {HTMLFormElement} */ (
   document.getElementById("fd-picker")
 );

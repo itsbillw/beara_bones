@@ -490,6 +490,198 @@
   gap: 0.5rem;
 }
 
+.fd-share {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 5.25rem;
+  height: 2.35rem;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--fd-card);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  touch-action: manipulation; /* a double tap doesn't zoom */
+  /* With reduced motion everything fades for an instant (base_style.css), and Tab passed this by meanwhile. */
+  transition: none;
+}
+
+.fd-share:hover,
+.fd-share[aria-expanded="true"] {
+  background: var(--color-hover-bg-strong);
+}
+
+/* The menu is on its way. */
+.fd-share[aria-busy="true"] {
+  cursor: progress;
+}
+
+.fd-share[aria-busy="true"] .bi {
+  animation: fd-pulse 1.4s infinite;
+}
+
+/* It does nothing before the script is there. */
+.fd:not(.is-ready) .fd-share,
+/* Before the first game these cards have nothing to show. */
+.is-unplayed
+  :is(
+    [data-share="race"],
+    [data-share="position"],
+    [data-share="attack-defence"],
+    [data-share="grid"]
+  ) {
+  visibility: hidden;
+}
+
+/* On a computer it is in the card's corner, after the other buttons. The keyboard comes to it first. */
+@media (min-width: 721px) {
+  .fd-card-head {
+    display: grid;
+    grid-template-columns: minmax(12rem, 1fr) auto auto;
+    row-gap: 0;
+  }
+
+  .fd-card-head > div:first-child {
+    display: contents;
+  }
+
+  .fd-card-head > div:first-child > * {
+    grid-column: 1;
+  }
+
+  .fd-card-head > :nth-child(2) {
+    grid-area: 1 / 2 / span 2;
+    justify-content: flex-end;
+  }
+
+  .fd-card-head > div:first-child > .fd-share {
+    grid-area: 1 / 3 / span 2;
+  }
+}
+
+/* Phones: a square with the icon, at the end of the title's row, and the card's words under both. */
+@media (max-width: 720px) {
+  .fd-card-head > div:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+    align-items: center;
+    flex-basis: 100%;
+  }
+
+  .fd-card-head > div:first-child > :not(.fd-card-title, .fd-share) {
+    grid-column: 1 / -1;
+  }
+
+  .fd-share {
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.05rem;
+  }
+
+  .fd-share-word {
+    display: none;
+  }
+}
+
+/* ---------- The Share menu (season/share.js) ---------- */
+
+.fd-share-menu {
+  width: min(20rem, calc(100vw - 2.75rem));
+  padding: 0.5rem;
+  border-radius: 14px;
+}
+
+.fd-share-menu [hidden] {
+  display: none;
+}
+
+.fd-share-head {
+  margin: 0.25rem 0.5rem 0.4rem;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* As big as the picture from the start, so that the buttons below stay where they are. */
+.fd-share-picture {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1200 / 630;
+  margin-bottom: 0.4rem;
+  border-radius: var(--radius-md);
+  background: var(--color-hover-bg);
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+  overflow: hidden;
+}
+
+.fd-share-picture p {
+  margin: 0;
+}
+
+.fd-share-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fd-share-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+
+.fd-share-item:hover {
+  background: var(--color-hover-bg);
+}
+
+.fd-share-item:focus-visible {
+  outline-offset: -2px;
+}
+
+.fd-share-box {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.fd-share-box input {
+  min-width: 0;
+  height: 2.75rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.fd-share-said {
+  margin: 0;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.fd-share-said:empty {
+  padding: 0;
+}
+
 .fd-seg {
   display: inline-flex;
   padding: 3px;
@@ -968,11 +1160,12 @@
 }
 
 .fd-table-message {
+  display: none;
   position: absolute;
 }
 
-.fd-table-message:not(:has(+ .is-waiting)) {
-  display: none;
+.fd-table-message:has(+ .is-waiting) {
+  display: block;
 }
 
 .fd-table tbody tr {
@@ -1345,9 +1538,9 @@ tr.fd-zone--rel .fd-col-pos {
 .fd-fix-head {
   display: grid;
   grid-template:
-    "title tag nav" auto
-    "sub sub jump" minmax(2.75rem, auto)
-    / auto minmax(5.5rem, 1fr) minmax(0, 30rem);
+    "title tag nav share" auto
+    "sub sub jump jump" minmax(2.75rem, auto)
+    / auto minmax(5.5rem, 1fr) minmax(0, 30rem) auto;
   column-gap: 0.75rem;
   align-items: center;
   margin-bottom: 0.25rem;
@@ -1355,6 +1548,10 @@ tr.fd-zone--rel .fd-col-pos {
 
 .fd-fix-head .fd-card-title {
   grid-area: title;
+}
+
+.fd-fix-head .fd-share {
+  grid-area: share;
 }
 
 .fd-fix-head .fd-card-sub {
@@ -1548,14 +1745,19 @@ tr.fd-zone--rel .fd-col-pos {
 @media (max-width: 719px) {
   .fd-fix-head {
     grid-template:
-      "title title" auto
-      "nav nav" auto
-      "tag sub" auto
-      "jump jump" auto
-      / auto minmax(0, 1fr);
+      "title title share" auto
+      "nav nav nav" auto
+      "tag sub sub" auto
+      "jump jump jump" auto
+      / auto minmax(0, 1fr) auto;
     column-gap: 0;
     align-items: baseline;
     margin-bottom: 0.5rem;
+  }
+
+  .fd-fix-head .fd-card-title,
+  .fd-fix-head .fd-share {
+    align-self: center;
   }
 
   .fd-fix-nav {
@@ -1784,7 +1986,39 @@ tr.fd-zone--rel .fd-col-pos {
   color: var(--color-text-muted);
 }
 
-.fd-team-col > .fd-subhead:first-child {
+.fd-team-body {
+  container-type: inline-size;
+}
+
+/* A chart's heading and its Share button, which doesn't make the row any higher than its neighbours. On the
+   narrowest phones the column is wider than the card, and the row isn't. */
+.fd-subhead-row {
+  display: flex;
+  max-width: 100cqw;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.fd-subhead-row .fd-subhead {
+  margin: 0;
+}
+
+.fd-subhead-row .fd-share {
+  margin-block: -0.5rem;
+}
+
+@media (min-width: 721px) {
+  .fd-subhead-row .fd-share {
+    width: 4.75rem;
+    height: 1.75rem;
+    font-size: 0.8rem;
+  }
+}
+
+.fd-team-col > .fd-subhead:first-child,
+.fd-team-col > .fd-subhead-row:first-child {
   margin-top: 0;
 }
 
@@ -2835,7 +3069,8 @@ tr.fd-zone--rel .fd-col-pos {
   margin-bottom: 0.5rem;
 }
 
-.fd-team-insight > .fd-subhead:first-child {
+.fd-team-insight > .fd-subhead:first-child,
+.fd-team-insight > .fd-subhead-row:first-child {
   margin-top: 0;
 }
 

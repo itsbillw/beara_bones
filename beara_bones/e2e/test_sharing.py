@@ -71,10 +71,8 @@ UNDER_THE_HEADER = f"""title => {{
 }}"""
 
 
-class OpeningALinkTests(StoryTestCase):
-    """The page opens on the card that the link names, set as it says, and stays there until somebody touches it."""
-
-    # --- Helpers ---------------------------------------------------------------
+class LinkTestCase(StoryTestCase):
+    """What the tests of links share."""
 
     def follow(self, adds: str, width: int = 1280, base: str = BASE) -> None:
         """Open a link, as from a chat."""
@@ -137,6 +135,10 @@ class OpeningALinkTests(StoryTestCase):
         self.page.mouse.move(200, 400)
         self.page.mouse.wheel(0, by)
         self.page.wait_for_function("y => Math.abs(scrollY - y) < 2", arg=before + by)
+
+
+class OpeningALinkTests(LinkTestCase):
+    """The page opens on the card that the link names, set as it says, and stays there until somebody touches it."""
 
     # --- Landing ---------------------------------------------------------------
 

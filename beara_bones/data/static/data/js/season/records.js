@@ -1,5 +1,5 @@
 import { state } from "./state.js";
-import { clear, dateFmt, el, fmt, teamButton } from "./dom.js";
+import { clear, dateFmt, el, fmt, shareable, teamButton } from "./dom.js";
 
 /* Each record's label and how its value reads; a match record without a note. */
 const RECORDS = {
@@ -18,7 +18,9 @@ const RECORDS = {
 export function renderRecords() {
   const model = state.model;
   const list = clear(document.getElementById("fd-records"));
-  if (!model.played.length || !model.records.length) {
+  const any = model.played.length && model.records.length;
+  shareable("records", any);
+  if (!any) {
     list.appendChild(
       el("li", {
         class: "fd-muted",

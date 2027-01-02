@@ -121,25 +121,31 @@ def _word_tags(link: ShareLink, payload: dict[str, Any], version: int | None, re
 
 def link_tags(payload: dict[str, Any], request: HttpRequest) -> dict[str, Any]:
     """The page's tags for the link that was opened: its canonical address, noindex, its words, its picture's
-    address, and what the scripts open.
+    address, and what the scripts open. Also the latest update's number, which the Share menu puts in its links.
 
     A fault leaves today's tags (home/context_processors.py), never a broken page, and the owner is told. A fault
     in the words leaves the rest of the link as it is, so that it still opens on its card.
     """
+    update: dict[str, Any] = {}
     try:
         version = published_version()
+        update = {"update": version}
         found = read_link(request.GET, payload, version)
         if found is None:
-            return {}
+            return update
         link, _ = found
         address = request.build_absolute_uri(request.path)
         if names_the_page(request.GET, link):
             address = f"{address}?{link.query()}"
-        tags = {"canonical_url": address, "noindex": link.names_a_part(), "link_state": page_state(link, payload)}
+        tags = update | {
+            "canonical_url": address,
+            "noindex": link.names_a_part(),
+            "link_state": page_state(link, payload),
+        }
     except Exception:
         logger.exception("Could not read what a link to the football page shows")
         page_failed(request)
-        return {}
+        return update
     try:
         return tags | _word_tags(link, payload, version, request)
     except Exception:

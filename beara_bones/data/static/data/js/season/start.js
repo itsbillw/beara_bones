@@ -44,10 +44,14 @@ export function init(data, link = {}) {
 
   state.model = buildModel(data);
   state.projection = null;
+  root.classList.toggle("is-unplayed", !lastIndex());
   if (link.by) setRaceMode(link.by);
   if (link.clubs) setRaceGroup(link.clubs);
   if (link.table) setTableView(link.table);
-  if (link.against) state.h2hOpponent = link.against;
+  if (link.against) {
+    state.h2hOpponent = link.against;
+    state.h2hPicked = true;
+  }
   const htButton = document.querySelector('[data-table-view="ht"]');
   htButton.hidden = !state.model.hasHt;
   if (!state.model.hasHt && state.tableView === "ht") {

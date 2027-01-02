@@ -181,6 +181,13 @@ export function pct(part, whole) {
   return whole ? `${Math.round((part / whole) * 100)}%` : "–";
 }
 
+/* A card with nothing to show has no Share button, only its space. */
+export function shareable(card, on) {
+  root.querySelector(`[data-share="${card}"]`).style.visibility = on
+    ? ""
+    : "hidden";
+}
+
 /* Press one button of a group. */
 function press(group, value) {
   document.querySelectorAll(`[${group}]`).forEach((b) => {
@@ -191,7 +198,7 @@ function press(group, value) {
 export function setRaceMode(mode) {
   state.raceMode = mode;
   press("data-race-mode", mode);
-  document.getElementById("fd-race-title").nextElementSibling.textContent =
+  document.getElementById("fd-race-sub").textContent =
     mode === "position"
       ? "League position after every matchweek, with the table zones behind. Hover a line for the result behind each step."
       : "Every team's points, matchweek by matchweek. Hover a line for the result behind each step.";

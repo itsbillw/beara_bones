@@ -529,7 +529,8 @@ class FixturesCardTests(StoryTestCase):
         card = self.open(40, 2025)
         prev, pick, next_, jump = (card.locator(f"#fd-fixtures-{name}") for name in ("prev", "pick", "next", "jump"))
         self.page.locator(".fd-table-card button:visible").last.focus()
-        for control in (prev, pick, next_, jump, card.locator("#fd-fixtures-list button").first):
+        share, first_club = card.get_by_role("button", name="Share"), card.locator("#fd-fixtures-list button").first
+        for control in (share, prev, pick, next_, jump, first_club):
             self.page.keyboard.press("Tab")
             expect(control).to_be_focused()
         next_.focus()
@@ -784,8 +785,9 @@ class TopTilesTests(StoryTestCase):
         self.assertNotEqual(link.evaluate("e => getComputedStyle(e).outlineStyle"), "none")
         self.page.keyboard.press("Enter")
         self.jumped()
-        self.page.keyboard.press("Tab")
-        expect(card.locator("#fd-fixtures-prev")).to_be_focused()
+        for control in (card.get_by_role("button", name="Share"), card.locator("#fd-fixtures-prev")):
+            self.page.keyboard.press("Tab")
+            expect(control).to_be_focused()
         self.assertNoBrowserErrors()
 
     def test_no_tile_contradicts_the_card(self) -> None:

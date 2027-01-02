@@ -13,6 +13,7 @@ from axe_playwright_python.sync_playwright import Axe
 from playwright.sync_api import expect
 
 from .test_fixtures_card import StoryTestCase
+from .test_share_menu import APPS, REFUSE_COPIES
 from .test_smoke import GOLDEN_LEAGUE, GOLDEN_SEASON, BrowserTestCase
 from .test_table import dock
 
@@ -109,3 +110,21 @@ class RatingsAccessibilityTests(StoryTestCase, AxeTestCase):
             self.visit("/data?league=39&season=2025&view=team&team=11")
             expect(self.page.locator("#fd-elo-seasons")).to_have_text("Championship seasons shown: 2024/25.")
             self.check(f"the Team tab of 39/2025 at {width}")
+
+
+class ShareMenuAccessibilityTests(StoryTestCase, AxeTestCase):
+    def test_the_share_menu(self) -> None:
+        """With its picture, and with the box for a browser that won't copy."""
+        self._seed_season()
+        self.context.add_init_script(REFUSE_COPIES["refused"])
+        self.context.add_init_script(APPS)
+        for width in (1280, 390):
+            self.page.set_viewport_size({"width": width, "height": 900})
+            self.visit("/data?league=39&season=2025")
+            self.page.locator("[data-share=race]").click()
+            menu = self.page.get_by_role("dialog")
+            expect(menu.get_by_role("img")).to_be_visible()
+            self.check(f"the Share menu at {width}")
+            menu.get_by_role("button", name="Copy link", exact=True).click()
+            expect(menu.get_by_role("textbox")).to_be_visible()
+            self.check(f"the Share menu with its box at {width}")

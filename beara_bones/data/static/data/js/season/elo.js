@@ -5,6 +5,7 @@ import {
   currentView,
   el,
   pathFor,
+  shareable,
   svg,
   teamButton,
   yearDateFmt,
@@ -48,6 +49,7 @@ export function loadElo() {
 /* A message in place of the ratings, over an empty row for each club that will have one, so that the cards below
    stay put when they come. Nobody is rated before a game. */
 function sayInstead(text) {
+  shareable("ratings", false);
   clear(document.getElementById("fd-elo")).append(
     el("li", { class: "fd-muted", text }),
     ...currentTable()
@@ -130,6 +132,7 @@ function renderElo() {
     : "Team strength from every result in this league since " +
       data.seasons[0].label +
       ", weighted by margin and opponent. 1500 is average; change is over this season.";
+  shareable("ratings", true);
   rows.sort((a, b) => b.end - a.end);
   const hi = rows[0].end,
     lo = rows[rows.length - 1].end;
@@ -216,6 +219,7 @@ function drawTeamElo() {
   clear(box);
   const data = ratingsHere();
   const t = data?.teams[String(state.team)];
+  shareable("rating", t?.series.length);
   if (!t?.series.length) {
     saySeasons("", false);
     box.appendChild(

@@ -1,5 +1,14 @@
 import { state } from "./state.js";
-import { append, clear, el, fmt, ordinal, points, svg } from "./dom.js";
+import {
+  append,
+  clear,
+  el,
+  fmt,
+  ordinal,
+  points,
+  shareable,
+  svg,
+} from "./dom.js";
 import { currentTable, lastIndex } from "./model.js";
 import { tableTeamButton } from "./table.js";
 import { deductionText } from "./table_model.js";
@@ -13,6 +22,7 @@ export function scheduleProjection(eloReady) {
   const sub = document.getElementById("fd-proj-sub");
   const box = clear(document.getElementById("fd-proj"));
   const early = model.played.length < model.ids.length / 2;
+  shareable("projection", false);
   sub.textContent = "";
   box.className = "fd-proj";
   box.appendChild(
@@ -277,6 +287,7 @@ function renderProjection(proj, waiting) {
     proj.sim &&
     el("p", { class: "fd-proj-scroll", text: "scroll for chances" });
   if (!waiting) clear(box);
+  shareable("projection", !waiting);
   box.className = `fd-proj${waiting ? " is-waiting" : prior ? "" : " is-unrated"}`;
   append(box, [
     hint,
@@ -345,6 +356,7 @@ export function renderTeamProjection() {
   clear(box);
   const proj = state.projection;
   const id = state.team;
+  shareable("finish", proj);
   if (!proj) {
     box.appendChild(
       el("p", {

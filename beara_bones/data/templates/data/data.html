@@ -26,7 +26,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="fd" id="fd" data-season-url="{% url 'data:season_api' %}" data-tables-url="{% url 'data:season_tables_api' %}" data-team="{{ selected_team|default_if_none:'' }}">
+<div class="fd" id="fd" data-season-url="{% url 'data:season_api' %}" data-tables-url="{% url 'data:season_tables_api' %}" data-page-url="{% url 'data:data' %}" data-preview-url="{% url 'data:preview' %}" data-update="{{ update|default_if_none:'' }}" data-team="{{ selected_team|default_if_none:'' }}">
   <div class="fd-glow" aria-hidden="true"><span></span><span></span></div>
 
   <div class="container fd-container">
@@ -100,7 +100,8 @@
           <div class="fd-card-head">
             <div>
               <h2 class="fd-card-title" id="fd-race-title" tabindex="-1">The season race</h2>
-              <p class="fd-card-sub">Every team's points, matchweek by matchweek. Hover a line for the result behind each step.</p>
+              {% include "data/_share_button.html" with card="race" title="The season race" %}
+              <p class="fd-card-sub" id="fd-race-sub">Every team's points, matchweek by matchweek. Hover a line for the result behind each step.</p>
             </div>
             <div class="fd-card-tools">
               <div class="fd-seg" role="group" aria-label="Chart shows">
@@ -135,6 +136,7 @@
           <div class="fd-card-head">
             <div>
               <h2 class="fd-card-title" id="fd-table-title" tabindex="-1">League table</h2>
+              {% include "data/_share_button.html" with card="table" title="League table" %}
               <div class="fd-table-when">
                 <p class="fd-card-sub" id="fd-table-sub"></p>
                 <button type="button" class="fd-latest" data-show-latest hidden>Show the latest</button>
@@ -177,6 +179,7 @@
         <section class="fd-card fd-fix" data-card="fixtures" id="fd-fixtures" aria-labelledby="fd-fixtures-title"{% if not season_data.fixtures %} hidden{% endif %}>
           <div class="fd-fix-head">
             <h2 class="fd-card-title" id="fd-fixtures-title">Fixtures and results</h2>
+            {% include "data/_share_button.html" with card="fixtures" title="Fixtures and results" %}
             <span class="fd-fix-tag" id="fd-fixtures-tag" hidden></span>
             <div class="fd-fix-nav">
               <button type="button" class="fd-fix-turn" id="fd-fixtures-prev" aria-label="Previous matchweek">{% icon "chevron-left" %}<span aria-hidden="true"></span></button>
@@ -200,6 +203,7 @@
           <div class="fd-card-head">
             <div>
               <h2 class="fd-card-title" id="fd-proj-title">Projected finish</h2>
+              {% include "data/_share_button.html" with card="projection" title="Projected finish" %}
               <p class="fd-card-sub" id="fd-proj-sub"></p>
             </div>
           </div>
@@ -211,6 +215,7 @@
             <div class="fd-card-head">
               <div>
                 <h2 class="fd-card-title" id="fd-gs-title">Game state</h2>
+                {% include "data/_share_button.html" with card="game-state" title="Game state" %}
                 <p class="fd-card-sub">What happened after half time: leads held, leads lost and comebacks.</p>
               </div>
             </div>
@@ -221,6 +226,7 @@
             <div class="fd-card-head">
               <div>
                 <h2 class="fd-card-title" id="fd-elo-title">Elo ratings</h2>
+                {% include "data/_share_button.html" with card="ratings" title="Elo ratings" %}
                 <p class="fd-card-sub" id="fd-elo-sub">Team strength from every stored result.</p>
               </div>
             </div>
@@ -233,6 +239,7 @@
             <div class="fd-card-head">
               <div>
                 <h2 class="fd-card-title" id="fd-scatter-title">Attack vs defence</h2>
+                {% include "data/_share_button.html" with card="attack-defence" title="Attack vs defence" %}
                 <p class="fd-card-sub">Goals scored and conceded per game. Up and right is where you want to be.</p>
               </div>
             </div>
@@ -243,6 +250,7 @@
             <div class="fd-card-head">
               <div>
                 <h2 class="fd-card-title" id="fd-records-title">Season records</h2>
+                {% include "data/_share_button.html" with card="records" title="Season records" %}
                 <p class="fd-card-sub">The standouts so far.</p>
               </div>
             </div>
@@ -254,6 +262,7 @@
           <div class="fd-card-head">
             <div>
               <h2 class="fd-card-title" id="fd-grid-title">Results grid</h2>
+              {% include "data/_share_button.html" with card="grid" title="Results grid" %}
               <p class="fd-card-sub">Home team down the side, away team across the top. Hover to line them up.</p>
             </div>
           </div>
@@ -268,6 +277,7 @@
           <div class="fd-card-head">
             <div>
               <h2 class="fd-card-title" id="fd-team-title">Team spotlight</h2>
+              {% include "data/_share_button.html" with card="club" title="Team spotlight" %}
               <p class="fd-card-sub">Form, fixtures and rivalries. Pick a team here, or click any team in the Overview.</p>
             </div>
             <label class="fd-select">

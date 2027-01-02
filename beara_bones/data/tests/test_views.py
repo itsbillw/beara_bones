@@ -98,6 +98,18 @@ class DataViewTests(TestCase):
                 response = self.client.get(reverse("data:data"))
                 self.assertContains(response, "fd-kpi--waiting", count=boxes)
 
+    def test_every_card_has_a_share_button_named_after_it(self) -> None:
+        """Right after the title, so that the keyboard comes to it before the card's other controls."""
+        html = self.client.get(reverse("data:data")).content.decode()
+        for card, title in {**CARDS, "club": "Team spotlight"}.items():
+            with self.subTest(card):
+                self.assertRegex(
+                    html,
+                    rf'>{title}</h2>\s*<button type="button" class="fd-share" data-share="{card}" '
+                    rf'aria-label="Share {title}" aria-haspopup="dialog">',
+                )
+        self.assertEqual(html.count("data-share="), len(CARDS) + 1)
+
     def test_the_table_s_sources_link_names_a_file_that_is_there(self) -> None:
         """The script links the footnotes to the list; a renamed list would break the link unseen."""
         html = self.client.get(reverse("data:data")).content.decode()
