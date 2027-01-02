@@ -99,7 +99,8 @@ committing. Put them in every implementer's instructions.
   pre-commit on the changed files) at the same time as those tests.
 - **The lead runs `make test` once per task, in the background, while the task's
   reviewer reads.** Run it in a copy of the commit, so that work can go on
-  (docs/development.md, "Testing a commit while you work on"). A failure is fixed
+  (docs/development.md, "Testing a commit while you work on"). That copy is only for
+  tests, so the worktree rule under Branches doesn't forbid it. A failure is fixed
   before anything else. If the next task's run is due first, stop the older one.
   Skip it for the last task: the next rule covers that.
 - **At the end of a build, run everything once on the final commit:**
