@@ -102,10 +102,7 @@ The same kind of record for the second half: refusing a football download that h
 
 ### What the owner decided
 
-The owner's four decisions on the plan are in [the plan itself](../../superpowers/plans/2026-12-29-no-lost-data.md#the-owners-decisions). On 30 December 2026, after the restore guide went live, the owner added:
-
-- **A backup file that somebody has changed could run commands as the site's user** (ruling 21 (a) above): the owner accepts this small risk. The guide says to load only a file that has always been in your own hands.
-- **Nobody but the owner has an account on the site.** So the guide's advice on other people's closed accounts is only for later.
+The owner's four decisions on the plan are in [the plan itself](../../superpowers/plans/2026-12-29-no-lost-data.md#the-owners-decisions). On 30 December 2026, after the restore guide went live, the owner accepted a small risk: a backup file that somebody has changed could run commands as the site's user (ruling 21 (a) above). The guide says to load only a file that has always been in your own hands.
 
 ### The ones most worth a look
 
@@ -172,6 +169,7 @@ Word for word.
 - Task B1: minor (deferred): `contents` raises TypeError for {"response": 5} and skips other wrong shapes.
 - Task B2: minor (deferred): four near-identical write_outcome calls in run_league_season; a local helper would shorten it.
 - Task B3: minor (deferred): a copy that has lost some of its games inside a file that is still valid JSON counts as smaller; `rows` could be the alarm (fewer readable games than rows: can't be counted). Very unlikely.
+- Task B3: minor (deferred, older than this work): no test holds the `rows` number in the outcome of a download that failed the gates.
 - Task B4: minor (deferred): `compare_download._client()` nearly repeats `_client()` in beara_bones/home/file_store.py.
 - Task B4: minor (deferred): log the traceback of an unreadable copy, not only the error's text.
 - Task B4: minor (deferred): a refused page that is valid JSON of another shape reads as "The new download is empty". Harmless.
@@ -192,6 +190,5 @@ Word for word.
 - Task B6: minor (deferred): no test would notice if the publish log were read after the last look at the lock in place of before it.
 - Task B6: minor (deferred): a click in the fraction of a second in which another run ends can show that run's result as one's own. Older than this work.
 - Task B6: minor (deferred): a leading dot ("· 2026/27 only") shows when there has been no refresh. Looks only.
-- Task B6: minor (deferred): no test notices if the panel's line stays on when a lock is taken while the status is being read. The code is right; only the test is missing.
 - Whole branch B: minor (deferred): if a refusal can't be written down and our copy can't be put back either, the owner gets only the plain failure alert, which doesn't say that the league may be missing. Three faults in one night; the log says it.
 - Whole branch B: minor (deferred): "fullest" counts results first, so a short copy that was accepted by mistake in mid-season can later hold more results than the old full one, which then goes after 90 days. By design; a prompt repair works.
