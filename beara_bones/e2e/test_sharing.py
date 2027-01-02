@@ -712,20 +712,118 @@ class OpeningALinkTests(StoryTestCase):
         with self.page.expect_navigation(url="**/data/how-it-works"):
             self.page.get_by_role("link", name="How this works").click()
         with self.page.expect_navigation(url=self.url(BASE)):
-            self.page.evaluate("history.go(-2)")
+            self.page.evaluate("() => { setTimeout(() => history.go(-2)); }")
         self.assert_true(f"Football data: {SEASON}", BASE)
         self.assertNoBrowserErrors()
 
-    def test_a_jump_within_the_overview_leaves_the_address(self) -> None:
-        """The visitor has gone to another card. Back from there brings no old words back either."""
+    def test_back_to_another_club_names_that_club(self) -> None:
+        self.follow("&show=race&week=6")
+        for club in ("Leeds", "Everton"):
+            self.page.locator("#fd-tab-overview").click()
+            self.page.locator("#fd-table").get_by_role("button", name=club).click()
+        self.assert_true(f"Everton: {SEASON}", f"{BASE}&view=team&team=4")
+        self.page.go_back()
+        expect(self.page.locator("#fd-panel-overview")).to_be_visible()
+        self.page.go_back()
+        expect(self.page.locator("#fd-tab-team-name")).to_have_text("Leeds")
+        self.assert_true(f"Leeds: {SEASON}", f"{BASE}&view=team&team=11")
+        self.assertNoBrowserErrors()
+
+    def test_moving_about_the_page_keeps_the_link(self) -> None:
+        """Nothing that the link names has changed."""
+        top = self.page.get_by_role("link", name="Back to top")
+        skip = self.page.get_by_role("link", name="Skip to content")
+        next_up = self.page.locator("#fd-kpis").get_by_role("link")
+        table, rating = "&show=table&week=6&table=away&v=1", "&view=team&team=1&show=rating&v=1"
+        for adds, link, place in (
+            (table, top, "#top"),
+            (table, skip, "#main"),
+            (table, next_up, "#fd-fixtures"),
+            (rating, top, "#top"),
+            (rating, skip, "#main"),
+            ("", top, "#top"),
+        ):
+            with self.subTest(adds=adds, place=place):
+                self.follow(adds)
+                opened = self.told(self.page)
+                link.focus()  # the skip link shows only then
+                self.page.keyboard.press("Enter")
+                self.assert_address(f"{adds}{place}")
+                self.assertEqual(self.told(self.page), opened)
+                self.page.go_back()
+                self.assert_address(adds)
+                self.assertEqual(self.told(self.page), opened)
+        with self.subTest("the plain page"):
+            self.follow("", base="/data")
+            top.click()
+            self.assertEqual(self.told(self.page)["canonical"], self.url("/data"))
+        self.assertNoBrowserErrors()
+
+    def test_back_from_a_jump_after_a_change_brings_no_old_words_back(self) -> None:
+        for reloads in (False, True):
+            with self.subTest(reloads=reloads):
+                self.follow("&show=race&week=6")
+                self.page.locator("#fd-kpis").get_by_role("link").click()
+                self.page.locator("#fd-scrub").fill("3")
+                self.assert_address("#fd-fixtures")
+                if reloads:
+                    self.page.reload()
+                    expect(self.page.locator("#fd.is-ready")).to_be_attached()
+                self.page.go_back()
+                expect(self.page).not_to_have_url(re.compile("#"))
+                self.assert_true(f"Football data: {SEASON}", BASE)
+        self.assertNoBrowserErrors()
+
+    def test_forward_to_the_team_tab_from_a_link_opened_again(self) -> None:
+        """Away from the site and back over two places, the link is opened afresh."""
         self.follow("&show=race&week=6")
         self.page.locator("#fd-kpis").get_by_role("link").click()
-        expect(self.page).to_have_url(re.compile("&season=2025#fd-fixtures$"))
-        self.assert_true(f"Football data: {SEASON}", BASE)
+        self.page.locator("#fd-tab-team").click()
+        with self.page.expect_navigation(url="**/data/how-it-works"):
+            self.page.get_by_role("link", name="How this works").click()
+        with self.page.expect_navigation(url=self.url(f"{BASE}&show=race&week=6")):
+            self.page.evaluate("() => { setTimeout(() => history.go(-3)); }")
+        expect(self.page.locator("#fd.is-ready")).to_be_attached()
+        self.page.evaluate("() => { setTimeout(() => history.go(2)); }")
+        expect(self.page.locator("#fd-panel-team")).to_be_visible()
+        self.assert_true(f"{LEADER}: {SEASON}", f"{BASE}&view=team&team=2")
+        self.assertNoBrowserErrors()
+
+    def test_only_the_link_s_words_leave_the_address(self) -> None:
+        self.follow("&utm=a%20b&show=race&x&week=6&y=%7E")
+        expect(self.page.locator("#fd-scrub")).to_have_value("6")
         self.page.locator("#fd-scrub").fill("3")
-        self.page.go_back()
-        expect(self.page).not_to_have_url(re.compile("#"))
-        self.assert_true(f"Football data: {SEASON}", BASE)
+        self.assert_address("&utm=a%20b&x&y=%7E")
+        self.assertNoBrowserErrors()
+
+    def test_a_browser_that_refuses_the_address_costs_only_the_address(self) -> None:
+        """Safari does, after many changes in a short time."""
+        refuse = "() => { history.replaceState = () => { throw new Error('refused'); }; }"
+        with self.subTest("Play"):
+            self.follow("&show=race&week=3")
+            self.page.evaluate(refuse)
+            self.page.get_by_role("button", name="Play the season").click()
+            expect(self.page.locator("#fd-scrub")).not_to_have_value("3")
+        with self.subTest("a club"):
+            self.follow("&view=team&team=1&show=rating")
+            self.page.evaluate(refuse)
+            self.page.locator("#fd-team-select").select_option("3")
+            expect(self.page.locator(".fd-team-name")).to_have_text("Chelsea")
+            expect(self.page.locator("#fd-tab-team-name")).to_have_text("Chelsea")
+        with self.subTest("the tables"):
+            held = self.hold(TABLES)
+            self.follow("&show=table&table=away")
+            self.page.evaluate(refuse)
+            held[0].fulfill(status=500)
+            expect(self.page.get_by_text("Couldn't load the earlier tables")).to_be_visible()
+
+    def test_a_club_outlasts_a_season_without_games(self) -> None:
+        self.follow("&view=team&team=1")
+        self.pick(39, 2023)
+        expect(self.page.locator("#fd-empty")).to_be_visible()
+        self.pick(39, 2025)
+        self.assert_address("&view=team&team=1")
+        self.assert_true(f"Arsenal: {SEASON}", f"{BASE}&view=team&team=1")
         self.assertNoBrowserErrors()
 
     def test_a_season_without_games_has_the_plain_page_s_address(self) -> None:

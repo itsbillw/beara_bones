@@ -101,7 +101,11 @@ function loadSeason(params) {
       params.forEach((value, key) => {
         url.searchParams.set(key, value);
       });
-      if (state.team !== null && !data.teams.some((t) => t.id === state.team))
+      if (
+        data.teams.length &&
+        state.team !== null &&
+        !data.teams.some((t) => t.id === state.team)
+      )
         url.searchParams.delete("team");
       history.replaceState(null, "", url);
       init(data);

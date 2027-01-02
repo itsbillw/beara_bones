@@ -13,12 +13,12 @@ function tablesFallback() {
   setTableView("overall");
   if (state.k !== lastIndex()) goTo(lastIndex(), false);
   else renderTable(false);
-  settle();
   if (window.Feedback)
     window.Feedback.toast(
       "Couldn't load the earlier tables; showing the table as it stands.",
       { variant: "warning" },
     );
+  settle();
 }
 
 const scrub = /** @type {HTMLInputElement} */ (
@@ -116,7 +116,6 @@ function play() {
   state.playing = true;
   root.classList.add("is-playing");
   playBtn.setAttribute("aria-label", "Pause");
-  settle();
   let lastTick = performance.now();
   cancelAnimationFrame(anim);
   function frame(now) {
@@ -142,6 +141,7 @@ function play() {
     anim = requestAnimationFrame(frame);
   }
   anim = requestAnimationFrame(frame);
+  settle();
 }
 
 export function pause() {

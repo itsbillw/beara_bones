@@ -217,12 +217,17 @@ export const LINK_WORDS = "show week by clubs table against v".split(" ");
 /* An address without a link's words. */
 export function plain(href) {
   const url = new URL(href);
-  LINK_WORDS.forEach((word) => {
-    // Deleting nothing would still rewrite the rest.
-    if (url.searchParams.has(word)) url.searchParams.delete(word);
-  });
+  // searchParams.delete would rewrite the rest.
+  url.search = url.search
+    .slice(1)
+    .split("&")
+    .filter((part) => !LINK_WORDS.includes(part.split("=")[0]))
+    .join("&");
   return url;
 }
+
+// The address that the title and the tags are for.
+export let described = window.location.search;
 
 /* The page is no longer as its link says. */
 export function settle() {
@@ -230,6 +235,7 @@ export function settle() {
   const url = plain(href);
   // Safari refuses to do this as often as the slider moves.
   if (url.href !== href) history.replaceState(null, "", url);
+  described = url.search;
   describe();
 }
 

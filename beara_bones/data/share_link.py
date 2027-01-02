@@ -1,9 +1,10 @@
 """What a link to one part of the football page says: the words in its address.
 
 The words are read here and nowhere else, so the page's tags, its preview picture and its scripts agree. Only
-`view` and `team` are read elsewhere too: for the tab the page opens on, and by its scripts after the Back button,
-which doesn't ask the server. A word that doesn't fit the season is left out, and the page opens as if it weren't
-there. The words are permanent: links that people have sent must go on working.
+`view` and `team` are read elsewhere too: by data/views.py for the tab and club that the page opens on, and by the
+scripts when they show a season or the visitor goes back, as the server isn't asked for the page again. A word that
+doesn't fit the season is left out, and the page opens as if it weren't there. The words are permanent: links that
+people have sent must go on working.
 """
 
 import re

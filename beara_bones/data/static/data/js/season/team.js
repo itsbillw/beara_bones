@@ -48,21 +48,21 @@ export function selectTeam(id, open, link) {
   /** @type {HTMLSelectElement} */ (
     document.getElementById("fd-team-select")
   ).value = String(id);
-  const url = new URL(window.location.href);
-  url.searchParams.set("team", id);
-  history.replaceState(null, "", url);
-  settle();
   renderTeam();
   updateTeamTab();
   applyRaceHighlight();
   document.querySelectorAll("#fd-table tbody tr").forEach((tr) => {
     tr.classList.toggle("is-selected", Number(tr.dataset.team) === id);
   });
+  const url = new URL(window.location.href);
+  url.searchParams.set("team", id);
+  history.replaceState(null, "", url);
+  settle();
   if (open) {
     // A team picked anywhere in the Overview opens it on the Team tab.
     const switching = currentView() !== "team";
     if (switching) {
-      setView("team", true);
+      setView("team");
       const card = link?.closest("section, .fd-kpis");
       state.opened = link && { link, card, id, data: state.data };
     }
@@ -547,11 +547,11 @@ root.addEventListener("click", (event) => {
   if (select) {
     select.value = String(state.h2hOpponent);
     loadH2h();
-    settle();
     select.closest(".fd-h2h").scrollIntoView({
       behavior: REDUCED_MOTION ? "auto" : "smooth",
       block: "nearest",
     });
+    settle();
   }
 });
 
