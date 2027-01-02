@@ -227,6 +227,23 @@ make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3""",
             "but not for having lost games or results.",
         )
 
+    def test_a_clubs_name_cannot_make_a_line_of_its_own_or_hide_one(self) -> None:
+        smuggled = "Dundalk\r\nmake pipeline LEAGUE=1\x1b[8m\u202e" + " " * 80 + "x" * 200
+        games = [tuple(smuggled if part == "Dundalk" else part for part in game) for game in GAMES]
+        full = _page(cast(list[tuple[int, str, str]], games), results=6)
+        self.ours_and_refused(full, NO_DUNDALK)
+        said = self.compare()
+        shown = ("Dundalk make pipeline LEAGUE=1 [8m " + "x" * 200)[:60]
+        self.assertIn(f"  {shown}: 4 of 4 missing", said.split("\n"))
+        self.assertIn(f"Every missing game is one of {shown}'s.", said)
+        lines = said.splitlines()  # splits at every kind of line break
+        self.assertEqual(lines, said.split("\n"))
+        self.assertTrue(all(line.isprintable() for line in lines))
+        self.assertEqual(
+            [line for line in lines if line.lstrip().startswith("make")],
+            ["make pipeline LEAGUE=357 SEASON=2026 ACCEPT_GAMES=4 ACCEPT_RESULTS=3"],
+        )
+
     def test_an_empty_answer_cannot_be_accepted(self) -> None:
         self.ours_and_refused(FULL, EMPTY)
         said = self.compare()

@@ -245,3 +245,28 @@ def test_missing_by_club_tells_a_club_that_left_from_a_cut_short_answer():
     assert cut_short[0] == ("Alpha", 5, 6)
     # A game listed twice counts once, and nothing missing lists nobody.
     assert missing_by_club(ours, [api_page(39, 2025, season + season)]) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ("Alpha\nBravo\r\nCharlie", "Alpha Bravo Charlie"),
+        ("Alpha\x1b[8m\x07", "Alpha [8m"),
+        ("Alpha \u202eovarB", "Alpha ovarB"),  # turns the text round
+        ("  Alpha \t\u00a0\u2028 Rovers  ", "Alpha Rovers"),
+        ("A" * 5000, "A" * 60),
+        ("\x1b\n\u202e", "(no name)"),
+        ("Atlético de Madrid", "Atlético de Madrid"),
+        ("Atle\u0301tico", "Atle\u0301tico"),  # the accent as a character of its own
+        ("1. FC Köln", "1. FC Köln"),
+        ("St Patrick's Athl.", "St Patrick's Athl."),
+    ],
+)
+def test_missing_by_club_shows_a_name_that_is_safe_to_print(name, shown):
+    ours = [api_page(39, 2025, [_game(1, name, "Zulu")])]
+    assert sorted(club for club, *_ in missing_by_club([], ours)) == sorted([shown, "Zulu"])
+
+
+def test_clubs_whose_shown_names_are_the_same_are_still_counted_apart():
+    ours = [api_page(39, 2025, [_game(1, "Alpha\n", "Zulu"), _game(2, "Alpha\x1b", "Zulu")])]
+    assert missing_by_club([], ours) == [("Zulu", 2, 2), ("Alpha", 1, 1), ("Alpha", 1, 1)]

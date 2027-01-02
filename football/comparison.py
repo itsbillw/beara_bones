@@ -40,6 +40,8 @@ _NO_STATUS = (None, "")
 # The warehouse also reads oddities such as "0x1" and "1_000". The supplier sends numbers, so those are left out.
 _NUMBER = re.compile(r"\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d{1,3})?)\s*", re.ASCII | re.IGNORECASE)
 _BIGINT_END = 2**63
+# As much of a name from the supplier as is shown.
+_NAME_LENGTH = 60
 
 
 @dataclass(frozen=True)
@@ -196,6 +198,15 @@ def unreadable(new: Contents, why: str, accept: Accept | None = None) -> GateFai
     )
 
 
+def _shown(name: str) -> str:
+    """
+    A name from the supplier, made safe to print: on one line, with no character that a terminal would act on
+    or that turns the text round, and short. Only for showing: two names can come out the same.
+    """
+    printable = "".join(letter if letter.isprintable() else " " for letter in name)
+    return " ".join(printable.split())[:_NAME_LENGTH].rstrip() or "(no name)"
+
+
 def missing_by_club(new: list[dict[str, Any]], ours: list[dict[str, Any]]) -> list[tuple[str, int, int]]:
     """
     For each club with games of ours that aren't in the new pages: its name, how many are missing, and
@@ -213,4 +224,5 @@ def missing_by_club(new: list[dict[str, Any]], ours: list[dict[str, Any]]) -> li
             total[club] = total.get(club, 0) + 1
             if number not in there:
                 missing[club] = missing.get(club, 0) + 1
-    return [(club, count, total[club]) for club, count in sorted(missing.items(), key=lambda c: (-c[1], c[0]))]
+    # Counted by the names as the supplier sent them, and cleaned only now.
+    return [(_shown(club), count, total[club]) for club, count in sorted(missing.items(), key=lambda c: (-c[1], c[0]))]
