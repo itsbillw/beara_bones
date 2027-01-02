@@ -18,7 +18,7 @@ from data.serving_payload import season_payload
 from football.serving import publish_marts
 from football.testing import FIXED_LISTS, build_marts, story_pages
 
-from .helpers import _publish, leave_a_game
+from .helpers import _publish, _unpublish, leave_a_game
 from .test_fixtures_card import NOW, PATHS
 
 TABLE_TABLES = ("dim_season_table", "fct_points_deductions")
@@ -156,6 +156,7 @@ class TableWithoutItsDataTests(TransactionTestCase):
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
+        cls.addClassCleanup(_unpublish)  # the publishes outlive the tests' transactions
         tmp = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
         cls.db = build_marts(tmp, story_pages(NOW), pulled_at=NOW, lists=FIXED_LISTS)

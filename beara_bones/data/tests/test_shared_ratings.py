@@ -19,7 +19,7 @@ from football.seasons import season_label
 from football.serving import publish_marts
 from football.testing import FIXED_LISTS, build_marts, story_pages
 
-from .helpers import _publish
+from .helpers import _publish, _unpublish
 from .test_fixtures_card import NOW
 
 LEEDS, LEICESTER, ARSENAL, GERMANS = 11, 6, 1, 31  # up in 2025, down in 2025, never moved, in another league
@@ -223,6 +223,7 @@ class SharedRatingsWithoutTheirDataTests(TransactionTestCase):
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
+        cls.addClassCleanup(_unpublish)  # the publishes outlive the tests' transactions
         tmp = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
         cls.db = build_marts(tmp, story_pages(NOW), pulled_at=NOW, lists=FIXED_LISTS)

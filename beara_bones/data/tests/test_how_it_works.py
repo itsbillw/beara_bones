@@ -20,6 +20,8 @@ from football.gates import DBT_PROJECT_DIR, SERVING_MARTS, GateFailure
 from football.lineage import Lineage, Node
 from football.stages import CurrentBuildFailed, GatesFailed, Source, StageResult
 
+from .helpers import _unpublish
+
 
 def _lineage(*edges: tuple[str, str]) -> Lineage:
     names = sorted({name for edge in edges for name in edge})
@@ -90,6 +92,7 @@ class HowItWorksTests(TestCase):
         from football.serving import ensure_serving_schema
 
         ensure_serving_schema(serving_conninfo())
+        cls.addClassCleanup(_unpublish)  # made outside the class's transaction
         cls.now = timezone.now()
         League.objects.update_or_create(id=39, defaults={"name": "Premier League", "order": 1})
         League.objects.update_or_create(

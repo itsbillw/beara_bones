@@ -90,6 +90,7 @@ class PublishWhileReadingTests(TransactionTestCase):
         import shutil
 
         super().setUpClass()
+        cls.addClassCleanup(_unpublish)  # the publishes outlive the tests' transactions
         page = _marts_page("league39_six_teams")
         renamed = _earlier_season(page, 39, 2025, id_offset=5000, rename={t: 60 + t for t in range(1, 7)})
         cls.tmp = Path(tempfile.mkdtemp())

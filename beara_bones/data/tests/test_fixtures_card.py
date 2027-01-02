@@ -22,7 +22,7 @@ from data.serving_payload import season_payload
 from football.serving import publish_marts
 from football.testing import FIXED_LISTS, api_page, build_marts, story_pages
 
-from .helpers import _marts_page, _publish
+from .helpers import _marts_page, _publish, _unpublish
 
 NOW = datetime(2025, 12, 27, 16, tzinfo=UTC)
 
@@ -209,6 +209,7 @@ class CardWithoutItsDataTests(TransactionTestCase):
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
+        cls.addClassCleanup(_unpublish)  # the publishes outlive the tests' transactions
         tmp = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
         cls.db = build_marts(tmp, story_pages(NOW), pulled_at=NOW)

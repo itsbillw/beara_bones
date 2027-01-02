@@ -64,9 +64,9 @@ def _publish(
     lists: Mapping[str, str] | None = None,
 ) -> Path:
     """Build the marts from `pages` (pulled at `pulled_at`) and publish them into the test database's serving
-    schema, where they stay until the next publish (the serving tables are the pipeline's, outside the test
-    transaction). Returns the DuckDB path, in a temp directory removed after the class. `lists` replaces hand-kept
-    lists, as in football.testing.build_marts."""
+    schema. The serving tables are the pipeline's, outside the test transaction, so the schema is dropped after
+    the class: a later class starts as before any publish. Returns the DuckDB path, in a temp directory removed
+    after the class too. `lists` replaces hand-kept lists, as in football.testing.build_marts."""
     import shutil
 
     from data.publishing import serving_conninfo
@@ -74,6 +74,7 @@ def _publish(
 
     tmp = Path(tempfile.mkdtemp())
     cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
+    cls.addClassCleanup(_unpublish)  # registered first, so that a publish that fails halfway is cleaned up too
     return publish_pages(tmp, pages, serving_conninfo(), run_id=run_id, pulled_at=pulled_at, lists=lists)
 
 

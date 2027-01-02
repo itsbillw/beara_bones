@@ -11,7 +11,7 @@ from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_
 
 from data.models import Fixture, League
 
-from .helpers import _pipeline_running
+from .helpers import _pipeline_running, _unpublish
 
 
 class IngestFootballCommandTests(TestCase):
@@ -88,6 +88,7 @@ class SeedDemoFootballTests(TransactionTestCase):
         from data.serving_payload import season_payload, season_tables
         from football.seasons import current_season
 
+        self.addCleanup(_unpublish)  # the publish is the pipeline's, so the database's flush leaves it
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"FOOTBALL_DUCKDB_PATH": f"{tmp}/f.duckdb"}):
             out = StringIO()
             call_command("seed_demo_football", played=10, force=True, stdout=out)

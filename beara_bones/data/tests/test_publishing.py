@@ -15,7 +15,7 @@ from data.models import League, PipelineRun, Season
 from football.gates import GateFailure
 from football.locking import PipelineLock
 
-from .helpers import _gates_failed, _pipeline_running, _published, _stage_result
+from .helpers import _gates_failed, _pipeline_running, _published, _stage_result, _unpublish
 
 
 class PublishingTests(SimpleTestCase):
@@ -76,6 +76,8 @@ class PublishMartsCommandTests(TestCase):
     def test_prints_one_summary_line(self) -> None:
 
         from football.testing import build_marts
+
+        type(self).addClassCleanup(_unpublish)  # after the class's transaction, which the publish is outside
 
         page = json.loads(
             (Path(__file__).resolve().parents[3] / "tests/fixtures/marts/league39_six_teams.json").read_text()
