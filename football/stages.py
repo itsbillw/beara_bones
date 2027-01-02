@@ -217,21 +217,23 @@ def run_league_season(
     if refusal:
         games = len(new.games)
         logger.warning("Pull %s was refused: %s", pull.pull_id, refusal)  # first, in case the write fails
-        if not check_only:
-            write_outcome(
-                client,
-                bucket,
-                pull.pull_id,
-                status="failed",
-                run_id=run_id,
-                rows=games,
-                failures=[str(refusal)],
-            )
         refused = [refusal]
-        if have_copy and not check_only:
-            _load_our_copy(league, season, ours, db_path, run_id)
-            if missing := _not_put_back(league, season, db_path):
-                refused.append(missing)
+        if not check_only:
+            try:
+                write_outcome(
+                    client,
+                    bucket,
+                    pull.pull_id,
+                    status="failed",
+                    run_id=run_id,
+                    rows=games,
+                    failures=[str(refusal)],
+                )
+            finally:  # a failed write is still raised, but mustn't leave the data file without our copy
+                if have_copy:
+                    _load_our_copy(league, season, ours, db_path, run_id)
+                    if missing := _not_put_back(league, season, db_path):
+                        refused.append(missing)
         return StageResult(
             league, season, source, games, False, refused, timings, pull_id=pull.pull_id, have_copy=have_copy
         )

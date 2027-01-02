@@ -15,7 +15,7 @@ from football.comparison import EMPTY, FEWER_GAMES, TOOL, UNDER_ACCEPTED, UNREAD
 from football.extract import Pull
 from football.gates import CURRENT_SELECT, DBT_PROJECT_DIR, POST_LOAD_SELECT, SERVING_MARTS, GateFailure
 from football.stages import GatesFailed, Source, run_league_season, run_or_raise
-from football.warehouse import pull_outcome, record_outcome
+from football.warehouse import holds_passed_pull, pull_outcome, record_outcome
 from tests.fakes import FakeMinio
 
 LEAGUE, SEASON = 39, 2025
@@ -826,3 +826,18 @@ def test_loaded_league_season_builds_current_but_no_mart(monkeypatch, tmp_path):
         "league_notes",
         "points_deductions",
     }
+
+
+def test_our_copy_is_put_back_even_if_the_refusal_cannot_be_written(monkeypatch, tmp_path):
+    chain = Chain(monkeypatch, tmp_path)
+    ours = chain.run().pull_id
+    chain.db.unlink()
+
+    def away(*args, **kwargs):
+        raise ConnectionError("the store does not answer")
+
+    monkeypatch.setattr(stages, "write_outcome", away)
+    with pytest.raises(ConnectionError, match="the store does not answer"):
+        chain.run(items=[_four()[0]])
+    assert holds_passed_pull(chain.db, LEAGUE, SEASON)
+    assert chain.query("SELECT DISTINCT pull_id FROM main.fixtures_current") == [(ours,)]
