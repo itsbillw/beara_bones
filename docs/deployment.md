@@ -1099,7 +1099,29 @@ Does the site still open, and is the About me page shown? First read [Before you
      - You see at least one of `migrations.AddField`, `migrations.AddIndex` and `migrations.CreateModel`, and nothing else except `migrations.Migration`: things were only added, and the old version can work with that. Go to step 4.
      - Anything else, also when it prints nothing: [stop](#what-stop-means). This release may have removed or changed something in the database that the old version needs. **Don't press Revert on GitHub.** The site stays as it is until Claude helps, and there is nothing else to try.
 
-4. **Go back.** Type this with your code in place of GOOD, and only once. A second time would empty the list that step 6 needs.
+4. **Go back.**
+
+   **First: does GOOD have the download rule?** The rule refuses a football download that has lost games or results. Type this with your code in place of GOOD:
+
+   ```bash
+   git cat-file -e GOOD:football/comparison.py 2>/dev/null && echo 'HAS THE RULE' || echo 'NO RULE'
+   ```
+
+   - `HAS THE RULE`: go on to the box with `git reset`, below.
+   - `NO RULE`: first keep the old downloads. Such a version deletes every download over 90 days old but the newest of each season. That can include full copies that the rule kept, and they can't be got back. Type this, and **write down what the first line prints,** or "nothing" (if it says 3650, keep what you wrote down before):
+
+     ```bash
+     grep '^FOOTBALL_RAW_RETENTION_DAYS=' .env
+     sed -i '/^FOOTBALL_RAW_RETENTION_DAYS=/d' .env && printf '\nFOOTBALL_RAW_RETENTION_DAYS=3650\n' >> .env
+     grep '^FOOTBALL_RAW_RETENTION_DAYS=' .env
+     make restart-services
+     ```
+
+     You should see `FOOTBALL_RAW_RETENTION_DAYS=3650`. If you don't: [stop](#what-stop-means). If only `make restart-services` fails, go on, as step 5 restarts the programs again. If step 5 fails too, tell Claude before 23:45 Spain time.
+
+     **Put it back only when a version with the rule is live again.** Claude will say when. Keep a screenshot of this part, as it can leave GitHub's page when the release is taken out. To put it back: `sed -i '/^FOOTBALL_RAW_RETENTION_DAYS=/d' .env`, then, only if you wrote down a line, `echo 'THAT LINE' >> .env`, and then `make restart-services`.
+
+   **Then go back.** Type this with your code in place of GOOD, and only once. A second time would empty the list that step 6 needs.
 
    ```bash
    git reset --keep GOOD
