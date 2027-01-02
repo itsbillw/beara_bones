@@ -66,7 +66,14 @@ def publish(batch: uuid.UUID) -> None:
 
 
 def write_run(
-    batch: uuid.UUID, league: int = 39, *, refused: bool = False, status: str = "", rows: int | None = 380
+    batch: uuid.UUID,
+    league: int = 39,
+    *,
+    refused: bool = False,
+    status: str = "",
+    rows: int | None = 380,
+    season: int = 2026,
+    put_back: bool = True,
 ) -> None:
     from data.models import PipelineRun
 
@@ -76,7 +83,11 @@ def write_run(
     if refused:
         fields["failures"] = [{"tool": "comparison", "check": "Fewer games than before", "detail": REASON}]
         fields["error_summary"] = f"comparison: Fewer games than before: {REASON}"
-    run = PipelineRun.objects.create(batch_id=batch, league_id=league, season_year=2026, source="api_refresh", **fields)
+    if not put_back:
+        fields["failures"].append({"tool": "comparison", "check": "Our copy couldn't be put back", "detail": NO_COPY})
+    run = PipelineRun.objects.create(
+        batch_id=batch, league_id=league, season_year=season, source="api_refresh", **fields
+    )
     if fields["status"] != "RUNNING":
         run.finished_at = timezone.now()
         run.save(update_fields=["finished_at"])
@@ -383,6 +394,40 @@ class RefreshButtonTests(AxeTestCase):
             expect(self.toast("wasn't updated")).to_be_visible()
             self.page.wait_for_load_state("networkidle")
             self.check(f"after a refusal at {width}")
+
+    # --- Whether the notice may say that the site still shows our copy ------------
+
+    def refused_notice(self, *, season: int = 2025, put_back: bool = True, failed: bool = False) -> Locator:
+        """One league of `season` refused; the seeded site holds 2025 and not 2026."""
+
+        def start() -> None:
+            batch = uuid.uuid4()
+            write_run(batch, 39, refused=True, season=season, put_back=put_back)
+            if failed:
+                write_run(batch, 40, status="FAILED")
+
+        self.refresh_does(start)
+        self.open()
+        self.button.click()
+        return self.toast("wasn't updated").locator(".toast-body")
+
+    def test_the_notice_says_that_the_site_still_shows_our_copy(self) -> None:
+        notice = self.refused_notice(failed=True)
+        expect(notice).to_have_text(
+            f"Premier League 2025/26 wasn't updated. {REASON} The site still shows ours. "
+            "1 other league failed for another reason."
+        )
+        self.page.set_viewport_size({"width": 375, "height": 700})
+        box = self.toast("wasn't updated").bounding_box()
+        assert box is not None
+        self.assertGreaterEqual(box["x"], 0)
+        self.assertLessEqual(box["x"] + box["width"], 375)
+
+    def test_the_notice_says_nothing_of_a_copy_that_could_not_be_put_back(self) -> None:
+        expect(self.refused_notice(put_back=False)).to_have_text(f"Premier League 2025/26 wasn't updated. {REASON}")
+
+    def test_the_notice_says_nothing_of_a_copy_when_the_site_has_none(self) -> None:
+        expect(self.refused_notice(season=2026)).to_have_text(f"Premier League 2026/27 wasn't updated. {REASON}")
 
     # --- Refused and failed together, a failed publish, nothing new -------------
 

@@ -10,6 +10,7 @@ from django.utils import timezone
 from data import refusals
 from data.models import League, PipelineRun, Season, season_label_for
 from data.pipeline_runner import INTERRUPTED_SUMMARY
+from data.serving_models import Fixture
 from data.serving_payload import published_version
 from football.locking import lock_info
 
@@ -98,6 +99,16 @@ def _last_published_at() -> datetime | None:
         return finished
 
 
+def _shows_ours(run: PipelineRun) -> bool:
+    """
+    Whether the site still shows our copy of a refused run's league-season: it has games of it, and the run
+    didn't find the data file left without our copy. The status can't ask the file store, as the message does.
+    """
+    if refusals.not_put_back(run) or published_version() is None:  # no serving tables before the first publish
+        return False
+    return Fixture.objects.filter(league_id=run.league_id, league_season=run.season_year).exists()
+
+
 def _not_on_site() -> Q:
     """
     Which successful runs loaded games that haven't reached the site: finished after the last publish, of a
@@ -133,6 +144,7 @@ def _last_batch(runs: list[PipelineRun], not_on_site: Q) -> dict[str, Any] | Non
                 "league_name": _league_name(run.league_id),
                 "season_label": _season_label(run.league_id, run.season_year),
                 "reason": reason,
+                "shows_ours": _shows_ours(run),
             }
             for run, reason in refused
         ],

@@ -189,9 +189,11 @@
     }
     if (count) {
       const [first] = refused;
+      // The same sentence as in the Telegram message.
+      const safe = first.shows_ours ? " The site still shows ours." : "";
       const message =
         count === 1
-          ? `${first.league_name} ${first.season_label} wasn't updated. ${first.reason}`
+          ? `${first.league_name} ${first.season_label} wasn't updated. ${first.reason}${safe}`
           : `${count} leagues weren't updated. Pipeline activity says why.`;
       return { message: `${message}${others}`, stays: true };
     }

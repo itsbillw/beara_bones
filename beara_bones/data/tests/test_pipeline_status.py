@@ -17,7 +17,14 @@ from django.utils import timezone
 from data.fixture_diff import FixtureDiff
 from data.models import League, PipelineRun, Season
 
-from .helpers import _leave_lock_file_behind, _pipeline_running, _stage_result
+from .helpers import (
+    _leave_lock_file_behind,
+    _page,
+    _pipeline_running,
+    _publish,
+    _row,
+    _stage_result,
+)
 from .test_run_message import _create_publish_log, _log_publish
 
 
@@ -210,6 +217,42 @@ REASON = "The new download has 12 games, and ours has 380."
 NOT_PUT_BACK_DETAIL = "The Pi's football data file has no copy of this league."
 
 
+class SiteStillShowsOursTests(TestCase):
+    """Whether the status may say, of a refused league-season, that the site still shows our copy of it."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        _publish(cls, {(39, 2025): _page(39, 2025, [_row(1), _row(2)])}, run_id="shows-ours-tests")
+
+    def setUp(self) -> None:
+        from django.contrib.auth import get_user_model
+
+        self.client.force_login(get_user_model().objects.create_superuser("staff", "s@b.com", "pass"))
+
+    def _shows_ours(self, season: int, *failures: dict[str, str]) -> bool:
+        refusal = {"tool": "comparison", "check": "Fewer games than before", "detail": REASON}
+        PipelineRun.objects.create(
+            batch_id=uuid.uuid4(),
+            league_id=39,
+            season_year=season,
+            source="test",
+            status=PipelineRun.Status.FAILED,
+            failures=[refusal, *failures],
+        )
+        status = self.client.get(reverse("data:pipeline_status")).json()
+        return cast(bool, status["last_batch"]["refused"][0]["shows_ours"])
+
+    def test_the_season_is_on_the_site(self) -> None:
+        self.assertIs(self._shows_ours(2025), True)
+
+    def test_the_season_is_not_on_the_site(self) -> None:
+        self.assertIs(self._shows_ours(2026), False)
+
+    def test_our_copy_could_not_be_put_back(self) -> None:
+        missing = {"tool": "comparison", "check": "Our copy couldn't be put back", "detail": NOT_PUT_BACK_DETAIL}
+        self.assertIs(self._shows_ours(2025, missing), False)
+
+
 class RefusedRunStatusTests(TestCase):
     """What the status and the panel say about the newest batch, and about refused downloads."""
 
@@ -219,6 +262,9 @@ class RefusedRunStatusTests(TestCase):
         League.objects.get_or_create(id=39, defaults={"name": "Premier League", "order": 0})
         Season.objects.get_or_create(api_year=2025, defaults={"display": "2025/26", "order": 0})
         self.client.force_login(get_user_model().objects.create_superuser("staff", "s@b.com", "pass"))
+        # As before the first publish, whatever another class left behind; undone with the test's transaction.
+        with connection.cursor() as cursor:
+            cursor.execute("DROP SCHEMA IF EXISTS serving CASCADE")
 
     def _run(self, batch: uuid.UUID | None, status: str = PipelineRun.Status.SUCCESS, **fields) -> PipelineRun:
         """A run, newer than the one before (the model stamps when it started)."""
@@ -272,7 +318,9 @@ class RefusedRunStatusTests(TestCase):
             {
                 "id": str(batch),
                 "outcome": "partial",
-                "refused": [{"league_name": "Premier League", "season_label": "2025/26", "reason": REASON}],
+                "refused": [
+                    {"league_name": "Premier League", "season_label": "2025/26", "reason": REASON, "shows_ours": False}
+                ],
                 "failed": 0,
                 "publish_failed": False,
                 "nothing_new": 0,
@@ -291,6 +339,10 @@ class RefusedRunStatusTests(TestCase):
         self.assertEqual(data["last_batch"]["refused"][0]["reason"], REASON)
         self.assertEqual(data["recent_runs"][0]["refused"], REASON)
         self.assertEqual(data["recent_runs"][0]["not_put_back"], NOT_PUT_BACK_DETAIL)
+
+    def test_a_site_not_yet_published_shows_no_copy_of_ours(self) -> None:
+        self._refused(uuid.uuid4())
+        self.assertIs(self._status()["last_batch"]["refused"][0]["shows_ours"], False)
 
     def test_other_runs_are_not_refused(self) -> None:
         self._run(uuid.uuid4(), PipelineRun.Status.FAILED, failures=[{"tool": "soda", "check": "c", "detail": "d"}])
